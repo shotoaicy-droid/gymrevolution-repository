@@ -1,0 +1,253 @@
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, X } from 'lucide-react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { useAuth } from '../../context/AuthContext';
+import { useRouter } from '../../context/RouterContext';
+import { db } from '../../lib/firebase';
+
+export const InquiryModal: React.FC = () => {
+  const { inquiryModal, closeInquiryModal } = useRouter();
+  const { profile } = useAuth();
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [goalNote, setGoalNote] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (inquiryModal) {
+      setErrorMsg('');
+      setSubmittedRef(null);
+      if (profile) {
+        setFullName((prev) => prev || profile.displayName || '');
+        setEmail((prev) => prev || profile.email || '');
+        setPhone((prev) => prev || profile.phone || '');
+      }
+      setGoalNote(
+        inquiryModal.subjectLabel
+          ? `Interested in: ${inquiryModal.subjectLabel}`
+          : profile?.preferredGoal
+          ? `Interested in: ${profile.preferredGoal}`
+          : ''
+      );
+    }
+  }, [inquiryModal, profile]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && inquiryModal) {
+        closeInquiryModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inquiryModal, closeInquiryModal]);
+
+  if (!inquiryModal) return null;
+
+  const heading =
+    inquiryModal.mode === 'trial'
+      ? 'Request a Trial Visit'
+      : inquiryModal.mode === 'membership'
+      ? 'Membership Inquiry'
+      : 'Send an Inquiry';
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+    const trimmedPhone = phone.trim();
+
+    if (trimmedName.length < 2) {
+      setErrorMsg('Please enter your full name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+    if (trimmedPhone.length < 7) {
+      setErrorMsg('Please enter a valid phone number.');
+      return;
+    }
+
+    setErrorMsg('');
+    setSubmitting(true);
+    const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    try {
+      await setDoc(doc(db, 'enquiries', enquiryId), {
+        enquiryId,
+        name: trimmedName.slice(0, 80),
+        phone: trimmedPhone.slice(0, 24),
+        email: trimmedEmail.slice(0, 160),
+        interest: (inquiryModal.subjectLabel || heading).slice(0, 120),
+        message: goalNote.trim().slice(0, 600),
+        status: 'new',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setSubmittedRef(enquiryId);
+    } catch {
+      setErrorMsg('Unable to submit your enquiry right now. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#090909]/85 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="inquiry-modal-title"
+      onClick={closeInquiryModal}
+    >
+      <div
+        className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#171717] p-6 sm:p-8 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#303030] pb-4">
+          <div>
+            <p className="text-xs font-semibold tracking-wider uppercase text-[#E32636]">
+              GYM REVOLUTION Front Desk
+            </p>
+            <h2
+              id="inquiry-modal-title"
+              className="text-2xl font-display font-bold uppercase text-[#FFFFFF] mt-1"
+            >
+              {heading}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={closeInquiryModal}
+            aria-label="Close dialog"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#303030] text-[#B8B8B8] hover:bg-[#090909] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {submittedRef ? (
+          <div className="py-6 space-y-4">
+            <div className="flex items-start gap-3 rounded-lg border border-[#E32636] bg-[#090909] p-4">
+              <CheckCircle2 className="w-5 h-5 text-[#E32636] shrink-0 mt-0.5" />
+              <div className="text-sm text-[#B8B8B8] space-y-1">
+                <p className="font-semibold uppercase tracking-wide text-[#FFFFFF]">
+                  Enquiry logged ({submittedRef})
+                </p>
+                <p>
+                  Thank you, {fullName}. Your enquiry has been sent to the GYM REVOLUTION front
+                  desk team. We will contact you shortly.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={closeInquiryModal}
+                className="px-5 py-2.5 rounded-lg bg-[#E32636] text-[#FFFFFF] text-xs font-semibold uppercase tracking-wide hover:bg-[#B91C2B] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+            {inquiryModal.subjectLabel && (
+              <div className="rounded-lg border border-[#303030] bg-[#090909] px-3.5 py-2.5 text-xs text-[#B8B8B8]">
+                Selected Topic:{' '}
+                <span className="font-semibold text-[#FFFFFF]">{inquiryModal.subjectLabel}</span>
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="modal-name" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                Full Name
+              </label>
+              <input
+                id="modal-name"
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Your full name"
+                className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="modal-email" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                  Email Address
+                </label>
+                <input
+                  id="modal-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
+                />
+              </div>
+              <div>
+                <label htmlFor="modal-phone" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                  Phone Number
+                </label>
+                <input
+                  id="modal-phone"
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 00000 00000"
+                  className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="modal-notes" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                Training Goals / Preferred Visit Window
+              </label>
+              <textarea
+                id="modal-notes"
+                rows={3}
+                value={goalNote}
+                onChange={(e) => setGoalNote(e.target.value)}
+                placeholder="Share what you would like to focus on or your preferred time to visit."
+                className="w-full rounded-lg border border-[#303030] bg-[#090909] p-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
+              />
+            </div>
+
+            {errorMsg && (
+              <p role="alert" className="text-xs font-semibold text-[#E32636]">
+                {errorMsg}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={closeInquiryModal}
+                className="px-4 py-2.5 rounded-lg border border-[#303030] text-xs font-semibold uppercase tracking-wide text-[#B8B8B8] hover:text-[#FFFFFF] hover:border-[#FFFFFF] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-lg bg-[#E32636] text-xs font-semibold uppercase tracking-wide text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? 'Submitting...' : 'Submit Enquiry'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

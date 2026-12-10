@@ -1,0 +1,2342 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  Award,
+  BellRing,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Edit3,
+  ExternalLink,
+  FileEdit,
+  History,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { MEMBERSHIP_PLANS } from '../../../../data/membershipData';
+import {
+  calculateRenewalWindowClient,
+  computeDaysRemainingClient,
+  DEFAULT_GYM_TIMEZONE,
+  evaluateEffectiveMembershipStatus,
+  formatMembershipStatusLabel,
+  getMembershipStatusBadgeClass,
+  inferPlanDurationDaysClient,
+  MembershipLifecycleStateResponse,
+} from '../../../../lib/membershipLifecycleService';
+import {
+  ManagedMembershipPlan,
+  MembershipLifecycleStatus,
+  MembershipOrder,
+} from '../../../../types/platform';
+import { formatInr, MemberDirectoryRow, StaffPortalSharedProps } from '../../types/staffPortal';
+
+interface StaffMembershipsSectionProps extends StaffPortalSharedProps {
+  onSavePlan: (plan: ManagedMembershipPlan) => Promise<void>;
+  lifecycleState?: MembershipLifecycleStateResponse | null;
+  onRunExpirySweep?: () => Promise<void>;
+  onSaveLifecycleConfig?: (input: {
+    timezone: string;
+    expiringSoonDays: number;
+    reminderIntervalsDays: number[];
+  }) => Promise<void>;
+  onAdjustMembership?: (input: {
+    uid: string;
+    memberName?: string;
+    action: 'suspend' | 'cancel' | 'reinstate' | 'extend' | 'manual_correct' | 'activate';
+    reason?: string;
+    startDateIso?: string;
+    expiryDateIso?: string;
+    extendDays?: number;
+    planId?: string;
+    planName?: string;
+    durationLabel?: string;
+    priceDisplay?: string;
+    durationDays?: number;
+  }) => Promise<void>;
+  onRecordPayment?: (orderInput: {
+    uid: string;
+    memberName: string;
+    memberContact?: string;
+    planId: string;
+    planName: string;
+    durationLabel: string;
+    priceDisplay: string;
+    amountInr: number;
+    paymentMethod: 'upi' | 'card_gateway' | 'front_desk';
+    status: 'verified' | 'pending_verification';
+    renewMembership?: boolean;
+    startDateIso?: string;
+    expiryDateIso?: string;
+  }) => Promise<{ success: boolean; orderId?: string; error?: string }>;
+  onVerifyOrder?: (order: MembershipOrder, decision: 'verified' | 'cancelled') => Promise<void>;
+  onOpenMemberProfile?: (memberUid: string) => void;
+}
+
+type DurationPreset = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom';
+
+const DURATION_PRESETS: Array<{
+  id: DurationPreset;
+  label: string;
+  defaultDurationLabel: string;
+  days: number;
+}> = [
+  { id: 'monthly', label: 'Monthly (30 Days)', defaultDurationLabel: '1 Month', days: 30 },
+  { id: 'quarterly', label: 'Quarterly (90 Days)', defaultDurationLabel: 'Quarterly (3 Months)', days: 90 },
+  { id: 'half_yearly', label: 'Half-Yearly (180 Days)', defaultDurationLabel: 'Half-Yearly (6 Months)', days: 180 },
+  { id: 'yearly', label: 'Yearly (365 Days)', defaultDurationLabel: '12 Months (Yearly)', days: 365 },
+  { id: 'custom', label: 'Custom Duration', defaultDurationLabel: '', days: 30 },
+];
+
+type MemberFilterTab =
+  | 'all'
+  | 'active'
+  | 'expiring_soon'
+  | 'expired'
+  | 'pending_verification'
+  | 'suspended'
+  | 'inactive';
+
+function inferPresetFromPlan(durationLabel: string, durationDays?: number): DurationPreset {
+  const days = durationDays || inferPlanDurationDaysClient('', durationLabel);
+  const lower = durationLabel.toLowerCase();
+  if (days === 30 || (lower.includes('1 month') && !lower.includes('12'))) return 'monthly';
+  if (days === 90 || lower.includes('quarter') || lower.includes('3 month')) return 'quarterly';
+  if (days === 180 || lower.includes('half') || lower.includes('6 month')) return 'half_yearly';
+  if (days === 365 || lower.includes('12 month') || lower.includes('year') || lower.includes('365')) {
+    return 'yearly';
+  }
+  return 'custom';
+}
+
+export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = ({
+  staffRole,
+  staffPermissions,
+  members,
+  orders,
+  managedPlans,
+  onSavePlan,
+  onNavigateSection,
+  lifecycleState,
+  onRunExpirySweep,
+  onSaveLifecycleConfig,
+  onAdjustMembership,
+  onRecordPayment,
+  onVerifyOrder,
+  onOpenMemberProfile,
+}) => {
+  // Permission gates
+  const canManageLifecycle = staffPermissions.manageMemberships || staffRole === 'owner';
+  const canCollectOrVerifyPayments =
+    staffPermissions.verifyPayments || staffPermissions.manageMemberships || staffRole === 'owner';
+
+  // Plan modal state
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingExistingPlan, setEditingExistingPlan] = useState(false);
+  const [planId, setPlanId] = useState('');
+  const [tierName, setTierName] = useState('');
+  const [durationPreset, setDurationPreset] = useState<DurationPreset>('monthly');
+  const [durationLabel, setDurationLabel] = useState('1 Month');
+  const [durationDays, setDurationDays] = useState<number>(30);
+  const [amountInr, setAmountInr] = useState<string>('');
+  const [priceDisplay, setPriceDisplay] = useState<string>('');
+  const [category, setCategory] = useState<'individual' | 'group'>('individual');
+  const [description, setDescription] = useState('');
+  const [featuresList, setFeaturesList] = useState<string[]>(['Full gym floor & strength access']);
+  const [newBenefitText, setNewBenefitText] = useState('');
+  const [applicableConditions, setApplicableConditions] = useState('');
+  const [ladiesRestrictedTiming, setLadiesRestrictedTiming] = useState(false);
+  const [restrictedWindowLabel, setRestrictedWindowLabel] = useState(
+    '12:00 PM – 3:00 PM Afternoon Batch'
+  );
+  const [activeFlag, setActiveFlag] = useState(true);
+  const [planError, setPlanError] = useState('');
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planFilter, setPlanFilter] = useState<'all' | 'active' | 'archived'>('all');
+
+  // Automated expiry rules state
+  const [timezoneInput, setTimezoneInput] = useState(
+    lifecycleState?.config?.timezone || DEFAULT_GYM_TIMEZONE
+  );
+  const [expiringSoonDaysInput, setExpiringSoonDaysInput] = useState(
+    lifecycleState?.config?.expiringSoonDays ?? 7
+  );
+  const [reminderDaysInput, setReminderDaysInput] = useState(
+    (lifecycleState?.config?.reminderIntervalsDays || [7, 3, 0]).join(', ')
+  );
+  const [sweepBusy, setSweepBusy] = useState(false);
+  const [configBusy, setConfigBusy] = useState(false);
+
+  // Member subscriptions directory state
+  const [memberSearch, setMemberSearch] = useState('');
+  const [memberFilter, setMemberFilter] = useState<MemberFilterTab>('all');
+
+  // Operations modals state: Assign / Renew, Status (Suspend/Reactivate), Manual Correction
+  const [assignRenewModalOpen, setAssignRenewModalOpen] = useState(false);
+  const [assignRenewMode, setAssignRenewMode] = useState<'assign' | 'renew'>('assign');
+  const [opMemberUid, setOpMemberUid] = useState('');
+  const [opPlanId, setOpPlanId] = useState('');
+  const [opPaymentMode, setOpPaymentMode] = useState<'verified' | 'pending_verification'>('verified');
+  const [opPaymentMethod, setOpPaymentMethod] = useState<'upi' | 'front_desk' | 'card_gateway'>('upi');
+  const [opAmountOverride, setOpAmountOverride] = useState<string>('');
+  const [opStartDate, setOpStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [opBusy, setOpBusy] = useState(false);
+  const [opError, setOpError] = useState('');
+
+  // Suspend / Reactivate modal
+  const [statusModalMember, setStatusModalMember] = useState<MemberDirectoryRow | null>(null);
+  const [statusModalAction, setStatusModalAction] = useState<'suspend' | 'cancel' | 'reinstate'>('suspend');
+  const [statusModalReason, setStatusModalReason] = useState('');
+  const [statusModalBusy, setStatusModalBusy] = useState(false);
+  const [statusModalError, setStatusModalError] = useState('');
+
+  // Manual Correction modal
+  const [correctModalMember, setCorrectModalMember] = useState<MemberDirectoryRow | null>(null);
+  const [correctPlanId, setCorrectPlanId] = useState('');
+  const [correctStartDate, setCorrectStartDate] = useState('');
+  const [correctExpiryDate, setCorrectExpiryDate] = useState('');
+  const [correctReason, setCorrectReason] = useState('');
+  const [correctBusy, setCorrectBusy] = useState(false);
+  const [correctError, setCorrectError] = useState('');
+
+  useEffect(() => {
+    if (!lifecycleState?.config) return;
+    setTimezoneInput(lifecycleState.config.timezone);
+    setExpiringSoonDaysInput(lifecycleState.config.expiringSoonDays);
+    setReminderDaysInput(lifecycleState.config.reminderIntervalsDays.join(', '));
+  }, [lifecycleState?.config]);
+
+  // Merge Firestore managed plans over default MEMBERSHIP_PLANS
+  const defaultAsManaged: ManagedMembershipPlan[] = useMemo(
+    () =>
+      MEMBERSHIP_PLANS.map((p) => ({
+        planId: p.id,
+        tierName: p.tierName,
+        durationLabel: p.durationLabel,
+        durationDays: p.id === 'plan-monthly' ? 30 : 365,
+        priceDisplay: p.priceDisplay,
+        amountInr: p.amountInr,
+        category: p.category,
+        description: p.description,
+        features: p.features,
+        applicableConditions: p.availabilityNote || '',
+        ladiesRestrictedTiming: p.id === 'plan-female-annual',
+        restrictedWindowLabel:
+          p.id === 'plan-female-annual' ? '12:00 PM – 3:00 PM Afternoon Batch' : undefined,
+        active: true,
+      })),
+    []
+  );
+
+  const combinedPlans: ManagedMembershipPlan[] = useMemo(
+    () => [
+      ...managedPlans,
+      ...defaultAsManaged.filter((def) => !managedPlans.some((m) => m.planId === def.planId)),
+    ],
+    [managedPlans, defaultAsManaged]
+  );
+
+  const activeCatalogPlans = useMemo(
+    () => combinedPlans.filter((p) => p.active !== false),
+    [combinedPlans]
+  );
+
+  const filteredPlans = useMemo(() => {
+    if (planFilter === 'active') return combinedPlans.filter((p) => p.active !== false);
+    if (planFilter === 'archived') return combinedPlans.filter((p) => p.active === false);
+    return combinedPlans;
+  }, [combinedPlans, planFilter]);
+
+  // Authoritative server membership state map
+  const serverMembershipMap = useMemo(() => {
+    const map = new Map<string, Record<string, any>>();
+    (lifecycleState?.memberships || []).forEach((rec) => {
+      if (rec && rec.uid) map.set(String(rec.uid), rec);
+    });
+    return map;
+  }, [lifecycleState?.memberships]);
+
+  // Enrich each member with authoritative backend status + payment summary
+  const enrichedMembers = useMemo(() => {
+    const tz = lifecycleState?.config?.timezone || DEFAULT_GYM_TIMEZONE;
+    const expiringThreshold = lifecycleState?.config?.expiringSoonDays ?? 7;
+
+    return members.map((m) => {
+      const srv = serverMembershipMap.get(m.uid);
+      const rawStatus = (srv?.status || m.membershipStatus) as MembershipLifecycleStatus;
+      const startDateIso = (srv?.startDateIso || m.startDateIso || '') as string;
+      const expiryDateIso = (srv?.expiryDateIso || m.expiryDateIso || '') as string;
+      const expiryAtMs =
+        typeof srv?.expiryAtMs === 'number' ? srv.expiryAtMs : m.expiryAtMs;
+
+      const authoritativeStatus = evaluateEffectiveMembershipStatus({
+        rawStatus,
+        expiryDateIso: expiryDateIso || undefined,
+        expiryAtMs,
+        timezone: (srv?.timezone || m.timezone || tz) as string,
+        expiringSoonDays: expiringThreshold,
+      });
+
+      const daysRemaining = expiryDateIso
+        ? computeDaysRemainingClient(expiryDateIso, (srv?.timezone || m.timezone || tz) as string)
+        : null;
+
+      const memberOrders = [...orders.filter((o) => o.uid === m.uid)].sort(
+        (a, b) => new Date(b.createdAtIso).getTime() - new Date(a.createdAtIso).getTime()
+      );
+      const pendingOrder = memberOrders.find((o) => o.status === 'pending_verification') || null;
+      const latestVerifiedOrder = memberOrders.find((o) => o.status === 'verified') || null;
+      const latestOrder = memberOrders[0] || null;
+
+      let paymentStatusLabel = 'Unpaid / No Order';
+      let paymentTone: 'paid' | 'pending' | 'due' = 'due';
+      let paymentDetail = 'No payment recorded';
+
+      if (pendingOrder) {
+        paymentStatusLabel = 'Pending Verification';
+        paymentTone = 'pending';
+        paymentDetail = `${formatInr(pendingOrder.amountInr)} · ${pendingOrder.paymentMethod
+          .replace('_', ' ')
+          .toUpperCase()}`;
+      } else if (latestVerifiedOrder) {
+        paymentStatusLabel = 'Paid & Verified';
+        paymentTone = 'paid';
+        paymentDetail = `${formatInr(latestVerifiedOrder.amountInr)} · ${latestVerifiedOrder.paymentMethod
+          .replace('_', ' ')
+          .toUpperCase()}`;
+      } else if (latestOrder) {
+        paymentStatusLabel = latestOrder.status.replace('_', ' ');
+        paymentTone = 'due';
+        paymentDetail = `${formatInr(latestOrder.amountInr)}`;
+      } else if (authoritativeStatus === 'active' || authoritativeStatus === 'expiring_soon') {
+        paymentStatusLabel = 'Verified Pass';
+        paymentTone = 'paid';
+        paymentDetail = m.priceDisplay ? `${m.priceDisplay}` : 'Active pass';
+      } else if (authoritativeStatus === 'pending_verification') {
+        paymentStatusLabel = 'Awaiting Payment';
+        paymentTone = 'pending';
+        paymentDetail = 'Pending checkout confirmation';
+      }
+
+      return {
+        member: {
+          ...m,
+          membershipStatus: authoritativeStatus,
+          startDateIso: startDateIso || m.startDateIso,
+          expiryDateIso: expiryDateIso || m.expiryDateIso,
+          expiryAtMs,
+          planId: (srv?.planId || m.planId) as string,
+          planName: (srv?.planName || m.planName) as string,
+          durationLabel: (srv?.durationLabel || m.durationLabel) as string,
+          priceDisplay: (srv?.priceDisplay || m.priceDisplay) as string,
+        },
+        authoritativeStatus,
+        daysRemaining,
+        pendingOrder,
+        latestOrder,
+        paymentStatusLabel,
+        paymentTone,
+        paymentDetail,
+      };
+    });
+  }, [members, orders, serverMembershipMap, lifecycleState?.config]);
+
+  // Section 1 KPI Counts from real database information
+  const overviewStats = useMemo(() => {
+    const activeCount = enrichedMembers.filter(
+      (r) => r.authoritativeStatus === 'active' || r.authoritativeStatus === 'expiring_soon'
+    ).length;
+    const expiringCount = enrichedMembers.filter(
+      (r) =>
+        r.authoritativeStatus === 'expiring_soon' ||
+        (r.authoritativeStatus === 'active' &&
+          r.daysRemaining !== null &&
+          r.daysRemaining >= 0 &&
+          r.daysRemaining <= (lifecycleState?.config?.expiringSoonDays ?? 7))
+    ).length;
+    const expiredCount = enrichedMembers.filter(
+      (r) => r.authoritativeStatus === 'expired'
+    ).length;
+    const pendingOrdersCount = orders.filter((o) => o.status === 'pending_verification').length;
+    const pendingMembershipCount = enrichedMembers.filter(
+      (r) => r.authoritativeStatus === 'pending_verification' || Boolean(r.pendingOrder)
+    ).length;
+    const suspendedCount = enrichedMembers.filter(
+      (r) => r.authoritativeStatus === 'suspended' || r.authoritativeStatus === 'cancelled'
+    ).length;
+    const inactiveCount = enrichedMembers.filter(
+      (r) => r.authoritativeStatus === 'inactive'
+    ).length;
+
+    // Count renewals: history renewal events + members with >=2 verified orders
+    const verifiedOrdersByUid = new Map<string, number>();
+    orders.forEach((o) => {
+      if (o.status === 'verified') {
+        verifiedOrdersByUid.set(o.uid, (verifiedOrdersByUid.get(o.uid) || 0) + 1);
+      }
+    });
+    const repeatRenewalsFromOrders = Array.from(verifiedOrdersByUid.values()).reduce(
+      (sum, cnt) => sum + Math.max(0, cnt - 1),
+      0
+    );
+    const historyRenewalCount = (lifecycleState?.history || []).filter(
+      (h) => h.event === 'renewed'
+    ).length;
+    const renewalsCount = Math.max(historyRenewalCount, repeatRenewalsFromOrders);
+
+    return {
+      activeCount,
+      expiringCount,
+      expiredCount,
+      pendingMembershipCount,
+      pendingOrdersCount,
+      renewalsCount,
+      suspendedCount,
+      inactiveCount,
+    };
+  }, [enrichedMembers, orders, lifecycleState?.history, lifecycleState?.config?.expiringSoonDays]);
+
+  // Filtered member memberships list
+  const filteredMemberRows = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    return enrichedMembers
+      .filter((row) => {
+        const m = row.member;
+        const matchesSearch =
+          !q ||
+          m.displayName.toLowerCase().includes(q) ||
+          m.phone.toLowerCase().includes(q) ||
+          m.email.toLowerCase().includes(q) ||
+          m.uid.toLowerCase().includes(q) ||
+          m.planName.toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+
+        if (memberFilter === 'active') {
+          return row.authoritativeStatus === 'active' || row.authoritativeStatus === 'expiring_soon';
+        }
+        if (memberFilter === 'expiring_soon') {
+          return row.authoritativeStatus === 'expiring_soon';
+        }
+        if (memberFilter === 'expired') {
+          return row.authoritativeStatus === 'expired';
+        }
+        if (memberFilter === 'pending_verification') {
+          return row.authoritativeStatus === 'pending_verification' || Boolean(row.pendingOrder);
+        }
+        if (memberFilter === 'suspended') {
+          return row.authoritativeStatus === 'suspended' || row.authoritativeStatus === 'cancelled';
+        }
+        if (memberFilter === 'inactive') {
+          return row.authoritativeStatus === 'inactive';
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const rank = (s: MembershipLifecycleStatus) => {
+          if (s === 'expiring_soon') return 0;
+          if (s === 'pending_verification') return 1;
+          if (s === 'expired') return 2;
+          if (s === 'active') return 3;
+          if (s === 'suspended') return 4;
+          return 5;
+        };
+        return rank(a.authoritativeStatus) - rank(b.authoritativeStatus);
+      });
+  }, [enrichedMembers, memberSearch, memberFilter]);
+
+  // Plan modal helpers
+  const openCreatePlanModal = () => {
+    setEditingExistingPlan(false);
+    setPlanId(`plan_${Date.now().toString(36)}`);
+    setTierName('');
+    setDurationPreset('monthly');
+    setDurationLabel('1 Month');
+    setDurationDays(30);
+    setAmountInr('');
+    setPriceDisplay('');
+    setCategory('individual');
+    setDescription('');
+    setFeaturesList(['Full gym floor & free weights access', 'General floor coach guidance']);
+    setNewBenefitText('');
+    setApplicableConditions('');
+    setLadiesRestrictedTiming(false);
+    setRestrictedWindowLabel('12:00 PM – 3:00 PM Afternoon Batch');
+    setActiveFlag(true);
+    setPlanError('');
+    setPlanModalOpen(true);
+  };
+
+  const openEditPlanModal = (plan: ManagedMembershipPlan) => {
+    const inferredDays =
+      plan.durationDays || inferPlanDurationDaysClient(plan.planId, plan.durationLabel);
+    setEditingExistingPlan(true);
+    setPlanId(plan.planId);
+    setTierName(plan.tierName);
+    setDurationPreset(inferPresetFromPlan(plan.durationLabel, plan.durationDays));
+    setDurationLabel(plan.durationLabel);
+    setDurationDays(inferredDays);
+    setAmountInr(String(plan.amountInr ?? ''));
+    setPriceDisplay(plan.priceDisplay || formatInr(plan.amountInr || 0));
+    setCategory(plan.category);
+    setDescription(plan.description || '');
+    setFeaturesList(
+      plan.features && plan.features.length > 0 ? [...plan.features] : ['Full gym floor access']
+    );
+    setNewBenefitText('');
+    setApplicableConditions(plan.applicableConditions || '');
+    setLadiesRestrictedTiming(plan.ladiesRestrictedTiming);
+    setRestrictedWindowLabel(plan.restrictedWindowLabel || '12:00 PM – 3:00 PM Afternoon Batch');
+    setActiveFlag(plan.active);
+    setPlanError('');
+    setPlanModalOpen(true);
+  };
+
+  const handleDurationPresetChange = (presetId: DurationPreset) => {
+    setDurationPreset(presetId);
+    const preset = DURATION_PRESETS.find((p) => p.id === presetId);
+    if (preset && presetId !== 'custom') {
+      setDurationLabel(preset.defaultDurationLabel);
+      setDurationDays(preset.days);
+    }
+  };
+
+  const handleAddBenefit = () => {
+    const trimmed = newBenefitText.trim();
+    if (!trimmed) return;
+    if (featuresList.length >= 20) {
+      setPlanError('Maximum 20 included benefits per plan.');
+      return;
+    }
+    setFeaturesList((prev) => [...prev, trimmed]);
+    setNewBenefitText('');
+    setPlanError('');
+  };
+
+  const handlePlanSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericPrice = Number(amountInr);
+    if (!tierName.trim()) {
+      setPlanError('Plan name is required.');
+      return;
+    }
+    if (!durationLabel.trim()) {
+      setPlanError('Duration label is required.');
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 0 || amountInr.trim() === '') {
+      setPlanError('Enter a valid non-negative INR price for this plan.');
+      return;
+    }
+    if (!Number.isFinite(durationDays) || durationDays < 1 || durationDays > 3650) {
+      setPlanError('Duration days must be between 1 and 3,650 days.');
+      return;
+    }
+
+    setPlanError('');
+    setSavingPlan(true);
+    try {
+      await onSavePlan({
+        planId: planId.trim(),
+        tierName: tierName.trim(),
+        durationLabel: durationLabel.trim(),
+        durationDays: Math.floor(durationDays),
+        priceDisplay: priceDisplay.trim() || formatInr(numericPrice),
+        amountInr: numericPrice,
+        category,
+        description: description.trim() || 'Club membership tier.',
+        features:
+          featuresList.length > 0 ? featuresList : ['Full gym floor access', 'Floor guidance included'],
+        applicableConditions: applicableConditions.trim() || undefined,
+        ladiesRestrictedTiming,
+        restrictedWindowLabel: ladiesRestrictedTiming ? restrictedWindowLabel.trim() : undefined,
+        active: activeFlag,
+      });
+      setPlanModalOpen(false);
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleTogglePlanActive = async (plan: ManagedMembershipPlan) => {
+    await onSavePlan({
+      ...plan,
+      active: !plan.active,
+    });
+  };
+
+  // Assign / Renew helpers
+  const openAssignRenewModal = (mode: 'assign' | 'renew', preselectUid?: string) => {
+    const defaultMember =
+      (preselectUid && members.find((m) => m.uid === preselectUid)) ||
+      (mode === 'renew'
+        ? enrichedMembers.find(
+            (r) =>
+              r.authoritativeStatus === 'expiring_soon' || r.authoritativeStatus === 'expired'
+          )?.member
+        : enrichedMembers.find((r) => r.authoritativeStatus === 'inactive')?.member) ||
+      members[0];
+
+    const defaultPlan =
+      (defaultMember &&
+        activeCatalogPlans.find((p) => p.planId === defaultMember.planId)) ||
+      activeCatalogPlans[0] ||
+      combinedPlans[0];
+
+    setAssignRenewMode(mode);
+    setOpMemberUid(defaultMember?.uid || '');
+    setOpPlanId(defaultPlan?.planId || '');
+    setOpPaymentMode('verified');
+    setOpPaymentMethod('upi');
+    setOpAmountOverride(defaultPlan ? String(defaultPlan.amountInr) : '');
+    setOpStartDate(new Date().toISOString().slice(0, 10));
+    setOpError('');
+    setAssignRenewModalOpen(true);
+  };
+
+  const selectedOpMemberRow = useMemo(
+    () => enrichedMembers.find((r) => r.member.uid === opMemberUid) || null,
+    [enrichedMembers, opMemberUid]
+  );
+
+  const selectedOpPlan = useMemo(
+    () => combinedPlans.find((p) => p.planId === opPlanId) || null,
+    [combinedPlans, opPlanId]
+  );
+
+  const previewWindow = useMemo(() => {
+    if (!selectedOpPlan) return null;
+    if (assignRenewMode === 'renew' && selectedOpMemberRow) {
+      return calculateRenewalWindowClient({
+        currentStatus: selectedOpMemberRow.authoritativeStatus,
+        currentStartDateIso: selectedOpMemberRow.member.startDateIso,
+        currentExpiryDateIso: selectedOpMemberRow.member.expiryDateIso,
+        currentExpiryAtMs: selectedOpMemberRow.member.expiryAtMs,
+        planId: selectedOpPlan.planId,
+        durationLabel: selectedOpPlan.durationLabel,
+        durationDays: selectedOpPlan.durationDays,
+        timezone: lifecycleState?.config?.timezone || DEFAULT_GYM_TIMEZONE,
+      });
+    }
+    const baseMs = opStartDate ? new Date(opStartDate).getTime() : Date.now();
+    const days = inferPlanDurationDaysClient(
+      selectedOpPlan.planId,
+      selectedOpPlan.durationLabel,
+      selectedOpPlan.durationDays
+    );
+    const startIso = opStartDate || new Date().toISOString().slice(0, 10);
+    const expiryIso = new Date((Number.isFinite(baseMs) ? baseMs : Date.now()) + days * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    return {
+      startDateIso: startIso,
+      expiryDateIso: expiryIso,
+      preservedRemainingDays: false,
+    };
+  }, [
+    selectedOpPlan,
+    assignRenewMode,
+    selectedOpMemberRow,
+    opStartDate,
+    lifecycleState?.config?.timezone,
+  ]);
+
+  const handleAssignRenewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRecordPayment || !selectedOpMemberRow || !selectedOpPlan) {
+      setOpError('Select both a member and an active membership plan.');
+      return;
+    }
+    const parsedAmount =
+      opAmountOverride.trim() !== '' ? Number(opAmountOverride) : selectedOpPlan.amountInr;
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      setOpError('Enter a valid non-negative INR payment amount.');
+      return;
+    }
+
+    setOpError('');
+    setOpBusy(true);
+    try {
+      const res = await onRecordPayment({
+        uid: selectedOpMemberRow.member.uid,
+        memberName: selectedOpMemberRow.member.displayName,
+        memberContact:
+          selectedOpMemberRow.member.phone || selectedOpMemberRow.member.email || undefined,
+        planId: selectedOpPlan.planId,
+        planName: selectedOpPlan.tierName,
+        durationLabel: selectedOpPlan.durationLabel,
+        priceDisplay:
+          parsedAmount === selectedOpPlan.amountInr
+            ? selectedOpPlan.priceDisplay
+            : formatInr(parsedAmount),
+        amountInr: parsedAmount,
+        paymentMethod: opPaymentMethod,
+        status: opPaymentMode,
+        renewMembership: opPaymentMode === 'verified',
+        startDateIso: previewWindow?.startDateIso,
+        expiryDateIso: previewWindow?.expiryDateIso,
+      });
+      if (res.success) {
+        setAssignRenewModalOpen(false);
+      } else {
+        setOpError(res.error || 'Unable to process membership payment order.');
+      }
+    } finally {
+      setOpBusy(false);
+    }
+  };
+
+  // Suspend / Reactivate helpers
+  const openStatusModal = (
+    member: MemberDirectoryRow,
+    action: 'suspend' | 'cancel' | 'reinstate'
+  ) => {
+    setStatusModalMember(member);
+    setStatusModalAction(action);
+    setStatusModalReason('');
+    setStatusModalError('');
+  };
+
+  const handleStatusModalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAdjustMembership || !statusModalMember) return;
+    if (!statusModalReason.trim()) {
+      setStatusModalError('An audit reason is required before changing membership status.');
+      return;
+    }
+    setStatusModalBusy(true);
+    setStatusModalError('');
+    try {
+      await onAdjustMembership({
+        uid: statusModalMember.uid,
+        memberName: statusModalMember.displayName,
+        action: statusModalAction,
+        reason: statusModalReason.trim(),
+      });
+      setStatusModalMember(null);
+    } finally {
+      setStatusModalBusy(false);
+    }
+  };
+
+  // Manual correction helpers
+  const openCorrectModal = (member: MemberDirectoryRow) => {
+    setCorrectModalMember(member);
+    setCorrectPlanId(member.planId || combinedPlans[0]?.planId || 'plan-annual');
+    setCorrectStartDate(member.startDateIso || new Date().toISOString().slice(0, 10));
+    setCorrectExpiryDate(member.expiryDateIso || new Date().toISOString().slice(0, 10));
+    setCorrectReason('');
+    setCorrectError('');
+  };
+
+  const handleCorrectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAdjustMembership || !correctModalMember) return;
+    if (!correctReason.trim()) {
+      setCorrectError('Mandatory audit reason is required for manual membership corrections.');
+      return;
+    }
+    if (!correctExpiryDate) {
+      setCorrectError('Valid expiry date is required.');
+      return;
+    }
+    const chosenPlan = combinedPlans.find((p) => p.planId === correctPlanId);
+    setCorrectBusy(true);
+    setCorrectError('');
+    try {
+      await onAdjustMembership({
+        uid: correctModalMember.uid,
+        memberName: correctModalMember.displayName,
+        action: 'manual_correct',
+        reason: correctReason.trim(),
+        planId: chosenPlan?.planId || correctPlanId,
+        planName: chosenPlan?.tierName || correctModalMember.planName,
+        durationLabel: chosenPlan?.durationLabel,
+        priceDisplay: chosenPlan?.priceDisplay,
+        durationDays: chosenPlan?.durationDays,
+        startDateIso: correctStartDate || undefined,
+        expiryDateIso: correctExpiryDate,
+      });
+      setCorrectModalMember(null);
+    } finally {
+      setCorrectBusy(false);
+    }
+  };
+
+  const handleSaveRulesSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveLifecycleConfig) return;
+    const intervals = reminderDaysInput
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 60);
+    setConfigBusy(true);
+    try {
+      await onSaveLifecycleConfig({
+        timezone: timezoneInput,
+        expiringSoonDays: Math.max(1, Math.min(30, Number(expiringSoonDaysInput) || 7)),
+        reminderIntervalsDays: intervals.length > 0 ? intervals : [7, 3, 0],
+      });
+    } finally {
+      setConfigBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header + Quick Primary Operations */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
+            <Award className="h-5 w-5 text-[#EF3340]" />
+            <span>Membership Management</span>
+          </h2>
+          <p className="text-xs text-[#8E8E8E] mt-0.5">
+            Central control for plans, subscriptions, payment-verified renewals, automated expiry &amp; audit corrections.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canCollectOrVerifyPayments && onRecordPayment && (
+            <>
+              <button
+                type="button"
+                onClick={() => openAssignRenewModal('assign')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer"
+              >
+                <UserPlus className="h-3.5 w-3.5 text-[#EF3340]" />
+                <span>Assign Plan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openAssignRenewModal('renew')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#103223] cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Renew Membership</span>
+              </button>
+            </>
+          )}
+
+          {canManageLifecycle && onRunExpirySweep && (
+            <button
+              type="button"
+              disabled={sweepBusy}
+              onClick={async () => {
+                setSweepBusy(true);
+                try {
+                  await onRunExpirySweep();
+                } finally {
+                  setSweepBusy(false);
+                }
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 text-[#EF3340] ${sweepBusy ? 'animate-spin' : ''}`} />
+              <span>{sweepBusy ? 'Checking...' : 'Run Expiry Check'}</span>
+            </button>
+          )}
+
+          {canManageLifecycle && (
+            <button
+              type="button"
+              onClick={openCreatePlanModal}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Create Plan</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* SECTION 1: MEMBERSHIP OVERVIEW */}
+      <section aria-labelledby="membership-overview-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3
+            id="membership-overview-heading"
+            className="text-xs font-bold uppercase tracking-widest text-[#A3A3A3]"
+          >
+            Section 1 &middot; Membership Overview
+          </h3>
+          {lifecycleState?.lastSweepAtIso && (
+            <span className="rounded border border-[#262626] bg-[#111111] px-2.5 py-1 font-mono text-[10px] text-[#9E9E9E]">
+              Backend Sync: {new Date(lifecycleState.lastSweepAtIso).toLocaleTimeString()} ({timezoneInput})
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <button
+            type="button"
+            onClick={() => setMemberFilter('active')}
+            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+              memberFilter === 'active'
+                ? 'border-[#10B981] bg-[#0B2218]/60'
+                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+            }`}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+              Active Memberships
+            </p>
+            <p className="mt-1 font-display text-3xl font-bold text-[#10B981] tabular-nums">
+              {overviewStats.activeCount}
+            </p>
+            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+              Includes {overviewStats.expiringCount} expiring soon
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMemberFilter('expiring_soon')}
+            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+              memberFilter === 'expiring_soon'
+                ? 'border-[#F59E0B] bg-[#2D1A06]/60'
+                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+            }`}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+              Expiring Memberships
+            </p>
+            <p className="mt-1 font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
+              {overviewStats.expiringCount}
+            </p>
+            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+              Within {lifecycleState?.config?.expiringSoonDays ?? 7}-day window
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMemberFilter('expired')}
+            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+              memberFilter === 'expired'
+                ? 'border-[#EF3340] bg-[#1C0A0C]/70'
+                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+            }`}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+              Expired Memberships
+            </p>
+            <p className="mt-1 font-display text-3xl font-bold text-[#FCA5A5] tabular-nums">
+              {overviewStats.expiredCount}
+            </p>
+            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+              {overviewStats.inactiveCount} inactive / {overviewStats.suspendedCount} suspended
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMemberFilter('pending_verification')}
+            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+              memberFilter === 'pending_verification'
+                ? 'border-[#FCD34D] bg-[#211808]/70'
+                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+            }`}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+              Pending Memberships
+            </p>
+            <p className="mt-1 font-display text-3xl font-bold text-[#FCD34D] tabular-nums">
+              {overviewStats.pendingMembershipCount}
+            </p>
+            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+              {overviewStats.pendingOrdersCount} pending order(s)
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSection('payments')}
+            className="text-left rounded-xl border border-[#242424] bg-[#111111] hover:border-[#343434] p-4 transition-colors cursor-pointer"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+              Membership Renewals
+            </p>
+            <p className="mt-1 font-display text-3xl font-bold text-white tabular-nums">
+              {overviewStats.renewalsCount}
+            </p>
+            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+              Verified renewals recorded
+            </p>
+          </button>
+        </div>
+      </section>
+
+      {/* SECTION 2: MEMBERSHIP PLANS */}
+      <section aria-labelledby="membership-plans-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3
+              id="membership-plans-heading"
+              className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
+            >
+              <Award className="h-4 w-4 text-[#EF3340]" />
+              <span>Section 2 &middot; Membership Plans Catalog</span>
+            </h3>
+            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+              Plans referenced by historical memberships or payment orders are archived rather than deleted to keep billing &amp; attendance history intact.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {(['all', 'active', 'archived'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setPlanFilter(tab)}
+                className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
+                  planFilter === tab
+                    ? 'bg-[#E11D2E] text-white'
+                    : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                }`}
+              >
+                {tab === 'all'
+                  ? `All (${combinedPlans.length})`
+                  : tab === 'active'
+                  ? `Active (${activeCatalogPlans.length})`
+                  : `Archived (${combinedPlans.length - activeCatalogPlans.length})`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Ladies-Only Policy Callout */}
+        <div className="rounded-lg border border-[#451417] bg-[#17090A] px-4 py-3 flex items-start gap-3 text-xs">
+          <Clock className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold uppercase tracking-wider text-white">
+              Plan Restrictions &amp; Ladies-Only Afternoon Policy
+            </p>
+            <p className="text-[#D4B8BA] mt-0.5">
+              Applicable conditions and Ladies-Only afternoon window (12:00 PM – 3:00 PM) rules display across checkout and access validation without deleting historical tier references.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredPlans.map((plan) => {
+            const subscriberCount = members.filter(
+              (m) => m.planId === plan.planId || m.planName === plan.tierName
+            ).length;
+            const orderHistoryCount = orders.filter(
+              (o) => o.planId === plan.planId
+            ).length;
+            const isReferenced = subscriberCount > 0 || orderHistoryCount > 0;
+
+            return (
+              <div
+                key={plan.planId}
+                className={`rounded-xl border p-5 flex flex-col justify-between space-y-4 ${
+                  plan.active
+                    ? 'border-[#262626] bg-[#0D0D0D]'
+                    : 'border-[#222222] bg-[#080808] opacity-75'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                        {plan.category} &middot; {plan.durationLabel}
+                        {plan.durationDays ? ` (${plan.durationDays}d)` : ''}
+                      </span>
+                      <h4 className="font-display text-lg font-bold uppercase text-white mt-0.5">
+                        {plan.tierName}
+                      </h4>
+                    </div>
+                    <span
+                      className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        plan.active
+                          ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                          : 'border-[#333333] bg-[#1A1A1A] text-[#9E9E9E]'
+                      }`}
+                    >
+                      {plan.active ? 'Active' : 'Archived'}
+                    </span>
+                  </div>
+
+                  <p className="font-display text-2xl font-bold text-white tabular-nums">
+                    {plan.priceDisplay}
+                  </p>
+
+                  {plan.description && (
+                    <p className="text-xs text-[#A3A3A3] line-clamp-2">{plan.description}</p>
+                  )}
+
+                  {Array.isArray(plan.features) && plan.features.length > 0 && (
+                    <ul className="space-y-1 text-[11px] text-[#D4D4D4] border-t border-[#1D1D1D] pt-2.5">
+                      {plan.features.slice(0, 4).map((feat, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981] shrink-0 mt-0.5" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                      {plan.features.length > 4 && (
+                        <li className="text-[10px] text-[#8E8E8E] pl-5">
+                          +{plan.features.length - 4} more benefit(s)
+                        </li>
+                      )}
+                    </ul>
+                  )}
+
+                  {(plan.applicableConditions || plan.ladiesRestrictedTiming) && (
+                    <div className="rounded-md border border-[#5C1A20] bg-[#210B0D] px-2.5 py-1.5 text-[11px] text-[#FCA5A5] space-y-0.5">
+                      {plan.ladiesRestrictedTiming && (
+                        <p className="flex items-center gap-1.5 font-semibold">
+                          <ShieldAlert className="h-3.5 w-3.5 text-[#EF3340] shrink-0" />
+                          <span>
+                            {plan.restrictedWindowLabel || '12:00 PM – 3:00 PM Restricted Batch'}
+                          </span>
+                        </p>
+                      )}
+                      {plan.applicableConditions && (
+                        <p className="text-[#F8C8CC]">{plan.applicableConditions}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-[#1E1E1E] pt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="text-[11px] text-[#8E8E8E] tabular-nums">
+                    <strong className="text-white">{subscriberCount}</strong> member(s) &middot;{' '}
+                    <strong className="text-white">{orderHistoryCount}</strong> order(s)
+                    {isReferenced && (
+                      <span className="block text-[10px] text-[#6B7280]">
+                        History protected (archive only)
+                      </span>
+                    )}
+                  </div>
+
+                  {canManageLifecycle && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditPlanModal(plan)}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2C2C2C] bg-[#181818] px-2.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                      >
+                        <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleTogglePlanActive(plan)}
+                        title={
+                          plan.active
+                            ? 'Archive / deactivate plan for new signups while preserving existing history'
+                            : 'Reactivate plan for new signups'
+                        }
+                        className={`inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[11px] font-semibold uppercase cursor-pointer ${
+                          plan.active
+                            ? 'border-[#593D10] bg-[#211808] text-[#FCD34D] hover:bg-[#2F220B]'
+                            : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7] hover:bg-[#103324]'
+                        }`}
+                      >
+                        {plan.active ? (
+                          <>
+                            <Archive className="h-3 w-3" />
+                            <span>Deactivate</span>
+                          </>
+                        ) : (
+                          <>
+                            <PlayCircle className="h-3 w-3" />
+                            <span>Activate</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 3: MEMBER MEMBERSHIPS */}
+      <section aria-labelledby="member-memberships-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3
+              id="member-memberships-heading"
+              className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
+            >
+              <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
+              <span>Section 3 &middot; Member Memberships ({filteredMemberRows.length})</span>
+            </h3>
+            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+              Authoritative subscription validity synced with backend expiry rules and verified payment orders.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+              <input
+                type="search"
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                placeholder="Search member, phone, plan, ID..."
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E11D2E]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('members')}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#262626] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+            >
+              <span>Members Directory</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Chips */}
+        <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
+          {(
+            [
+              { id: 'all', label: `All (${enrichedMembers.length})` },
+              { id: 'active', label: `Active (${overviewStats.activeCount})` },
+              { id: 'expiring_soon', label: `Expiring Soon (${overviewStats.expiringCount})` },
+              { id: 'expired', label: `Expired (${overviewStats.expiredCount})` },
+              { id: 'pending_verification', label: `Pending (${overviewStats.pendingMembershipCount})` },
+              { id: 'suspended', label: `Suspended / Cancelled (${overviewStats.suspendedCount})` },
+              { id: 'inactive', label: `No Plan (${overviewStats.inactiveCount})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setMemberFilter(tab.id)}
+              className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
+                memberFilter === tab.id
+                  ? 'bg-[#E11D2E] text-white'
+                  : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {filteredMemberRows.length === 0 ? (
+          <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
+            No member subscriptions match your current search or filter.
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <th className="py-3 px-4">Member Name</th>
+                  <th className="py-3 px-4">Plan</th>
+                  <th className="py-3 px-4">Start Date</th>
+                  <th className="py-3 px-4">Expiry Date</th>
+                  <th className="py-3 px-4">Membership Status</th>
+                  <th className="py-3 px-4">Payment Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1A1A1A]">
+                {filteredMemberRows.map((row) => {
+                  const {
+                    member,
+                    authoritativeStatus,
+                    daysRemaining,
+                    pendingOrder,
+                    paymentStatusLabel,
+                    paymentTone,
+                    paymentDetail,
+                  } = row;
+                  const isRestricted =
+                    authoritativeStatus === 'suspended' || authoritativeStatus === 'cancelled';
+
+                  return (
+                    <tr key={member.uid} className="hover:bg-[#141414]">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2.5">
+                          <div className="h-8 w-8 rounded-full border border-[#2D2D2D] bg-[#181818] flex items-center justify-center font-bold text-[11px] text-white shrink-0">
+                            {member.displayName.slice(0, 2).toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-white">{member.displayName}</p>
+                            <p className="text-[10px] text-[#8E8E8E]">
+                              {member.phone || member.email || member.uid.slice(0, 10)}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4">
+                        <p className="font-medium text-white">{member.planName}</p>
+                        <p className="text-[10px] text-[#8E8E8E]">
+                          {member.durationLabel || 'Standard Term'}
+                          {member.priceDisplay ? ` · ${member.priceDisplay}` : ''}
+                        </p>
+                      </td>
+
+                      <td className="py-3 px-4 font-mono text-[11px] text-[#D4D4D4] tabular-nums">
+                        {member.startDateIso || '—'}
+                      </td>
+
+                      <td className="py-3 px-4">
+                        <p className="font-mono text-[11px] text-white tabular-nums">
+                          {member.expiryDateIso || '—'}
+                        </p>
+                        {daysRemaining !== null && (
+                          <p
+                            className={`text-[10px] ${
+                              daysRemaining < 0
+                                ? 'text-[#FCA5A5]'
+                                : daysRemaining <= (lifecycleState?.config?.expiringSoonDays ?? 7)
+                                ? 'text-[#FBBF24]'
+                                : 'text-[#8E8E8E]'
+                            }`}
+                          >
+                            {daysRemaining < 0
+                              ? `${Math.abs(daysRemaining)}d overdue`
+                              : daysRemaining === 0
+                              ? 'Expires today'
+                              : `${daysRemaining}d remaining`}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getMembershipStatusBadgeClass(
+                            authoritativeStatus
+                          )}`}
+                        >
+                          {formatMembershipStatusLabel(authoritativeStatus)}
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-4">
+                        <div className="space-y-1">
+                          <span
+                            className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              paymentTone === 'paid'
+                                ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                : paymentTone === 'pending'
+                                ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                                : 'border-[#374151] bg-[#1F2937]/60 text-[#9CA3AF]'
+                            }`}
+                          >
+                            {paymentStatusLabel}
+                          </span>
+                          <p className="text-[10px] text-[#7A7A7A]">{paymentDetail}</p>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {onOpenMemberProfile && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMemberProfile(member.uid)}
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                              title="Open full member profile"
+                            >
+                              <ExternalLink className="h-3 w-3 text-[#EF3340]" />
+                              <span>Profile</span>
+                            </button>
+                          )}
+
+                          {pendingOrder && canCollectOrVerifyPayments && onVerifyOrder && (
+                            <button
+                              type="button"
+                              onClick={() => void onVerifyOrder(pendingOrder, 'verified')}
+                              className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                              title="Confirm pending checkout payment and activate"
+                            >
+                              <ShieldCheck className="h-3 w-3" />
+                              <span>Verify Pay</span>
+                            </button>
+                          )}
+
+                          {canCollectOrVerifyPayments && onRecordPayment && !isRestricted && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAssignRenewModal(
+                                  authoritativeStatus === 'inactive' ? 'assign' : 'renew',
+                                  member.uid
+                                )
+                              }
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#164E35] bg-[#0B2218] px-2.5 text-[10px] font-semibold uppercase text-[#6EE7B7] hover:bg-[#103324] cursor-pointer"
+                              title="Record payment & assign or renew membership"
+                            >
+                              <CreditCard className="h-3 w-3" />
+                              <span>{authoritativeStatus === 'inactive' ? 'Assign' : 'Renew'}</span>
+                            </button>
+                          )}
+
+                          {canManageLifecycle && onAdjustMembership && (
+                            <>
+                              {isRestricted ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openStatusModal(member, 'reinstate')}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#164E35] bg-[#0B2218] px-2 text-[10px] font-semibold uppercase text-[#6EE7B7] hover:bg-[#103324] cursor-pointer"
+                                  title="Reactivate suspended/cancelled membership"
+                                >
+                                  <PlayCircle className="h-3 w-3" />
+                                  <span>Reactivate</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openStatusModal(member, 'suspend')}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#593D10] bg-[#211808] px-2 text-[10px] font-semibold uppercase text-[#FCD34D] hover:bg-[#2F220B] cursor-pointer"
+                                  title="Suspend membership with audit reason"
+                                >
+                                  <PauseCircle className="h-3 w-3" />
+                                  <span>Suspend</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => openCorrectModal(member)}
+                                className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                                title="Manual membership correction with mandatory audit reason"
+                              >
+                                <FileEdit className="h-3 w-3 text-[#EF3340]" />
+                                <span>Correct</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 4: MEMBERSHIP OPERATIONS & AUTOMATED EXPIRY ENGINE */}
+      <section aria-labelledby="membership-operations-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3
+              id="membership-operations-heading"
+              className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
+            >
+              <BellRing className="h-4 w-4 text-[#EF3340]" />
+              <span>Section 4 &middot; Membership Operations &amp; Expiry Automation</span>
+            </h3>
+            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+              Payment-linked assignment and renewals, upcoming/expired review shortcuts, and automated server expiry schedule.
+            </p>
+          </div>
+        </div>
+
+        {/* Action Cards Row */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 text-xs">
+          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                Payment-Backed Assignment
+              </p>
+              <h4 className="font-semibold text-white mt-1">Assign Membership Plan</h4>
+              <p className="text-[11px] text-[#8E8E8E] mt-1">
+                Links a member to an active tier only with verified payment or a pending checkout order awaiting verification.
+              </p>
+            </div>
+            {canCollectOrVerifyPayments && onRecordPayment ? (
+              <button
+                type="button"
+                onClick={() => openAssignRenewModal('assign')}
+                className="w-full h-9 rounded-lg bg-[#E11D2E] font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              >
+                Assign Membership
+              </button>
+            ) : (
+              <span className="text-[11px] text-[#737373]">Requires payment verification permission</span>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#10B981]">
+                Preserves Remaining Days
+              </p>
+              <h4 className="font-semibold text-white mt-1">Renew Active / Expired Pass</h4>
+              <p className="text-[11px] text-[#8E8E8E] mt-1">
+                Extends from current expiry if active, or starts today if expired, synchronized with verified payment records.
+              </p>
+            </div>
+            {canCollectOrVerifyPayments && onRecordPayment ? (
+              <button
+                type="button"
+                onClick={() => openAssignRenewModal('renew')}
+                className="w-full h-9 rounded-lg border border-[#164E35] bg-[#0B2218] font-semibold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#103324] cursor-pointer"
+              >
+                Renew Membership
+              </button>
+            ) : (
+              <span className="text-[11px] text-[#737373]">Requires payment verification permission</span>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#FBBF24]">
+                Renewal Follow-Ups
+              </p>
+              <h4 className="font-semibold text-white mt-1">Review Expiring &amp; Expired</h4>
+              <p className="text-[11px] text-[#8E8E8E] mt-1">
+                {overviewStats.expiringCount} expiring soon and {overviewStats.expiredCount} expired passes needing renewal outreach.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMemberFilter('expiring_soon')}
+                className="h-9 rounded-lg border border-[#92400E] bg-[#2D1A06] font-semibold uppercase text-[10px] text-[#FBBF24] hover:bg-[#3B2309] cursor-pointer"
+              >
+                Expiring ({overviewStats.expiringCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemberFilter('expired')}
+                className="h-9 rounded-lg border border-[#5C1A20] bg-[#1C0A0C] font-semibold uppercase text-[10px] text-[#FCA5A5] hover:bg-[#2B1013] cursor-pointer"
+              >
+                Expired ({overviewStats.expiredCount})
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#A3A3A3]">
+                Governance &amp; Audit
+              </p>
+              <h4 className="font-semibold text-white mt-1">Suspend &amp; Audit Corrections</h4>
+              <p className="text-[11px] text-[#8E8E8E] mt-1">
+                {canManageLifecycle
+                  ? 'Use Suspend, Reactivate, or Correct buttons on any member row above (mandatory audit reason logged).'
+                  : 'Read-only view: Management permission is required for manual overrides or suspensions.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMemberFilter('suspended')}
+              className="w-full h-9 rounded-lg border border-[#2C2C2C] bg-[#161616] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white cursor-pointer"
+            >
+              View Suspended ({overviewStats.suspendedCount})
+            </button>
+          </div>
+        </div>
+
+        {/* Automated Expiry Config Form */}
+        <form
+          onSubmit={handleSaveRulesSubmit}
+          className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs items-end border-t border-[#1D1D1D] pt-4"
+        >
+          <div>
+            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Gym Timezone</label>
+            <select
+              disabled={!canManageLifecycle}
+              value={timezoneInput}
+              onChange={(e) => setTimezoneInput(e.target.value)}
+              className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white disabled:opacity-60"
+            >
+              <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+              <option value="UTC">UTC</option>
+              <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+              <option value="Europe/London">Europe/London</option>
+              <option value="America/New_York">America/New_York</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+              Expiring Soon Window (Days)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              disabled={!canManageLifecycle}
+              value={expiringSoonDaysInput}
+              onChange={(e) => setExpiringSoonDaysInput(Number(e.target.value))}
+              className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums disabled:opacity-60"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+              In-App Reminder Days (Comma Sep)
+            </label>
+            <input
+              type="text"
+              disabled={!canManageLifecycle}
+              value={reminderDaysInput}
+              onChange={(e) => setReminderDaysInput(e.target.value)}
+              placeholder="7, 3, 0"
+              className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white disabled:opacity-60"
+            />
+          </div>
+          {canManageLifecycle && onSaveLifecycleConfig && (
+            <button
+              type="submit"
+              disabled={configBusy}
+              className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+            >
+              {configBusy ? 'Saving...' : 'Save Expiry Rules'}
+            </button>
+          )}
+        </form>
+
+        {/* Lifecycle Audit Trail */}
+        {(lifecycleState?.history || []).length > 0 && (
+          <div className="border-t border-[#1E1E1E] pt-4 space-y-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] flex items-center gap-1.5">
+              <History className="h-3.5 w-3.5 text-[#EF3340]" />
+              <span>Recent Automated &amp; Staff Membership Audit Trail</span>
+            </p>
+            <div className="divide-y divide-[#1A1A1A] rounded-lg border border-[#202020] bg-[#0B0B0B] max-h-64 overflow-y-auto">
+              {(lifecycleState?.history || []).slice(0, 10).map((h) => (
+                <div
+                  key={h.historyId}
+                  className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                >
+                  <div>
+                    <span className="text-white">
+                      <strong>{h.memberName}</strong> &middot;{' '}
+                      <span className="text-[#EF3340] font-semibold">
+                        {h.event.replace('_', ' ').toUpperCase()}
+                      </span>{' '}
+                      ({h.nextStatus.replace('_', ' ')})
+                    </span>
+                    {(h.reason || h.performedByName) && (
+                      <p className="text-[10px] text-[#8E8E8E] mt-0.5">
+                        {h.performedByName ? `By ${h.performedByName} · ` : ''}
+                        {h.reason}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-mono text-[10px] text-[#7A7A7A]">
+                    {new Date(h.timestampIso).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* =========================================================================
+          MODAL 1: CREATE / EDIT MEMBERSHIP PLAN
+      ========================================================================== */}
+      {planModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  MEMBERSHIP PLAN CATALOG
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  {editingExistingPlan ? 'Edit Membership Plan' : 'Create Membership Plan'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlanModalOpen(false)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePlanSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
+              {planError && (
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-[#FCA5A5] flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                  <span>{planError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Plan Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={tierName}
+                    onChange={(e) => setTierName(e.target.value)}
+                    placeholder="e.g. Quarterly Transformation Pass"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as 'individual' | 'group')}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="individual">Individual</option>
+                    <option value="group">Couple / Group</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Duration Presets + Custom Duration */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Duration Preset
+                  </label>
+                  <select
+                    value={durationPreset}
+                    onChange={(e) => handleDurationPresetChange(e.target.value as DurationPreset)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    {DURATION_PRESETS.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Duration Label *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={durationLabel}
+                    onChange={(e) => setDurationLabel(e.target.value)}
+                    placeholder="e.g. 6 Months / Half-Yearly"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Validity (Days) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={3650}
+                    value={durationDays}
+                    onChange={(e) => setDurationDays(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {/* Pricing (never hardcoded) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Price (INR) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={amountInr}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setAmountInr(raw);
+                      if (raw !== '' && Number.isFinite(Number(raw))) {
+                        setPriceDisplay(formatInr(Number(raw)));
+                      }
+                    }}
+                    placeholder="Enter custom price e.g. 3499"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Display Price Label *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={priceDisplay}
+                    onChange={(e) => setPriceDisplay(e.target.value)}
+                    placeholder="e.g. ₹3,499"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Plan Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe who this membership tier is designed for..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+
+              {/* Included Benefits Editor */}
+              <div className="space-y-2">
+                <label className="block font-semibold uppercase text-[#B8B8B8]">
+                  Included Benefits ({featuresList.length}/20)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newBenefitText}
+                    onChange={(e) => setNewBenefitText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddBenefit();
+                      }
+                    }}
+                    placeholder="Add benefit e.g. Full Olympic weights & cardio access"
+                    className="flex-1 h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddBenefit}
+                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#191919] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {featuresList.map((feat, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#202020] bg-[#0B0B0B] px-3 py-1.5"
+                    >
+                      <span className="text-[#E5E5E5]">{feat}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFeaturesList((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                        title="Remove benefit"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Applicable Conditions */}
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Applicable Conditions (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={applicableConditions}
+                  onChange={(e) => setApplicableConditions(e.target.value)}
+                  placeholder="e.g. Non-transferable · Includes scheduled steam bath days · ID verification required"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+
+              <div className="space-y-2 rounded-lg border border-[#202020] bg-[#0B0B0B] p-3">
+                <label className="flex items-center gap-2.5 text-[#D4D4D4] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ladiesRestrictedTiming}
+                    onChange={(e) => setLadiesRestrictedTiming(e.target.checked)}
+                    className="accent-[#E11D2E]"
+                  />
+                  <span>Restrict access to Ladies-Only Afternoon Timing</span>
+                </label>
+
+                {ladiesRestrictedTiming && (
+                  <input
+                    type="text"
+                    value={restrictedWindowLabel}
+                    onChange={(e) => setRestrictedWindowLabel(e.target.value)}
+                    placeholder="12:00 PM – 3:00 PM Afternoon Batch"
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
+                  />
+                )}
+
+                <label className="flex items-center gap-2.5 text-[#D4D4D4] cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={activeFlag}
+                    onChange={(e) => setActiveFlag(e.target.checked)}
+                    className="accent-[#E11D2E]"
+                  />
+                  <span>Active plan visible for new assignments &amp; website signups</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+                <button
+                  type="button"
+                  onClick={() => setPlanModalOpen(false)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPlan}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {savingPlan ? 'Saving...' : 'Save Plan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 2: ASSIGN / RENEW MEMBERSHIP (STRICTLY PAYMENT-CONNECTED)
+      ========================================================================== */}
+      {assignRenewModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  PAYMENT-VERIFIED MEMBERSHIP OPERATION
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  {assignRenewMode === 'renew' ? 'Renew Member Membership' : 'Assign Membership Plan'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignRenewModalOpen(false)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAssignRenewSubmit} className="p-6 space-y-4 text-xs">
+              {opError && (
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-[#FCA5A5] flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                  <span>{opError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Select Member *
+                </label>
+                <select
+                  value={opMemberUid}
+                  onChange={(e) => setOpMemberUid(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  {enrichedMembers.map((r) => (
+                    <option key={r.member.uid} value={r.member.uid}>
+                      {r.member.displayName} ({formatMembershipStatusLabel(r.authoritativeStatus)}
+                      {r.member.expiryDateIso ? ` · Exp ${r.member.expiryDateIso}` : ''})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Select Active Plan *
+                </label>
+                <select
+                  value={opPlanId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setOpPlanId(nextId);
+                    const nextPlan = combinedPlans.find((p) => p.planId === nextId);
+                    if (nextPlan) setOpAmountOverride(String(nextPlan.amountInr));
+                  }}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  {activeCatalogPlans.map((p) => (
+                    <option key={p.planId} value={p.planId}>
+                      {p.tierName} — {p.durationLabel} ({p.priceDisplay})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {previewWindow && (
+                <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <span>Calculated Validity Window</span>
+                  </p>
+                  <p className="font-mono text-white">
+                    {previewWindow.startDateIso} &rarr; {previewWindow.expiryDateIso}
+                  </p>
+                  {previewWindow.preservedRemainingDays && (
+                    <p className="text-[11px] text-[#6EE7B7]">
+                      Existing active days preserved and extended cleanly from current expiry date.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {assignRenewMode === 'assign' && (
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={opStartDate}
+                    onChange={(e) => setOpStartDate(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+              )}
+
+              <div className="rounded-lg border border-[#262626] bg-[#0B0B0B] p-4 space-y-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340]">
+                  Payment Verification Requirement
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label
+                    className={`rounded-lg border p-3 cursor-pointer flex items-start gap-2 ${
+                      opPaymentMode === 'verified'
+                        ? 'border-[#10B981] bg-[#0B2218]/60 text-white'
+                        : 'border-[#242424] bg-[#141414] text-[#A3A3A3]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="opPaymentMode"
+                      checked={opPaymentMode === 'verified'}
+                      onChange={() => setOpPaymentMode('verified')}
+                      className="mt-0.5 accent-[#10B981]"
+                    />
+                    <span>
+                      <strong className="block">Payment Verified Now</strong>
+                      <span className="text-[10px] text-[#8E8E8E]">
+                        Activates membership &amp; marks paid order verified.
+                      </span>
+                    </span>
+                  </label>
+
+                  <label
+                    className={`rounded-lg border p-3 cursor-pointer flex items-start gap-2 ${
+                      opPaymentMode === 'pending_verification'
+                        ? 'border-[#FBBF24] bg-[#211808]/60 text-white'
+                        : 'border-[#242424] bg-[#141414] text-[#A3A3A3]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="opPaymentMode"
+                      checked={opPaymentMode === 'pending_verification'}
+                      onChange={() => setOpPaymentMode('pending_verification')}
+                      className="mt-0.5 accent-[#FBBF24]"
+                    />
+                    <span>
+                      <strong className="block">Pending Payment Order</strong>
+                      <span className="text-[10px] text-[#8E8E8E]">
+                        Awaiting dues — does NOT activate until payment confirmed.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      Payment Method
+                    </label>
+                    <select
+                      value={opPaymentMethod}
+                      onChange={(e) =>
+                        setOpPaymentMethod(e.target.value as 'upi' | 'front_desk' | 'card_gateway')
+                      }
+                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
+                    >
+                      <option value="upi">UPI / QR</option>
+                      <option value="front_desk">Front Desk Cash / POS</option>
+                      <option value="card_gateway">Card Gateway</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      Collected Amount (INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={opAmountOverride}
+                      onChange={(e) => setOpAmountOverride(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white tabular-nums"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+                <button
+                  type="button"
+                  onClick={() => setAssignRenewModalOpen(false)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={opBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {opBusy
+                    ? 'Processing...'
+                    : opPaymentMode === 'verified'
+                    ? 'Confirm Payment & Activate'
+                    : 'Create Pending Order'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 3: SUSPEND / REACTIVATE MEMBERSHIP (AUDIT REASON REQUIRED)
+      ========================================================================== */}
+      {statusModalMember && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  MEMBERSHIP STATUS CONTROL
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  {statusModalAction === 'reinstate'
+                    ? 'Reactivate Membership'
+                    : statusModalAction === 'cancel'
+                    ? 'Cancel Membership'
+                    : 'Suspend Membership'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusModalMember(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleStatusModalSubmit} className="space-y-3.5">
+              {statusModalError && (
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-2.5 text-[#FCA5A5]">
+                  {statusModalError}
+                </div>
+              )}
+
+              <p className="text-[#D4D4D4]">
+                Member: <strong className="text-white">{statusModalMember.displayName}</strong> (
+                {statusModalMember.planName})
+              </p>
+
+              {statusModalAction !== 'reinstate' && (
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Action</label>
+                  <select
+                    value={statusModalAction}
+                    onChange={(e) =>
+                      setStatusModalAction(e.target.value as 'suspend' | 'cancel')
+                    }
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="suspend">Suspend Temporarily</option>
+                    <option value="cancel">Cancel Membership</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Mandatory Audit Reason *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={statusModalReason}
+                  onChange={(e) => setStatusModalReason(e.target.value)}
+                  placeholder="Provide reason logged in membership audit trail..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStatusModalMember(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={statusModalBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {statusModalBusy ? 'Updating...' : 'Confirm Status Change'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 4: MANUAL CORRECTION WITH MANDATORY AUDIT REASON
+      ========================================================================== */}
+      {correctModalMember && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  AUDITED LIFECYCLE OVERRIDE
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Correct Membership Details
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCorrectModalMember(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCorrectSubmit} className="space-y-3.5">
+              {correctError && (
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-2.5 text-[#FCA5A5]">
+                  {correctError}
+                </div>
+              )}
+
+              <p className="text-[#D4D4D4]">
+                Correcting record for <strong className="text-white">{correctModalMember.displayName}</strong>
+              </p>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Plan</label>
+                <select
+                  value={correctPlanId}
+                  onChange={(e) => setCorrectPlanId(e.target.value)}
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  {combinedPlans.map((p) => (
+                    <option key={p.planId} value={p.planId}>
+                      {p.tierName} ({p.durationLabel} · {p.priceDisplay})
+                      {!p.active ? ' [Archived]' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={correctStartDate}
+                    onChange={(e) => setCorrectStartDate(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Expiry Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={correctExpiryDate}
+                    onChange={(e) => setCorrectExpiryDate(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Mandatory Audit Reason *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={correctReason}
+                  onChange={(e) => setCorrectReason(e.target.value)}
+                  placeholder="Explain why dates or plan tier are being corrected (saved to audit history)..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+                <button
+                  type="button"
+                  onClick={() => setCorrectModalMember(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={correctBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {correctBusy ? 'Saving...' : 'Save Audited Correction'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

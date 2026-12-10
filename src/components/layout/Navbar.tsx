@@ -1,0 +1,761 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BadgeCheck,
+  CalendarCheck,
+  CreditCard,
+  LayoutDashboard,
+  LifeBuoy,
+  LogIn,
+  LogOut,
+  Menu,
+  Receipt,
+  Shield,
+  ShieldCheck,
+  User,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useAuth } from '../../context/AuthContext';
+import { useRouter } from '../../context/RouterContext';
+import { scrollToSectionById } from '../../lib/scroll';
+
+const HOME_SECTIONS: { label: string; id: string }[] = [
+  { label: 'Home', id: 'hero' },
+  { label: 'About', id: 'about' },
+  { label: 'Facilities', id: 'facilities' },
+  { label: 'Training', id: 'training' },
+  { label: 'Staff', id: 'trainers' },
+  { label: 'Membership', id: 'membership' },
+  { label: 'FAQ', id: 'faq' },
+  { label: 'Contact', id: 'contact' },
+];
+
+const PORTAL_NAV_LINKS: { label: string; route: string }[] = [
+  { label: 'Dashboard', route: '/member' },
+  { label: 'Attendance', route: '/member/attendance' },
+  { label: 'Workouts', route: '/member/workouts' },
+  { label: 'Membership', route: '/membership' },
+];
+
+const STITCH_LOGO_URL =
+  'https://lh3.googleusercontent.com/aida/ALJJyrCGFjtpjYpRu1a4sU4xFzsm9WbA-iZnQuDeYJmdAhpNHx9-ZS40FPStoGlMw7f9GkqeMQILRDCL5qk69HRjaRtFZRYqt1isebuj-N8s0nVdrOBCEyN82uVwhkMb457Bt0zxHB85OuQabMSCOEwxd3lzJQfDdOrbFqfpW1He2QtS-qiqBsHrdenHXMrLIpo9d7zI8--c38MoRjcMO4nkNZg_JzLxr62PUypP31CXdgnz';
+
+export const Navbar: React.FC = () => {
+  const { currentPath, navigate } = useRouter();
+  const {
+    user,
+    profile,
+    role,
+    staffRole,
+    membership,
+    authBusy,
+    authError,
+    clearAuthError,
+    signOutUser,
+    setDemoRole,
+  } = useAuth();
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>('hero');
+
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const isHome = currentPath === '/';
+  const isMemberUser = Boolean(user && role === 'member');
+
+  useEffect(() => {
+    setMobileOpen(false);
+    setProfileMenuOpen(false);
+  }, [currentPath]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 36);
+      if (isHome && !isMemberUser) {
+        const scrollPosition = window.scrollY + 140;
+        let currentActive = 'hero';
+        for (const section of HOME_SECTIONS) {
+          const el = document.getElementById(section.id);
+          if (el && el.offsetTop <= scrollPosition) {
+            currentActive = section.id;
+          }
+        }
+        setActiveSection(currentActive);
+      }
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [currentPath, isHome, isMemberUser]);
+
+  useEffect(() => {
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        profileMenuOpen &&
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(e.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [profileMenuOpen]);
+
+  const navigateDashboard = (route = '/member') => {
+    setMobileOpen(false);
+    setProfileMenuOpen(false);
+    navigate(route);
+  };
+
+  const scrollToSection = (sectionId: string) => {
+    setMobileOpen(false);
+    setProfileMenuOpen(false);
+    if (isMemberUser) {
+      navigate('/member');
+      return;
+    }
+    if (currentPath !== '/') {
+      navigate(sectionId === 'hero' ? '/' : `/#${sectionId}`);
+      return;
+    }
+    scrollToSectionById(sectionId);
+  };
+
+  const isTransparent = isHome && !scrolled;
+
+  const displayName = profile?.displayName || user?.displayName || 'Member';
+  const membershipStatus =
+    membership?.status === 'active'
+      ? 'Active Membership'
+      : membership?.status === 'pending_verification'
+      ? 'Pending Verification'
+      : membership?.status === 'expired'
+      ? 'Membership Expired'
+      : 'No Active Plan';
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+
+  const handleVisitorAuthNavigate = (route: '/signin' | '/signup') => {
+    clearAuthError();
+    setProfileMenuOpen(false);
+    navigate(route);
+  };
+
+  const handleSignOut = async () => {
+    const wasMember = isMemberUser;
+    await signOutUser();
+    setProfileMenuOpen(false);
+    navigate(wasMember ? '/signin' : '/');
+  };
+
+  const handleMemberNavigate = (
+    route:
+      | '/member'
+      | '/member/attendance'
+      | '/member/profile'
+      | '/member/membership'
+      | '/member/payments'
+      | '/member/security'
+      | '/trainer'
+      | '/staff'
+      | '/admin'
+  ) => {
+    setProfileMenuOpen(false);
+    navigate(route);
+  };
+
+  const handleJoinNowClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    clearAuthError();
+    setMobileOpen(false);
+    setProfileMenuOpen(false);
+    if (!user) {
+      navigate('/signup');
+    } else {
+      navigate('/membership');
+    }
+  };
+
+  const BrandMark = () => (
+    <span className="inline-flex items-center gap-3">
+      <img
+        src={STITCH_LOGO_URL}
+        alt="GYM REVOLUTION Logo"
+        className="h-8 w-auto object-contain shrink-0"
+      />
+      <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-white hidden sm:inline-block">
+        GYM REVOLUTION
+      </span>
+    </span>
+  );
+
+  return (
+    <>
+      <header
+        className={`${
+          isHome ? 'fixed inset-x-0 top-0' : 'sticky top-0'
+        } z-40 transition-colors duration-200 ${
+          isTransparent
+            ? 'bg-gradient-to-b from-[#090909]/95 via-[#090909]/70 to-transparent border-b border-outline-variant/20'
+            : 'bg-primary-container/95 backdrop-blur-md border-b border-outline-variant/30'
+        }`}
+      >
+        <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-4 px-gutter-mobile lg:px-margin">
+          {/* Left Zone: Hamburger Sidebar Trigger + Brand Logo */}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileOpen(true);
+              }}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
+              className="inline-flex xl:hidden h-10 w-10 items-center justify-center rounded-md border border-[#303030] bg-[#090909]/80 text-[#FFFFFF] hover:bg-[#171717] hover:border-[#DC2626] transition-colors cursor-pointer shrink-0"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <a
+              href={isMemberUser ? '/member' : '/#hero'}
+              onClick={(e) => {
+                e.preventDefault();
+                if (isMemberUser) {
+                  navigateDashboard('/member');
+                } else {
+                  scrollToSection('hero');
+                }
+              }}
+              className="whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626]"
+            >
+              <BrandMark />
+            </a>
+          </div>
+
+          {/* Center Zone: Desktop Navigation Links */}
+          <nav aria-label="Primary Navigation" className="hidden xl:flex items-center gap-6">
+            {isMemberUser
+              ? PORTAL_NAV_LINKS.map((item) => {
+                  const isActive = currentPath === item.route;
+                  return (
+                    <a
+                      key={item.route}
+                      href={item.route}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateDashboard(item.route);
+                      }}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`font-label-md text-label-md uppercase transition-colors py-1 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626] ${
+                        isActive
+                          ? 'text-on-surface font-semibold border-b border-tertiary'
+                          : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {item.label}
+                    </a>
+                  );
+                })
+              : HOME_SECTIONS.map((item) => {
+                  const isActive = isHome && activeSection === item.id;
+                  return (
+                    <a
+                      key={item.id}
+                      href={item.id === 'hero' ? '/' : `/#${item.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        scrollToSection(item.id);
+                      }}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`font-label-md text-label-md uppercase transition-colors py-1 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626] ${
+                        isActive
+                          ? 'text-on-surface font-semibold border-b border-tertiary'
+                          : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {item.label}
+                    </a>
+                  );
+                })}
+            <a
+              href="/gym"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/gym');
+              }}
+              className={`font-label-md text-label-md uppercase transition-colors py-1 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626] ${
+                currentPath === '/gym'
+                  ? 'text-on-surface font-semibold border-b border-[#DC2626] text-[#DC2626]'
+                  : 'text-[#DC2626] hover:text-white font-bold'
+              }`}
+            >
+              ⚡ Gym Hub
+            </a>
+          </nav>
+
+          {/* Right Zone: Join Now CTA + Profile Dropdown Menu */}
+          <div className="flex items-center gap-3 shrink-0">
+            <a
+              href={user ? '/membership' : '/signup'}
+              onClick={handleJoinNowClick}
+              className="hidden md:inline-flex items-center justify-center rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] px-6 py-3 font-label-md text-label-md tracking-widest text-[#FFFFFF] uppercase transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FFFFFF]"
+            >
+              Join Now
+            </a>
+
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  clearAuthError();
+                  setProfileMenuOpen((prev) => !prev);
+                }}
+                aria-label={user ? 'Open member account menu' : 'Open visitor account menu'}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border bg-[#171717]/95 text-[#FFFFFF] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E32636] ${
+                  profileMenuOpen
+                    ? 'border-[#E32636] ring-1 ring-[#E32636]/40'
+                    : 'border-[#303030] hover:border-[#E32636]'
+                }`}
+              >
+                {user ? (
+                  profile?.photoURL ? (
+                    <img
+                      src={profile.photoURL}
+                      alt={displayName}
+                      referrerPolicy="no-referrer"
+                      className="h-8 w-8 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF]">
+                      {initials || 'GR'}
+                    </span>
+                  )
+                ) : (
+                  <User className="w-4 h-4 text-[#FFFFFF]" />
+                )}
+              </button>
+
+              <AnimatePresence>
+                {profileMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    role="menu"
+                    aria-label={user ? 'Member account menu' : 'Visitor account menu'}
+                    className="absolute right-0 mt-2.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#141414] shadow-2xl shadow-black/80 overflow-hidden z-50"
+                  >
+                    {user ? (
+                      <>
+                        {/* Logged-in Member Identity Header */}
+                        <div className="border-b border-[#303030] bg-[#0A0A0A] px-4 py-3.5">
+                          <div className="flex items-center gap-3">
+                            {profile?.photoURL ? (
+                              <img
+                                src={profile.photoURL}
+                                alt={displayName}
+                                referrerPolicy="no-referrer"
+                                className="h-10 w-10 rounded-full object-cover border border-[#303030] shrink-0"
+                              />
+                            ) : (
+                              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF] shrink-0">
+                                {initials || 'GR'}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-[#FFFFFF] truncate">
+                                {displayName}
+                              </p>
+                              <div className="mt-1 inline-flex items-center gap-1.5 rounded bg-[#171717] border border-[#303030] px-2 py-0.5 text-[11px] font-medium text-[#B8B8B8]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#E32636]" />
+                                <span>{membershipStatus}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Quick Demo Role Switcher */}
+                        <div className="border-b border-[#303030] bg-[#111111] px-3 py-2.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8E8E8E] mb-1.5">
+                            Preview Portal Role
+                          </p>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(
+                              [
+                                { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
+                                { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
+                                { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
+                                { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
+                                { label: 'Member', userRole: 'member', staffSub: undefined },
+                              ] as const
+                            ).map((item) => {
+                              const active =
+                                item.userRole === 'member'
+                                  ? role === 'member'
+                                  : role !== 'member' && staffRole === item.staffSub;
+                              return (
+                                <button
+                                  key={item.label}
+                                  type="button"
+                                  onClick={() => {
+                                    setDemoRole(item.userRole, item.staffSub);
+                                    setProfileMenuOpen(false);
+                                    navigate(item.userRole === 'member' ? '/member' : '/staff');
+                                  }}
+                                  className={`rounded px-1.5 py-1 text-[10px] font-bold uppercase transition-colors cursor-pointer ${
+                                    active
+                                      ? 'bg-[#E32636] text-white'
+                                      : 'bg-[#1C1C1C] text-[#A1A1A1] hover:text-white hover:bg-[#262626]'
+                                  }`}
+                                >
+                                  {item.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Logged-in Account Navigation Options */}
+                        <div className="p-1.5 space-y-0.5">
+                          {(role === 'staff' || role === 'admin') && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => handleMemberNavigate('/staff')}
+                              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#EF3340] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                            >
+                              <ShieldCheck className="w-4 h-4 text-[#E32636] shrink-0" />
+                              <span>Staff Management Portal</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleMemberNavigate('/member')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <LayoutDashboard className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>My Dashboard</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleMemberNavigate('/member/attendance')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <CalendarCheck className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Attendance &amp; Calendar</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleMemberNavigate('/member/profile')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <User className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>My Profile</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleMemberNavigate('/member/membership')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <BadgeCheck className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>My Membership</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleMemberNavigate('/member/payments')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <Receipt className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Payment History</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleMemberNavigate('/member/security')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <Shield className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Security &amp; Sessions</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() =>
+                              isMemberUser
+                                ? navigateDashboard('/member/support')
+                                : scrollToSection('contact')
+                            }
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#B8B8B8] hover:bg-[#1F1F1F] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                          >
+                            <LifeBuoy className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Help and Support</span>
+                          </button>
+                        </div>
+
+                        {authError && (
+                          <p role="alert" className="px-4 pb-2 text-xs text-[#E32636]">
+                            {authError}
+                          </p>
+                        )}
+
+                        <div className="border-t border-[#303030] p-1.5">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={authBusy}
+                            onClick={() => void handleSignOut()}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#E32636] hover:bg-[#1F1F1F] transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <LogOut className="w-4 h-4 shrink-0" />
+                            <span>{authBusy ? 'Signing Out...' : 'Sign Out'}</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {/* Visitor Header */}
+                        <div className="border-b border-[#303030] bg-[#0A0A0A] px-4 py-3.5">
+                          <p className="text-xs font-semibold uppercase tracking-wider text-[#FFFFFF]">
+                            Welcome to GYM REVOLUTION
+                          </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-[#B8B8B8]">
+                            Sign in or create your account to access member services.
+                          </p>
+                        </div>
+
+                        {/* Visitor Actions */}
+                        <div className="p-1.5 space-y-0.5">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleVisitorAuthNavigate('/signin')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <LogIn className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Sign In</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleVisitorAuthNavigate('/signup')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#FFFFFF] hover:bg-[#1F1F1F] transition-colors cursor-pointer"
+                          >
+                            <UserPlus className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Create Account</span>
+                          </button>
+
+                          <div className="my-1 border-t border-[#303030]" />
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setProfileMenuOpen(false);
+                              navigate('/membership');
+                            }}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#B8B8B8] hover:bg-[#1F1F1F] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                          >
+                            <CreditCard className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Explore Membership Plans</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => scrollToSection('contact')}
+                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wide text-[#B8B8B8] hover:bg-[#1F1F1F] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                          >
+                            <LifeBuoy className="w-4 h-4 text-[#E32636] shrink-0" />
+                            <span>Help and Support</span>
+                          </button>
+                        </div>
+
+                        {/* Instant Test Portals for Demo */}
+                        <div className="border-t border-[#303030] bg-[#111111] px-3 py-2.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8E8E8E] mb-1.5">
+                            Preview Staff Portals
+                          </p>
+                          <div className="grid grid-cols-2 gap-1">
+                            {(
+                              [
+                                { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
+                                { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
+                                { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
+                                { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
+                              ] as const
+                            ).map((item) => (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={() => {
+                                  setDemoRole(item.userRole, item.staffSub);
+                                  setProfileMenuOpen(false);
+                                  navigate('/staff');
+                                }}
+                                className="rounded bg-[#1C1C1C] hover:bg-[#E32636] px-2 py-1 text-[10px] font-bold uppercase text-[#FFFFFF] transition-colors cursor-pointer text-center"
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {authError && (
+                          <p role="alert" className="px-4 pb-3 text-xs font-medium text-[#E32636]">
+                            {authError}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Responsive Left-Side Navigation Sidebar Drawer (8 Prescribed Sections) */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 xl:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-[#090909]/80 backdrop-blur-xs"
+              onClick={() => setMobileOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              aria-label="Mobile Navigation"
+              className="fixed inset-y-0 left-0 w-72 max-w-[85vw] border-r border-[#303030] bg-[#171717] p-6 flex flex-col justify-between shadow-2xl overflow-y-auto"
+            >
+              <div>
+                <div className="flex items-center justify-between border-b border-[#303030] pb-4">
+                  <span className="font-display text-lg font-bold tracking-wider text-[#FFFFFF] uppercase">
+                    GYM <span className="text-[#DC2626]">REVOLUTION</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#303030] text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <nav className="mt-6 flex flex-col gap-1">
+                  {isMemberUser
+                    ? PORTAL_NAV_LINKS.map((item) => {
+                        const isActive = currentPath === item.route;
+                        return (
+                          <a
+                            key={item.route}
+                            href={item.route}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              navigateDashboard(item.route);
+                            }}
+                            className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
+                              isActive
+                                ? 'bg-[#090909] text-[#FFFFFF] border border-[#DC2626]'
+                                : 'text-[#B8B8B8] hover:bg-[#090909] hover:text-[#FFFFFF]'
+                            }`}
+                          >
+                            <span>{item.label}</span>
+                          </a>
+                        );
+                      })
+                    : HOME_SECTIONS.map((item) => {
+                        const isActive = isHome && activeSection === item.id;
+                        return (
+                          <a
+                            key={item.id}
+                            href={item.id === 'hero' ? '/' : `/#${item.id}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              scrollToSection(item.id);
+                            }}
+                            className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
+                              isActive
+                                ? 'bg-[#090909] text-[#FFFFFF] border border-[#DC2626]'
+                                : 'text-[#B8B8B8] hover:bg-[#090909] hover:text-[#FFFFFF]'
+                            }`}
+                          >
+                            <span>{item.label}</span>
+                          </a>
+                        );
+                      })}
+                  <a
+                    href="/gym"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateDashboard('/gym');
+                    }}
+                    className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
+                      currentPath === '/gym'
+                        ? 'bg-[#090909] text-[#DC2626] border border-[#DC2626]'
+                        : 'text-[#DC2626] hover:bg-[#090909] hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    <span>⚡ Gym Hub</span>
+                  </a>
+                </nav>
+              </div>
+
+              <div className="border-t border-[#303030] pt-5 space-y-3 mt-6">
+                <a
+                  href={user ? '/membership' : '/signup'}
+                  onClick={handleJoinNowClick}
+                  className="flex w-full items-center justify-center rounded-md bg-[#DC2626] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors"
+                >
+                  Join Now
+                </a>
+                <p className="text-xs text-[#B8B8B8]">Nana Chiloda, Ahmedabad</p>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+};

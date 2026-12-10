@@ -1,0 +1,276 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #090909;
+  --color-charcoal: #171717;
+  --color-athletic-red: #E32636;
+  --color-dark-red: #B91C2B;
+  --color-soft-gray: #B8B8B8;
+  --color-border-gray: #303030;
+
+  /* Stitch Home UI Color Tokens */
+  --color-outline: #8e9192;
+  --color-error: #ffb4ab;
+  --color-on-error: #690005;
+  --color-on-primary: #313030;
+  --color-on-surface: #e5e2e1;
+  --color-on-primary-fixed: #1c1b1b;
+  --color-secondary-fixed: #e2e2e2;
+  --color-inverse-primary: #5f5e5e;
+  --color-on-secondary-fixed-variant: #454747;
+  --color-error-container: #93000a;
+  --color-surface: #131313;
+  --color-surface-variant: #353535;
+  --color-outline-variant: #444748;
+  --color-primary-container: #0a0a0a;
+  --color-surface-bright: #393939;
+  --color-on-error-container: #ffdad6;
+  --color-primary-fixed: #e5e2e1;
+  --color-tertiary-container: #200001;
+  --color-on-secondary-fixed: #1a1c1c;
+  --color-surface-container-highest: #353535;
+  --color-on-background: #e5e2e1;
+  --color-tertiary-fixed: #ffdad6;
+  --color-on-primary-container: #7b7979;
+  --color-background: #131313;
+  --color-secondary-container: #454747;
+  --color-on-tertiary-container: #e72f2d;
+  --color-surface-container-high: #2a2a2a;
+  --color-on-primary-fixed-variant: #474646;
+  --color-surface-dim: #131313;
+  --color-on-tertiary: #690005;
+  --color-surface-tint: #c9c6c5;
+  --color-primary: #c9c6c5;
+  --color-tertiary: #ffb4ab;
+  --color-on-tertiary-fixed-variant: #93000b;
+  --color-secondary: #c6c6c7;
+  --color-on-tertiary-fixed: #410002;
+  --color-surface-container: #201f1f;
+  --color-secondary-fixed-dim: #c6c6c7;
+  --color-on-secondary: #2f3131;
+  --color-inverse-on-surface: #313030;
+  --color-inverse-surface: #e5e2e1;
+  --color-tertiary-fixed-dim: #ffb4ab;
+  --color-on-surface-variant: #c4c7c7;
+  --color-on-secondary-container: #b4b5b5;
+  --color-surface-container-low: #1c1b1b;
+  --color-primary-fixed-dim: #c9c6c5;
+  --color-surface-container-lowest: #0e0e0e;
+
+  /* Stitch Home UI Spacing Tokens */
+  --spacing-gutter-mobile: 1rem;
+  --spacing-space-xs: 0.25rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-space-lg: 1.5rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-margin-mobile: 1.25rem;
+  --spacing-margin: 3rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-2xl: 4rem;
+  --spacing-space-xl: 2.5rem;
+
+  /* Stitch Home UI Font Families */
+  --font-display-hero: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-display-hero-mobile: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-headline-xl: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-headline-xl-mobile: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-headline-lg: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-headline-lg-mobile: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-headline-md: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-headline-sm: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-stat-counter: "Oswald", ui-sans-serif, system-ui, sans-serif;
+  --font-body-xl: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body-lg: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body-md: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body-sm: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-label-lg: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-label-md: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-label-sm: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* Stitch Home UI Font Sizes - Desktop & Mobile Proportional Tuning */
+  --text-display-hero: 72px;
+  --text-display-hero--line-height: 76px;
+  --text-display-hero--letter-spacing: 0.04em;
+  --text-display-hero--font-weight: 700;
+
+  --text-display-hero-mobile: 28px;
+  --text-display-hero-mobile--line-height: 32px;
+  --text-display-hero-mobile--letter-spacing: 0.03em;
+  --text-display-hero-mobile--font-weight: 700;
+
+  --text-headline-xl: 48px;
+  --text-headline-xl--line-height: 52px;
+  --text-headline-xl--letter-spacing: 0.03em;
+  --text-headline-xl--font-weight: 700;
+
+  --text-headline-xl-mobile: 20px;
+  --text-headline-xl-mobile--line-height: 24px;
+  --text-headline-xl-mobile--letter-spacing: 0.02em;
+  --text-headline-xl-mobile--font-weight: 700;
+
+  --text-headline-lg: 36px;
+  --text-headline-lg--line-height: 40px;
+  --text-headline-lg--letter-spacing: 0.03em;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-lg-mobile: 16px;
+  --text-headline-lg-mobile--line-height: 20px;
+  --text-headline-lg-mobile--letter-spacing: 0.02em;
+  --text-headline-lg-mobile--font-weight: 600;
+
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: 0.02em;
+  --text-headline-md--font-weight: 600;
+
+  --text-headline-sm: 18px;
+  --text-headline-sm--line-height: 22px;
+  --text-headline-sm--letter-spacing: 0.02em;
+  --text-headline-sm--font-weight: 600;
+
+  --text-stat-counter: 56px;
+  --text-stat-counter--line-height: 56px;
+  --text-stat-counter--letter-spacing: -0.01em;
+  --text-stat-counter--font-weight: 700;
+
+  --text-body-xl: 18px;
+  --text-body-xl--line-height: 28px;
+  --text-body-xl--font-weight: 400;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 16px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--letter-spacing: 0.05em;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.06em;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 10px;
+  --text-label-sm--line-height: 12px;
+  --text-label-sm--letter-spacing: 0.08em;
+  --text-label-sm--font-weight: 700;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #090909;
+    color: #FFFFFF;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Scoped Stitch Home UI Border-Radius Overrides (preserving global routes & Navbar) */
+.stitch-home .rounded {
+  border-radius: 0.125rem;
+}
+
+.stitch-home .rounded-lg {
+  border-radius: 0.25rem;
+}
+
+.stitch-home .rounded-xl {
+  border-radius: 0.5rem;
+}
+
+.stitch-home .rounded-full {
+  border-radius: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Mobile Screen Size Proportional Web Optimization */
+@media (max-width: 640px) {
+  /* Proportional typography: compact, crisp text giving dominance to imagery */
+  .stitch-home h1 {
+    font-size: 1.7rem !important;
+    line-height: 1.95rem !important;
+    letter-spacing: 0.02em !important;
+  }
+  .stitch-home h2 {
+    font-size: 1.2rem !important;
+    line-height: 1.4rem !important;
+    letter-spacing: 0.02em !important;
+  }
+  .stitch-home h3 {
+    font-size: 0.925rem !important;
+    line-height: 1.15rem !important;
+  }
+  .stitch-home h4 {
+    font-size: 0.825rem !important;
+    line-height: 1.05rem !important;
+  }
+  .stitch-home p,
+  .stitch-home li {
+    font-size: 0.75rem !important;
+    line-height: 1.15rem !important;
+  }
+
+  /* Compact section vertical paddings - replaces 96px voids with proportional 32px-40px */
+  .stitch-home section {
+    padding-top: 2.25rem !important;
+    padding-bottom: 2.25rem !important;
+  }
+  .stitch-home section#hero {
+    padding-top: 1rem !important;
+    padding-bottom: 2rem !important;
+    min-height: 82vh !important;
+  }
+
+  /* Tighten section header margins and grid gaps */
+  .stitch-home .mb-16 {
+    margin-bottom: 1.5rem !important;
+  }
+  .stitch-home .mb-12 {
+    margin-bottom: 1.25rem !important;
+  }
+  .stitch-home .mb-space-xl {
+    margin-bottom: 1.25rem !important;
+  }
+  .stitch-home .gap-12,
+  .stitch-home .gap-16 {
+    gap: 1.25rem !important;
+  }
+  .stitch-home .p-space-lg {
+    padding: 0.85rem !important;
+  }
+  .stitch-home .p-space-xl {
+    padding: 1rem !important;
+  }
+
+  /* Make images dominant backgrounds on mobile cards */
+  .stitch-home .aspect-\[16\/10\] {
+    aspect-ratio: 16 / 9 !important;
+  }
+}

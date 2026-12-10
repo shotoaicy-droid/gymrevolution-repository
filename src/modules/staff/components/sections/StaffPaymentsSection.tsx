@@ -1,0 +1,2090 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Banknote,
+  Calendar,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileText,
+  Filter,
+  History,
+  Plus,
+  Printer,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  User,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { downloadOrderReceipt } from '../../../../lib/receiptGenerator';
+import {
+  MembershipOrder,
+  PaymentAdjustmentType,
+  PaymentAuditRecord,
+  PaymentMethodType,
+  PaymentTransactionRecord,
+} from '../../../../types/platform';
+import { formatInr, StaffPortalSharedProps } from '../../types/staffPortal';
+
+interface StaffPaymentsSectionProps extends StaffPortalSharedProps {
+  paymentTransactions: PaymentTransactionRecord[];
+  paymentAuditLogs: PaymentAuditRecord[];
+  onVerifyOrder: (order: MembershipOrder, decision: 'verified' | 'cancelled') => Promise<void>;
+  onRecordOfflinePayment: (input: {
+    uid: string;
+    memberName: string;
+    memberContact?: string;
+    planId: string;
+    planName: string;
+    durationLabel: string;
+    priceDisplay: string;
+    amountInr: number;
+    paymentMethod: PaymentMethodType;
+    paymentDateIso: string;
+    referenceNumber?: string;
+    notes?: string;
+    activateMembership?: boolean;
+  }) => Promise<{ success: boolean; orderId?: string; paymentId?: string; error?: string }>;
+  onRecordRefundOrAdjustment: (input: {
+    order: MembershipOrder;
+    parentPaymentId?: string;
+    adjustmentType: PaymentAdjustmentType;
+    amountInr: number;
+    reason: string;
+    notes?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  onSyncGatewayLedger: () => Promise<void>;
+  onOpenMemberProfile: (uid: string) => void;
+}
+
+type PaymentTab = 'transactions' | 'reports' | 'audit';
+type DatePreset = 'all' | 'today' | 'week' | 'month' | 'custom';
+
+function getOrderDateKey(order: MembershipOrder): string {
+  if (order.paymentDateIso && /^\d{4}-\d{2}-\d{2}/.test(order.paymentDateIso)) {
+    return order.paymentDateIso.slice(0, 10);
+  }
+  if (order.createdAtIso) {
+    const dt = new Date(order.createdAtIso);
+    if (!Number.isNaN(dt.getTime())) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getTxDateKey(tx: PaymentTransactionRecord): string {
+  if (tx.paymentDateIso && /^\d{4}-\d{2}-\d{2}/.test(tx.paymentDateIso)) {
+    return tx.paymentDateIso.slice(0, 10);
+  }
+  if (tx.createdAtIso) {
+    return tx.createdAtIso.slice(0, 10);
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatMethodLabel(method?: string): string {
+  switch (method) {
+    case 'upi':
+      return 'UPI';
+    case 'card_gateway':
+      return 'Online Card';
+    case 'card':
+      return 'POS Card';
+    case 'cash':
+      return 'Cash';
+    case 'bank_transfer':
+      return 'Bank Transfer';
+    case 'front_desk':
+      return 'Front Desk';
+    default:
+      return (method || 'Other').replace(/_/g, ' ');
+  }
+}
+
+function escapeCsvCell(value: string | number | undefined | null): string {
+  const str = value == null ? '' : String(value);
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+function triggerCsvDownload(filename: string, headers: string[], rows: Array<Array<string | number>>) {
+  const lines = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
+  staffRole,
+  staffPermissions,
+  currentStaffName,
+  members,
+  orders,
+  managedPlans,
+  paymentTransactions,
+  paymentAuditLogs,
+  onVerifyOrder,
+  onRecordOfflinePayment,
+  onRecordRefundOrAdjustment,
+  onSyncGatewayLedger,
+  onOpenMemberProfile,
+}) => {
+  const [activeTab, setActiveTab] = useState<PaymentTab>('transactions');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending_verification' | 'verified' | 'failed' | 'refunded' | 'cancelled'
+  >('all');
+  const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [planFilter, setPlanFilter] = useState<string>('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+
+  const [busyOrderId, setBusyOrderId] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+
+  // Modals
+  const [detailOrder, setDetailOrder] = useState<MembershipOrder | null>(null);
+  const [historyUid, setHistoryUid] = useState<string | null>(null);
+  const [showOfflineModal, setShowOfflineModal] = useState(false);
+  const [refundOrder, setRefundOrder] = useState<MembershipOrder | null>(null);
+
+  // Offline Payment Modal State
+  const [offMemberUid, setOffMemberUid] = useState('');
+  const [offPlanId, setOffPlanId] = useState('');
+  const [offAmount, setOffAmount] = useState('');
+  const [offMethod, setOffMethod] = useState<PaymentMethodType>('cash');
+  const [offDateIso, setOffDateIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [offRef, setOffRef] = useState('');
+  const [offActivateMembership, setOffActivateMembership] = useState(true);
+  const [offNotes, setOffNotes] = useState('');
+  const [offError, setOffError] = useState('');
+  const [offBusy, setOffBusy] = useState(false);
+
+  // Refund / Adjustment Modal State
+  const [adjType, setAdjType] = useState<PaymentAdjustmentType>('refund');
+  const [adjAmount, setAdjAmount] = useState('');
+  const [adjReason, setAdjReason] = useState('');
+  const [adjNotes, setAdjNotes] = useState('');
+  const [adjError, setAdjError] = useState('');
+  const [adjBusy, setAdjBusy] = useState(false);
+
+  // Reports Range State
+  const [reportFrom, setReportFrom] = useState(() => {
+    const dt = new Date();
+    dt.setDate(1);
+    return dt.toISOString().slice(0, 10);
+  });
+  const [reportTo, setReportTo] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const canRecordOrVerify = staffRole === 'owner' || staffPermissions.verifyPayments;
+  const canRefundOrAdjust =
+    staffRole === 'owner' || (staffRole === 'manager' && staffPermissions.verifyPayments);
+
+  // Map linked child adjustments/refunds by orderId
+  const orderAdjustmentsMap = useMemo(() => {
+    const map = new Map<string, PaymentTransactionRecord[]>();
+    for (const tx of paymentTransactions) {
+      if (tx.status === 'refunded' || tx.status === 'partially_refunded' || tx.status === 'adjustment') {
+        const list = map.get(tx.orderId) || [];
+        list.push(tx);
+        map.set(tx.orderId, list);
+      }
+    }
+    return map;
+  }, [paymentTransactions]);
+
+  // Financial KPIs: strictly separate collected revenue from pending/failed/cancelled
+  const kpis = useMemo(() => {
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const monthPrefix = todayKey.slice(0, 7);
+
+    let todayCollections = 0;
+    let monthCollections = 0;
+    let totalGrossCollected = 0;
+    let confirmedOrderCount = 0;
+
+    for (const order of orders) {
+      if (order.status === 'verified' || order.status === 'refunded') {
+        const amt = Number(order.amountInr || 0);
+        const dateKey = getOrderDateKey(order);
+        totalGrossCollected += amt;
+        confirmedOrderCount += 1;
+        if (dateKey === todayKey) todayCollections += amt;
+        if (dateKey.startsWith(monthPrefix)) monthCollections += amt;
+      }
+    }
+
+    let totalRefundsAndDebits = 0;
+    let todayRefundsAndDebits = 0;
+    let monthRefundsAndDebits = 0;
+    let totalCreditAdj = 0;
+    let todayCreditAdj = 0;
+    let monthCreditAdj = 0;
+    let refundCount = 0;
+
+    // Deduct refunds/debits from child payment records, avoiding double counting against order.refundedAmountInr
+    const ordersWithTxAdjustments = new Set<string>();
+    for (const tx of paymentTransactions) {
+      if (tx.status === 'refunded' || tx.status === 'partially_refunded' || tx.status === 'adjustment') {
+        ordersWithTxAdjustments.add(tx.orderId);
+        const dateKey = getTxDateKey(tx);
+        const val = Number(tx.amountInr || 0);
+        if (val < 0) {
+          const absVal = Math.abs(val);
+          totalRefundsAndDebits += absVal;
+          refundCount += 1;
+          if (dateKey === todayKey) todayRefundsAndDebits += absVal;
+          if (dateKey.startsWith(monthPrefix)) monthRefundsAndDebits += absVal;
+        } else if (val > 0 && tx.adjustmentType === 'correction_credit') {
+          totalCreditAdj += val;
+          if (dateKey === todayKey) todayCreditAdj += val;
+          if (dateKey.startsWith(monthPrefix)) monthCreditAdj += val;
+        }
+      }
+    }
+
+    for (const order of orders) {
+      if (
+        (order.status === 'refunded' || Number(order.refundedAmountInr || 0) > 0) &&
+        !ordersWithTxAdjustments.has(order.orderId)
+      ) {
+        const rfnd = Number(order.refundedAmountInr || order.amountInr || 0);
+        const rfndDate = order.refundedAtIso ? order.refundedAtIso.slice(0, 10) : getOrderDateKey(order);
+        totalRefundsAndDebits += rfnd;
+        refundCount += 1;
+        if (rfndDate === todayKey) todayRefundsAndDebits += rfnd;
+        if (rfndDate.startsWith(monthPrefix)) monthRefundsAndDebits += rfnd;
+      }
+    }
+
+    const pendingOrders = orders.filter((o) => o.status === 'pending_verification');
+    const pendingAmount = pendingOrders.reduce((s, o) => s + Number(o.amountInr || 0), 0);
+    const failedOrders = orders.filter((o) => o.status === 'failed');
+    const failedAmount = failedOrders.reduce((s, o) => s + Number(o.amountInr || 0), 0);
+
+    return {
+      todayCollections: Math.max(0, todayCollections + todayCreditAdj - todayRefundsAndDebits),
+      monthCollections: Math.max(0, monthCollections + monthCreditAdj - monthRefundsAndDebits),
+      totalNetCollected: Math.max(0, totalGrossCollected + totalCreditAdj - totalRefundsAndDebits),
+      confirmedOrderCount,
+      pendingCount: pendingOrders.length,
+      pendingAmount,
+      failedCount: failedOrders.length,
+      failedAmount,
+      refundCount,
+      totalRefundsAndDebits,
+    };
+  }, [orders, paymentTransactions]);
+
+  const distinctPlans = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of managedPlans) {
+      map.set(p.planId, p.tierName);
+    }
+    for (const o of orders) {
+      if (o.planId && o.planName && !map.has(o.planId)) {
+        map.set(o.planId, o.planName);
+      }
+    }
+    return Array.from(map.entries()).map(([planId, planName]) => ({ planId, planName }));
+  }, [managedPlans, orders]);
+
+  // Date bounds for transaction list
+  const dateBounds = useMemo(() => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    if (datePreset === 'today') return { from: todayIso, to: todayIso };
+    if (datePreset === 'week') {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 6);
+      const fromIso = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(start.getDate()).padStart(2, '0')}`;
+      return { from: fromIso, to: todayIso };
+    }
+    if (datePreset === 'month') {
+      return { from: `${todayIso.slice(0, 7)}-01`, to: todayIso };
+    }
+    if (datePreset === 'custom') {
+      return { from: customFrom, to: customTo };
+    }
+    return { from: '', to: '' };
+  }, [datePreset, customFrom, customTo]);
+
+  const filteredOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      if (methodFilter !== 'all' && o.paymentMethod !== methodFilter) return false;
+      if (planFilter !== 'all' && o.planId !== planFilter) return false;
+
+      const dKey = getOrderDateKey(o);
+      if (dateBounds.from && dKey < dateBounds.from) return false;
+      if (dateBounds.to && dKey > dateBounds.to) return false;
+
+      if (q) {
+        const hay = [
+          o.orderId,
+          o.uid,
+          o.memberName,
+          o.memberContact || '',
+          o.planName,
+          o.razorpayPaymentId || '',
+          o.razorpayOrderId || '',
+          o.referenceNumber || '',
+          o.receiptNumber || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, search, statusFilter, methodFilter, planFilter, dateBounds]);
+
+  // Daily & Monthly Collection Reports
+  const collectionReports = useMemo(() => {
+    type Bucket = {
+      key: string;
+      txCount: number;
+      cash: number;
+      upi: number;
+      card: number;
+      bank: number;
+      gross: number;
+      refunds: number;
+      credits: number;
+    };
+
+    const dailyMap = new Map<string, Bucket>();
+    const monthlyMap = new Map<string, Bucket>();
+
+    const ensureBucket = (map: Map<string, Bucket>, key: string): Bucket => {
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          txCount: 0,
+          cash: 0,
+          upi: 0,
+          card: 0,
+          bank: 0,
+          gross: 0,
+          refunds: 0,
+          credits: 0,
+        });
+      }
+      return map.get(key)!;
+    };
+
+    const inReportRange = (dKey: string) => {
+      if (reportFrom && dKey < reportFrom) return false;
+      if (reportTo && dKey > reportTo) return false;
+      return true;
+    };
+
+    const addOrderAmount = (b: Bucket, order: MembershipOrder) => {
+      const amt = Number(order.amountInr || 0);
+      b.txCount += 1;
+      b.gross += amt;
+      if (order.paymentMethod === 'cash' || order.paymentMethod === 'front_desk') {
+        b.cash += amt;
+      } else if (order.paymentMethod === 'upi') {
+        b.upi += amt;
+      } else if (order.paymentMethod === 'card' || order.paymentMethod === 'card_gateway') {
+        b.card += amt;
+      } else {
+        b.bank += amt;
+      }
+    };
+
+    for (const order of orders) {
+      if (order.status !== 'verified' && order.status !== 'refunded') continue;
+      const dKey = getOrderDateKey(order);
+      if (!inReportRange(dKey)) continue;
+      addOrderAmount(ensureBucket(dailyMap, dKey), order);
+      addOrderAmount(ensureBucket(monthlyMap, dKey.slice(0, 7)), order);
+    }
+
+    const ordersWithTxRefunds = new Set<string>();
+    for (const tx of paymentTransactions) {
+      if (tx.status !== 'refunded' && tx.status !== 'partially_refunded' && tx.status !== 'adjustment') {
+        continue;
+      }
+      ordersWithTxRefunds.add(tx.orderId);
+      const dKey = getTxDateKey(tx);
+      if (!inReportRange(dKey)) continue;
+      const val = Number(tx.amountInr || 0);
+      const dBucket = ensureBucket(dailyMap, dKey);
+      const mBucket = ensureBucket(monthlyMap, dKey.slice(0, 7));
+      if (val < 0) {
+        dBucket.refunds += Math.abs(val);
+        mBucket.refunds += Math.abs(val);
+      } else if (val > 0) {
+        dBucket.credits += val;
+        mBucket.credits += val;
+      }
+    }
+
+    for (const order of orders) {
+      if (
+        (order.status === 'refunded' || Number(order.refundedAmountInr || 0) > 0) &&
+        !ordersWithTxRefunds.has(order.orderId)
+      ) {
+        const dKey = order.refundedAtIso ? order.refundedAtIso.slice(0, 10) : getOrderDateKey(order);
+        if (!inReportRange(dKey)) continue;
+        const amt = Number(order.refundedAmountInr || order.amountInr || 0);
+        ensureBucket(dailyMap, dKey).refunds += amt;
+        ensureBucket(monthlyMap, dKey.slice(0, 7)).refunds += amt;
+      }
+    }
+
+    const dailyRows = Array.from(dailyMap.values())
+      .map((b) => ({ ...b, net: b.gross + b.credits - b.refunds }))
+      .sort((a, b) => b.key.localeCompare(a.key));
+    const monthlyRows = Array.from(monthlyMap.values())
+      .map((b) => ({ ...b, net: b.gross + b.credits - b.refunds }))
+      .sort((a, b) => b.key.localeCompare(a.key));
+
+    return { dailyRows, monthlyRows };
+  }, [orders, paymentTransactions, reportFrom, reportTo]);
+
+  // Member Payment History lookup
+  const memberHistoryData = useMemo(() => {
+    if (!historyUid) return null;
+    const member = members.find((m) => m.uid === historyUid);
+    const memberOrders = orders.filter((o) => o.uid === historyUid);
+    const memberAdj = paymentTransactions.filter(
+      (p) =>
+        p.uid === historyUid &&
+        (p.status === 'refunded' || p.status === 'partially_refunded' || p.status === 'adjustment')
+    );
+    const grossPaid = memberOrders
+      .filter((o) => o.status === 'verified' || o.status === 'refunded')
+      .reduce((s, o) => s + Number(o.amountInr || 0), 0);
+    const pendingAmt = memberOrders
+      .filter((o) => o.status === 'pending_verification')
+      .reduce((s, o) => s + Number(o.amountInr || 0), 0);
+    const refundedAmt = memberAdj
+      .filter((t) => t.amountInr < 0)
+      .reduce((s, t) => s + Math.abs(t.amountInr), 0);
+
+    return {
+      uid: historyUid,
+      name: member?.displayName || memberOrders[0]?.memberName || 'Member',
+      phone: member?.phone || memberOrders[0]?.memberContact || 'Not recorded',
+      status: member?.membershipStatus || 'inactive',
+      orders: memberOrders,
+      adjustments: memberAdj,
+      netPaid: Math.max(0, grossPaid - refundedAmt),
+      pendingAmt,
+      refundedAmt,
+    };
+  }, [historyUid, members, orders, paymentTransactions]);
+
+  if (!staffPermissions.viewPayments && staffRole !== 'owner') {
+    return (
+      <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
+        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF3340]" />
+        <h2 className="font-display text-lg font-bold uppercase text-white">
+          Financial Access Restricted
+        </h2>
+        <p className="text-xs text-[#FCA5A5]">
+          Your active role does not have permission to view billing orders, transactions, or payment receipts.
+        </p>
+      </div>
+    );
+  }
+
+  const handleDecision = async (order: MembershipOrder, decision: 'verified' | 'cancelled') => {
+    setBusyOrderId(order.orderId);
+    try {
+      await onVerifyOrder(order, decision);
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
+  const handleOpenOfflineModal = () => {
+    const activeMembers = members.filter((m) => m.membershipStatus !== 'suspended');
+    const defaultMember = activeMembers[0] || members[0];
+    const activePlans = managedPlans.filter((p) => p.active);
+    const defaultPlan = activePlans[0] || managedPlans[0];
+    setOffMemberUid(defaultMember?.uid || '');
+    setOffPlanId(defaultPlan?.planId || 'custom_charge');
+    setOffAmount(defaultPlan ? String(defaultPlan.amountInr) : '');
+    setOffMethod('cash');
+    setOffDateIso(new Date().toISOString().slice(0, 10));
+    setOffRef('');
+    setOffActivateMembership(Boolean(defaultPlan));
+    setOffNotes('');
+    setOffError('');
+    setShowOfflineModal(true);
+  };
+
+  const handleOfflinePlanChange = (newPlanId: string) => {
+    setOffPlanId(newPlanId);
+    if (newPlanId === 'custom_charge') {
+      setOffActivateMembership(false);
+      return;
+    }
+    const matched = managedPlans.find((p) => p.planId === newPlanId);
+    if (matched) {
+      setOffAmount(String(matched.amountInr));
+      setOffActivateMembership(true);
+    }
+  };
+
+  const handleSubmitOfflinePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOffError('');
+
+    const member = members.find((m) => m.uid === offMemberUid);
+    if (!member) {
+      setOffError('Please select a registered member.');
+      return;
+    }
+    const numericAmt = Number(offAmount);
+    if (!Number.isFinite(numericAmt) || numericAmt <= 0) {
+      setOffError('Please enter a valid payment amount greater than ₹0.');
+      return;
+    }
+    if (!offDateIso) {
+      setOffError('Please select the payment date.');
+      return;
+    }
+    const trimmedRef = offRef.trim();
+    if ((offMethod === 'upi' || offMethod === 'card' || offMethod === 'bank_transfer') && trimmedRef.length < 3) {
+      setOffError(
+        `A transaction reference number is required for ${formatMethodLabel(offMethod)} payments.`
+      );
+      return;
+    }
+
+    const matchedPlan = managedPlans.find((p) => p.planId === offPlanId);
+    const planName = matchedPlan?.tierName || 'Custom Gym Payment';
+    const durationLabel = matchedPlan?.durationLabel || 'One-time Charge';
+    const priceDisplay = matchedPlan?.priceDisplay || `₹${numericAmt.toLocaleString('en-IN')}`;
+
+    setOffBusy(true);
+    try {
+      const res = await onRecordOfflinePayment({
+        uid: member.uid,
+        memberName: member.displayName,
+        memberContact: member.phone || member.email,
+        planId: offPlanId || 'custom_charge',
+        planName,
+        durationLabel,
+        priceDisplay,
+        amountInr: numericAmt,
+        paymentMethod: offMethod,
+        paymentDateIso: offDateIso,
+        referenceNumber: trimmedRef || undefined,
+        notes: offNotes.trim() || undefined,
+        activateMembership: offActivateMembership && offPlanId !== 'custom_charge',
+      });
+      if (!res.success) {
+        setOffError(res.error || 'Could not record payment.');
+        return;
+      }
+      setShowOfflineModal(false);
+    } finally {
+      setOffBusy(false);
+    }
+  };
+
+  const openRefundModal = (order: MembershipOrder) => {
+    const refundedSoFar = Number(order.refundedAmountInr || 0);
+    const remaining = Math.max(0, Number(order.amountInr || 0) - refundedSoFar);
+    setRefundOrder(order);
+    setAdjType(remaining === order.amountInr ? 'refund' : 'partial_refund');
+    setAdjAmount(String(remaining));
+    setAdjReason('');
+    setAdjNotes('');
+    setAdjError('');
+  };
+
+  const handleSubmitRefundOrAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundOrder) return;
+    setAdjError('');
+
+    const numericAmt = Number(adjAmount);
+    if (!Number.isFinite(numericAmt) || numericAmt <= 0) {
+      setAdjError('Enter an amount greater than ₹0.');
+      return;
+    }
+    if (adjReason.trim().length < 3) {
+      setAdjError('Please provide an audit reason (minimum 3 characters).');
+      return;
+    }
+
+    setAdjBusy(true);
+    try {
+      const res = await onRecordRefundOrAdjustment({
+        order: refundOrder,
+        parentPaymentId: refundOrder.razorpayPaymentId || refundOrder.orderId,
+        adjustmentType: adjType,
+        amountInr: numericAmt,
+        reason: adjReason.trim(),
+        notes: adjNotes.trim() || undefined,
+      });
+      if (!res.success) {
+        setAdjError(res.error || 'Failed to record refund/adjustment.');
+        return;
+      }
+      setRefundOrder(null);
+      if (detailOrder && detailOrder.orderId === refundOrder.orderId) {
+        setDetailOrder(null);
+      }
+    } finally {
+      setAdjBusy(false);
+    }
+  };
+
+  const handleExportTransactionsCsv = () => {
+    triggerCsvDownload(
+      `gym-revolution-transactions-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'Order ID',
+        'Gateway/Payment ID',
+        'Receipt #',
+        'Member ID',
+        'Member Name',
+        'Plan',
+        'Payment Method',
+        'Reference #',
+        'Payment Date',
+        'Amount (INR)',
+        'Refunded (INR)',
+        'Status',
+        'Recorded By',
+      ],
+      filteredOrders.map((o) => [
+        o.orderId,
+        o.razorpayPaymentId || '',
+        o.receiptNumber || `REC-${o.orderId.slice(-8).toUpperCase()}`,
+        o.uid,
+        o.memberName,
+        o.planName,
+        formatMethodLabel(o.paymentMethod),
+        o.referenceNumber || '',
+        getOrderDateKey(o),
+        o.amountInr,
+        o.refundedAmountInr || 0,
+        o.status,
+        o.recordedByName || (o.source === 'online_checkout' ? 'Razorpay Gateway' : 'System'),
+      ])
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Action Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-white flex items-center gap-2.5">
+            <CreditCard className="h-6 w-6 text-[#EF3340]" />
+            <span>Payment Management &amp; Financial Ledger</span>
+          </h1>
+          <p className="text-xs text-[#8E8E8E] mt-0.5">
+            Verified gateway captures, offline counter collections, receipts, refunds, and collection reports.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncBusy}
+            onClick={async () => {
+              setSyncBusy(true);
+              try {
+                await onSyncGatewayLedger();
+              } finally {
+                setSyncBusy(false);
+              }
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#141414] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
+            <span>Sync Gateway</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportTransactionsCsv}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#141414] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </button>
+
+          {canRecordOrVerify && (
+            <button
+              type="button"
+              onClick={handleOpenOfflineModal}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Record Offline Payment</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 6 Financial Overview KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            Today&apos;s Collections
+          </p>
+          <p className="font-display text-2xl font-bold text-[#10B981] tabular-nums">
+            {formatInr(kpis.todayCollections)}
+          </p>
+          <p className="text-[10px] text-[#737373]">Net verified today</p>
+        </div>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            This Month&apos;s Collections
+          </p>
+          <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums">
+            {formatInr(kpis.monthCollections)}
+          </p>
+          <p className="text-[10px] text-[#737373]">Net verified this month</p>
+        </div>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            Total Recorded Revenue
+          </p>
+          <p className="font-display text-2xl font-bold text-white tabular-nums">
+            {formatInr(kpis.totalNetCollected)}
+          </p>
+          <p className="text-[10px] text-[#737373]">
+            {kpis.confirmedOrderCount} settled payments
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#453112] bg-[#161108] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
+            Pending Payments
+          </p>
+          <p className="font-display text-2xl font-bold text-[#FCD34D] tabular-nums">
+            {formatInr(kpis.pendingAmount)}
+          </p>
+          <p className="text-[10px] text-[#D97706]">
+            {kpis.pendingCount} awaiting &middot; Excluded from revenue
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5]">
+            Failed Payments
+          </p>
+          <p className="font-display text-2xl font-bold text-[#EF4444] tabular-nums">
+            {formatInr(kpis.failedAmount)}
+          </p>
+          <p className="text-[10px] text-[#B91C1C]">
+            {kpis.failedCount} declined attempts
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            Refunds &amp; Reversals
+          </p>
+          <p className="font-display text-2xl font-bold text-[#F87171] tabular-nums">
+            {formatInr(kpis.totalRefundsAndDebits)}
+          </p>
+          <p className="text-[10px] text-[#737373]">
+            {kpis.refundCount} refund/debit entries
+          </p>
+        </div>
+      </div>
+
+      {/* Main Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#202020] pb-3">
+        {[
+          { id: 'transactions', label: 'Transaction Ledger', count: orders.length, icon: CreditCard },
+          { id: 'reports', label: 'Daily & Monthly Reports', count: collectionReports.dailyRows.length, icon: Calendar },
+          { id: 'audit', label: 'Financial Audit Log', count: paymentAuditLogs.length, icon: History },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as PaymentTab)}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                active
+                  ? 'bg-[#E11D2E] text-white'
+                  : 'border border-[#262626] bg-[#121212] text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                  active ? 'bg-black/25 text-white' : 'bg-[#1D1D1D] text-[#8E8E8E]'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: TRANSACTIONS LEDGER */}
+      {activeTab === 'transactions' && (
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          {/* Search & Filter Controls */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="relative lg:col-span-2">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search member name, member ID, transaction ID, reference #..."
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555]"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Filter className="h-3.5 w-3.5 text-[#737373] shrink-0" />
+              <select
+                value={methodFilter}
+                onChange={(e) => setMethodFilter(e.target.value)}
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+              >
+                <option value="all">All Methods</option>
+                <option value="upi">UPI</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card (POS)</option>
+                <option value="card_gateway">Online Card (Gateway)</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="front_desk">Front Desk</option>
+              </select>
+            </div>
+
+            <div>
+              <select
+                value={planFilter}
+                onChange={(e) => setPlanFilter(e.target.value)}
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+              >
+                <option value="all">All Membership Plans</option>
+                {distinctPlans.map((p) => (
+                  <option key={p.planId} value={p.planId}>
+                    {p.planName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <select
+                value={datePreset}
+                onChange={(e) => setDatePreset(e.target.value as DatePreset)}
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+              >
+                <option value="all">All Dates</option>
+                <option value="today">Today</option>
+                <option value="week">Last 7 Days</option>
+                <option value="month">This Month</option>
+                <option value="custom">Custom Range</option>
+              </select>
+            </div>
+          </div>
+
+          {datePreset === 'custom' && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 text-xs">
+              <span className="text-[#8E8E8E] font-semibold uppercase text-[10px]">Custom Range:</span>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="h-8 rounded border border-[#2C2C2C] bg-[#141414] px-2 text-xs text-white"
+              />
+              <span className="text-[#737373]">to</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="h-8 rounded border border-[#2C2C2C] bg-[#141414] px-2 text-xs text-white"
+              />
+            </div>
+          )}
+
+          {/* Status Quick Filter Pills */}
+          <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
+            {[
+              { id: 'all', label: `All (${orders.length})` },
+              {
+                id: 'verified',
+                label: `Verified (${orders.filter((o) => o.status === 'verified').length})`,
+              },
+              {
+                id: 'pending_verification',
+                label: `Pending (${orders.filter((o) => o.status === 'pending_verification').length})`,
+              },
+              {
+                id: 'failed',
+                label: `Failed (${orders.filter((o) => o.status === 'failed').length})`,
+              },
+              {
+                id: 'refunded',
+                label: `Refunded (${orders.filter((o) => o.status === 'refunded').length})`,
+              },
+              {
+                id: 'cancelled',
+                label: `Cancelled (${orders.filter((o) => o.status === 'cancelled').length})`,
+              },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStatusFilter(pill.id as typeof statusFilter)}
+                className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
+                  statusFilter === pill.id
+                    ? 'bg-[#E11D2E] text-white'
+                    : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Transaction Table */}
+          {filteredOrders.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <p className="text-xs text-[#8E8E8E]">No matching transactions found for the current filters.</p>
+              {(search || statusFilter !== 'all' || methodFilter !== 'all' || planFilter !== 'all' || datePreset !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setStatusFilter('all');
+                    setMethodFilter('all');
+                    setPlanFilter('all');
+                    setDatePreset('all');
+                  }}
+                  className="text-xs font-semibold text-[#EF3340] hover:underline cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <th className="py-3 px-4">Transaction ID</th>
+                    <th className="py-3 px-4">Member</th>
+                    <th className="py-3 px-4">Related Membership</th>
+                    <th className="py-3 px-4">Method &amp; Ref</th>
+                    <th className="py-3 px-4">Payment Date</th>
+                    <th className="py-3 px-4 text-right">Amount</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Receipt</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A]">
+                  {filteredOrders.map((order) => {
+                    const childAdjs = orderAdjustmentsMap.get(order.orderId) || [];
+                    const refundedSum =
+                      Number(order.refundedAmountInr || 0) ||
+                      childAdjs.filter((a) => a.amountInr < 0).reduce((s, a) => s + Math.abs(a.amountInr), 0);
+                    const receiptAvailable = order.status === 'verified' || order.status === 'refunded';
+                    const receiptNo =
+                      order.receiptNumber || `REC-${order.orderId.slice(-8).toUpperCase()}`;
+
+                    return (
+                      <tr key={order.orderId} className="hover:bg-[#141414]">
+                        <td className="py-3 px-4 align-top">
+                          <p className="font-mono text-[11px] font-semibold text-white">
+                            {order.razorpayPaymentId || order.orderId}
+                          </p>
+                          <p className="font-mono text-[10px] text-[#737373]">{order.orderId}</p>
+                        </td>
+
+                        <td className="py-3 px-4 align-top">
+                          <button
+                            type="button"
+                            onClick={() => setHistoryUid(order.uid)}
+                            className="text-left group cursor-pointer"
+                          >
+                            <p className="font-semibold text-white group-hover:text-[#EF3340] transition-colors">
+                              {order.memberName}
+                            </p>
+                            <p className="font-mono text-[10px] text-[#737373]">{order.uid}</p>
+                          </button>
+                        </td>
+
+                        <td className="py-3 px-4 align-top">
+                          <p className="text-[#E5E5E5]">{order.planName}</p>
+                          <p className="text-[10px] text-[#7A7A7A]">{order.durationLabel}</p>
+                        </td>
+
+                        <td className="py-3 px-4 align-top">
+                          <p className="font-semibold uppercase text-[11px] text-[#D4D4D4]">
+                            {formatMethodLabel(order.paymentMethod)}
+                          </p>
+                          {order.referenceNumber && (
+                            <p className="font-mono text-[10px] text-[#8E8E8E] truncate max-w-[140px]">
+                              Ref: {order.referenceNumber}
+                            </p>
+                          )}
+                          {order.recordedByName && (
+                            <p className="text-[10px] text-[#6E6E6E]">By: {order.recordedByName}</p>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 align-top tabular-nums">
+                          <p className="text-white">{getOrderDateKey(order)}</p>
+                          {order.createdAtIso && (
+                            <p className="text-[10px] text-[#737373]">
+                              {new Date(order.createdAtIso).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 align-top text-right font-mono tabular-nums">
+                          <p className="font-bold text-white">{formatInr(order.amountInr)}</p>
+                          {refundedSum > 0 && (
+                            <p className="text-[10px] text-[#FCA5A5]">
+                              -{formatInr(refundedSum)} refunded
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 align-top">
+                          <span
+                            className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              order.status === 'verified'
+                                ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                : order.status === 'pending_verification'
+                                ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                                : order.status === 'failed' || order.status === 'refunded'
+                                ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                                : 'border-[#333333] bg-[#1B1B1B] text-[#A3A3A3]'
+                            }`}
+                          >
+                            {order.status.replace('_', ' ')}
+                          </span>
+                          {order.status === 'failed' && order.failureReason && (
+                            <p className="text-[10px] text-[#F87171] mt-1 max-w-[140px] truncate" title={order.failureReason}>
+                              {order.failureReason}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 align-top">
+                          {receiptAvailable ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#6EE7B7]">
+                              <FileText className="h-3 w-3" />
+                              <span>{receiptNo}</span>
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-[#737373]">Not issued</span>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 align-top text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {order.status === 'pending_verification' && canRecordOrVerify && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyOrderId === order.orderId}
+                                  onClick={() => void handleDecision(order, 'verified')}
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                                  title="Verify & Activate"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  <span>Verify</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyOrderId === order.orderId}
+                                  onClick={() => void handleDecision(order, 'cancelled')}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                                  title="Cancel Pending Order"
+                                >
+                                  <XCircle className="h-3 w-3" />
+                                </button>
+                              </>
+                            )}
+
+                            {order.status === 'verified' && canRefundOrAdjust && (
+                              <button
+                                type="button"
+                                onClick={() => openRefundModal(order)}
+                                className="inline-flex h-7 items-center gap-1 rounded border border-[#3B181B] bg-[#1A0D0E] px-2 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#EF4444] cursor-pointer"
+                                title="Refund or Adjustment"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Adjust</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => setHistoryUid(order.uid)}
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                              title="Member Payment History"
+                            >
+                              <User className="h-3 w-3" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setDetailOrder(order)}
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                            >
+                              <Receipt className="h-3 w-3 text-[#EF3340]" />
+                              <span>{receiptAvailable ? 'Receipt' : 'Details'}</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: DAILY & MONTHLY COLLECTION REPORTS */}
+      {activeTab === 'reports' && (
+        <div className="space-y-5">
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold uppercase text-white">
+                  Collection Report Period
+                </h2>
+                <p className="text-[11px] text-[#8E8E8E]">
+                  Includes verified online &amp; offline collections net of refunds and audit adjustments. Pending &amp; failed orders are excluded.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  type="date"
+                  value={reportFrom}
+                  onChange={(e) => setReportFrom(e.target.value)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                />
+                <span className="text-[#737373]">to</span>
+                <input
+                  type="date"
+                  value={reportTo}
+                  onChange={(e) => setReportTo(e.target.value)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportFrom('');
+                    setReportTo('');
+                  }}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                >
+                  All Time
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Monthly Summary */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold uppercase text-white">
+                Monthly Collection Summary
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerCsvDownload(
+                    `gym-revolution-monthly-collections.csv`,
+                    ['Month', 'Tx Count', 'Cash', 'UPI', 'Card', 'Bank', 'Gross', 'Refunds', 'Net'],
+                    collectionReports.monthlyRows.map((r) => [
+                      r.key,
+                      r.txCount,
+                      r.cash,
+                      r.upi,
+                      r.card,
+                      r.bank,
+                      r.gross,
+                      r.refunds,
+                      r.net,
+                    ])
+                  )
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#262626] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+              >
+                <Download className="h-3 w-3" />
+                <span>Export Monthly CSV</span>
+              </button>
+            </div>
+
+            {collectionReports.monthlyRows.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-4">No verified collections inside the selected dates.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Month</th>
+                      <th className="py-3 px-4 text-right">Txns</th>
+                      <th className="py-3 px-4 text-right">Cash / Desk</th>
+                      <th className="py-3 px-4 text-right">UPI</th>
+                      <th className="py-3 px-4 text-right">Card</th>
+                      <th className="py-3 px-4 text-right">Bank</th>
+                      <th className="py-3 px-4 text-right">Refunds</th>
+                      <th className="py-3 px-4 text-right">Net Collected</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A] tabular-nums font-mono">
+                    {collectionReports.monthlyRows.map((r) => (
+                      <tr key={r.key} className="hover:bg-[#141414]">
+                        <td className="py-3 px-4 font-bold text-white">{r.key}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{r.txCount}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.cash)}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.upi)}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.card)}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.bank)}</td>
+                        <td className="py-3 px-4 text-right text-[#F87171]">
+                          {r.refunds > 0 ? `-${formatInr(r.refunds)}` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-[#10B981]">
+                          {formatInr(r.net)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Daily Summary */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold uppercase text-white">
+                Daily Collection Summary
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  triggerCsvDownload(
+                    `gym-revolution-daily-collections.csv`,
+                    ['Date', 'Tx Count', 'Cash', 'UPI', 'Card', 'Bank', 'Gross', 'Refunds', 'Net'],
+                    collectionReports.dailyRows.map((r) => [
+                      r.key,
+                      r.txCount,
+                      r.cash,
+                      r.upi,
+                      r.card,
+                      r.bank,
+                      r.gross,
+                      r.refunds,
+                      r.net,
+                    ])
+                  )
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#262626] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+              >
+                <Download className="h-3 w-3" />
+                <span>Export Daily CSV</span>
+              </button>
+            </div>
+
+            {collectionReports.dailyRows.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-4">No daily verified collections inside the selected dates.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4 text-right">Txns</th>
+                      <th className="py-3 px-4 text-right">Cash / Desk</th>
+                      <th className="py-3 px-4 text-right">UPI</th>
+                      <th className="py-3 px-4 text-right">Card</th>
+                      <th className="py-3 px-4 text-right">Bank</th>
+                      <th className="py-3 px-4 text-right">Refunds</th>
+                      <th className="py-3 px-4 text-right">Net Collected</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A] tabular-nums font-mono">
+                    {collectionReports.dailyRows.map((r) => (
+                      <tr key={r.key} className="hover:bg-[#141414]">
+                        <td className="py-3 px-4 font-bold text-white">{r.key}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{r.txCount}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.cash)}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.upi)}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.card)}</td>
+                        <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.bank)}</td>
+                        <td className="py-3 px-4 text-right text-[#F87171]">
+                          {r.refunds > 0 ? `-${formatInr(r.refunds)}` : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-[#10B981]">
+                          {formatInr(r.net)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: IMMUTABLE FINANCIAL AUDIT LOG */}
+      {activeTab === 'audit' && (
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div>
+            <h2 className="font-display text-lg font-bold uppercase text-white">
+              Immutable Payment Audit Trail
+            </h2>
+            <p className="text-[11px] text-[#8E8E8E]">
+              Append-only log of offline recordings, pending verifications, cancellations, gateway captures, and refunds.
+            </p>
+          </div>
+
+          {paymentAuditLogs.length === 0 ? (
+            <p className="text-xs text-[#8E8E8E] py-6 text-center">No audit events recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <th className="py-3 px-4">Timestamp</th>
+                    <th className="py-3 px-4">Action</th>
+                    <th className="py-3 px-4">Member &amp; Order</th>
+                    <th className="py-3 px-4">Method &amp; Ref</th>
+                    <th className="py-3 px-4 text-right">Amount</th>
+                    <th className="py-3 px-4">Performed By</th>
+                    <th className="py-3 px-4">Reason / Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A]">
+                  {paymentAuditLogs.map((log) => (
+                    <tr key={log.auditId} className="hover:bg-[#141414]">
+                      <td className="py-3 px-4 text-[11px] text-[#A3A3A3] tabular-nums">
+                        {log.createdAtIso ? new Date(log.createdAtIso).toLocaleString() : '—'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            log.action.includes('refund') || log.action.includes('failed')
+                              ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                              : log.action.includes('cancelled')
+                              ? 'border-[#333333] bg-[#1B1B1B] text-[#A3A3A3]'
+                              : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                          }`}
+                        >
+                          {log.action.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <p className="font-semibold text-white">{log.memberName}</p>
+                        <p className="font-mono text-[10px] text-[#737373]">{log.orderId}</p>
+                      </td>
+                      <td className="py-3 px-4">
+                        <p className="text-[11px] uppercase text-[#D4D4D4]">
+                          {log.paymentMethod ? formatMethodLabel(log.paymentMethod) : '—'}
+                        </p>
+                        {log.referenceNumber && (
+                          <p className="font-mono text-[10px] text-[#8E8E8E]">{log.referenceNumber}</p>
+                        )}
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${
+                          log.amountInr < 0 ? 'text-[#F87171]' : 'text-white'
+                        }`}
+                      >
+                        {log.amountInr < 0
+                          ? `-${formatInr(Math.abs(log.amountInr))}`
+                          : formatInr(log.amountInr)}
+                      </td>
+                      <td className="py-3 px-4">
+                        <p className="text-white">{log.performedByName}</p>
+                        <p className="text-[10px] uppercase text-[#737373]">{log.performedByRole}</p>
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-[#A3A3A3]">
+                        {log.reason || '—'}
+                        {log.notes ? <div className="text-[10px] text-[#737373]">{log.notes}</div> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODAL 1: RECORD OFFLINE PAYMENT */}
+      {showOfflineModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <Banknote className="h-5 w-5 text-[#EF3340]" />
+                  <span>Record Offline Payment</span>
+                </h3>
+                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                  Records verified counter collection, generates receipt, and updates audit trail.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOfflineModal(false)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {offError && (
+              <div className="rounded-lg border border-[#5C1A20] bg-[#1C0A0C] p-3 text-[#FCA5A5] flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{offError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitOfflinePayment} className="space-y-3.5">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Member *
+                </label>
+                <select
+                  required
+                  value={offMemberUid}
+                  onChange={(e) => setOffMemberUid(e.target.value)}
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                >
+                  <option value="">Select member...</option>
+                  {members.map((m) => (
+                    <option key={m.uid} value={m.uid}>
+                      {m.displayName} ({m.phone || m.uid}) &mdash; {m.membershipStatus}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                    Membership Plan *
+                  </label>
+                  <select
+                    value={offPlanId}
+                    onChange={(e) => handleOfflinePlanChange(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  >
+                    {managedPlans.map((p) => (
+                      <option key={p.planId} value={p.planId}>
+                        {p.tierName} ({formatInr(p.amountInr)})
+                      </option>
+                    ))}
+                    <option value="custom_charge">Standalone / Custom Fee</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                    Amount Paid (INR) *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000000}
+                    required
+                    value={offAmount}
+                    onChange={(e) => setOffAmount(e.target.value)}
+                    placeholder="e.g. 2000"
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                    Payment Method *
+                  </label>
+                  <select
+                    value={offMethod}
+                    onChange={(e) => setOffMethod(e.target.value as PaymentMethodType)}
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="card">Card (POS Terminal)</option>
+                    <option value="bank_transfer">Bank Transfer (IMPS/NEFT/RTGS)</option>
+                    <option value="front_desk">Front Desk Counter</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                    Payment Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={offDateIso}
+                    onChange={(e) => setOffDateIso(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Reference / Transaction Number{' '}
+                  {offMethod === 'upi' || offMethod === 'card' || offMethod === 'bank_transfer'
+                    ? '*'
+                    : '(Optional voucher #)'}
+                </label>
+                <input
+                  type="text"
+                  value={offRef}
+                  onChange={(e) => setOffRef(e.target.value)}
+                  maxLength={120}
+                  placeholder={
+                    offMethod === 'upi'
+                      ? 'e.g. UPI-41209381294'
+                      : offMethod === 'card'
+                      ? 'e.g. POS-AUTH-88421'
+                      : offMethod === 'bank_transfer'
+                      ? 'e.g. UTR-HDFC0019283'
+                      : 'Optional cash receipt / voucher #'
+                  }
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono"
+                />
+              </div>
+
+              {offPlanId !== 'custom_charge' && (
+                <label className="flex items-center gap-2 rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={offActivateMembership}
+                    onChange={(e) => setOffActivateMembership(e.target.checked)}
+                    className="accent-[#E11D2E]"
+                  />
+                  <span className="text-[#D4D4D4]">
+                    Activate or extend member&apos;s membership immediately upon recording
+                  </span>
+                </label>
+              )}
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Notes (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={offNotes}
+                  onChange={(e) => setOffNotes(e.target.value)}
+                  maxLength={240}
+                  placeholder="Optional desk remarks..."
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                />
+              </div>
+
+              <div className="rounded-lg border border-[#202020] bg-[#0D0D0D] px-3 py-2 flex items-center justify-between text-[11px] text-[#8E8E8E]">
+                <span>Recorded By Staff</span>
+                <span className="font-semibold text-white">
+                  {currentStaffName} ({staffRole})
+                </span>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowOfflineModal(false)}
+                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={offBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  {offBusy ? 'Recording...' : 'Confirm & Issue Receipt'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: TRANSACTION DETAIL & PRINTABLE RECEIPT */}
+      {detailOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#202020] pb-4">
+              <div>
+                <p className="font-display text-lg font-bold uppercase text-white">
+                  GYM REVOLUTION &middot; Transaction &amp; Receipt
+                </p>
+                <p className="text-[11px] text-[#8E8E8E]">
+                  SP Ring Road, New Shahibaug &middot;{' '}
+                  {detailOrder.receiptNumber || `REC-${detailOrder.orderId.slice(-8).toUpperCase()}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailOrder(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 rounded-lg border border-[#222222] bg-[#0B0B0B] p-4">
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8E8E8E]">Order ID</span>
+                <span className="font-mono text-white">{detailOrder.orderId}</span>
+              </div>
+              {detailOrder.razorpayPaymentId && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Payment ID</span>
+                  <span className="font-mono text-white">{detailOrder.razorpayPaymentId}</span>
+                </div>
+              )}
+              {detailOrder.referenceNumber && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Reference #</span>
+                  <span className="font-mono text-white">{detailOrder.referenceNumber}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8E8E8E]">Member</span>
+                <span className="font-semibold text-white">
+                  {detailOrder.memberName} ({detailOrder.uid})
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8E8E8E]">Membership Plan</span>
+                <span className="text-white">
+                  {detailOrder.planName} &middot; {detailOrder.durationLabel}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8E8E8E]">Payment Date</span>
+                <span className="text-white">{getOrderDateKey(detailOrder)}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8E8E8E]">Payment Method</span>
+                <span className="uppercase text-white">
+                  {formatMethodLabel(detailOrder.paymentMethod)}
+                </span>
+              </div>
+              {detailOrder.recordedByName && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Recorded By</span>
+                  <span className="text-white">
+                    {detailOrder.recordedByName} ({detailOrder.recordedByRole || 'staff'})
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8E8E8E]">Status</span>
+                <span className="uppercase font-bold text-[#EF3340]">
+                  {detailOrder.status.replace('_', ' ')}
+                </span>
+              </div>
+              {detailOrder.failureReason && (
+                <div className="rounded border border-[#5C1A20] bg-[#1C0A0C] p-2.5 text-[#FCA5A5]">
+                  <strong>Failure Reason:</strong> {detailOrder.failureReason}
+                </div>
+              )}
+              <div className="flex justify-between border-t border-[#222222] pt-2.5 mt-2">
+                <span className="font-bold uppercase text-white">Order Amount</span>
+                <span className="font-display text-lg font-bold text-white tabular-nums">
+                  {formatInr(detailOrder.amountInr)}
+                </span>
+              </div>
+            </div>
+
+            {/* Linked Refunds / Adjustments */}
+            {(orderAdjustmentsMap.get(detailOrder.orderId) || []).length > 0 && (
+              <div className="rounded-lg border border-[#3B181B] bg-[#160A0B] p-3.5 space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5]">
+                  Linked Refunds &amp; Adjustments
+                </p>
+                {(orderAdjustmentsMap.get(detailOrder.orderId) || []).map((adj) => (
+                  <div key={adj.paymentId} className="flex items-start justify-between gap-2 text-[11px] border-t border-[#2C1214] pt-2">
+                    <div>
+                      <p className="font-semibold text-white uppercase">
+                        {(adj.adjustmentType || adj.status).replace(/_/g, ' ')}
+                      </p>
+                      <p className="text-[#FCA5A5]">{adj.reason}</p>
+                      <p className="text-[10px] text-[#8E8E8E]">
+                        By {adj.recordedByName || 'Management'} &middot; {getTxDateKey(adj)}
+                      </p>
+                    </div>
+                    <span className="font-mono font-bold text-white">
+                      {adj.amountInr < 0
+                        ? `-${formatInr(Math.abs(adj.amountInr))}`
+                        : `+${formatInr(adj.amountInr)}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetUid = detailOrder.uid;
+                  setDetailOrder(null);
+                  setHistoryUid(targetUid);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#161616] px-3 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+              >
+                <User className="h-3.5 w-3.5" />
+                <span>Member History</span>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {detailOrder.status === 'verified' && canRefundOrAdjust && (
+                  <button
+                    type="button"
+                    onClick={() => openRefundModal(detailOrder)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#5C1A20] bg-[#1C0A0C] px-3 font-semibold uppercase text-[#FCA5A5] hover:border-[#EF4444] cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Refund / Adjust</span>
+                  </button>
+                )}
+                {(detailOrder.status === 'verified' || detailOrder.status === 'refunded') && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadOrderReceipt(detailOrder, {
+                          referenceNumber: detailOrder.referenceNumber,
+                          recordedByName: detailOrder.recordedByName,
+                        })
+                      }
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Print</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: MEMBER PAYMENT HISTORY */}
+      {memberHistoryData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#202020] pb-4">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  {memberHistoryData.name} &mdash; Payment History
+                </h3>
+                <p className="text-[11px] text-[#8E8E8E] font-mono mt-0.5">
+                  ID: {memberHistoryData.uid} &middot; {memberHistoryData.phone} &middot; Status:{' '}
+                  <span className="uppercase text-white">{memberHistoryData.status}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryUid(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#8E8E8E]">Total Net Paid</p>
+                <p className="font-display text-xl font-bold text-[#10B981] tabular-nums">
+                  {formatInr(memberHistoryData.netPaid)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#8E8E8E]">Pending Dues</p>
+                <p className="font-display text-xl font-bold text-[#FCD34D] tabular-nums">
+                  {formatInr(memberHistoryData.pendingAmt)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#8E8E8E]">Refunded</p>
+                <p className="font-display text-xl font-bold text-[#F87171] tabular-nums">
+                  {formatInr(memberHistoryData.refundedAmt)}
+                </p>
+              </div>
+            </div>
+
+            {memberHistoryData.orders.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-4 text-center">No billing records for this member.</p>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {memberHistoryData.orders.map((ord) => (
+                  <div
+                    key={ord.orderId}
+                    className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div>
+                      <p className="font-semibold text-white">
+                        {ord.planName}{' '}
+                        <span className="font-mono text-[10px] text-[#737373]">({ord.orderId})</span>
+                      </p>
+                      <p className="text-[10px] text-[#8E8E8E]">
+                        {getOrderDateKey(ord)} &middot; {formatMethodLabel(ord.paymentMethod)}
+                        {ord.referenceNumber ? ` · Ref: ${ord.referenceNumber}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-white">{formatInr(ord.amountInr)}</span>
+                      <span className="rounded border border-[#2B2B2B] px-2 py-0.5 text-[10px] uppercase text-[#D4D4D4]">
+                        {ord.status.replace('_', ' ')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistoryUid(null);
+                          setDetailOrder(ord);
+                        }}
+                        className="rounded border border-[#2C2C2C] bg-[#161616] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                      >
+                        Open
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#202020]">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = memberHistoryData.uid;
+                  setHistoryUid(null);
+                  onOpenMemberProfile(target);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Open Full Member Profile</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: REFUND / FINANCIAL ADJUSTMENT (OWNER / AUTHORIZED MANAGER) */}
+      {refundOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <RotateCcw className="h-5 w-5 text-[#EF3340]" />
+                  <span>Refund / Payment Adjustment</span>
+                </h3>
+                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                  Creates an immutable linked adjustment &amp; audit record without erasing original history.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRefundOrder(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[#8E8E8E]">Order / Member</span>
+                <span className="font-semibold text-white">
+                  {refundOrder.memberName} ({refundOrder.orderId})
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E8E8E]">Original Amount</span>
+                <span className="font-mono font-bold text-white">{formatInr(refundOrder.amountInr)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E8E8E]">Already Refunded</span>
+                <span className="font-mono text-[#FCA5A5]">
+                  {formatInr(Number(refundOrder.refundedAmountInr || 0))}
+                </span>
+              </div>
+            </div>
+
+            {adjError && (
+              <div className="rounded-lg border border-[#5C1A20] bg-[#1C0A0C] p-3 text-[#FCA5A5]">
+                {adjError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitRefundOrAdjustment} className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Adjustment Type *
+                </label>
+                <select
+                  value={adjType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as PaymentAdjustmentType;
+                    setAdjType(nextType);
+                    if (nextType === 'refund') {
+                      const rem = Math.max(
+                        0,
+                        Number(refundOrder.amountInr || 0) - Number(refundOrder.refundedAmountInr || 0)
+                      );
+                      setAdjAmount(String(rem));
+                    }
+                  }}
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                >
+                  <option value="refund">Full Refund</option>
+                  <option value="partial_refund">Partial Refund</option>
+                  <option value="correction_debit">Correction Debit (-)</option>
+                  <option value="correction_credit">Correction Credit (+)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Amount (INR) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={10000000}
+                  readOnly={adjType === 'refund'}
+                  value={adjAmount}
+                  onChange={(e) => setAdjAmount(e.target.value)}
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono read-only:opacity-75"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Mandatory Audit Reason *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={240}
+                  value={adjReason}
+                  onChange={(e) => setAdjReason(e.target.value)}
+                  placeholder="e.g. Member relocation refund approved by owner"
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Internal Notes (Optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={adjNotes}
+                  onChange={(e) => setAdjNotes(e.target.value)}
+                  placeholder="Reference voucher or bank reversal note..."
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRefundOrder(null)}
+                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={adjBusy}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  {adjType === 'correction_credit' ? (
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  ) : (
+                    <ArrowDownRight className="h-3.5 w-3.5" />
+                  )}
+                  <span>{adjBusy ? 'Processing...' : 'Record Adjustment'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

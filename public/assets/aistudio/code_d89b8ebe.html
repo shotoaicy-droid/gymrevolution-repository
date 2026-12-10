@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GYM REVOLUTION — Member Authentication</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            display: ['Oswald', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              red: '#DC2626',
+              'red-hover': '#B91C1C',
+              dark: '#0A0A0A',
+              card: '#141414',
+              surface: '#1A1A1A',
+              border: '#27272A',
+              muted: '#71717A',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom subtle transitions & form polish */
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover, 
+    input:-webkit-autofill:focus {
+      -webkit-text-fill-color: #F4F4F5;
+      -webkit-box-shadow: 0 0 0px 1000px #18181B inset;
+      transition: background-color 5000s ease-in-out 0s;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #27272A;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="h-full bg-[#0A0A0A] text-zinc-100 font-sans antialiased selection:bg-red-600 selection:text-white overflow-x-hidden">
+
+  <!-- Main Split Layout Container -->
+  <div class="min-h-full flex flex-col lg:flex-row w-full">
+
+    <!-- LEFT SIDE: Brand Presentation (Hero Visual & Identity) -->
+    <div class="relative w-full lg:w-[48%] xl:w-[52%] min-h-[320px] lg:min-h-screen bg-black flex flex-col justify-between p-6 sm:p-10 lg:p-14 overflow-hidden border-b lg:border-b-0 lg:border-r border-zinc-800/80">
+      
+      <!-- Background Athletic Image with moody dark vignette & high contrast -->
+      <div class="absolute inset-0 z-0">
+        <img 
+          src="https://lh3.googleusercontent.com/aida/ALJJyrDvUpITtQ-A2Y0UIXU1TvME5s4yr-_A_En67KAkuYXmOovPaCcoh4LRF5EDbjQGtyQgFpnG1MJuWTOD52VJy6Baino_2Fi2ZCxWHkO4HOVjkvC5xBdPveBVcUAMWyO0eWZkVCLXh-oGY9Cng8PZYORw4roF1lnzq38uGzRU_371KZiGQIsAYWHf1wpbh5fAdRs0ocxZRkAmXHK4MCETMJH1u8X5WVdMTzaOc0CJbkdfRw" 
+          alt="Gym Revolution Athlete Training" 
+          class="w-full h-full object-cover object-center filter grayscale contrast-125 brightness-75 scale-105 transform hover:scale-100 transition-transform duration-1000"
+        />
+        <!-- Gradients for pristine text legibility -->
+        <div class="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/75 to-[#0A0A0A]/60"></div>
+        <div class="absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/90 via-transparent to-[#0A0A0A]/40 hidden lg:block"></div>
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(220,38,38,0.18)_0%,transparent_50%)]"></div>
+      </div>
+
+      <!-- Top Header / Logo Bar -->
+      <div class="relative z-10 flex items-center justify-between">
+        <a href="#home" class="group flex items-center gap-3 focus:outline-none">
+          <div class="w-10 h-10 rounded-lg bg-red-600 flex items-center justify-center font-display font-bold text-xl text-white tracking-tighter shadow-lg shadow-red-600/30 group-hover:bg-red-500 transition-colors">
+            GR
+          </div>
+          <div>
+            <span class="font-display font-bold tracking-wider text-xl uppercase text-white block leading-none">
+              GYM <span class="text-red-500">REVOLUTION</span>
+            </span>
+            <span class="text-[10px] tracking-[0.25em] text-zinc-400 uppercase block font-medium mt-1">
+              Member Portal
+            </span>
+          </div>
+        </a>
+
+        <!-- Return to Public Homepage Link -->
+        <a href="#homepage" class="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors bg-zinc-900/80 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-zinc-800 hover:border-zinc-700">
+          <svg class="w-3.5 h-3.5 transform rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+          </svg>
+          Back to website
+        </a>
+      </div>
+
+      <!-- Middle Headline Content -->
+      <div class="relative z-10 my-auto py-10 lg:py-16 max-w-xl">
+        <!-- Tagline pill -->
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/10 border border-red-500/20 text-red-400 text-xs font-semibold tracking-widest uppercase mb-5">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+          STRONGER. FITTER. BETTER.
+        </div>
+
+        <h1 class="font-display text-4xl sm:text-5xl xl:text-6xl font-bold uppercase tracking-tight text-white leading-[1.08]">
+          YOUR FITNESS <br>
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-red-500">
+            JOURNEY STARTS HERE.
+          </span>
+        </h1>
+
+        <p class="mt-5 text-base sm:text-lg text-zinc-300 font-normal leading-relaxed max-w-lg">
+          Sign in to manage your membership, track your gym visits, schedule studio sessions, and stay connected with your personal coaches.
+        </p>
+
+        <!-- Feature micro-perks -->
+        <div class="mt-8 grid grid-cols-2 sm:grid-cols-3 gap-4 pt-6 border-t border-zinc-800/80">
+          <div>
+            <div class="text-xs uppercase text-zinc-400 font-medium">Facility Access</div>
+            <div class="font-display text-sm font-semibold text-white tracking-wide mt-0.5">SP Ring Road, New Shahibaug</div>
+          </div>
+          <div>
+            <div class="text-xs uppercase text-zinc-400 font-medium">Operating Hours</div>
+            <div class="font-display text-sm font-semibold text-white tracking-wide mt-0.5">6:00 AM – 11:00 PM</div>
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <div class="text-xs uppercase text-zinc-400 font-medium">Quick Support</div>
+            <div class="font-display text-sm font-semibold text-red-400 tracking-wide mt-0.5">+91 97272 52239</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Brand Footer inside Hero -->
+      <div class="relative z-10 pt-4 flex flex-wrap items-center justify-between text-xs text-zinc-500 border-t border-zinc-900/90 gap-2">
+        <p>© 2025 GYM REVOLUTION. All rights reserved.</p>
+        <div class="flex items-center gap-4">
+          <span class="hover:text-zinc-400 cursor-pointer">Privacy Policy</span>
+          <span>•</span>
+          <span class="hover:text-zinc-400 cursor-pointer">Terms of Service</span>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- RIGHT SIDE: Authentication Panel (Login, Register, Forgot Password) -->
+    <div class="w-full lg:w-[52%] xl:w-[48%] flex items-center justify-center p-5 sm:p-8 md:p-12 lg:p-14 bg-[#0A0A0A] relative">
+      
+      <!-- Subtle top decorative ambient radial glow -->
+      <div class="absolute top-0 right-0 w-96 h-96 bg-red-600/5 blur-[120px] pointer-events-none rounded-full"></div>
+      
+      <div class="w-full max-w-md mx-auto relative z-10">
+
+        <!-- Card Container with Obsidian Kinetic styling -->
+        <div class="bg-[#121214] border border-zinc-800/90 rounded-2xl p-6 sm:p-9 shadow-2xl shadow-black/80">
+          
+          <!-- Mode Tabs (Login vs Register) - Hidden when in Forgot Password -->
+          <div id="authTabsContainer" class="flex p-1 bg-[#1A1A1E] rounded-xl border border-zinc-800/80 mb-7">
+            <button 
+              id="tabLogin"
+              onclick="switchTab('login')" 
+              class="flex-1 py-2.5 text-xs font-display font-semibold uppercase tracking-wider rounded-lg transition-all duration-200 text-white bg-zinc-800/90 shadow-sm border border-zinc-700/60"
+            >
+              Sign In
+            </button>
+            <button 
+              id="tabRegister"
+              onclick="switchTab('register')" 
+              class="flex-1 py-2.5 text-xs font-display font-semibold uppercase tracking-wider rounded-lg transition-all duration-200 text-zinc-400 hover:text-white"
+            >
+              Create Account
+            </button>
+          </div>
+
+          <!-- Alert / Toast Banner Placeholder for dynamic validation/feedback -->
+          <div id="statusAlert" class="hidden mb-6 p-3.5 rounded-xl text-xs font-medium border flex items-start gap-3 transition-all duration-300">
+            <span id="statusIcon" class="mt-0.5 shrink-0"></span>
+            <div id="statusMessage" class="flex-1"></div>
+            <button onclick="dismissAlert()" class="text-zinc-400 hover:text-white">✕</button>
+          </div>
+
+
+          <!-- ============================================== -->
+          <!-- FORM 1: LOGIN VIEW                             -->
+          <!-- ============================================== -->
+          <div id="viewLogin">
+            <div class="mb-6">
+              <h2 class="font-display text-2xl font-bold uppercase tracking-tight text-white">Welcome Back</h2>
+              <p class="text-xs text-zinc-400 mt-1">Enter your registered credentials to access your Member Space.</p>
+            </div>
+
+            <form id="loginForm" onsubmit="handleLoginSubmit(event)" novalidate class="space-y-4">
+              
+              <!-- Identifier Field (Email or Phone) -->
+              <div>
+                <label for="loginIdentifier" class="block text-xs font-medium text-zinc-300 mb-1.5 uppercase tracking-wider font-display">
+                  Email Address or Mobile Number
+                </label>
+                <div class="relative">
+                  <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.206"/>
+                    </svg>
+                  </div>
+                  <input 
+                    type="text" 
+                    id="loginIdentifier" 
+                    name="identifier"
+                    placeholder="name@example.com or 97272 52239" 
+                    class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-10 pr-4 py-3 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                  />
+                </div>
+                <p id="loginIdentifierError" class="hidden text-[11px] text-red-500 mt-1.5 font-medium flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                  Please enter a valid email address or 10-digit mobile number.
+                </p>
+              </div>
+
+              <!-- Password Field -->
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <label for="loginPassword" class="text-xs font-medium text-zinc-300 uppercase tracking-wider font-display">
+                    Password
+                  </label>
+                  <button 
+                    type="button" 
+                    onclick="switchTab('forgot')" 
+                    class="text-xs text-red-400 hover:text-red-300 hover:underline transition-colors"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <div class="relative">
+                  <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                  </div>
+                  <input 
+                    type="password" 
+                    id="loginPassword" 
+                    name="password"
+                    placeholder="••••••••••••" 
+                    class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-10 pr-11 py-3 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                  />
+                  <!-- Toggle Password Visibility -->
+                  <button 
+                    type="button" 
+                    onclick="togglePasswordVisibility('loginPassword', this)" 
+                    class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-zinc-400 hover:text-zinc-200 focus:outline-none"
+                    title="Toggle password view"
+                  >
+                    <svg class="w-4 h-4 eye-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                  </button>
+                </div>
+                <p id="loginPasswordError" class="hidden text-[11px] text-red-500 mt-1.5 font-medium flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                  Please enter your password.
+                </p>
+              </div>
+
+              <!-- Remember Me & Policy Helper -->
+              <div class="flex items-center justify-between pt-1">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input 
+                    type="checkbox" 
+                    id="rememberMe" 
+                    class="w-4 h-4 rounded bg-[#18181B] border-zinc-700 text-red-600 focus:ring-red-500 focus:ring-offset-0 focus:ring-offset-transparent cursor-pointer accent-red-600"
+                  />
+                  <span class="text-xs text-zinc-300 font-normal">Remember this device</span>
+                </label>
+              </div>
+
+              <!-- Submit Button -->
+              <div class="pt-2">
+                <button 
+                  type="submit" 
+                  id="btnLoginSubmit"
+                  class="w-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-display font-bold uppercase tracking-wider py-3.5 px-5 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-red-600/25 disabled:opacity-60 disabled:cursor-not-allowed group"
+                >
+                  <span id="btnLoginText">SIGN IN</span>
+                  <svg id="btnLoginSpinner" class="hidden animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <svg id="btnLoginArrow" class="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                  </svg>
+                </button>
+              </div>
+            </form>
+
+            <!-- Bottom Prompt to Switch to Register -->
+            <div class="mt-7 pt-5 border-t border-zinc-800/80 text-center">
+              <p class="text-xs text-zinc-400">
+                New to Gym Revolution? 
+                <button onclick="switchTab('register')" class="text-red-500 font-semibold hover:text-red-400 hover:underline ml-1">
+                  Create an account
+                </button>
+              </p>
+            </div>
+          </div>
+
+
+          <!-- ============================================== -->
+          <!-- FORM 2: REGISTRATION VIEW                      -->
+          <!-- ============================================== -->
+          <div id="viewRegister" class="hidden">
+            <div class="mb-5">
+              <h2 class="font-display text-2xl font-bold uppercase tracking-tight text-white">Join Gym Revolution</h2>
+              <p class="text-xs text-zinc-400 mt-1">Create your member profile to connect your workouts and membership.</p>
+            </div>
+
+            <form id="registerForm" onsubmit="handleRegisterSubmit(event)" novalidate class="space-y-3.5">
+              
+              <!-- Full Name -->
+              <div>
+                <label for="regFullName" class="block text-xs font-medium text-zinc-300 mb-1 uppercase tracking-wider font-display">
+                  Full Name
+                </label>
+                <div class="relative">
+                  <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                    </svg>
+                  </div>
+                  <input 
+                    type="text" 
+                    id="regFullName" 
+                    placeholder="e.g. Rahul Sharma" 
+                    class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-10 pr-4 py-2.5 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                  />
+                </div>
+                <p id="regNameError" class="hidden text-[11px] text-red-500 mt-1 font-medium">Please enter your full name.</p>
+              </div>
+
+              <!-- 2 Columns: Mobile & Email -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- Mobile Number -->
+                <div>
+                  <label for="regMobile" class="block text-xs font-medium text-zinc-300 mb-1 uppercase tracking-wider font-display">
+                    Mobile Number
+                  </label>
+                  <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-500 text-xs font-semibold">
+                      +91
+                    </div>
+                    <input 
+                      type="tel" 
+                      id="regMobile" 
+                      placeholder="97272 52239" 
+                      maxlength="10"
+                      class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-11 pr-3 py-2.5 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                    />
+                  </div>
+                  <p id="regMobileError" class="hidden text-[11px] text-red-500 mt-1 font-medium">10-digit mobile number required.</p>
+                </div>
+
+                <!-- Email Address -->
+                <div>
+                  <label for="regEmail" class="block text-xs font-medium text-zinc-300 mb-1 uppercase tracking-wider font-display">
+                    Email Address
+                  </label>
+                  <input 
+                    type="email" 
+                    id="regEmail" 
+                    placeholder="rahul@example.com" 
+                    class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl px-3.5 py-2.5 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                  />
+                  <p id="regEmailError" class="hidden text-[11px] text-red-500 mt-1 font-medium">Valid email address required.</p>
+                </div>
+              </div>
+
+              <!-- 2 Columns: Password & Confirm Password -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- Password -->
+                <div>
+                  <label for="regPassword" class="block text-xs font-medium text-zinc-300 mb-1 uppercase tracking-wider font-display">
+                    Password
+                  </label>
+                  <div class="relative">
+                    <input 
+                      type="password" 
+                      id="regPassword" 
+                      placeholder="Min. 8 chars" 
+                      class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-3.5 pr-9 py-2.5 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                    />
+                    <button 
+                      type="button" 
+                      onclick="togglePasswordVisibility('regPassword', this)" 
+                      class="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-400 hover:text-zinc-200"
+                    >
+                      <svg class="w-3.5 h-3.5 eye-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    </button>
+                  </div>
+                  <p id="regPasswordError" class="hidden text-[11px] text-red-500 mt-1 font-medium">Min 8 characters required.</p>
+                </div>
+
+                <!-- Confirm Password -->
+                <div>
+                  <label for="regConfirmPassword" class="block text-xs font-medium text-zinc-300 mb-1 uppercase tracking-wider font-display">
+                    Confirm Password
+                  </label>
+                  <div class="relative">
+                    <input 
+                      type="password" 
+                      id="regConfirmPassword" 
+                      placeholder="Re-enter password" 
+                      class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-3.5 pr-9 py-2.5 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                    />
+                    <button 
+                      type="button" 
+                      onclick="togglePasswordVisibility('regConfirmPassword', this)" 
+                      class="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-400 hover:text-zinc-200"
+                    >
+                      <svg class="w-3.5 h-3.5 eye-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    </button>
+                  </div>
+                  <p id="regConfirmError" class="hidden text-[11px] text-red-500 mt-1 font-medium">Passwords do not match.</p>
+                </div>
+              </div>
+
+              <!-- Terms & Privacy Agreement -->
+              <div class="pt-1">
+                <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input 
+                    type="checkbox" 
+                    id="regTerms" 
+                    class="w-4 h-4 mt-0.5 rounded bg-[#18181B] border-zinc-700 text-red-600 focus:ring-red-500 cursor-pointer accent-red-600"
+                  />
+                  <span class="text-xs text-zinc-400 leading-snug">
+                    I agree to GYM REVOLUTION's 
+                    <a href="#terms" class="text-zinc-200 underline hover:text-red-400">Terms & Conditions</a> 
+                    and 
+                    <a href="#privacy" class="text-zinc-200 underline hover:text-red-400">Privacy Policy</a>.
+                  </span>
+                </label>
+                <p id="regTermsError" class="hidden text-[11px] text-red-500 mt-1 font-medium">You must accept the terms to proceed.</p>
+              </div>
+
+              <!-- Submit Button -->
+              <div class="pt-2">
+                <button 
+                  type="submit" 
+                  id="btnRegisterSubmit"
+                  class="w-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-display font-bold uppercase tracking-wider py-3.5 px-5 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-red-600/25 disabled:opacity-60 disabled:cursor-not-allowed group"
+                >
+                  <span id="btnRegisterText">CREATE ACCOUNT</span>
+                  <svg id="btnRegisterSpinner" class="hidden animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <svg id="btnRegisterArrow" class="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                  </svg>
+                </button>
+              </div>
+            </form>
+
+            <!-- Bottom Prompt to Switch to Login -->
+            <div class="mt-6 pt-4 border-t border-zinc-800/80 text-center">
+              <p class="text-xs text-zinc-400">
+                Already have an account? 
+                <button onclick="switchTab('login')" class="text-red-500 font-semibold hover:text-red-400 hover:underline ml-1">
+                  Sign in
+                </button>
+              </p>
+            </div>
+          </div>
+
+
+          <!-- ============================================== -->
+          <!-- FORM 3: FORGOT PASSWORD VIEW                   -->
+          <!-- ============================================== -->
+          <div id="viewForgot" class="hidden">
+            <div class="mb-6">
+              <div class="w-10 h-10 rounded-xl bg-zinc-800/90 border border-zinc-700/60 flex items-center justify-center text-red-500 mb-3.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                </svg>
+              </div>
+              <h2 class="font-display text-2xl font-bold uppercase tracking-tight text-white">RESET YOUR PASSWORD</h2>
+              <p class="text-xs text-zinc-400 mt-1 leading-relaxed">
+                Enter your registered email address or mobile number. We'll send you an instant verification code or password recovery link.
+              </p>
+            </div>
+
+            <form id="forgotForm" onsubmit="handleForgotSubmit(event)" novalidate class="space-y-4">
+              
+              <!-- Identifier Field -->
+              <div>
+                <label for="forgotIdentifier" class="block text-xs font-medium text-zinc-300 mb-1.5 uppercase tracking-wider font-display">
+                  Email Address or Mobile Number
+                </label>
+                <div class="relative">
+                  <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.206"/>
+                    </svg>
+                  </div>
+                  <input 
+                    type="text" 
+                    id="forgotIdentifier" 
+                    placeholder="name@example.com or 97272 52239" 
+                    class="w-full bg-[#18181B] text-zinc-100 placeholder-zinc-500 text-sm rounded-xl pl-10 pr-4 py-3 border border-zinc-800 focus:border-red-500 focus:ring-1 focus:ring-red-500 outline-none transition-colors"
+                  />
+                </div>
+                <p id="forgotIdentifierError" class="hidden text-[11px] text-red-500 mt-1.5 font-medium flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                  Please enter your registered email address or mobile number.
+                </p>
+              </div>
+
+              <!-- Submit Button -->
+              <div class="pt-2">
+                <button 
+                  type="submit" 
+                  id="btnForgotSubmit"
+                  class="w-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-display font-bold uppercase tracking-wider py-3.5 px-5 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-red-600/25 disabled:opacity-60 disabled:cursor-not-allowed group"
+                >
+                  <span id="btnForgotText">SEND RESET LINK</span>
+                  <svg id="btnForgotSpinner" class="hidden animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  <svg id="btnForgotArrow" class="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                  </svg>
+                </button>
+              </div>
+            </form>
+
+            <!-- Back to Login -->
+            <div class="mt-7 pt-5 border-t border-zinc-800/80 text-center">
+              <button 
+                onclick="switchTab('login')" 
+                class="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                </svg>
+                Back to Sign In
+              </button>
+            </div>
+          </div>
+
+          <!-- Bottom Security Badge -->
+          <div class="mt-6 pt-4 border-t border-zinc-900/90 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
+            <svg class="w-3.5 h-3.5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+            </svg>
+            <span>Secured 256-bit Member Space Authentication</span>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Interactive Logic for State Switching, Validation, and Feedback -->
+  <script>
+    function switchTab(viewName) {
+      dismissAlert();
+
+      const tabsContainer = document.getElementById('authTabsContainer');
+      const tabLogin = document.getElementById('tabLogin');
+      const tabRegister = document.getElementById('tabRegister');
+
+      const viewLogin = document.getElementById('viewLogin');
+      const viewRegister = document.getElementById('viewRegister');
+      const viewForgot = document.getElementById('viewForgot');
+
+      // Clear any prior validation states
+      clearErrors();
+
+      if (viewName === 'login') {
+        tabsContainer.classList.remove('hidden');
+        tabLogin.className = "flex-1 py-2.5 text-xs font-display font-semibold uppercase tracking-wider rounded-lg transition-all duration-200 text-white bg-zinc-800/90 shadow-sm border border-zinc-700/60";
+        tabRegister.className = "flex-1 py-2.5 text-xs font-display font-semibold uppercase tracking-wider rounded-lg transition-all duration-200 text-zinc-400 hover:text-white";
+
+        viewLogin.classList.remove('hidden');
+        viewRegister.classList.add('hidden');
+        viewForgot.classList.add('hidden');
+      } else if (viewName === 'register') {
+        tabsContainer.classList.remove('hidden');
+        tabRegister.className = "flex-1 py-2.5 text-xs font-display font-semibold uppercase tracking-wider rounded-lg transition-all duration-200 text-white bg-zinc-800/90 shadow-sm border border-zinc-700/60";
+        tabLogin.className = "flex-1 py-2.5 text-xs font-display font-semibold uppercase tracking-wider rounded-lg transition-all duration-200 text-zinc-400 hover:text-white";
+
+        viewLogin.classList.add('hidden');
+        viewRegister.classList.remove('hidden');
+        viewForgot.classList.add('hidden');
+      } else if (viewName === 'forgot') {
+        tabsContainer.classList.add('hidden');
+        viewLogin.classList.add('hidden');
+        viewRegister.classList.add('hidden');
+        viewForgot.classList.remove('hidden');
+      }
+    }
+
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+
+      const svg = btn.querySelector('.eye-icon');
+      if (isPassword) {
+        // Crossed eye (hide)
+        svg.innerHTML = `
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/>
+        `;
+        btn.classList.add('text-red-400');
+        btn.classList.remove('text-zinc-400');
+      } else {
+        // Normal eye (show)
+        svg.innerHTML = `
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+        `;
+        btn.classList.remove('text-red-400');
+        btn.classList.add('text-zinc-400');
+      }
+    }
+
+    function clearErrors() {
+      document.querySelectorAll('[id$="Error"]').forEach(el => el.classList.add('hidden'));
+    }
+
+    function showAlert(type, message) {
+      const alert = document.getElementById('statusAlert');
+      const icon = document.getElementById('statusIcon');
+      const text = document.getElementById('statusMessage');
+
+      alert.classList.remove('hidden', 'bg-red-500/10', 'border-red-500/30', 'text-red-400', 'bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-400');
+
+      if (type === 'error') {
+        alert.classList.add('bg-red-500/10', 'border-red-500/30', 'text-red-400');
+        icon.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>`;
+      } else {
+        alert.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-400');
+        icon.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>`;
+      }
+
+      text.innerHTML = message;
+    }
+
+    function dismissAlert() {
+      document.getElementById('statusAlert').classList.add('hidden');
+    }
+
+    // Handle Login Simulation
+    function handleLoginSubmit(e) {
+      e.preventDefault();
+      clearErrors();
+      dismissAlert();
+
+      const identifier = document.getElementById('loginIdentifier').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      let hasError = false;
+
+      if (!identifier) {
+        document.getElementById('loginIdentifierError').classList.remove('hidden');
+        hasError = true;
+      }
+      if (!password) {
+        document.getElementById('loginPasswordError').classList.remove('hidden');
+        hasError = true;
+      }
+
+      if (hasError) return;
+
+      // Simulate loading state
+      const btn = document.getElementById('btnLoginSubmit');
+      const text = document.getElementById('btnLoginText');
+      const spinner = document.getElementById('btnLoginSpinner');
+      const arrow = document.getElementById('btnLoginArrow');
+
+      btn.disabled = true;
+      text.textContent = 'SIGNING IN...';
+      spinner.classList.remove('hidden');
+      arrow.classList.add('hidden');
+
+      setTimeout(() => {
+        btn.disabled = false;
+        text.textContent = 'SIGN IN';
+        spinner.classList.add('hidden');
+        arrow.classList.remove('hidden');
+
+        showAlert('success', '<strong>Authentication Verified!</strong> Welcome back to GYM REVOLUTION Member Space. Redirecting to your fitness portal...');
+      }, 1200);
+    }
+
+    // Handle Register Simulation
+    function handleRegisterSubmit(e) {
+      e.preventDefault();
+      clearErrors();
+      dismissAlert();
+
+      const name = document.getElementById('regFullName').value.trim();
+      const mobile = document.getElementById('regMobile').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      const confirm = document.getElementById('regConfirmPassword').value;
+      const terms = document.getElementById('regTerms').checked;
+      let hasError = false;
+
+      if (!name) {
+        document.getElementById('regNameError').classList.remove('hidden');
+        hasError = true;
+      }
+      if (!mobile || mobile.length < 10) {
+        document.getElementById('regMobileError').classList.remove('hidden');
+        hasError = true;
+      }
+      if (!email || !email.includes('@')) {
+        document.getElementById('regEmailError').classList.remove('hidden');
+        hasError = true;
+      }
+      if (!password || password.length < 8) {
+        document.getElementById('regPasswordError').classList.remove('hidden');
+        hasError = true;
+      }
+      if (password !== confirm) {
+        document.getElementById('regConfirmError').classList.remove('hidden');
+        hasError = true;
+      }
+      if (!terms) {
+        document.getElementById('regTermsError').classList.remove('hidden');
+        hasError = true;
+      }
+
+      if (hasError) return;
+
+      const btn = document.getElementById('btnRegisterSubmit');
+      const text = document.getElementById('btnRegisterText');
+      const spinner = document.getElementById('btnRegisterSpinner');
+      const arrow = document.getElementById('btnRegisterArrow');
+
+      btn.disabled = true;
+      text.textContent = 'CREATING ACCOUNT...';
+      spinner.classList.remove('hidden');
+      arrow.classList.add('hidden');
+
+      setTimeout(() => {
+        btn.disabled = false;
+        text.textContent = 'CREATE ACCOUNT';
+        spinner.classList.add('hidden');
+        arrow.classList.remove('hidden');
+
+        showAlert('success', '<strong>Account Created!</strong> An activation link has been sent to your email. You can now sign in with your credentials.');
+        setTimeout(() => {
+          switchTab('login');
+        }, 1800);
+      }, 1400);
+    }
+
+    // Handle Forgot Password Simulation
+    function handleForgotSubmit(e) {
+      e.preventDefault();
+      clearErrors();
+      dismissAlert();
+
+      const identifier = document.getElementById('forgotIdentifier').value.trim();
+      if (!identifier) {
+        document.getElementById('forgotIdentifierError').classList.remove('hidden');
+        return;
+      }
+
+      const btn = document.getElementById('btnForgotSubmit');
+      const text = document.getElementById('btnForgotText');
+      const spinner = document.getElementById('btnForgotSpinner');
+      const arrow = document.getElementById('btnForgotArrow');
+
+      btn.disabled = true;
+      text.textContent = 'SENDING...';
+      spinner.classList.remove('hidden');
+      arrow.classList.add('hidden');
+
+      setTimeout(() => {
+        btn.disabled = false;
+        text.textContent = 'SEND RESET LINK';
+        spinner.classList.add('hidden');
+        arrow.classList.remove('hidden');
+
+        showAlert('success', '<strong>Recovery Link Dispatched!</strong> If an account exists for ' + identifier + ', you will receive a secure password reset link within 2 minutes.');
+      }, 1200);
+    }
+  </script>
+</body>
+</html>

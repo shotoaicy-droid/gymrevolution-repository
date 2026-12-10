@@ -1,0 +1,1003 @@
+export type PlatformMode = 'visitor' | 'member' | 'staff' | 'admin';
+
+export type UserRole = 'member' | 'staff' | 'admin';
+
+export type StaffPortalRole = 'owner' | 'manager' | 'receptionist' | 'trainer';
+
+export type StaffPortalSection =
+  | 'dashboard'
+  | 'members'
+  | 'verification'
+  | 'attendance'
+  | 'memberships'
+  | 'payments'
+  | 'classes'
+  | 'trainers'
+  | 'content'
+  | 'enquiries'
+  | 'communication'
+  | 'reports'
+  | 'settings';
+
+export interface StaffPermissionSet {
+  viewDashboard: boolean;
+  viewMembers: boolean;
+  editMembers: boolean;
+  viewAttendance: boolean;
+  manualAttendanceCorrection: boolean;
+  viewMemberships: boolean;
+  manageMemberships: boolean;
+  viewPayments: boolean;
+  verifyPayments: boolean;
+  viewClasses: boolean;
+  manageClasses: boolean;
+  viewTrainers: boolean;
+  manageTrainers: boolean;
+  viewGymContent: boolean;
+  manageGymContent: boolean;
+  viewEnquiries: boolean;
+  manageEnquiries: boolean;
+  viewCommunication: boolean;
+  sendAnnouncements: boolean;
+  viewReports: boolean;
+  viewFinancialReports: boolean;
+  manageStaff: boolean;
+  manageSettings: boolean;
+  manageCrowdSettings: boolean;
+}
+
+export interface ManagerPermissionsConfig {
+  settingId: 'managerPermissions';
+  permissions: StaffPermissionSet;
+  updatedBy?: string;
+}
+
+export interface CrowdManagementConfig {
+  settingId: 'crowdConfig';
+  safeCapacity: number;
+  warningThresholdPercent: number;
+  criticalThresholdPercent: number;
+  zoneCapacities: {
+    strengthFloor: number;
+    cardioZone: number;
+    functionalTurf: number;
+    groupStudio: number;
+  };
+  updatedBy?: string;
+}
+
+export interface AnnouncementRecord {
+  announcementId: string;
+  title: string;
+  message: string;
+  audience: 'all_members' | 'active_members' | 'staff_only' | 'trainers_only';
+  priority: 'normal' | 'important' | 'urgent';
+  authorId: string;
+  authorName: string;
+  publishDateIso: string;
+  status: 'published' | 'scheduled' | 'archived';
+  createdAtIso: string;
+}
+
+export interface ManagedMembershipPlan {
+  planId: string;
+  tierName: string;
+  durationLabel: string;
+  durationDays?: number;
+  priceDisplay: string;
+  amountInr: number;
+  category: 'individual' | 'group';
+  description: string;
+  features: string[];
+  applicableConditions?: string;
+  ladiesRestrictedTiming: boolean;
+  restrictedWindowLabel?: string;
+  active: boolean;
+  updatedAtIso?: string;
+}
+
+export type VisitorRoute =
+  | '/'
+  | '/about'
+  | '/programs'
+  | '/membership'
+  | '/schedule'
+  | '/gallery'
+  | '/contact'
+  | '/signin'
+  | '/signup'
+  | '/onboarding/profile'
+  | '/onboarding/waiver'
+  | '/checkout'
+  | '/checkout/pending'
+  | '/checkout/success'
+  | '/checkout/failed'
+  | '/member'
+  | '/member/profile'
+  | '/member/membership'
+  | '/member/payments'
+  | '/member/attendance'
+  | '/attendance'
+  | '/member/workouts'
+  | '/member/classes'
+  | '/member/security'
+  | '/trainer'
+  | '/staff'
+  | '/staff/members'
+  | '/staff/verification'
+  | '/staff/attendance'
+  | '/staff/memberships'
+  | '/staff/payments'
+  | '/staff/classes'
+  | '/staff/trainers'
+  | '/staff/content'
+  | '/staff/enquiries'
+  | '/staff/communication'
+  | '/staff/reports'
+  | '/staff/settings'
+  | '/admin'
+  | '/gym'
+  | '/member/support';
+
+export interface SelectedMembershipPlan {
+  id: string;
+  tierName: string;
+  durationLabel: string;
+  priceDisplay: string;
+  amountInr: number;
+  peopleCovered?: number;
+  billingNote?: string;
+}
+
+export interface HealthSafetyDisclosure {
+  uid: string;
+  hasConditions: boolean;
+  conditionsSummary: string;
+  injuries: string;
+  medications: string;
+  consentGiven: boolean;
+}
+
+export interface WaiverAgreement {
+  uid: string;
+  memberName: string;
+  acceptedRules: boolean;
+  acceptedLiability: boolean;
+  acceptedHealthDeclaration: boolean;
+  documentVersion: string;
+  acceptedAtIso: string;
+}
+
+export type MembershipLifecycleStatus =
+  | 'inactive'
+  | 'pending_verification'
+  | 'active'
+  | 'expiring_soon'
+  | 'expired'
+  | 'suspended'
+  | 'cancelled';
+
+export interface MembershipRecord {
+  uid: string;
+  planId: string;
+  planName: string;
+  durationLabel: string;
+  priceDisplay: string;
+  status: MembershipLifecycleStatus;
+  assignedTrainerId?: string;
+  autoPayConsent?: boolean;
+  startDateIso?: string;
+  expiryDateIso?: string;
+  expiryAtMs?: number;
+  expiredAtIso?: string;
+  expiredAtMs?: number;
+  suspendedAtIso?: string;
+  cancelledAtIso?: string;
+  suspensionReason?: string;
+  manualCorrectionReason?: string;
+  correctedBy?: string;
+  timezone?: string;
+  lastVerifiedOrderId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface MembershipHistoryRecord {
+  historyId: string;
+  uid: string;
+  memberName: string;
+  event:
+    | 'activated'
+    | 'renewed'
+    | 'expiring_soon'
+    | 'expired'
+    | 'suspended'
+    | 'cancelled'
+    | 'reinstated'
+    | 'manual_correction'
+    | 'payment_failed';
+  planId: string;
+  planName: string;
+  previousStatus?: MembershipLifecycleStatus;
+  nextStatus: MembershipLifecycleStatus;
+  previousExpiryIso?: string;
+  nextExpiryIso?: string;
+  orderId?: string;
+  paymentId?: string;
+  performedByUid?: string;
+  performedByName?: string;
+  performedByRole?: string;
+  reason?: string;
+  timestampMs: number;
+  timestampIso: string;
+}
+
+export interface MembershipNotificationRecord {
+  notificationId: string;
+  dedupeKey: string;
+  uid: string;
+  audience: 'member' | 'staff';
+  type:
+    | 'expiry_reminder'
+    | 'membership_expired'
+    | 'membership_renewed'
+    | 'membership_suspended'
+    | 'membership_cancelled'
+    | 'membership_reinstated'
+    | 'membership_corrected'
+    | 'renewal_payment_failed';
+  title: string;
+  detail: string;
+  priority: 'normal' | 'important' | 'urgent';
+  createdAtMs: number;
+  createdAtIso: string;
+}
+
+export interface MembershipLifecycleConfig {
+  timezone: string;
+  expiringSoonDays: number;
+  reminderIntervalsDays: number[];
+  sweepIntervalSeconds: number;
+  updatedAtIso: string;
+  updatedBy?: string;
+}
+
+export type PaymentMethodType =
+  | 'upi'
+  | 'card_gateway'
+  | 'front_desk'
+  | 'cash'
+  | 'card'
+  | 'bank_transfer';
+
+export interface MembershipOrder {
+  orderId: string;
+  uid: string;
+  memberName: string;
+  memberContact?: string;
+  planId: string;
+  planName: string;
+  durationLabel: string;
+  priceDisplay: string;
+  amountInr: number;
+  paymentMethod: PaymentMethodType;
+  autoPayConsent: boolean;
+  status: 'pending_verification' | 'verified' | 'cancelled' | 'failed' | 'refunded';
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  paymentDateIso?: string;
+  referenceNumber?: string;
+  receiptNumber?: string;
+  recordedByUid?: string;
+  recordedByName?: string;
+  recordedByRole?: string;
+  source?: 'online_checkout' | 'staff_offline' | 'webhook';
+  failureReason?: string;
+  refundedAmountInr?: number;
+  refundedAtIso?: string;
+  refundReason?: string;
+  notes?: string;
+  createdAtIso: string;
+}
+
+export type PaymentTransactionStatus =
+  | 'captured'
+  | 'pending'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded'
+  | 'adjustment';
+
+export type PaymentAdjustmentType =
+  | 'refund'
+  | 'partial_refund'
+  | 'correction_credit'
+  | 'correction_debit';
+
+export interface PaymentTransactionRecord {
+  paymentId: string;
+  orderId: string;
+  uid: string;
+  memberName: string;
+  planId: string;
+  planName: string;
+  amountInr: number;
+  status: PaymentTransactionStatus;
+  method: PaymentMethodType;
+  paymentDateIso: string;
+  referenceNumber?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  receiptNumber?: string;
+  recordedByUid?: string;
+  recordedByName?: string;
+  recordedByRole?: string;
+  source?: 'online_checkout' | 'staff_offline' | 'webhook' | 'refund_adjustment';
+  parentPaymentId?: string;
+  adjustmentType?: PaymentAdjustmentType;
+  reason?: string;
+  notes?: string;
+  signatureVerified?: boolean;
+  createdAtIso: string;
+}
+
+export type PaymentAuditAction =
+  | 'offline_payment_recorded'
+  | 'online_payment_verified'
+  | 'pending_order_verified'
+  | 'order_cancelled'
+  | 'payment_failed'
+  | 'refund_recorded'
+  | 'adjustment_recorded';
+
+export interface PaymentAuditRecord {
+  auditId: string;
+  action: PaymentAuditAction;
+  orderId: string;
+  paymentId?: string;
+  uid: string;
+  memberName: string;
+  amountInr: number;
+  paymentMethod?: PaymentMethodType;
+  referenceNumber?: string;
+  paymentDateIso?: string;
+  performedByUid: string;
+  performedByName: string;
+  performedByRole: string;
+  reason?: string;
+  notes?: string;
+  createdAtIso: string;
+}
+
+export interface ActiveSessionRecord {
+  uid: string;
+  sessionId: string;
+  deviceLabel: string;
+  authMethod: string;
+  active: boolean;
+  lastSeenIso: string;
+  createdAtIso: string;
+}
+
+export interface StaffInvitation {
+  inviteId: string;
+  email: string;
+  fullName: string;
+  role: 'manager' | 'receptionist' | 'trainer' | 'staff';
+  status: 'pending' | 'accepted' | 'revoked';
+  invitedBy: string;
+}
+
+export interface StaffRoleRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'owner' | 'manager' | 'receptionist' | 'trainer' | 'staff';
+  inviteId?: string;
+  active: boolean;
+  specialty?: string;
+  qualifications?: string;
+  phone?: string;
+}
+
+export type DayAttendanceStatus = 'present' | 'planned' | 'absent';
+
+export interface AttendanceScheduleDay {
+  dateStr: string; // YYYY-MM-DD
+  status: DayAttendanceStatus;
+  notes?: string;
+  checkInTime?: string;
+  locationStatus?: string;
+  updatedAtIso?: string;
+}
+
+export type AttendanceCheckInMethod =
+  | 'reception_qr'
+  | 'online'
+  | 'front_desk'
+  | 'trainer_session'
+  | 'qr_scan';
+
+export type AttendanceStatus = 'checked_in' | 'checked_out';
+
+export type AttendanceDepartureMethod =
+  | 'member_dashboard'
+  | 'reception_qr'
+  | 'staff_manual';
+
+export interface AttendanceRecord {
+  recordId: string;
+  uid: string;
+  memberName: string;
+  checkInMethod: AttendanceCheckInMethod;
+  recordedBy: string;
+  status?: AttendanceStatus;
+  checkInAtMs?: number;
+  checkInAtIso?: string;
+  departureAtMs?: number;
+  departureAtIso?: string;
+  departureMethod?: AttendanceDepartureMethod;
+  durationMinutes?: number;
+  expectedArrivalTime?: string;
+  expectedDepartureTime?: string;
+  locationGranted?: boolean;
+  locationStatus?: string;
+  correctedBy?: string;
+  correctionReason?: string;
+  notes?: string;
+  createdAtIso: string;
+  updatedAtIso?: string;
+}
+
+export interface AttendanceAuditRecord {
+  auditId: string;
+  recordId: string;
+  uid: string;
+  memberName: string;
+  action: 'attendance_corrected';
+  previousStatus?: AttendanceStatus;
+  nextStatus: AttendanceStatus;
+  previousMethod?: AttendanceCheckInMethod;
+  nextMethod: AttendanceCheckInMethod;
+  previousCheckInAtIso?: string;
+  nextCheckInAtIso?: string;
+  previousDepartureAtIso?: string;
+  nextDepartureAtIso?: string;
+  performedByUid: string;
+  performedByName: string;
+  performedByRole: string;
+  reason: string;
+  notes?: string;
+  createdAtIso: string;
+}
+
+export interface ExpectedAttendancePlan {
+  planId: string;
+  uid: string;
+  memberName: string;
+  dateIso: string;
+  expectedArrivalTime: string;
+  expectedDepartureTime?: string;
+  status: 'expected' | 'arrived' | 'cancelled';
+  notes?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export type StaffShiftType =
+  | 'Morning Shift (06:00 - 14:00)'
+  | 'General Shift (10:00 - 18:00)'
+  | 'Evening Shift (14:00 - 22:00)'
+  | 'Weekend Shift';
+
+export interface StaffDutyAttendanceRecord {
+  recordId: string;
+  staffId: string;
+  staffName: string;
+  role: StaffPortalRole;
+  clockInIso: string;
+  clockOutIso?: string;
+  shiftType: StaffShiftType;
+  status: 'on_duty' | 'completed';
+  notes?: string;
+  verifiedMethod: 'staff_qr_scan' | 'manual_terminal';
+  terminalLocation?: string;
+}
+
+export interface WorkoutPlanRecord {
+  planId: string;
+  memberId: string;
+  trainerId: string;
+  title: string;
+  focus: string;
+  exercisesSummary: string;
+  progressNotes?: string;
+}
+
+export type ClassBookingStatus = 'booked' | 'cancelled' | 'waitlisted' | 'promoted' | 'expired';
+
+export interface ClassBookingRecord {
+  bookingId: string;
+  classId?: string;
+  uid: string;
+  memberName: string;
+  classTitle: string;
+  dayLabel: string;
+  slotLabel: string;
+  status: ClassBookingStatus;
+  waitlistPosition?: number;
+  offerExpiresAtIso?: string;
+  promotedAtIso?: string;
+  joinedAtIso?: string;
+}
+
+export interface ClassWaitlistEntry {
+  entryId: string;
+  classId: string;
+  classTitle: string;
+  dayLabel: string;
+  slotLabel: string;
+  uid: string;
+  memberName: string;
+  membershipActive: boolean;
+  status: 'waitlisted' | 'promoted' | 'accepted' | 'declined' | 'expired' | 'left' | 'cancelled';
+  waitlistPosition: number | null;
+  joinedAtMs: number;
+  joinedAtIso: string;
+  promotionId?: string;
+  promotedAtMs?: number;
+  promotedAtIso?: string;
+  offerExpiresAtMs?: number;
+  offerExpiresAtIso?: string;
+  updatedAtIso: string;
+}
+
+export interface ClassPromotionHistoryRecord {
+  historyId: string;
+  promotionId: string;
+  classId: string;
+  classTitle: string;
+  uid: string;
+  memberName: string;
+  event:
+    | 'offered'
+    | 'accepted'
+    | 'declined'
+    | 'expired'
+    | 'left_while_promoted'
+    | 'class_cancelled'
+    | 'skipped_ineligible';
+  reason?: string;
+  timestampMs: number;
+  timestampIso: string;
+}
+
+export interface ClassNotificationRecord {
+  notificationId: string;
+  dedupeKey: string;
+  uid: string;
+  classId: string;
+  classTitle: string;
+  type:
+    | 'waitlist_joined'
+    | 'waitlist_position_changed'
+    | 'seat_offered'
+    | 'promotion_accepted'
+    | 'promotion_expired'
+    | 'class_cancelled';
+  title: string;
+  detail: string;
+  priority: 'normal' | 'important' | 'urgent';
+  createdAtMs: number;
+  createdAtIso: string;
+}
+
+export interface ClassLiveSummary {
+  classId: string;
+  className: string;
+  day: ScheduleSession['day'];
+  slotLabel: string;
+  maxCapacity: number;
+  confirmedCount: number;
+  reservedPromotionCount: number;
+  occupiedCount: number;
+  availableSeats: number;
+  waitlistCount: number;
+  isFull: boolean;
+  status: 'active' | 'cancelled';
+  promotionWindowSeconds: number;
+  activePromotion: {
+    promotionId: string;
+    uid: string;
+    memberName: string;
+    offerExpiresAtMs: number;
+    offerExpiresAtIso: string;
+  } | null;
+  waitlistQueue: ClassWaitlistEntry[];
+  confirmedBookings: Array<{
+    bookingId: string;
+    uid: string;
+    memberName: string;
+    bookedAtIso: string;
+  }>;
+}
+
+export type EnquiryStatus = 'new' | 'contacted' | 'interested' | 'converted' | 'closed';
+
+export interface EnquiryRecord {
+  enquiryId: string;
+  name: string;
+  phone: string;
+  email?: string;
+  interest: string;
+  message?: string;
+  status: EnquiryStatus;
+  followUpDate?: string;
+  assignedStaffId?: string;
+  assignedStaffName?: string;
+  notes?: string;
+  createdAtIso: string;
+}
+
+export interface GymLegalContent {
+  documentVersion: string;
+  gymRulesText: string;
+  liabilityWaiverText: string;
+  healthDeclarationText: string;
+}
+
+export interface GymOperatingHoursMap {
+  monday: string;
+  tuesday: string;
+  wednesday: string;
+  thursday: string;
+  friday: string;
+  saturday: string;
+  sunday: string;
+}
+
+export interface GymLadiesRestrictionPolicy {
+  enabled: boolean;
+  planIds: string[];
+  title: string;
+  windowLabel: string;
+  startHour24: number;
+  endHour24: number;
+  summary: string;
+}
+
+export interface GymClientAppPolicy {
+  trackingNote: string;
+  buttonLabel: string;
+  downloadUrl: string;
+}
+
+export interface GymFloorGuidelinesPolicy {
+  title: string;
+  subtitle: string;
+  footwear: string;
+  hygiene: string;
+  equipment: string;
+  substances: string;
+}
+
+export interface GymFacilityPolicies {
+  settingId: 'policies';
+  rulesTitle: string;
+  rulesSubtitle: string;
+  operatingHours: GymOperatingHoursMap;
+  membershipRequirement: string;
+  groupClassesList: string[];
+  ladiesRestriction: GymLadiesRestrictionPolicy;
+  clientApp: GymClientAppPolicy;
+  floorGuidelines: GymFloorGuidelinesPolicy;
+  updatedBy?: string;
+}
+
+export interface SiteConfig {
+  brandName: string;
+  proposalSubtitle: string;
+  isSampleNoticeVisible: boolean;
+  contact: {
+    addressLabel: string;
+    addressValue: string;
+    phoneValue: string;
+    emailValue: string;
+    hoursSummary: { dayGroup: string; hours: string; isSample: boolean }[];
+    mapStatusNote: string;
+  };
+  socialLinks: {
+    platform: string;
+    href: string;
+    handlePlaceholder: string;
+  }[];
+  footerTagline: string;
+}
+
+export interface ValuePillar {
+  id: string;
+  indexLabel: string;
+  title: string;
+  description: string;
+  isSample: boolean;
+}
+
+export interface TrainingProgram {
+  id: string;
+  category: 'Strength' | 'Conditioning' | 'Functional & Combat' | 'Personal Coaching';
+  title: string;
+  summary: string;
+  equipmentFocus: string;
+  targetAudience: string;
+  image: string;
+  imageAlt: string;
+  isSample: boolean;
+}
+
+export interface TrainerProfile {
+  id: string;
+  sampleLabel: string;
+  roleTitle: string;
+  specialty: string;
+  qualificationStatus: string;
+  bio: string;
+  image: string;
+  imageAlt: string;
+  isSample: boolean;
+}
+
+export interface MembershipPlan {
+  id: string;
+  tierName: string;
+  durationLabel: string;
+  priceDisplay: string;
+  billingNote: string;
+  highlighted?: boolean;
+  features: string[];
+  ctaLabel: string;
+  isSample: boolean;
+}
+
+export interface ComparisonRow {
+  feature: string;
+  values: Record<string, string>;
+}
+
+export interface MembershipFaq {
+  id: string;
+  question: string;
+  answer: string;
+  isSample: boolean;
+}
+
+export type ScheduleCategory = 'All' | 'Strength' | 'Conditioning' | 'Combat & Mobility';
+
+export interface ScheduleSession {
+  id: string;
+  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday';
+  slotLabel: string;
+  className: string;
+  category: Exclude<ScheduleCategory, 'All'>;
+  trainerLabel: string;
+  durationLabel: string;
+  sampleCapacityLabel: string;
+  maxCapacity?: number;
+  promotionWindowSeconds?: number;
+  status?: 'active' | 'cancelled';
+  description: string;
+  isSample: boolean;
+}
+
+export type GalleryCategory =
+  | 'All'
+  | 'Gym Interior'
+  | 'Equipment'
+  | 'Training Sessions'
+  | 'Group Classes'
+  | 'Events';
+
+export interface GalleryItem {
+  id: string;
+  title: string;
+  category: Exclude<GalleryCategory, 'All'>;
+  caption: string;
+  image: string;
+  imageAlt: string;
+  featuredWide?: boolean;
+  isSample: boolean;
+}
+
+export interface TestimonialItem {
+  id: string;
+  quote: string;
+  authorLabel: string;
+  contextLabel: string;
+  isSample: boolean;
+}
+
+export type GymContentType =
+  | 'note'
+  | 'info'
+  | 'exercise'
+  | 'video'
+  | 'image'
+  | 'guide'
+  | 'announcement'
+  | 'other';
+
+export type ContentVisibility = 'all' | 'specific' | 'group' | 'staff_only';
+
+export type GymContentStatus = 'published' | 'draft' | 'archived';
+
+export type OtherResourceType =
+  | 'pdf'
+  | 'diet_sheet'
+  | 'workout_plan'
+  | 'checklist'
+  | 'document'
+  | 'image'
+  | 'external_link';
+
+export interface GymGalleryImageItem {
+  id: string;
+  url: string;
+  caption?: string;
+  description?: string;
+}
+
+export interface GymRuleCardItem {
+  id: string;
+  title: string;
+  badge?: string;
+  description: string;
+  bullets?: string[];
+}
+
+export interface GymContentRecord {
+  contentId: string;
+  type: GymContentType;
+  title: string;
+  description: string;
+  coverImage?: string;
+  videoUrl?: string;
+  imageUrl?: string;
+  category: string;
+  targetMuscleGroup?: string;
+  equipment?: string;
+  difficultyLevel?: 'Beginner' | 'Intermediate' | 'Advanced';
+  duration?: string;
+  authorName: string;
+  authorId: string;
+  visibility: ContentVisibility;
+  assignedMemberIds?: string[];
+  assignedGroupIds?: string[];
+  writtenContent?: string;
+  steps?: string[];
+  commonMistakes?: string[];
+  safetyTips?: string[];
+  trainerNotes?: string;
+  galleryImages?: GymGalleryImageItem[];
+  priority?: 'normal' | 'important' | 'urgent';
+  expiresAtIso?: string;
+  pinned?: boolean;
+  notificationSent?: boolean;
+  resourceType?: OtherResourceType;
+  attachmentUrl?: string;
+  externalUrl?: string;
+  fileName?: string;
+  fileMimeType?: string;
+  fileSizeBytes?: number;
+  infoSectionKey?: string;
+  infoOrder?: number;
+  infoIcon?: string;
+  infoEnabled?: boolean;
+  ruleCards?: GymRuleCardItem[];
+  publishedAtIso: string;
+  status: GymContentStatus;
+}
+
+export interface WorkoutExerciseItem {
+  exerciseId: string;
+  name: string;
+  description: string;
+  mediaUrl?: string;
+  sets: number;
+  repetitions: string;
+  restDuration: string;
+  weightOrResistance?: string;
+  instructions: string;
+  notes?: string;
+  precautions?: string;
+  targetMuscleGroup?: string;
+  equipment?: string;
+}
+
+export interface WorkoutDaySchedule {
+  dayKey: string; // e.g. 'Monday', 'Tuesday', etc.
+  label: string; // e.g. 'Chest and Triceps'
+  isRestDay: boolean;
+  exercises: WorkoutExerciseItem[];
+  instructions?: string;
+}
+
+export interface AdvancedWorkoutPlan {
+  planId: string;
+  memberId?: string;
+  assignedMemberName?: string;
+  title: string;
+  description: string;
+  category: string;
+  trainingObjectives?: string;
+  trainingLevel?: 'Beginner' | 'Intermediate' | 'Advanced';
+  coverImage?: string;
+  trainerName: string;
+  trainerId: string;
+  exercises: WorkoutExerciseItem[];
+  scheduleFrequency: string;
+  scheduledDays?: string[];
+  restDays?: string[];
+  estimatedDuration?: string;
+  startDate: string;
+  endDate?: string;
+  trainerInstructions?: string;
+  assignmentType: 'all' | 'specific' | 'group';
+  assignedMemberIds?: string[];
+  assignedGroupIds?: string[];
+  daySchedules?: WorkoutDaySchedule[];
+  status: 'new' | 'in_progress' | 'completed' | 'draft' | 'published';
+  createdAtIso: string;
+}
+
+export interface WorkoutHistoryEntry {
+  entryId: string;
+  completedAtIso: string;
+  completedExerciseCount: number;
+  totalExercises: number;
+  notes?: string;
+  difficultyFeedback?: 'easy' | 'moderate' | 'challenging' | 'too_hard';
+}
+
+export interface MemberWorkoutProgressRecord {
+  progressId: string;
+  uid: string;
+  memberName?: string;
+  planId: string;
+  planTitle?: string;
+  trainerId?: string;
+  completedExerciseIds: string[];
+  completedSessionsCount?: number;
+  status: 'new' | 'in_progress' | 'completed';
+  lastActivityIso?: string;
+  sessionNotes?: string;
+  difficultyFeedback?: 'easy' | 'moderate' | 'challenging' | 'too_hard';
+  history?: WorkoutHistoryEntry[];
+  completedAtIso?: string;
+  updatedAtIso: string;
+}
+
+export interface PhysicalMemberRecord {
+  memberId: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  planName: string;
+  durationLabel: string;
+  startDateIso: string;
+  expiryDateIso: string;
+  status: 'active' | 'expiring_soon' | 'expired' | 'suspended' | 'cancelled';
+  linkedUid?: string;
+}
+
+export interface MembershipClaimRequest {
+  claimId: string;
+  memberId: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  uid: string;
+  status: 'pending' | 'approved' | 'rejected' | 'needs_info';
+  submittedAtIso: string;
+  reviewedBy?: string;
+  reviewNotes?: string;
+  reviewedAtIso?: string;
+}

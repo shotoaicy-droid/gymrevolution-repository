@@ -1,0 +1,150 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import {
+  AdvancedWorkoutPlan,
+  AnnouncementRecord,
+  AttendanceRecord,
+  ClassBookingRecord,
+  CrowdManagementConfig,
+  EnquiryRecord,
+  ExpectedAttendancePlan,
+  GymContentRecord,
+  ManagedMembershipPlan,
+  MembershipClaimRequest,
+  MembershipLifecycleStatus,
+  MembershipOrder,
+  PhysicalMemberRecord,
+  ScheduleSession,
+  StaffInvitation,
+  StaffPermissionSet,
+  StaffPortalRole,
+  StaffPortalSection,
+  StaffRoleRecord,
+} from '../../../types/platform';
+import { SharedSupportTicketRecord } from '../../../lib/notifications';
+
+export interface MemberDirectoryRow {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  preferredGoal: string;
+  profileCompleted: boolean;
+  waiverAccepted: boolean;
+  membershipStatus: MembershipLifecycleStatus;
+  planId: string;
+  planName: string;
+  durationLabel: string;
+  priceDisplay: string;
+  startDateIso?: string;
+  expiryDateIso?: string;
+  expiryAtMs?: number;
+  expiredAtIso?: string;
+  suspendedAtIso?: string;
+  cancelledAtIso?: string;
+  suspensionReason?: string;
+  timezone?: string;
+  correctedBy?: string;
+  assignedTrainerId?: string;
+  assignedTrainerName?: string;
+  photoURL?: string;
+  joinedAtIso?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+}
+
+export interface MemberFormData {
+  uid?: string;
+  displayName: string;
+  phone: string;
+  email?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  preferredGoal?: string;
+  photoURL?: string;
+  planId?: string;
+  planName?: string;
+  durationLabel?: string;
+  priceDisplay?: string;
+  startDateIso?: string;
+  expiryDateIso?: string;
+  membershipStatus?: MembershipLifecycleStatus;
+  paymentCollected?: boolean;
+  paymentMethod?: 'upi' | 'card_gateway' | 'front_desk';
+  amountInr?: number;
+}
+
+export interface MemberInternalNote {
+  noteId: string;
+  memberUid: string;
+  authorStaffUid: string;
+  authorStaffName: string;
+  authorStaffRole: StaffPortalRole;
+  category: 'general' | 'service' | 'billing' | 'attendance' | 'workout' | 'alert';
+  content: string;
+  createdAtIso: string;
+}
+
+export interface StaffNotificationItem {
+  id: string;
+  title: string;
+  detail: string;
+  category: 'payment' | 'enquiry' | 'attendance' | 'announcement' | 'expiry' | 'claim' | 'support' | 'crowd';
+  priority?: 'normal' | 'important' | 'urgent';
+  timestampLabel: string;
+  targetSection: StaffPortalSection;
+}
+
+export interface StaffPortalSharedProps {
+  staffRole: StaffPortalRole;
+  staffPermissions: StaffPermissionSet;
+  currentStaffUid: string;
+  currentStaffName: string;
+  isDemoPreview: boolean;
+  members: MemberDirectoryRow[];
+  orders: MembershipOrder[];
+  enquiries: EnquiryRecord[];
+  attendanceRecords: AttendanceRecord[];
+  expectedPlans?: ExpectedAttendancePlan[];
+  classBookings: ClassBookingRecord[];
+  scheduleSessions: ScheduleSession[];
+  staffRoles: StaffRoleRecord[];
+  invitations: StaffInvitation[];
+  gymContent: GymContentRecord[];
+  announcements: AnnouncementRecord[];
+  managedPlans: ManagedMembershipPlan[];
+  workoutPlans: AdvancedWorkoutPlan[];
+  physicalMembers: PhysicalMemberRecord[];
+  membershipClaims: MembershipClaimRequest[];
+  crowdConfig: CrowdManagementConfig;
+  supportTickets?: SharedSupportTicketRecord[];
+  globalSearch: string;
+  onNavigateSection: (section: StaffPortalSection) => void;
+  onSetStatus: (message: string) => void;
+  onSetError: (message: string) => void;
+}
+
+export function isTodayIso(isoString?: string): boolean {
+  if (!isoString) return false;
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return false;
+  const now = new Date();
+  return (
+    dt.getFullYear() === now.getFullYear() &&
+    dt.getMonth() === now.getMonth() &&
+    dt.getDate() === now.getDate()
+  );
+}
+
+export function formatInr(amount: number): string {
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}

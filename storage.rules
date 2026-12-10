@@ -1,0 +1,58 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isStaff() {
+      return isSignedIn() && (
+        request.auth.token.email == 'vikramakhade10@gmail.com'
+        || firestore.exists(/databases/(default)/documents/staffRoles/$(request.auth.uid))
+      );
+    }
+
+    match /gym-media/public-resources/{allPaths=**} {
+      allow read: if true;
+      allow write: if isStaff()
+        && request.resource != null
+        && request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    match /gym-media/restricted-resources/{visibilityScope}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isStaff()
+        && visibilityScope in ['specific', 'group', 'staff_only']
+        && request.resource != null
+        && request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    match /gym-media/videos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isStaff()
+        && request.resource != null
+        && request.resource.size <= 150 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*');
+    }
+
+    match /gym-media/images/{allPaths=**} {
+      allow read: if true;
+      allow write: if isStaff()
+        && request.resource != null
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /gym-media/thumbnails/{allPaths=**} {
+      allow read: if true;
+      allow write: if isStaff()
+        && request.resource != null
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

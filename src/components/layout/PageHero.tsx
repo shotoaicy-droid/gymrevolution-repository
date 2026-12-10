@@ -1,0 +1,65 @@
+import React from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { RouteLink } from '../../context/RouterContext';
+import { SafeImage } from '../ui/SafeImage';
+import { HERO_MEDIA } from '../../data/siteConfig';
+
+interface PageHeroProps {
+  title: string;
+  subtitle: string;
+  breadcrumbCurrent: string;
+}
+
+export const PageHero: React.FC<PageHeroProps> = ({
+  title,
+  subtitle,
+  breadcrumbCurrent,
+}) => {
+  const { user, role } = useAuth();
+  const isMemberUser = Boolean(user && role === 'member');
+
+  return (
+    <section className="relative overflow-hidden border-b border-[#303030] bg-[#090909]">
+      <div className="absolute inset-0 opacity-25">
+        <SafeImage
+          src={HERO_MEDIA.image}
+          alt={HERO_MEDIA.imageAlt}
+          priority
+          className="h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#090909] via-[#090909]/85 to-[#090909]/65" />
+      </div>
+
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16 sm:py-22">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] mb-5"
+        >
+          <RouteLink
+            to={isMemberUser ? '/member' : '/'}
+            className="hover:text-[#FFFFFF] transition-colors"
+          >
+            {isMemberUser ? 'Dashboard' : 'Home'}
+          </RouteLink>
+          <ChevronRight className="w-3.5 h-3.5 text-[#E32636]" aria-hidden="true" />
+          <span className="text-[#FFFFFF]">{breadcrumbCurrent}</span>
+        </nav>
+
+        <div className="flex items-center gap-3 mb-3">
+          <span className="h-0.5 w-8 bg-[#E32636]" aria-hidden="true" />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#E32636]">
+            Gym Revolution · Ahmedabad
+          </span>
+        </div>
+
+        <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[#FFFFFF] uppercase text-balance max-w-3xl leading-[1.02]">
+          {title}
+        </h1>
+        <p className="mt-4 max-w-2xl text-base sm:text-lg text-[#B8B8B8] leading-relaxed">
+          {subtitle}
+        </p>
+      </div>
+    </section>
+  );
+};

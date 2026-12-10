@@ -1,0 +1,1959 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  Activity,
+  Calendar,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Download,
+  Edit3,
+  History,
+  LogOut,
+  MapPin,
+  QrCode,
+  Search,
+   ShieldCheck,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { PermanentReceptionQrCard } from '../../../../components/attendance/PermanentReceptionQrCard';
+import {
+  computeMemberVisitSummaries,
+  countUniqueMembers,
+  filterAttendanceRecordsByDateRange,
+  getDatePresetBounds,
+  summarizeDailyAttendance,
+  summarizeMonthlyAttendance,
+  summarizeWeeklyAttendance,
+  AttendanceDatePreset,
+} from '../../../../lib/attendanceAnalytics';
+import {
+  formatAttendanceMethodLabel,
+  formatIsoDateInTimezoneClient,
+  formatVisitDurationMinutes,
+  getMembershipStatusBadgeClass,
+  isMembershipAccessAllowed,
+} from '../../../../lib/membershipLifecycleService';
+import {
+  AttendanceAuditRecord,
+  AttendanceCheckInMethod,
+  AttendanceRecord,
+  AttendanceStatus,
+  StaffDutyAttendanceRecord,
+  StaffRoleRecord,
+  StaffShiftType,
+} from '../../../../types/platform';
+import { isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
+import { StaffCrowdModule } from '../StaffCrowdModule';
+
+interface StaffAttendanceSectionProps extends StaffPortalSharedProps {
+  staffDutyRecords: StaffDutyAttendanceRecord[];
+  attendanceAuditLogs?: AttendanceAuditRecord[];
+  onManualStaffClockToggle: (
+    staff: StaffRoleRecord,
+    shiftType: StaffShiftType,
+    notes?: string
+  ) => Promise<void>;
+  onStaffSelfCheckIn?: (notes?: string) => Promise<void>;
+  onStaffSelfCheckOut?: () => Promise<void>;
+  onCorrectStaffAttendanceRecord?: (
+    recordId: string,
+    clockInIso: string,
+    clockOutIso?: string,
+    status?: 'on_duty' | 'completed',
+    notes?: string
+  ) => Promise<void>;
+  onLogSessionAttendance: (
+    memberUid: string,
+    method: AttendanceCheckInMethod,
+    notes: string
+  ) => Promise<boolean | void>;
+  onRecordMemberDeparture?: (
+    memberUid: string,
+    recordId?: string
+  ) => Promise<boolean | void>;
+  onCorrectAttendanceRecord: (input: {
+    recordId: string;
+    checkInMethod: AttendanceCheckInMethod;
+    status: AttendanceStatus;
+    checkInAtIso?: string;
+    departureAtIso?: string;
+    notes: string;
+    correctionReason?: string;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
+  onOpenReceptionQrDestination?: () => void;
+  onOpenMemberProfile?: (uid: string) => void;
+}
+
+type AttendanceSubTab = 'members' | 'occupancy' | 'reception_qr' | 'reports' | 'staff_shift';
+
+function toLocalDatetimeInput(iso?: string): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(
+    dt.getHours()
+  )}:${pad(dt.getMinutes())}`;
+}
+
+export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
+  staffRole,
+  staffPermissions,
+  currentStaffUid,
+  currentStaffName,
+  members,
+  attendanceRecords,
+  attendanceAuditLogs = [],
+  expectedPlans = [],
+  classBookings,
+  scheduleSessions,
+  crowdConfig,
+  staffRoles,
+  staffDutyRecords,
+  globalSearch,
+  onNavigateSection,
+  onManualStaffClockToggle,
+  onStaffSelfCheckIn,
+  onStaffSelfCheckOut,
+  onCorrectStaffAttendanceRecord,
+  onLogSessionAttendance,
+  onRecordMemberDeparture,
+  onCorrectAttendanceRecord,
+  onOpenReceptionQrDestination,
+  onOpenMemberProfile,
+}) => {
+  const [subTab, setSubTab] = useState<AttendanceSubTab>('members');
+
+  // Date Filtering & Presets
+  const [datePreset, setDatePreset] = useState<AttendanceDatePreset>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+
+  // Member Assisted Check-In State
+  const [selectedMemberUid, setSelectedMemberUid] = useState('');
+  const [assistedMethod, setAssistedMethod] = useState<AttendanceCheckInMethod>('front_desk');
+  const [assistedNote, setAssistedNote] = useState('');
+  const [assistedBusy, setAssistedBusy] = useState(false);
+
+  // Member Ledger Filter & Search
+  const [memberFilter, setMemberFilter] = useState<
+    'all' | 'checked_in' | 'checked_out' | 'reception_qr' | 'online' | 'front_desk' | 'trainer_session'
+  >('all');
+  const [membershipStatusFilter, setMembershipStatusFilter] = useState<string>('all');
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [departingRecordId, setDepartingRecordId] = useState<string | null>(null);
+
+  // Member Attendance History Modal (Drawer) State
+  const [historyModalUid, setHistoryModalUid] = useState<string | null>(null);
+
+  // Member Record Correction Modal
+  const [editingMemberRecord, setEditingMemberRecord] = useState<AttendanceRecord | null>(null);
+  const [editMemberMethod, setEditMemberMethod] = useState<AttendanceCheckInMethod>('front_desk');
+  const [editMemberStatus, setEditMemberStatus] = useState<AttendanceStatus>('checked_in');
+  const [editMemberCheckIn, setEditMemberCheckIn] = useState('');
+  const [editMemberDeparture, setEditMemberDeparture] = useState('');
+  const [editMemberNotes, setEditMemberNotes] = useState('');
+  const [editMemberReason, setEditMemberReason] = useState('');
+  const [editMemberBusy, setEditMemberBusy] = useState(false);
+
+  // Staff Shift Check-In / Correction State
+  const [selfNotes, setSelfNotes] = useState('');
+  const [selfBusy, setSelfBusy] = useState(false);
+  const [staffDutyFilter, setStaffDutyFilter] = useState<'all' | 'on_duty' | 'completed'>('all');
+  const [editingStaffRecord, setEditingStaffRecord] = useState<StaffDutyAttendanceRecord | null>(null);
+  const [editClockIn, setEditClockIn] = useState('');
+  const [editClockOut, setEditClockOut] = useState('');
+  const [editStatus, setEditStatus] = useState<'on_duty' | 'completed'>('on_duty');
+  const [editStaffNotes, setEditStaffNotes] = useState('');
+  const [editStaffBusy, setEditStaffBusy] = useState(false);
+
+  const combinedSearch = (ledgerSearch || globalSearch).trim().toLowerCase();
+  const todayDateStr = formatIsoDateInTimezoneClient(Date.now());
+
+  // Date preset range
+  const { fromIso, toIso } = useMemo(
+    () => getDatePresetBounds(datePreset, customFrom, customTo),
+    [datePreset, customFrom, customTo]
+  );
+
+  const scopedAttendanceRecords = useMemo(
+    () => filterAttendanceRecordsByDateRange(attendanceRecords, fromIso, toIso),
+    [attendanceRecords, fromIso, toIso]
+  );
+
+  // KPI metrics for attendance
+  const currentlyInsideRecords = useMemo(
+    () => attendanceRecords.filter((r) => r.status === 'checked_in'),
+    [attendanceRecords]
+  );
+  const todayMemberRecords = useMemo(
+    () => attendanceRecords.filter((r) => isTodayIso(r.checkInAtIso || r.createdAtIso)),
+    [attendanceRecords]
+  );
+  const uniqueVisitorsTodayCount = useMemo(
+    () => countUniqueMembers(todayMemberRecords),
+    [todayMemberRecords]
+  );
+  const uniqueVisitorsScopedCount = useMemo(
+    () => countUniqueMembers(scopedAttendanceRecords),
+    [scopedAttendanceRecords]
+  );
+  const receptionQrTodayCount = todayMemberRecords.filter(
+    (r) => r.checkInMethod === 'reception_qr' || r.checkInMethod === 'qr_scan'
+  ).length;
+  const onlineTodayCount = todayMemberRecords.filter((r) => r.checkInMethod === 'online').length;
+  const activeExpectedToday = useMemo(
+    () => expectedPlans.filter((p) => p.dateIso === todayDateStr && p.status !== 'cancelled'),
+    [expectedPlans, todayDateStr]
+  );
+
+  const filteredMemberRecords = useMemo(() => {
+    return scopedAttendanceRecords.filter((r) => {
+      if (memberFilter === 'checked_in' && r.status !== 'checked_in') return false;
+      if (memberFilter === 'checked_out' && r.status === 'checked_in') return false;
+      if (
+        memberFilter === 'reception_qr' &&
+        r.checkInMethod !== 'reception_qr' &&
+        r.checkInMethod !== 'qr_scan'
+      ) {
+        return false;
+      }
+      if (memberFilter === 'online' && r.checkInMethod !== 'online') return false;
+      if (memberFilter === 'front_desk' && r.checkInMethod !== 'front_desk') return false;
+      if (memberFilter === 'trainer_session' && r.checkInMethod !== 'trainer_session') return false;
+
+      const memberMatch = members.find((m) => m.uid === r.uid);
+      if (membershipStatusFilter !== 'all') {
+        const memberStatus = memberMatch?.membershipStatus || 'inactive';
+        if (memberStatus !== membershipStatusFilter) return false;
+      }
+
+      if (!combinedSearch) return true;
+      return (
+        r.memberName.toLowerCase().includes(combinedSearch) ||
+        r.uid.toLowerCase().includes(combinedSearch) ||
+        (r.notes || '').toLowerCase().includes(combinedSearch) ||
+        (memberMatch?.phone || '').toLowerCase().includes(combinedSearch)
+      );
+    });
+  }, [scopedAttendanceRecords, memberFilter, membershipStatusFilter, combinedSearch, members]);
+
+  // Selected member preview in assisted check-in
+  const selectedMemberRow = useMemo(
+    () => members.find((m) => m.uid === selectedMemberUid),
+    [members, selectedMemberUid]
+  );
+  const selectedMemberEligible = selectedMemberRow
+    ? isMembershipAccessAllowed({
+        status: selectedMemberRow.membershipStatus,
+        expiryDateIso: selectedMemberRow.expiryDateIso,
+        expiryAtMs: selectedMemberRow.expiryAtMs,
+        timezone: selectedMemberRow.timezone,
+      })
+    : false;
+
+  // Expected vs Actual comparisons for today
+  const expectedComparisonRows = useMemo(() => {
+    return activeExpectedToday.map((plan) => {
+      const actualRec = todayMemberRecords.find((r) => r.uid === plan.uid);
+      return {
+        plan,
+        actualRec,
+      };
+    });
+  }, [activeExpectedToday, todayMemberRecords]);
+
+  // Reports Summaries
+  const dailySummaryRows = useMemo(
+    () => summarizeDailyAttendance(scopedAttendanceRecords),
+    [scopedAttendanceRecords]
+  );
+  const weeklySummaryRows = useMemo(
+    () => summarizeWeeklyAttendance(scopedAttendanceRecords),
+    [scopedAttendanceRecords]
+  );
+  const monthlySummaryRows = useMemo(
+    () => summarizeMonthlyAttendance(scopedAttendanceRecords),
+    [scopedAttendanceRecords]
+  );
+  const visitSummaries = useMemo(
+    () =>
+      computeMemberVisitSummaries({
+        records: attendanceRecords,
+        members,
+        fromIso,
+        toIso,
+      }),
+    [attendanceRecords, members, fromIso, toIso]
+  );
+
+  // Staff Shift current state
+  const myTodayRecord = staffDutyRecords.find(
+    (r) => r.staffId === currentStaffUid && isTodayIso(r.clockInIso)
+  );
+  const isPresent = Boolean(myTodayRecord && myTodayRecord.status === 'on_duty');
+  const isCheckedOut = Boolean(myTodayRecord && myTodayRecord.status === 'completed');
+
+  const handleAssistedCheckInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedMemberUid || assistedBusy) return;
+    setAssistedBusy(true);
+    try {
+      const ok = await onLogSessionAttendance(
+        selectedMemberUid,
+        assistedMethod,
+        assistedNote.trim() || `${formatAttendanceMethodLabel(assistedMethod)} check-in`
+      );
+      if (ok !== false) {
+        setAssistedNote('');
+        setSelectedMemberUid('');
+      }
+    } finally {
+      setAssistedBusy(false);
+    }
+  };
+
+  const handleManualDepart = async (rec: AttendanceRecord) => {
+    if (!onRecordMemberDeparture || departingRecordId) return;
+    setDepartingRecordId(rec.recordId);
+    try {
+      await onRecordMemberDeparture(rec.uid, rec.recordId);
+    } finally {
+      setDepartingRecordId(null);
+    }
+  };
+
+  const handleSaveMemberCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMemberRecord || editMemberBusy) return;
+    const reason = editMemberReason.trim();
+    if (reason.length < 3) {
+      alert('Please enter a mandatory correction reason (at least 3 characters) for the audit log.');
+      return;
+    }
+    setEditMemberBusy(true);
+    try {
+      const res = await onCorrectAttendanceRecord({
+        recordId: editingMemberRecord.recordId,
+        checkInMethod: editMemberMethod,
+        status: editMemberStatus,
+        checkInAtIso: editMemberCheckIn ? new Date(editMemberCheckIn).toISOString() : undefined,
+        departureAtIso: editMemberDeparture
+          ? new Date(editMemberDeparture).toISOString()
+          : undefined,
+        notes: editMemberNotes.trim(),
+        correctionReason: reason,
+      });
+      if (res && res.ok === false) {
+        return;
+      }
+      setEditingMemberRecord(null);
+    } finally {
+      setEditMemberBusy(false);
+    }
+  };
+
+  const handleSelfCheckIn = async () => {
+    if (selfBusy || isPresent) return;
+    setSelfBusy(true);
+    try {
+      if (onStaffSelfCheckIn) {
+        await onStaffSelfCheckIn(selfNotes.trim() || undefined);
+      } else {
+        const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === currentStaffUid) || {
+          uid: currentStaffUid,
+          displayName: currentStaffName,
+          role: staffRole,
+          email: '',
+          active: true,
+        };
+        await onManualStaffClockToggle(
+          matchingStaff,
+          'Morning Shift (06:00 - 14:00)' as StaffShiftType,
+          selfNotes.trim() || 'Self check-in'
+        );
+      }
+      setSelfNotes('');
+    } finally {
+      setSelfBusy(false);
+    }
+  };
+
+  const handleSelfCheckOut = async () => {
+    if (selfBusy || !isPresent) return;
+    setSelfBusy(true);
+    try {
+      if (onStaffSelfCheckOut && myTodayRecord) {
+        await onStaffSelfCheckOut();
+      } else if (myTodayRecord) {
+        const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === currentStaffUid) || {
+          uid: currentStaffUid,
+          displayName: currentStaffName,
+          role: staffRole,
+          email: '',
+          active: true,
+        };
+        await onManualStaffClockToggle(
+          matchingStaff,
+          'Morning Shift (06:00 - 14:00)' as StaffShiftType,
+          'Self check-out'
+        );
+      }
+    } finally {
+      setSelfBusy(false);
+    }
+  };
+
+  const handleSaveStaffCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaffRecord || !onCorrectStaffAttendanceRecord) return;
+    setEditStaffBusy(true);
+    try {
+      await onCorrectStaffAttendanceRecord(
+        editingStaffRecord.recordId,
+        editClockIn ? new Date(editClockIn).toISOString() : editingStaffRecord.clockInIso,
+        editClockOut ? new Date(editClockOut).toISOString() : undefined,
+        editStatus,
+        editStaffNotes.trim() || undefined
+      );
+      setEditingStaffRecord(null);
+    } finally {
+      setEditStaffBusy(false);
+    }
+  };
+
+  const exportCsv = (filename: string, headers: string[], rows: string[][]) => {
+    const csvContent = [headers.join(','), ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const filteredStaffDuty = staffDutyRecords.filter((rec) =>
+    staffDutyFilter === 'all' ? true : rec.status === staffDutyFilter
+  );
+  const canManageStaffAttendance =
+    staffRole === 'owner' || staffRole === 'manager' || staffPermissions.manageStaff;
+
+  const historyTargetMember = members.find((m) => m.uid === historyModalUid);
+  const historyTargetRecords = historyModalUid
+    ? attendanceRecords.filter((r) => r.uid === historyModalUid)
+    : [];
+
+  return (
+    <div className="space-y-6">
+      {/* Sub-Navigation Bar */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF3340]">
+            GYM REVOLUTION · ATTENDANCE &amp; OCCUPANCY CONTROL
+          </p>
+          <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+            Member Check-Ins, Live Occupancy, Reports &amp; Audit Logs
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#262626] bg-[#161616] p-1">
+          {[
+            { id: 'members' as const, label: 'Member Ledger', icon: ClipboardCheck },
+            { id: 'occupancy' as const, label: `Occupancy (${currentlyInsideRecords.length})`, icon: Activity },
+            { id: 'reception_qr' as const, label: 'Reception Desk QR', icon: QrCode },
+            { id: 'reports' as const, label: 'Reports & Audit Log', icon: Calendar },
+            { id: 'staff_shift' as const, label: 'Staff Shift Log', icon: ShieldCheck },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSubTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  active ? 'bg-[#E11D2E] text-white' : 'text-[#9E9E9E] hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Global Date Presets Bar for Ledger & Reports */}
+      {(subTab === 'members' || subTab === 'reports') && (
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[#8E8E8E] uppercase font-bold tracking-wider">Date Scope:</span>
+            {[
+              { id: 'all' as const, label: 'All Dates' },
+              { id: 'today' as const, label: 'Today' },
+              { id: 'yesterday' as const, label: 'Yesterday' },
+              { id: 'this_week' as const, label: 'This Week' },
+              { id: 'this_month' as const, label: 'This Month' },
+              { id: 'custom' as const, label: 'Custom Range' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setDatePreset(p.id)}
+                className={`rounded-lg px-2.5 py-1 font-semibold uppercase transition-colors cursor-pointer ${
+                  datePreset === p.id
+                    ? 'border border-[#EF3340] bg-[#1C0A0C] text-white'
+                    : 'border border-[#262626] bg-[#161616] text-[#A1A1A1] hover:text-white'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {datePreset === 'custom' && (
+            <div className="flex items-center gap-2 font-mono">
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                aria-label="Start date filter"
+                className="h-8 rounded border border-[#262626] bg-[#0B0B0B] px-2 text-white text-xs"
+              />
+              <span className="text-[#7A7A7A]">→</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                aria-label="End date filter"
+                className="h-8 rounded border border-[#262626] bg-[#0B0B0B] px-2 text-white text-xs"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 1: MEMBER ATTENDANCE LEDGER & ASSISTED CHECK-IN */}
+      {subTab === 'members' && (
+        <div className="space-y-6">
+          {/* KPI Summary */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                Currently Inside Gym
+              </p>
+              <p className="font-display text-3xl font-bold text-[#34D399] tabular-nums">
+                {currentlyInsideRecords.length}
+              </p>
+              <p className="text-[11px] text-[#7A7A7A]">
+                of {crowdConfig.safeCapacity || 80} safe floor capacity
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                Unique Visitors Today
+              </p>
+              <p className="font-display text-3xl font-bold text-white tabular-nums">
+                {uniqueVisitorsTodayCount}
+              </p>
+              <p className="text-[11px] text-[#7A7A7A]">
+                {todayMemberRecords.length} total check-in events
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                Unique Visitors (Scoped)
+              </p>
+              <p className="font-display text-3xl font-bold text-white tabular-nums">
+                {uniqueVisitorsScopedCount}
+              </p>
+              <p className="text-[11px] text-[#7A7A7A]">{scopedAttendanceRecords.length} total records in scope</p>
+            </div>
+
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                Reception QR / Online Today
+              </p>
+              <p className="font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
+                {receptionQrTodayCount}{' '}
+                <span className="text-sm font-normal text-[#7A7A7A]">/ {onlineTodayCount}</span>
+              </p>
+              <p className="text-[11px] text-[#7A7A7A]">Desk QR scans vs online self-check-ins</p>
+            </div>
+          </div>
+
+          {/* Assisted Check-In Bar & Membership Validity Preview Card */}
+          <form
+            onSubmit={handleAssistedCheckInSubmit}
+            className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold uppercase text-white">
+                  Front-Desk &amp; Coach Assisted Check-In
+                </h3>
+                <p className="text-xs text-[#8E8E8E]">
+                  Select a member to instantly inspect membership validity, active status, and enforce the 12-hour duplicate check-in lock.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubTab('reception_qr')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+              >
+                <QrCode className="h-3.5 w-3.5 text-[#EF3340]" />
+                <span>View Desk QR Poster</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+              <div className="md:col-span-5">
+                <select
+                  required
+                  value={selectedMemberUid}
+                  onChange={(e) => setSelectedMemberUid(e.target.value)}
+                  aria-label="Select member to check in"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  <option value="">Select member...</option>
+                  {members.map((m) => {
+                    const alreadyIn = currentlyInsideRecords.some((r) => r.uid === m.uid);
+                    const eligible = isMembershipAccessAllowed({
+                      status: m.membershipStatus,
+                      expiryDateIso: m.expiryDateIso,
+                      expiryAtMs: m.expiryAtMs,
+                      timezone: m.timezone,
+                    });
+                    return (
+                      <option key={m.uid} value={m.uid}>
+                        {m.displayName} ({m.phone || m.email || m.uid.slice(0, 6)}) —{' '}
+                        {alreadyIn ? 'Already Inside' : eligible ? m.membershipStatus : `Blocked: ${m.membershipStatus}`}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="md:col-span-3">
+                <select
+                  value={assistedMethod}
+                  onChange={(e) => setAssistedMethod(e.target.value as AttendanceCheckInMethod)}
+                  aria-label="Check-in method"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  <option value="front_desk">Front Desk Check-In</option>
+                  <option value="trainer_session">Trainer Coaching Session</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <input
+                  type="text"
+                  value={assistedNote}
+                  onChange={(e) => setAssistedNote(e.target.value)}
+                  placeholder="Optional note..."
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555]"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <button
+                  type="submit"
+                  disabled={assistedBusy || !selectedMemberUid || !selectedMemberEligible}
+                  className="w-full h-10 rounded-lg bg-[#E11D2E] font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  {assistedBusy ? 'Saving...' : 'Check In'}
+                </button>
+              </div>
+            </div>
+
+            {selectedMemberRow && (
+              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-white">
+                    {selectedMemberRow.displayName}{' '}
+                    <span className="text-[#8E8E8E] font-normal font-mono">({selectedMemberRow.phone || 'No phone'})</span>
+                  </p>
+                  <p className="text-[#A1A1A1]">
+                    Plan: <strong className="text-white">{selectedMemberRow.planName || 'Standard Membership'}</strong> &middot; Expiry:{' '}
+                    <span className="font-mono text-white">{selectedMemberRow.expiryDateIso || 'Not set'}</span>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[10px] font-bold uppercase border ${getMembershipStatusBadgeClass(
+                      selectedMemberRow.membershipStatus
+                    )}`}
+                  >
+                    {selectedMemberRow.membershipStatus.replace('_', ' ')}
+                  </span>
+                  <span
+                    className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
+                      selectedMemberEligible
+                        ? 'bg-[#064E3B] text-[#34D399] border border-[#065F46]'
+                        : 'bg-[#451A03] text-[#FBBF24] border border-[#78350F]'
+                    }`}
+                  >
+                    {selectedMemberEligible ? 'Access Allowed' : 'Access Restricted'}
+                  </span>
+                </div>
+              </div>
+            )}
+          </form>
+
+          {/* Full Member Attendance Ledger */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Member Attendance Ledger ({filteredMemberRecords.length})
+                </h3>
+                <p className="text-xs text-[#8E8E8E]">
+                  Filter non-departed check-ins, inspect visit durations, record manual departures, or correct entries.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+                  <input
+                    type="search"
+                    value={ledgerSearch}
+                    onChange={(e) => setLedgerSearch(e.target.value)}
+                    placeholder="Search member or note..."
+                    className="h-9 w-48 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555]"
+                  />
+                </div>
+
+                <select
+                  value={membershipStatusFilter}
+                  onChange={(e) => setMembershipStatusFilter(e.target.value)}
+                  aria-label="Filter by membership status"
+                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                >
+                  <option value="all">All Membership Statuses</option>
+                  <option value="active">Active</option>
+                  <option value="expiring_soon">Expiring Soon</option>
+                  <option value="expired">Expired</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="pending_verification">Pending Verification</option>
+                </select>
+
+                <select
+                  value={memberFilter}
+                  onChange={(e) => setMemberFilter(e.target.value as typeof memberFilter)}
+                  aria-label="Filter attendance check-in records"
+                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                >
+                  <option value="all">All Check-Ins ({scopedAttendanceRecords.length})</option>
+                  <option value="checked_in">
+                    Inside Gym — Not Departed ({currentlyInsideRecords.length})
+                  </option>
+                  <option value="checked_out">Departed Sessions</option>
+                  <option value="reception_qr">Reception Desk QR</option>
+                  <option value="online">Online Check-In</option>
+                  <option value="front_desk">Front Desk</option>
+                  <option value="trainer_session">Trainer Session</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredMemberRecords.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[#8E8E8E]">
+                No attendance records match the current filter and date scope.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Member</th>
+                      <th className="py-3 px-4">Membership Status</th>
+                      <th className="py-3 px-4">Floor Status</th>
+                      <th className="py-3 px-4">Method</th>
+                      <th className="py-3 px-4">Check-In</th>
+                      <th className="py-3 px-4">Departure</th>
+                      <th className="py-3 px-4">Duration</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A]">
+                    {filteredMemberRecords.slice(0, 75).map((rec) => {
+                      const checkInIso = rec.checkInAtIso || rec.createdAtIso;
+                      const isInside = rec.status === 'checked_in';
+                      const checkInMs = checkInIso ? Date.parse(checkInIso) : 0;
+                      const longStayInside =
+                        isInside && checkInMs > 0 && Date.now() - checkInMs > 3 * 3600 * 1000;
+                      const dateLabel = checkInIso ? checkInIso.slice(0, 10) : '—';
+                      const inTimeLabel = checkInIso
+                        ? new Date(checkInIso).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—';
+                      const outTimeLabel = rec.departureAtIso
+                        ? new Date(rec.departureAtIso).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : isInside
+                        ? 'Still Inside'
+                        : 'Not Recorded';
+                      const durationLabel = isInside
+                        ? formatVisitDurationMinutes(undefined, checkInIso)
+                        : formatVisitDurationMinutes(rec.durationMinutes);
+
+                      const memberMatch = members.find((m) => m.uid === rec.uid);
+                      const memStatus = memberMatch?.membershipStatus || 'active';
+
+                      return (
+                        <tr
+                          key={rec.recordId}
+                          className={`hover:bg-[#141414] ${
+                            longStayInside ? 'bg-[#1D1508]/40' : ''
+                          }`}
+                        >
+                          <td className="py-3 px-4">
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModalUid(rec.uid)}
+                              className="font-semibold text-white hover:text-[#EF3340] text-left cursor-pointer"
+                            >
+                              {rec.memberName}
+                            </button>
+                            {rec.notes && (
+                              <p className="text-[11px] text-[#8E8E8E] truncate max-w-[180px]">
+                                {rec.notes}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase border ${getMembershipStatusBadgeClass(
+                                memStatus
+                              )}`}
+                            >
+                              {memStatus.replace('_', ' ')}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                longStayInside
+                                  ? 'border border-[#78350F] bg-[#451A03]/60 text-[#FCD34D]'
+                                  : isInside
+                                  ? 'border border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                  : 'border border-[#2E2E2E] bg-[#171717] text-[#A1A1A1]'
+                              }`}
+                            >
+                              {longStayInside
+                                ? 'Inside (3h+)'
+                                : isInside
+                                ? 'Inside Gym'
+                                : 'Departed'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-[#D4D4D4] whitespace-nowrap">
+                            {formatAttendanceMethodLabel(rec.checkInMethod)}
+                          </td>
+                          <td className="py-3 px-4 font-mono whitespace-nowrap">
+                            <span className="text-white">{inTimeLabel}</span>
+                            <span className="block text-[10px] text-[#7A7A7A]">{dateLabel}</span>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[#D4D4D4] whitespace-nowrap">
+                            {outTimeLabel}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[#A3A3A3] whitespace-nowrap">
+                            {durationLabel}
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setHistoryModalUid(rec.uid)}
+                                title="View Member Attendance History"
+                                className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2 py-1 text-[10px] font-semibold text-[#D4D4D4] hover:text-white hover:border-[#EF3340] cursor-pointer"
+                              >
+                                <History className="h-3 w-3 text-[#EF3340]" />
+                                <span>History</span>
+                              </button>
+                              {isInside && onRecordMemberDeparture && (
+                                <button
+                                  type="button"
+                                  disabled={departingRecordId === rec.recordId}
+                                  onClick={() => void handleManualDepart(rec)}
+                                  className="inline-flex items-center gap-1 rounded border border-[#5C1A20] bg-[#1C0A0C] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:bg-[#351014] cursor-pointer disabled:opacity-50"
+                                >
+                                  <LogOut className="h-3 w-3" />
+                                  <span>
+                                    {departingRecordId === rec.recordId ? '...' : 'Depart'}
+                                  </span>
+                                </button>
+                              )}
+                              {(staffRole === 'owner' || staffRole === 'manager' || staffPermissions.manualAttendanceCorrection) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingMemberRecord(rec);
+                                    setEditMemberMethod(rec.checkInMethod);
+                                    setEditMemberStatus(rec.status || 'checked_out');
+                                    setEditMemberCheckIn(
+                                      toLocalDatetimeInput(rec.checkInAtIso || rec.createdAtIso)
+                                    );
+                                    setEditMemberDeparture(toLocalDatetimeInput(rec.departureAtIso));
+                                    setEditMemberNotes(rec.notes || '');
+                                    setEditMemberReason(rec.correctionReason || '');
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#E11D2E] cursor-pointer"
+                                >
+                                  <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                                  <span>Correct</span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Expected vs Actual Visit Comparison */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 text-[#F59E0B]" />
+                  <span>
+                    Expected vs Actual Visits Today ({expectedComparisonRows.length})
+                  </span>
+                </h3>
+                <p className="text-xs text-[#8E8E8E]">
+                  Member-submitted expected arrival/departure windows compared against actual check-in and departure timestamps.
+                </p>
+              </div>
+              <span className="rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FBBF24]">
+                Forecast vs Reality
+              </span>
+            </div>
+
+            {expectedComparisonRows.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-3">
+                No expected visit schedules submitted by members for today yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-2.5 px-4">Member</th>
+                      <th className="py-2.5 px-4">Expected Window</th>
+                      <th className="py-2.5 px-4">Plan Status</th>
+                      <th className="py-2.5 px-4">Actual Check-In</th>
+                      <th className="py-2.5 px-4">Actual Departure</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A]">
+                    {expectedComparisonRows.map(({ plan, actualRec }) => (
+                      <tr key={plan.planId} className="hover:bg-[#141414]">
+                        <td className="py-2.5 px-4 font-semibold text-white">{plan.memberName}</td>
+                        <td className="py-2.5 px-4 font-mono text-[#D4D4D4]">
+                          {plan.expectedArrivalTime} → {plan.expectedDepartureTime || 'Not set'}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              plan.status === 'arrived' || actualRec
+                                ? 'border border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                : 'border border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                            }`}
+                          >
+                            {plan.status === 'arrived' || actualRec ? 'Arrived' : 'Expected (Not Checked In)'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[#A3A3A3]">
+                          {actualRec?.checkInAtIso || actualRec?.createdAtIso
+                            ? new Date(actualRec.checkInAtIso || actualRec.createdAtIso).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : 'Not Checked In'}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[#A3A3A3]">
+                          {actualRec?.departureAtIso
+                            ? new Date(actualRec.departureAtIso).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : actualRec?.status === 'checked_in'
+                            ? 'Still Inside'
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: LIVE OCCUPANCY & DEMAND */}
+      {subTab === 'occupancy' && (
+        <StaffCrowdModule
+          attendanceRecords={attendanceRecords}
+          classBookings={classBookings}
+          scheduleSessions={scheduleSessions}
+          expectedPlans={expectedPlans}
+          crowdConfig={crowdConfig}
+          canManageCrowd={staffPermissions.manageCrowdSettings}
+          onOpenSettings={
+            staffPermissions.manageCrowdSettings ? () => onNavigateSection('settings') : undefined
+          }
+          onRecordMemberDeparture={onRecordMemberDeparture}
+          onOpenAttendanceLedger={() => setSubTab('members')}
+        />
+      )}
+
+      {/* TAB 3: PERMANENT RECEPTION DESK QR */}
+      {subTab === 'reception_qr' && (
+        <PermanentReceptionQrCard onPreviewAttendance={onOpenReceptionQrDestination} />
+      )}
+
+      {/* TAB 4: ATTENDANCE REPORTS & AUDIT LOG */}
+      {subTab === 'reports' && (
+        <div className="space-y-6">
+          {/* Summary Rollups */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Daily Summary Table */}
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-[#EF3340]" />
+                  <span>Daily Attendance Summary</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportCsv(
+                      'daily-attendance-report.csv',
+                      ['Date', 'Total Check-Ins', 'Unique Members', 'Desk QR', 'Online', 'Front Desk', 'Trainer'],
+                      dailySummaryRows.map((r) => [
+                        r.dateIso,
+                        String(r.totalCheckIns),
+                        String(r.uniqueMembers),
+                        String(r.qrCount),
+                        String(r.onlineCount),
+                        String(r.deskCount),
+                        String(r.trainerCount),
+                      ])
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#EF3340] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>CSV</span>
+                </button>
+              </div>
+
+              {dailySummaryRows.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E] py-4">No daily attendance rollups in range.</p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                        <th className="py-2 px-3">Date</th>
+                        <th className="py-2 px-3">Check-Ins</th>
+                        <th className="py-2 px-3">Unique</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A]">
+                      {dailySummaryRows.slice(0, 15).map((row) => (
+                        <tr key={row.dateIso} className="hover:bg-[#141414]">
+                          <td className="py-2 px-3 font-mono text-white">{row.dateIso}</td>
+                          <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
+                          <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Weekly Summary Table */}
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-[#F59E0B]" />
+                  <span>Weekly Summary</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportCsv(
+                      'weekly-attendance-report.csv',
+                      ['Week Start', 'Week End', 'Total Check-Ins', 'Unique Members', 'Active Days'],
+                      weeklySummaryRows.map((r) => [
+                        r.weekStartIso,
+                        r.weekEndIso,
+                        String(r.totalCheckIns),
+                        String(r.uniqueMembers),
+                        String(r.activeDays),
+                      ])
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#F59E0B] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>CSV</span>
+                </button>
+              </div>
+
+              {weeklySummaryRows.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E] py-4">No weekly rollups in range.</p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                        <th className="py-2 px-3">Week Start</th>
+                        <th className="py-2 px-3">Check-Ins</th>
+                        <th className="py-2 px-3">Unique</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A]">
+                      {weeklySummaryRows.slice(0, 15).map((row) => (
+                        <tr key={row.weekStartIso} className="hover:bg-[#141414]">
+                          <td className="py-2 px-3 font-mono text-white">{row.weekStartIso}</td>
+                          <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
+                          <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Monthly Summary Table */}
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-[#10B981]" />
+                  <span>Monthly Summary</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportCsv(
+                      'monthly-attendance-report.csv',
+                      ['Month', 'Total Check-Ins', 'Unique Members', 'Active Days'],
+                      monthlySummaryRows.map((r) => [
+                        r.monthKey,
+                        String(r.totalCheckIns),
+                        String(r.uniqueMembers),
+                        String(r.activeDays),
+                      ])
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#10B981] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>CSV</span>
+                </button>
+              </div>
+
+              {monthlySummaryRows.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E] py-4">No monthly rollups in range.</p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                        <th className="py-2 px-3">Month</th>
+                        <th className="py-2 px-3">Check-Ins</th>
+                        <th className="py-2 px-3">Unique</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A]">
+                      {monthlySummaryRows.slice(0, 15).map((row) => (
+                        <tr key={row.monthKey} className="hover:bg-[#141414]">
+                          <td className="py-2 px-3 font-mono text-white">{row.monthKey}</td>
+                          <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
+                          <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Frequent Visitors & Low Attendance Members */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Frequent Visitors */}
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+              <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                <Users className="h-4 w-4 text-[#34D399]" />
+                <span>Frequent Visitors (Top Ranked)</span>
+              </h3>
+
+              {visitSummaries.frequentVisitors.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E] py-4">No visitor rankings available for this date scope.</p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                        <th className="py-2.5 px-3">Member</th>
+                        <th className="py-2.5 px-3">Visits</th>
+                        <th className="py-2.5 px-3">Days</th>
+                        <th className="py-2.5 px-3 text-right">Profile</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A]">
+                      {visitSummaries.frequentVisitors.slice(0, 20).map((row) => (
+                        <tr key={row.uid} className="hover:bg-[#141414]">
+                          <td className="py-2.5 px-3 font-semibold text-white">
+                            {row.memberName}
+                            <span className="block text-[10px] text-[#8E8E8E] font-normal">{row.planName}</span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[#34D399] font-bold">{row.visitCount}</td>
+                          <td className="py-2.5 px-3 font-mono text-[#D4D4D4]">{row.distinctDays}</td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="inline-flex items-center gap-1.5 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setHistoryModalUid(row.uid)}
+                                className="rounded border border-[#2E2E2E] bg-[#181818] px-2 py-1 text-[10px] text-white hover:border-[#EF3340] cursor-pointer"
+                              >
+                                History
+                              </button>
+                              {onOpenMemberProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenMemberProfile(row.uid)}
+                                  className="rounded bg-[#E11D2E] px-2 py-1 text-[10px] text-white hover:bg-[#DC2626] cursor-pointer"
+                                >
+                                  Profile
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Low Attendance Active Members */}
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+              <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                <Activity className="h-4 w-4 text-[#FBBF24]" />
+                <span>Low Attendance Active Members (&le; 1 visit)</span>
+              </h3>
+
+              {visitSummaries.lowAttendanceMembers.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E] py-4">No low-attendance members found in active status.</p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                        <th className="py-2.5 px-3">Member</th>
+                        <th className="py-2.5 px-3">Visits</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3 text-right">Profile</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A]">
+                      {visitSummaries.lowAttendanceMembers.slice(0, 20).map((row) => (
+                        <tr key={row.uid} className="hover:bg-[#141414]">
+                          <td className="py-2.5 px-3 font-semibold text-white">
+                            {row.memberName}
+                            <span className="block text-[10px] text-[#8E8E8E] font-normal">
+                              Expires: {row.expiryDateIso || '—'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[#FBBF24] font-bold">{row.visitCount}</td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`inline-flex rounded px-1.5 py-0.5 text-[9px] font-bold uppercase border ${getMembershipStatusBadgeClass(
+                                row.membershipStatus
+                              )}`}
+                            >
+                              {row.membershipStatus.replace('_', ' ')}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="inline-flex items-center gap-1.5 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setHistoryModalUid(row.uid)}
+                                className="rounded border border-[#2E2E2E] bg-[#181818] px-2 py-1 text-[10px] text-white hover:border-[#EF3340] cursor-pointer"
+                              >
+                                History
+                              </button>
+                              {onOpenMemberProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenMemberProfile(row.uid)}
+                                  className="rounded bg-[#E11D2E] px-2 py-1 text-[10px] text-white hover:bg-[#DC2626] cursor-pointer"
+                                >
+                                  Profile
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Immutable Attendance Correction Audit Log Viewer */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#EF3340]" />
+                  <span>Attendance Correction Audit Log ({attendanceAuditLogs.length})</span>
+                </h3>
+                <p className="text-xs text-[#8E8E8E]">
+                  Append-only immutable audit trail recording every attendance record correction, previous state, new state, staff actor, and mandatory reason.
+                </p>
+              </div>
+            </div>
+
+            {attendanceAuditLogs.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-6 text-center">
+                No attendance corrections logged yet.
+              </p>
+            ) : (
+              <div className="max-h-80 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Member</th>
+                      <th className="py-3 px-4">Staff Actor</th>
+                      <th className="py-3 px-4">Changes</th>
+                      <th className="py-3 px-4">Reason</th>
+                      <th className="py-3 px-4">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A]">
+                    {attendanceAuditLogs.map((log) => (
+                      <tr key={log.auditId} className="hover:bg-[#141414]">
+                        <td className="py-3 px-4 font-semibold text-white">
+                          {log.memberName}
+                          <span className="block text-[10px] font-mono text-[#8E8E8E]">{log.uid}</span>
+                        </td>
+                        <td className="py-3 px-4 text-[#D4D4D4]">
+                          {log.performedByName}
+                          <span className="block text-[10px] uppercase text-[#EF3340]">({log.performedByRole})</span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px] text-[#A3A3A3]">
+                          Status: <span className="text-white">{log.previousStatus || '—'}</span> →{' '}
+                          <span className="text-[#34D399]">{log.nextStatus}</span>
+                          <span className="block text-[10px] text-[#8E8E8E]">
+                            Method: {log.previousMethod || '—'} → {log.nextMethod}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-white italic max-w-[220px]">
+                          &ldquo;{log.reason}&rdquo;
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px] text-[#8E8E8E]">
+                          {log.createdAtIso ? log.createdAtIso.replace('T', ' ').slice(0, 19) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: STAFF DUTY SHIFT CHECK IN / OUT & LEDGER (PRESERVED) */}
+      {subTab === 'staff_shift' && (
+        <div className="space-y-6">
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E1E1E] pb-4">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  STAFF DUTY ATTENDANCE DESK
+                </span>
+                <h2 className="font-display text-xl font-bold uppercase text-white mt-1">
+                  My Attendance &amp; Shift Control
+                </h2>
+                <p className="text-xs text-[#8E8E8E] mt-0.5">
+                  Welcome back, <span className="text-white font-semibold">{currentStaffName}</span> ({staffRole.toUpperCase()}). Record your daily shift presence.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase ${
+                    isPresent
+                      ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
+                      : isCheckedOut
+                      ? 'border-[#2E2E2E] bg-[#1A1A1A] text-[#A1A1A1]'
+                      : 'border-[#78350F] bg-[#451A03]/50 text-[#FBBF24]'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      isPresent ? 'bg-[#10B981] animate-pulse' : isCheckedOut ? 'bg-[#737373]' : 'bg-[#F59E0B]'
+                    }`}
+                  />
+                  <span>
+                    {isPresent ? 'Present (On Duty)' : isCheckedOut ? 'Checked Out' : 'Not Checked In'}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Today&apos;s Date
+                </span>
+                <p className="font-mono text-sm font-semibold text-white">{todayDateStr}</p>
+              </div>
+
+              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Check-In Time
+                </span>
+                <p className="font-mono text-sm font-semibold text-white">
+                  {myTodayRecord?.clockInIso
+                    ? new Date(myTodayRecord.clockInIso).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Check-Out Time
+                </span>
+                <p className="font-mono text-sm font-semibold text-white">
+                  {myTodayRecord?.clockOutIso
+                    ? new Date(myTodayRecord.clockOutIso).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : isPresent
+                    ? 'Active Shift'
+                    : '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <input
+                type="text"
+                value={selfNotes}
+                onChange={(e) => setSelfNotes(e.target.value)}
+                disabled={isPresent || isCheckedOut}
+                placeholder="Optional check-in note (e.g. Morning opening shift)..."
+                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white placeholder:text-[#555555] disabled:opacity-50"
+              />
+
+              <div className="flex flex-wrap items-center gap-3">
+                {!isPresent && !isCheckedOut && (
+                  <button
+                    type="button"
+                    disabled={selfBusy}
+                    onClick={() => void handleSelfCheckIn()}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-5 py-2.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                  >
+                    <UserCheck className="h-4 w-4" />
+                    <span>{selfBusy ? 'Processing...' : 'Check In Now'}</span>
+                  </button>
+                )}
+
+                {isPresent && (
+                  <button
+                    type="button"
+                    disabled={selfBusy}
+                    onClick={() => void handleSelfCheckOut()}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#E11D2E] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  >
+                    <Clock className="h-4 w-4" />
+                    <span>{selfBusy ? 'Processing...' : 'Check Out Now'}</span>
+                  </button>
+                )}
+
+                {isCheckedOut && (
+                  <p className="text-xs text-[#10B981] font-semibold inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>You have successfully completed your shift attendance for today.</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#EF3340]" />
+                  <span>Staff Attendance History Ledger ({filteredStaffDuty.length})</span>
+                </h3>
+                <p className="text-xs text-[#8E8E8E] mt-0.5">
+                  Complete staff shift presence logs. Owners and managers can review and correct records when necessary.
+                </p>
+              </div>
+
+              <select
+                value={staffDutyFilter}
+                onChange={(e) => setStaffDutyFilter(e.target.value as typeof staffDutyFilter)}
+                aria-label="Filter staff attendance status"
+                className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+              >
+                <option value="all">All Records ({staffDutyRecords.length})</option>
+                <option value="on_duty">Present (On Duty)</option>
+                <option value="completed">Checked Out</option>
+              </select>
+            </div>
+
+            {filteredStaffDuty.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-6 text-center">
+                No staff attendance records logged yet. Staff can check in using the interface above.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Staff Name</th>
+                      <th className="py-3 px-4">Role</th>
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4">Check-In Time</th>
+                      <th className="py-3 px-4">Check-Out Time</th>
+                      <th className="py-3 px-4">Status</th>
+                      {canManageStaffAttendance && <th className="py-3 px-4 text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A]">
+                    {filteredStaffDuty.slice(0, 50).map((rec) => {
+                      const dateLabel = rec.clockInIso ? rec.clockInIso.slice(0, 10) : '—';
+                      const clockInTime = rec.clockInIso
+                        ? new Date(rec.clockInIso).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—';
+                      const clockOutTime = rec.clockOutIso
+                        ? new Date(rec.clockOutIso).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : rec.status === 'on_duty'
+                        ? 'Active (Present)'
+                        : '—';
+
+                      return (
+                        <tr key={rec.recordId} className="hover:bg-[#141414]">
+                          <td className="py-3 px-4 font-semibold text-white">{rec.staffName}</td>
+                          <td className="py-3 px-4 uppercase text-[11px] text-[#A1A1A1]">{rec.role}</td>
+                          <td className="py-3 px-4 font-mono text-white">{dateLabel}</td>
+                          <td className="py-3 px-4 font-mono text-[#34D399]">{clockInTime}</td>
+                          <td className="py-3 px-4 font-mono text-[#D4D4D4]">{clockOutTime}</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                rec.status === 'on_duty'
+                                  ? 'border border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                  : 'border border-[#2E2E2E] bg-[#171717] text-[#A1A1A1]'
+                              }`}
+                            >
+                              {rec.status === 'on_duty' ? 'Present' : 'Checked Out'}
+                            </span>
+                          </td>
+                          {canManageStaffAttendance && (
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStaffRecord(rec);
+                                  setEditClockIn(toLocalDatetimeInput(rec.clockInIso));
+                                  setEditClockOut(toLocalDatetimeInput(rec.clockOutIso));
+                                  setEditStatus(rec.status);
+                                  setEditStaffNotes(rec.notes || '');
+                                }}
+                                className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#E11D2E] cursor-pointer"
+                              >
+                                <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                                <span>Correct</span>
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MEMBER ATTENDANCE HISTORY DRAWER / MODAL */}
+      {historyModalUid && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <h3 className="font-display text-base font-bold uppercase text-white">
+                  Member Attendance History &amp; Profile
+                </h3>
+                <p className="text-[#8E8E8E]">
+                  {historyTargetMember?.displayName || 'Gym Member'} &middot; Total Visits recorded:{' '}
+                  <span className="text-[#34D399] font-bold">{historyTargetRecords.length}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModalUid(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {historyTargetRecords.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E] py-8 text-center">
+                  No attendance visits recorded for this member yet.
+                </p>
+              ) : (
+                <div className="max-h-80 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                        <th className="py-2.5 px-3">Date</th>
+                        <th className="py-2.5 px-3">Check-In</th>
+                        <th className="py-2.5 px-3">Departure</th>
+                        <th className="py-2.5 px-3">Method</th>
+                        <th className="py-2.5 px-3">Duration</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A]">
+                      {historyTargetRecords.map((r) => {
+                        const inIso = r.checkInAtIso || r.createdAtIso;
+                        return (
+                          <tr key={r.recordId} className="hover:bg-[#141414]">
+                            <td className="py-2.5 px-3 font-mono text-white">
+                              {inIso ? inIso.slice(0, 10) : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[#34D399]">
+                              {inIso
+                                ? new Date(inIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[#D4D4D4]">
+                              {r.departureAtIso
+                                ? new Date(r.departureAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                : r.status === 'checked_in'
+                                ? 'Still Inside'
+                                : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 text-[#A1A1A1]">
+                              {formatAttendanceMethodLabel(r.checkInMethod)}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[#A3A3A3]">
+                              {r.status === 'checked_in'
+                                ? formatVisitDurationMinutes(undefined, inIso)
+                                : formatVisitDurationMinutes(r.durationMinutes)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#202020]">
+              {onOpenMemberProfile && historyTargetMember && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const uid = historyModalUid;
+                    setHistoryModalUid(null);
+                    if (uid) onOpenMemberProfile(uid);
+                  }}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                >
+                  Open Full Member Profile
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setHistoryModalUid(null)}
+                className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Member Attendance Correction Modal */}
+      {editingMemberRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <h3 className="font-display text-base font-bold uppercase text-white">
+                Correct Member Attendance Record
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingMemberRecord(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveMemberCorrection} className="space-y-3.5">
+              <p className="text-[#A3A3A3]">
+                Member: <strong className="text-white">{editingMemberRecord.memberName}</strong>
+              </p>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={editMemberStatus}
+                    onChange={(e) => setEditMemberStatus(e.target.value as AttendanceStatus)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="checked_in">Inside Gym (Checked In)</option>
+                    <option value="checked_out">Departed (Checked Out)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Check-In Method
+                  </label>
+                  <select
+                    value={editMemberMethod}
+                    onChange={(e) =>
+                      setEditMemberMethod(e.target.value as AttendanceCheckInMethod)
+                    }
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="reception_qr">Reception Desk QR</option>
+                    <option value="online">Online Check-In</option>
+                    <option value="front_desk">Front Desk</option>
+                    <option value="trainer_session">Trainer Session</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Check-In Datetime
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editMemberCheckIn}
+                  onChange={(e) => setEditMemberCheckIn(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Departure Datetime (Optional)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editMemberDeparture}
+                  onChange={(e) => setEditMemberDeparture(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Correction Audit Reason <span className="text-[#EF3340]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  value={editMemberReason}
+                  onChange={(e) => setEditMemberReason(e.target.value)}
+                  placeholder="Mandatory audit reason (min 3 chars)..."
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Notes</label>
+                <input
+                  type="text"
+                  value={editMemberNotes}
+                  onChange={(e) => setEditMemberNotes(e.target.value)}
+                  placeholder="Optional attendance note..."
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingMemberRecord(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editMemberBusy || editMemberReason.trim().length < 3}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {editMemberBusy ? 'Saving...' : 'Save Correction'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Staff Attendance Correction Modal (Owner / Manager) */}
+      {editingStaffRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <h3 className="font-display text-base font-bold uppercase text-white">
+                Correct Staff Attendance Record
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingStaffRecord(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStaffCorrection} className="space-y-3.5">
+              <p className="text-[#A3A3A3]">
+                Staff Member:{' '}
+                <strong className="text-white">{editingStaffRecord.staffName}</strong> (
+                {editingStaffRecord.role})
+              </p>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Check-In Datetime
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={editClockIn}
+                  onChange={(e) => setEditClockIn(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Check-Out Datetime (Optional)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editClockOut}
+                  onChange={(e) => setEditClockOut(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Status</label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as 'on_duty' | 'completed')}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  <option value="on_duty">Present (On Duty)</option>
+                  <option value="completed">Checked Out</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Correction Audit Note
+                </label>
+                <input
+                  type="text"
+                  value={editStaffNotes}
+                  onChange={(e) => setEditStaffNotes(e.target.value)}
+                  placeholder="Reason for correction..."
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStaffRecord(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editStaffBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {editStaffBusy ? 'Saving...' : 'Save Correction'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

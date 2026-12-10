@@ -1,0 +1,6 @@
+{
+  "name": "Gym Revolution",
+  "description": "Gym Revolution — Responsive gym business website and future member and staff management platform proposal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

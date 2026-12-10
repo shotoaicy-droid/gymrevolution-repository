@@ -1,0 +1,1219 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  History,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Trash2,
+  Users,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  SAMPLE_SCHEDULE_SESSIONS,
+  SCHEDULE_CHANGE_EVENT,
+  getStoredScheduleSessions,
+  parseScheduleCapacity,
+  saveStoredScheduleSessions,
+} from '../../../../data/scheduleData';
+import {
+  ClassEngineStateResponse,
+  fetchClassWaitlistState,
+  formatPromotionCountdown,
+  leaveClassWaitlistApi,
+  setGlobalPromotionConfigApi,
+  staffCancelEntireClassApi,
+  staffUpdateClassSettingsApi,
+  syncScheduleAndBookingsWithServer,
+} from '../../../../lib/classWaitlistService';
+import {
+  ClassLiveSummary,
+  ClassPromotionHistoryRecord,
+  ScheduleSession,
+} from '../../../../types/platform';
+import { StaffPortalSharedProps } from '../../types/staffPortal';
+
+interface StaffClassesSectionProps extends StaffPortalSharedProps {
+  onCancelBooking: (bookingId: string, classId?: string) => Promise<void>;
+  onAddScheduleClass?: (session: ScheduleSession) => Promise<void>;
+  onRemoveScheduleClass?: (session: ScheduleSession) => Promise<void>;
+  onResetScheduleClasses?: () => Promise<void>;
+  onUpdateScheduleClass?: (session: ScheduleSession) => Promise<void>;
+  onCancelEntireClassInDb?: (classId: string) => Promise<void>;
+}
+
+export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
+  staffRole,
+  currentStaffUid,
+  staffPermissions,
+  classBookings,
+  scheduleSessions,
+  onCancelBooking,
+  onAddScheduleClass,
+  onRemoveScheduleClass,
+  onResetScheduleClasses,
+  onUpdateScheduleClass,
+  onCancelEntireClassInDb,
+  onSetStatus,
+  onSetError,
+}) => {
+  const [classes, setClasses] = useState<ScheduleSession[]>(() =>
+    scheduleSessions.length > 0 ? scheduleSessions : getStoredScheduleSessions()
+  );
+  const [dayFilter, setDayFilter] = useState('All');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [classToRemove, setClassToRemove] = useState<ScheduleSession | null>(null);
+  const [classToCancelSession, setClassToCancelSession] = useState<ScheduleSession | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [inspectedClassId, setInspectedClassId] = useState<string | null>(null);
+
+  // Live Waitlist & Promotion Engine State
+  const [classSummaries, setClassSummaries] = useState<ClassLiveSummary[]>([]);
+  const [promotionHistory, setPromotionHistory] = useState<ClassPromotionHistoryRecord[]>([]);
+  const [globalWindowInput, setGlobalWindowInput] = useState<string>('900');
+  const [globalWindowSynced, setGlobalWindowSynced] = useState<boolean>(false);
+  const [globalSaving, setGlobalSaving] = useState<boolean>(false);
+  const [engineNowMs, setEngineNowMs] = useState<number>(() => Date.now());
+  const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
+
+  // Per-class edit capacity & promotion window controls inside Queue & Settings modal
+  const [editCapacityInput, setEditCapacityInput] = useState<string>('20');
+  const [editWindowSecondsInput, setEditWindowSecondsInput] = useState<string>('900');
+  const [settingsSaving, setSettingsSaving] = useState(false);
+
+  // Form fields for adding a class
+  const [newTitle, setNewTitle] = useState('');
+  const [newCategory, setNewCategory] = useState<ScheduleSession['category']>('Conditioning');
+  const [newDay, setNewDay] = useState<ScheduleSession['day']>('Monday');
+  const [newTimeLabel, setNewTimeLabel] = useState('6:30 PM – 7:30 PM');
+  const [newCoach, setNewCoach] = useState('Certified Coach');
+  const [newDuration, setNewDuration] = useState('60 min');
+  const [newCapacity, setNewCapacity] = useState('20');
+  const [newPromoWindowSeconds, setNewPromoWindowSeconds] = useState('900');
+  const [newDescription, setNewDescription] = useState('');
+
+  useEffect(() => {
+    if (scheduleSessions.length > 0) {
+      setClasses(scheduleSessions);
+    }
+  }, [scheduleSessions]);
+
+  // Sync with cross-tab / cross-component schedule events
+  useEffect(() => {
+    const handleScheduleChange = (e: Event) => {
+      const customEvent = e as CustomEvent<ScheduleSession[]>;
+      if (customEvent.detail) {
+        setClasses(customEvent.detail);
+      }
+    };
+    window.addEventListener(SCHEDULE_CHANGE_EVENT, handleScheduleChange);
+    return () => window.removeEventListener(SCHEDULE_CHANGE_EVENT, handleScheduleChange);
+  }, []);
+
+  const applyEngineState = (state: ClassEngineStateResponse | null) => {
+    if (!state) return;
+    setServerOffsetMs(state.serverNowMs - Date.now());
+    setClassSummaries(state.classes || []);
+    setPromotionHistory(state.promotionHistory || []);
+    if (!globalWindowSynced && typeof state.globalPromotionWindowSeconds === 'number') {
+      setGlobalWindowInput(String(state.globalPromotionWindowSeconds));
+      setGlobalWindowSynced(true);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const doSync = async () => {
+      const state = await syncScheduleAndBookingsWithServer({
+        sessions: classes,
+        bookings: classBookings,
+      });
+      if (active) applyEngineState(state);
+    };
+    void doSync();
+
+    const poll = setInterval(async () => {
+      const state = await fetchClassWaitlistState();
+      if (active) applyEngineState(state);
+    }, 4000);
+
+    const ticker = setInterval(() => {
+      setEngineNowMs(Date.now());
+    }, 1000);
+
+    return () => {
+      active = false;
+      clearInterval(poll);
+      clearInterval(ticker);
+    };
+  }, [classes, classBookings]);
+
+  const refreshEngineNow = async () => {
+    const state = await fetchClassWaitlistState();
+    applyEngineState(state);
+  };
+
+  const days = ['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const filteredClasses = classes.filter((c) => dayFilter === 'All' || c.day === dayFilter);
+
+  const inspectedSummary = inspectedClassId
+    ? classSummaries.find((sum) => sum.classId === inspectedClassId) || null
+    : null;
+  const inspectedSession = inspectedClassId
+    ? classes.find((c) => c.id === inspectedClassId) || null
+    : null;
+
+  useEffect(() => {
+    if (inspectedSummary) {
+      setEditCapacityInput(String(inspectedSummary.maxCapacity));
+      setEditWindowSecondsInput(String(inspectedSummary.promotionWindowSeconds));
+    } else if (inspectedSession) {
+      setEditCapacityInput(
+        String(parseScheduleCapacity(inspectedSession.sampleCapacityLabel, inspectedSession.maxCapacity))
+      );
+      setEditWindowSecondsInput(String(inspectedSession.promotionWindowSeconds || 900));
+    }
+  }, [inspectedClassId]);
+
+  const handleAddClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffPermissions.manageClasses) {
+      onSetError('Your role does not currently include class schedule management permission.');
+      return;
+    }
+    if (!newTitle.trim()) {
+      onSetError('Please enter a class title.');
+      return;
+    }
+    const parsedCap = Math.max(1, Number.parseInt(newCapacity, 10) || 20);
+    const parsedWin = Math.max(10, Number.parseInt(newPromoWindowSeconds, 10) || 900);
+    const item: ScheduleSession = {
+      id: `cls_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      className: newTitle.trim(),
+      category: newCategory,
+      day: newDay,
+      slotLabel: newTimeLabel.trim(),
+      trainerLabel: newCoach.trim() || 'Gym Revolution Staff',
+      durationLabel: newDuration.trim() || '60 min',
+      sampleCapacityLabel: `${parsedCap} spots`,
+      maxCapacity: parsedCap,
+      promotionWindowSeconds: parsedWin,
+      status: 'active',
+      description: newDescription.trim() || 'High-energy studio fitness session at Gym Revolution.',
+      isSample: false,
+    };
+
+    if (onAddScheduleClass) {
+      await onAddScheduleClass(item);
+    } else {
+      const updated = [item, ...classes];
+      setClasses(updated);
+      saveStoredScheduleSessions(updated);
+      onSetStatus(`Added "${item.className}" to the ${item.day} schedule.`);
+    }
+    setCreateOpen(false);
+    setNewTitle('');
+    setNewDescription('');
+    await refreshEngineNow();
+  };
+
+  const handleConfirmRemoveClass = async () => {
+    if (!classToRemove) return;
+    if (!staffPermissions.manageClasses) {
+      onSetError('Your role does not currently include class schedule management permission.');
+      setClassToRemove(null);
+      return;
+    }
+    const target = classToRemove;
+    setClassToRemove(null);
+    if (onRemoveScheduleClass) {
+      await onRemoveScheduleClass(target);
+    } else {
+      const updated = classes.filter((c) => c.id !== target.id);
+      setClasses(updated);
+      saveStoredScheduleSessions(updated);
+      onSetStatus(`Removed "${target.className}" from the ${target.day} schedule.`);
+    }
+    await refreshEngineNow();
+  };
+
+  const handleConfirmCancelEntireClass = async () => {
+    if (!classToCancelSession) return;
+    if (!staffPermissions.manageClasses) {
+      onSetError('Your role does not currently include class schedule management permission.');
+      setClassToCancelSession(null);
+      return;
+    }
+    const target = classToCancelSession;
+    setClassToCancelSession(null);
+    const res = await staffCancelEntireClassApi({
+      classId: target.id,
+      reason: cancelReason.trim() || undefined,
+      actorUid: currentStaffUid,
+      actorRole: staffRole,
+    });
+    setCancelReason('');
+    if (!res.success) {
+      onSetError(res.error || 'Unable to cancel class.');
+      return;
+    }
+    const nextClasses = classes.map((c) =>
+      c.id === target.id ? { ...c, status: 'cancelled' as const } : c
+    );
+    setClasses(nextClasses);
+    saveStoredScheduleSessions(nextClasses);
+    if (onCancelEntireClassInDb) {
+      await onCancelEntireClassInDb(target.id);
+    }
+    onSetStatus(
+      `Cancelled "${target.className}". ${res.cancelledBookingsCount || 0} booking(s) and ${res.cancelledWaitlistCount || 0} waitlist entry(s) were cancelled and members notified.`
+    );
+    await refreshEngineNow();
+  };
+
+  const handleReopenClass = async (cls: ScheduleSession) => {
+    if (!staffPermissions.manageClasses) return;
+    const res = await staffUpdateClassSettingsApi({
+      classId: cls.id,
+      status: 'active',
+      actorUid: currentStaffUid,
+      actorRole: staffRole,
+    });
+    if (!res.success) {
+      onSetError(res.error || 'Unable to reopen class.');
+      return;
+    }
+    const reopenedSession: ScheduleSession = { ...cls, status: 'active' };
+    const nextClasses = classes.map((c) => (c.id === cls.id ? reopenedSession : c));
+    setClasses(nextClasses);
+    saveStoredScheduleSessions(nextClasses);
+    if (onUpdateScheduleClass) {
+      await onUpdateScheduleClass(reopenedSession);
+    }
+    onSetStatus(`Reopened "${cls.className}" for bookings.`);
+    await refreshEngineNow();
+  };
+
+  const handleSaveClassSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inspectedClassId || !staffPermissions.manageClasses) return;
+    const cap = Math.max(1, Number.parseInt(editCapacityInput, 10) || 1);
+    const win = Math.max(5, Number.parseInt(editWindowSecondsInput, 10) || 900);
+    setSettingsSaving(true);
+    try {
+      const res = await staffUpdateClassSettingsApi({
+        classId: inspectedClassId,
+        maxCapacity: cap,
+        promotionWindowSeconds: win,
+        actorUid: currentStaffUid,
+        actorRole: staffRole,
+      });
+      if (!res.success) {
+        onSetError(res.error || 'Unable to update class settings.');
+        return;
+      }
+      let updatedSession: ScheduleSession | null = null;
+      const nextClasses = classes.map((c) => {
+        if (c.id !== inspectedClassId) return c;
+        updatedSession = {
+          ...c,
+          maxCapacity: cap,
+          promotionWindowSeconds: win,
+          sampleCapacityLabel: `${cap} spots`,
+        };
+        return updatedSession;
+      });
+      setClasses(nextClasses);
+      saveStoredScheduleSessions(nextClasses);
+      if (updatedSession && onUpdateScheduleClass) {
+        await onUpdateScheduleClass(updatedSession);
+      }
+      const promotedCount = res.promotedEntries?.length || 0;
+      onSetStatus(
+        promotedCount > 0
+          ? `Updated capacity (${cap}) & window (${win}s). Automatically promoted ${promotedCount} member(s) from the waitlist!`
+          : `Updated capacity (${cap} spots) and promotion window (${win}s).`
+      );
+      await refreshEngineNow();
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  const handleSaveGlobalPromotionWindow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffPermissions.manageClasses) return;
+    const win = Math.max(10, Math.min(86400, Number.parseInt(globalWindowInput, 10) || 900));
+    setGlobalSaving(true);
+    try {
+      const res = await setGlobalPromotionConfigApi(win, {
+        actorUid: currentStaffUid,
+        actorRole: staffRole,
+      });
+      if (!res.success) {
+        onSetError(res.error || 'Unable to update default promotion acceptance window.');
+        return;
+      }
+      setGlobalWindowInput(String(res.globalPromotionWindowSeconds || win));
+      onSetStatus(`Default promotion acceptance window set to ${win} seconds.`);
+      await refreshEngineNow();
+    } finally {
+      setGlobalSaving(false);
+    }
+  };
+
+  const handleRemoveWaitlistMember = async (classId: string, uid: string, entryId: string) => {
+    if (!staffPermissions.manageClasses) return;
+    const res = await leaveClassWaitlistApi({ classId, uid, entryId });
+    if (res.success) {
+      onSetStatus(
+        res.wasPromoted
+          ? 'Removed active promotion offer and promoted next waitlisted member.'
+          : 'Removed member from waitlist queue and updated positions.'
+      );
+      await refreshEngineNow();
+    }
+  };
+
+  const handleResetToDefaultSchedule = async () => {
+    if (!staffPermissions.manageClasses) {
+      onSetError('Your role does not currently include class schedule management permission.');
+      return;
+    }
+    if (onResetScheduleClasses) {
+      await onResetScheduleClasses();
+    } else {
+      setClasses(SAMPLE_SCHEDULE_SESSIONS);
+      saveStoredScheduleSessions(SAMPLE_SCHEDULE_SESSIONS);
+      onSetStatus('Reset schedule back to official standard sessions.');
+    }
+    await refreshEngineNow();
+  };
+
+  // Merge Firestore reservations + server-confirmed reservations for accurate Staff table
+  const mergedBookings = (() => {
+    const map = new Map<
+      string,
+      {
+        bookingId: string;
+        classId?: string;
+        classTitle: string;
+        memberName: string;
+        dayLabel: string;
+        slotLabel: string;
+        status: string;
+      }
+    >();
+    classBookings.forEach((b) => {
+      map.set(b.bookingId, {
+        bookingId: b.bookingId,
+        classId: b.classId,
+        classTitle: b.classTitle,
+        memberName: b.memberName,
+        dayLabel: b.dayLabel,
+        slotLabel: b.slotLabel,
+        status: b.status,
+      });
+    });
+    classSummaries.forEach((sum) => {
+      sum.confirmedBookings.forEach((cb) => {
+        if (!map.has(cb.bookingId)) {
+          map.set(cb.bookingId, {
+            bookingId: cb.bookingId,
+            classId: sum.classId,
+            classTitle: sum.className,
+            memberName: cb.memberName,
+            dayLabel: sum.day,
+            slotLabel: sum.slotLabel,
+            status: 'booked',
+          });
+        }
+      });
+    });
+    return Array.from(map.values());
+  })();
+
+  return (
+    <div className="space-y-6">
+      {/* Header Strip */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF3340]">
+            <Calendar className="h-4 w-4" />
+            <span>Class Capacity, Waitlist &amp; Automated Seat Promotion</span>
+          </div>
+          <h2 className="font-display text-2xl font-bold uppercase text-white mt-1">
+            Group Classes &amp; Studio Schedule
+          </h2>
+          <p className="text-xs text-[#8E8E8E] mt-0.5">
+            Enforce class capacity, inspect FIFO waitlists, configure promotion acceptance windows, and manage cancellations.
+          </p>
+        </div>
+
+        {staffPermissions.manageClasses && (
+          <div className="flex flex-wrap items-center gap-2">
+            <form
+              onSubmit={handleSaveGlobalPromotionWindow}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#161616] px-2.5 py-1"
+            >
+              <label
+                htmlFor="global-promo-window"
+                className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]"
+              >
+                Default Offer Window (s)
+              </label>
+              <input
+                id="global-promo-window"
+                type="number"
+                min={10}
+                max={86400}
+                value={globalWindowInput}
+                onChange={(e) => setGlobalWindowInput(e.target.value)}
+                className="w-16 h-7 rounded border border-[#2E2E2E] bg-[#0B0B0B] px-2 text-xs text-white font-mono"
+              />
+              <button
+                type="submit"
+                disabled={globalSaving}
+                className="h-7 rounded bg-[#242424] px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#323232] cursor-pointer disabled:opacity-50"
+              >
+                {globalSaving ? 'Saving' : 'Save'}
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={handleResetToDefaultSchedule}
+              title="Reset to default schedule"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#161616] px-3 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white hover:border-[#404040] cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset Defaults</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Class Slot</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Class Overview KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Active Classes</p>
+            <p className="font-display text-2xl font-extrabold text-white mt-1">
+              {classes.filter((c) => (c.status || 'active') !== 'cancelled').length}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+            <Calendar className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Today&apos;s Classes</p>
+            <p className="font-display text-2xl font-extrabold text-emerald-400 mt-1">
+              {classes.filter((c) => c.day === (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()]) && (c.status || 'active') !== 'cancelled').length}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-emerald-400">
+            <Clock className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Total Bookings</p>
+            <p className="font-display text-2xl font-extrabold text-white mt-1">
+              {mergedBookings.filter((b) => b.status === 'booked').length}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+            <Users className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Classes at Capacity</p>
+            <p className="font-display text-2xl font-extrabold text-amber-400 mt-1">
+              {classes.filter((c) => {
+                const live = classSummaries.find((s) => s.classId === c.id);
+                const fallbackEnrolled = classBookings.filter(
+                  (b) => b.status === 'booked' && (b.classId === c.id || b.classTitle === c.className)
+                ).length;
+                const maxCap = live?.maxCapacity ?? parseScheduleCapacity(c.sampleCapacityLabel, c.maxCapacity);
+                const confirmed = live ? live.confirmedCount : fallbackEnrolled;
+                return confirmed >= maxCap && (c.status || 'active') !== 'cancelled';
+              }).length}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-amber-400">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* Day Filter Toolbar */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#202020] pb-3">
+        {days.map((d) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => setDayFilter(d)}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+              dayFilter === d
+                ? 'bg-[#E11D2E] text-white'
+                : 'border border-[#262626] bg-[#141414] text-[#A3A3A3] hover:text-white'
+            }`}
+          >
+            {d}
+          </button>
+        ))}
+      </div>
+
+      {/* Class Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredClasses.length === 0 ? (
+          <div className="col-span-full rounded-xl border border-[#242424] bg-[#111111] p-8 text-center text-[#8E8E8E] text-xs">
+            No classes scheduled for {dayFilter}. Use the &quot;Add Class Slot&quot; button above to schedule a new class.
+          </div>
+        ) : (
+          filteredClasses.map((cls) => {
+            const live = classSummaries.find((s) => s.classId === cls.id);
+            const fallbackEnrolled = classBookings.filter(
+              (b) =>
+                b.status === 'booked' &&
+                (b.classId === cls.id || (b.classTitle === cls.className && b.dayLabel === cls.day))
+            ).length;
+            const maxCap = live?.maxCapacity ?? parseScheduleCapacity(cls.sampleCapacityLabel, cls.maxCapacity);
+            const confirmedCount = live ? live.confirmedCount : fallbackEnrolled;
+            const waitlistCount = live?.waitlistCount ?? 0;
+            const reservedCount = live?.reservedPromotionCount ?? 0;
+            const isCancelled = (live?.status ?? cls.status) === 'cancelled';
+            const activePromo = live?.activePromotion || null;
+
+            return (
+              <div
+                key={cls.id}
+                className={`rounded-xl border p-5 space-y-3 flex flex-col justify-between transition-colors ${
+                  isCancelled
+                    ? 'border-[#3E1A1E] bg-[#120B0C]'
+                    : 'border-[#242424] bg-[#111111] hover:border-[#383838]'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                      {cls.day} &middot; {cls.category}
+                    </span>
+                    {isCancelled ? (
+                      <span className="rounded border border-[#5C1A20] bg-[#1C0A0C] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCA5A5]">
+                        Cancelled
+                      </span>
+                    ) : confirmedCount + reservedCount >= maxCap ? (
+                      <span className="rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCD34D]">
+                        Full
+                      </span>
+                    ) : (
+                      <span className="rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[10px] font-bold uppercase text-[#6EE7B7]">
+                        Open
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="font-display text-lg font-bold uppercase text-white">{cls.className}</h3>
+                  <div className="flex items-center gap-2 text-xs text-[#A3A3A3]">
+                    <Clock className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <span className="font-mono text-white tabular-nums">{cls.slotLabel}</span>
+                  </div>
+                  <p className="text-[11px] text-[#7A7A7A]">
+                    Lead: {cls.trainerLabel} &middot; {cls.durationLabel}
+                  </p>
+                  {activePromo && (
+                    <div className="rounded-lg border border-[#4B3714] bg-[#1A1205] px-2.5 py-1.5 text-[11px] text-[#FDE68A] flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <Sparkles className="h-3 w-3 text-[#F59E0B] shrink-0" />
+                        <span className="truncate">Offer: {activePromo.memberName}</span>
+                      </span>
+                      <span className="font-mono font-bold text-white tabular-nums shrink-0">
+                        {formatPromotionCountdown(activePromo.offerExpiresAtMs, engineNowMs + serverOffsetMs)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-[#1D1D1D] pt-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 text-[#D4D4D4] tabular-nums">
+                      <Users className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <strong>{confirmedCount}</strong> / {maxCap} booked
+                    </span>
+                    <span className="text-[11px] text-[#FCD34D] font-semibold tabular-nums">
+                      {waitlistCount} waitlisted
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setInspectedClassId(cls.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF3340] cursor-pointer"
+                    >
+                      <Settings className="h-3 w-3" />
+                      <span>Queue &amp; Settings</span>
+                    </button>
+
+                    {staffPermissions.manageClasses && (
+                      <>
+                        {isCancelled ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleReopenClass(cls)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#113324] cursor-pointer"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Reopen</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setClassToCancelSession(cls)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#4B3714] bg-[#1B1306] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FCD34D] hover:border-[#F59E0B] cursor-pointer"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>Cancel Class</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setClassToRemove(cls)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#3E1A1E] bg-[#1C0A0D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FCA5A5] hover:bg-[#2A0E13] cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>Remove</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Live Member Class Reservations Table */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
+          <span>Member Class Reservations ({mergedBookings.length})</span>
+        </h3>
+
+        {mergedBookings.length === 0 ? (
+          <p className="text-xs text-[#8E8E8E]">No member class reservations recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <th className="py-2.5 px-4">Class</th>
+                  <th className="py-2.5 px-4">Member</th>
+                  <th className="py-2.5 px-4">Day &amp; Slot</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-4 text-right">Manage</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1A1A1A]">
+                {mergedBookings.map((booking) => (
+                  <tr key={booking.bookingId} className="hover:bg-[#141414]">
+                    <td className="py-2.5 px-4 font-semibold text-white">{booking.classTitle}</td>
+                    <td className="py-2.5 px-4 text-[#D4D4D4]">{booking.memberName}</td>
+                    <td className="py-2.5 px-4 text-[#8E8E8E]">
+                      {booking.dayLabel} ({booking.slotLabel})
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <span
+                        className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          booking.status === 'booked'
+                            ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                            : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                        }`}
+                      >
+                        {booking.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      {booking.status === 'booked' && staffPermissions.manageClasses ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onCancelBooking(booking.bookingId, booking.classId);
+                            await refreshEngineNow();
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          <span>Cancel</span>
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-[#7A7A7A]">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Promotion & Expiry History Log */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+          <History className="h-4 w-4 text-[#F59E0B]" />
+          <span>Waitlist Promotion &amp; Expiry Audit History ({promotionHistory.length})</span>
+        </h3>
+
+        {promotionHistory.length === 0 ? (
+          <p className="text-xs text-[#8E8E8E]">
+            Automatic waitlist promotion offers, acceptances, expirations, and cancellations will be logged here.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <th className="py-2.5 px-4">Time</th>
+                  <th className="py-2.5 px-4">Class</th>
+                  <th className="py-2.5 px-4">Member</th>
+                  <th className="py-2.5 px-4">Event</th>
+                  <th className="py-2.5 px-4">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1A1A1A]">
+                {promotionHistory.slice(0, 25).map((item) => (
+                  <tr key={item.historyId} className="hover:bg-[#141414]">
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-[#8E8E8E] tabular-nums">
+                      {new Date(item.timestampMs).toLocaleTimeString()}
+                    </td>
+                    <td className="py-2.5 px-4 font-semibold text-white">{item.classTitle}</td>
+                    <td className="py-2.5 px-4 text-[#D4D4D4]">{item.memberName}</td>
+                    <td className="py-2.5 px-4">
+                      <span
+                        className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          item.event === 'accepted'
+                            ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                            : item.event === 'offered'
+                            ? 'border-[#4B3714] bg-[#1B1306] text-[#FCD34D]'
+                            : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                        }`}
+                      >
+                        {item.event.replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 text-[#9E9E9E]">{item.reason || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Queue & Settings Modal */}
+      {inspectedClassId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  Class Capacity &amp; Waitlist Queue
+                </p>
+                <h3 className="font-display text-xl font-bold uppercase text-white">
+                  {inspectedSummary?.className || inspectedSession?.className}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedClassId(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {staffPermissions.manageClasses && (
+              <form
+                onSubmit={handleSaveClassSettings}
+                className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 space-y-3 text-xs"
+              >
+                <p className="font-semibold uppercase text-white">Capacity &amp; Promotion Window</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] uppercase text-[#A3A3A3] mb-1">
+                      Max Capacity (Seats)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={editCapacityInput}
+                      onChange={(e) => setEditCapacityInput(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase text-[#A3A3A3] mb-1">
+                      Promotion Window (Seconds)
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={86400}
+                      value={editWindowSecondsInput}
+                      onChange={(e) => setEditWindowSecondsInput(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={settingsSaving}
+                    className="h-9 rounded-lg bg-[#E11D2E] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  >
+                    {settingsSaving ? 'Saving...' : 'Save Capacity & Window'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Active Promotion Offer */}
+            {inspectedSummary?.activePromotion && (
+              <div className="rounded-xl border border-[#4B3714] bg-[#1B1306] p-4 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
+                    Active Promotion Seat Hold
+                  </p>
+                  <p className="font-semibold text-white mt-0.5">
+                    {inspectedSummary.activePromotion.memberName}
+                  </p>
+                </div>
+                <span className="font-mono font-bold text-white tabular-nums">
+                  Expires in{' '}
+                  {formatPromotionCountdown(
+                    inspectedSummary.activePromotion.offerExpiresAtMs,
+                    engineNowMs + serverOffsetMs
+                  )}
+                </span>
+              </div>
+            )}
+
+            {/* Waitlist Queue List */}
+            <div className="space-y-2.5">
+              <h4 className="font-display text-sm font-bold uppercase text-white">
+                FIFO Waitlist Queue ({inspectedSummary?.waitlistQueue.length || 0})
+              </h4>
+              {!inspectedSummary || inspectedSummary.waitlistQueue.length === 0 ? (
+                <p className="text-xs text-[#8E8E8E]">No members currently waiting for this class.</p>
+              ) : (
+                <div className="divide-y divide-[#1D1D1D] rounded-xl border border-[#202020] bg-[#0B0B0B]">
+                  {inspectedSummary.waitlistQueue.map((entry) => (
+                    <div key={entry.entryId} className="p-3 flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <span className="mr-2 rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[10px] font-bold text-[#FCD34D] tabular-nums">
+                          #{entry.waitlistPosition}
+                        </span>
+                        <span className="font-semibold text-white">{entry.memberName}</span>
+                        <span className="ml-2 text-[11px] text-[#7A7A7A]">
+                          Joined {new Date(entry.joinedAtMs).toLocaleTimeString()}
+                        </span>
+                      </div>
+                      {staffPermissions.manageClasses && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleRemoveWaitlistMember(entry.classId, entry.uid, entry.entryId)
+                          }
+                          className="rounded border border-[#2C2C2C] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Entire Class Confirmation Dialog */}
+      {classToCancelSession && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#4B3714] bg-[#141008] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#261B08] text-[#F59E0B]">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Cancel Entire Class Session?
+                </h3>
+                <p className="text-xs text-[#A3A3A3]">
+                  All confirmed &amp; waitlisted members will be notified
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#D4D4D4] leading-relaxed">
+              Cancelling <strong className="text-white">{classToCancelSession.className}</strong> ({classToCancelSession.day} &middot; {classToCancelSession.slotLabel}) will cancel all active bookings, clear the waitlist, and send class cancellation notifications.
+            </p>
+
+            <div>
+              <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                Reason (Optional)
+              </label>
+              <input
+                type="text"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="e.g. Coach unavailable / studio maintenance"
+                className="w-full h-9 rounded-lg border border-[#322610] bg-[#0B0905] px-3 text-xs text-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#261B08]">
+              <button
+                type="button"
+                onClick={() => setClassToCancelSession(null)}
+                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+              >
+                Keep Active
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmCancelEntireClass()}
+                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              >
+                Cancel Entire Class
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Remove Confirmation Dialog */}
+      {classToRemove && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF3340]">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Remove Class from Schedule?
+                </h3>
+                <p className="text-xs text-[#A3A3A3]">
+                  Confirm slot deletion for staff &amp; members
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#D4D4D4] leading-relaxed">
+              Are you sure you want to remove <strong className="text-white">{classToRemove.className}</strong> scheduled on{' '}
+              <strong className="text-white">{classToRemove.day} ({classToRemove.slotLabel})</strong>?
+              This will remove the slot from the weekly schedule.
+            </p>
+
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#251014]">
+              <button
+                type="button"
+                onClick={() => setClassToRemove(null)}
+                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRemoveClass}
+                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              >
+                Yes, Remove Class
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Class Modal */}
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                <Plus className="h-4 w-4 text-[#EF3340]" />
+                <span>Add Studio Class Slot</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddClass} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Class Title</label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="e.g. Zumba & Dance Fitness, Power Yoga, Aerobics"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Category</label>
+                  <select
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value as ScheduleSession['category'])}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="Conditioning">Conditioning (Zumba, Aerobics)</option>
+                    <option value="Combat & Mobility">Combat &amp; Mobility (Yoga)</option>
+                    <option value="Strength">Strength (Women-Only Slot, Lifting)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Day of Week</label>
+                  <select
+                    value={newDay}
+                    onChange={(e) => setNewDay(e.target.value as ScheduleSession['day'])}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Time Slot Label</label>
+                  <input
+                    type="text"
+                    required
+                    value={newTimeLabel}
+                    onChange={(e) => setNewTimeLabel(e.target.value)}
+                    placeholder="e.g. 6:30 PM – 7:30 PM or 7:15"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Lead Instructor</label>
+                  <input
+                    type="text"
+                    value={newCoach}
+                    onChange={(e) => setNewCoach(e.target.value)}
+                    placeholder="e.g. Master Yoga Coach"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Duration</label>
+                  <input
+                    type="text"
+                    value={newDuration}
+                    onChange={(e) => setNewDuration(e.target.value)}
+                    placeholder="e.g. 60 min"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Max Capacity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={newCapacity}
+                    onChange={(e) => setNewCapacity(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Promo Window (s)</label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={86400}
+                    value={newPromoWindowSeconds}
+                    onChange={(e) => setNewPromoWindowSeconds(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Description (Optional)</label>
+                <textarea
+                  rows={2}
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  placeholder="Details about class pace, equipment needed or requirements..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#202020]">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="h-10 rounded-xl border border-[#262626] bg-[#171717] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                >
+                  Add Class to Schedule
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
