@@ -3,17 +3,18 @@ import { CheckCircle2 } from 'lucide-react';
 import { PageHero } from '../../../components/layout/PageHero';
 import { SafeImage } from '../../../components/ui/SafeImage';
 import { SampleNotice } from '../../../components/ui/SampleNotice';
+import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { RouteLink, useRouter } from '../../../context/RouterContext';
 import { ABOUT_STORY_CONTENT, WHY_CHOOSE_PILLARS } from '../../../data/aboutData';
-import { SITE_CONFIG } from '../../../data/siteConfig';
 
 export const AboutPage: React.FC = () => {
   const { openInquiryModal } = useRouter();
+  const { businessProfile } = useGymPolicies();
 
   return (
     <div>
       <PageHero
-        title={`About ${SITE_CONFIG.brandName}`}
+        title={`About ${businessProfile.gymName}`}
         subtitle="Our training philosophy, facility layout structure, and commitment to purposeful coaching."
         breadcrumbCurrent="About"
       />

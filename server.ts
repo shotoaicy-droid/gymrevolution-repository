@@ -18,9 +18,11 @@ import {
   membershipLifecycleEngine,
 } from './server/membershipLifecycleEngine.ts';
 import {
+  canActorAccessBranch,
   isStaffRole,
   normalizeRole,
   resolveRequestActor,
+  setMultiBranchModeEnabled,
   syncStaffRolesRegistry,
 } from './server/requestAuth.ts';
 
@@ -1795,6 +1797,13 @@ app.post('/api/memberships/staff/adjust', async (req: Request, res: Response) =>
         error: 'Unauthorized membership modification attempt.',
       });
     }
+    if (!canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'BRANCH_ACCESS_DENIED',
+        error: 'Access denied for target branch.',
+      });
+    }
 
     const result = membershipLifecycleEngine.adjustMembershipByStaff({
       uid: String(uid),
@@ -1854,6 +1863,9 @@ app.post('/api/auth/sync-staff-roles', (req: Request, res: Response) => {
   try {
     const roles = Array.isArray(req.body?.roles) ? req.body.roles : [];
     syncStaffRolesRegistry(roles);
+    if (typeof req.body?.multiBranchEnabled === 'boolean') {
+      setMultiBranchModeEnabled(req.body.multiBranchEnabled);
+    }
     if (typeof req.body?.managerManualAttendanceCorrection === 'boolean') {
       membershipLifecycleEngine.setManagerManualAttendanceCorrection(
         req.body.managerManualAttendanceCorrection
@@ -1951,6 +1963,17 @@ app.post('/api/attendance/expected-visit', async (req: Request, res: Response) =
     }
 
     const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    if (
+      staffCaller &&
+      !canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)
+    ) {
+      return res.status(403).json({
+        success: false,
+        allowed: false,
+        errorCode: 'BRANCH_ACCESS_DENIED',
+        error: 'Access denied for target branch.',
+      });
+    }
     const resolvedUid = staffCaller && typeof targetUid === 'string' && targetUid.trim()
       ? targetUid.trim()
       : actorRes.actor.uid;
@@ -2142,6 +2165,13 @@ app.post('/api/attendance/correct', async (req: Request, res: Response) => {
         success: false,
         errorCode: actorRes.errorCode,
         error: actorRes.error,
+      });
+    }
+    if (!canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'BRANCH_ACCESS_DENIED',
+        error: 'Access denied for target branch.',
       });
     }
 
@@ -2627,6 +2657,13 @@ app.post('/api/payments/record-offline', async (req: Request, res: Response) => 
         error: 'Only Owner, Manager, or authorized Receptionist can record offline payments.',
       });
     }
+    if (!canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'BRANCH_ACCESS_DENIED',
+        error: 'Access denied for target branch.',
+      });
+    }
 
     const safeIdempotency = sanitizeShortText(idempotencyKey, 128);
     if (safeIdempotency && paymentIdempotencyCache.has(safeIdempotency)) {
@@ -2873,6 +2910,13 @@ app.post('/api/payments/refund-or-adjust', async (req: Request, res: Response) =
         success: false,
         errorCode: 'UNAUTHORIZED_REFUND',
         error: 'Only the Club Owner or authorized Manager can process refunds or payment adjustments.',
+      });
+    }
+    if (!canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'BRANCH_ACCESS_DENIED',
+        error: 'Access denied for target branch.',
       });
     }
 

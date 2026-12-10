@@ -4,12 +4,13 @@ import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { useRouter } from '../../../../context/RouterContext';
 import { OPERATING_DAY_ROWS, isPlanRestrictedByLadiesBatch } from '../../../../data/gymPolicies';
 import { MEMBERSHIP_PLANS } from '../../../../data/membershipData';
+import { buildPhoneHref, buildWhatsappHref } from '../../../../lib/businessSettingsUtils';
 import { scrollToSectionById } from '../../../../lib/scroll';
 
 export const StitchHomeView: React.FC = () => {
   const { navigate, setSelectedPlan } = useRouter();
   const { user, profile, waiverAgreement } = useAuth();
-  const { policies } = useGymPolicies();
+  const { policies, businessProfile } = useGymPolicies();
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
   const isFemaleAnnualRestricted = isPlanRestrictedByLadiesBatch('plan-female-annual', policies);
 
@@ -2056,14 +2057,14 @@ export const StitchHomeView: React.FC = () => {
               <div className="flex flex-col sm:flex-row lg:flex-col gap-4 w-full lg:w-auto shrink-0 relative z-10">
                 <a
                   className="inline-flex items-center justify-center gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-label-md uppercase px-8 py-4 rounded-lg tracking-wider transition-all duration-150 active:bg-[#B91C1C] shadow-lg shadow-black/40"
-                  href="tel:+919727252239"
+                  href={buildPhoneHref(businessProfile.contactNumber)}
                 >
                   <span className="material-symbols-outlined text-[20px]">call</span>
-                  <span>Call +91 97272 52239</span>
+                  <span>Call {businessProfile.contactNumber}</span>
                 </a>
                 <a
                   className="inline-flex items-center justify-center gap-space-sm bg-surface-container hover:bg-white text-white hover:text-primary-container font-label-md text-label-md uppercase px-8 py-4 rounded-lg tracking-wider transition-all duration-150 border border-outline-variant/40"
-                  href="https://wa.me/919727252239"
+                  href={buildWhatsappHref(businessProfile.whatsappNumber || businessProfile.contactNumber)}
                   rel="noopener noreferrer"
                   target="_blank"
                 >
@@ -2207,8 +2208,9 @@ export const StitchHomeView: React.FC = () => {
                   </span>
                 </summary>
                 <p className="font-body-md text-body-md text-on-surface-variant mt-4 pt-4 border-t border-outline-variant/30 leading-relaxed">
-                  You can reach us directly via phone or WhatsApp at +91 97272 52239, submit our
-                  online enquiry form below, or visit our front desk at Nana Chiloda, Ahmedabad.
+                  You can reach us directly via phone or WhatsApp at {businessProfile.contactNumber},
+                  submit our online enquiry form below, or visit our front desk at{' '}
+                  {businessProfile.address}.
                 </p>
               </details>
             </div>
@@ -2230,7 +2232,7 @@ export const StitchHomeView: React.FC = () => {
                 </span>
               </div>
               <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                CONNECT WITH GYM REVOLUTION
+                CONNECT WITH {businessProfile.gymName}
               </h2>
               <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
                 Contact our front desk directly or submit your membership enquiry below for quick
@@ -2247,24 +2249,25 @@ export const StitchHomeView: React.FC = () => {
                       FACILITY HEADQUARTERS
                     </span>
                     <h3 className="font-headline-md text-headline-md uppercase text-white mt-1 mb-4">
-                      GYM REVOLUTION
+                      {businessProfile.gymName}
                     </h3>
                     <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed mb-4">
-                      SF-3, Vedant Aeon, Sardar Patel Ring Rd, above Hariom Restaurant, near Indian Oil
-                      Petrol Pump, New Shahibaug, Nana Chiloda, Ahmedabad, Gujarat 382330.
+                      {businessProfile.address}
                     </p>
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#DC2626]/10 text-white border border-[#DC2626]/30 font-label-sm text-label-sm uppercase">
-                      <span className="material-symbols-outlined text-[16px] text-[#DC2626]">
-                        near_me
-                      </span>
-                      <span>Above Hariom Restaurant, Near Indian Oil Pump</span>
-                    </div>
+                    {businessProfile.addressLandmark && (
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#DC2626]/10 text-white border border-[#DC2626]/30 font-label-sm text-label-sm uppercase">
+                        <span className="material-symbols-outlined text-[16px] text-[#DC2626]">
+                          near_me
+                        </span>
+                        <span>{businessProfile.addressLandmark}</span>
+                      </div>
+                    )}
                   </div>
                   {/* Direct Communication Channels */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
                     <a
                       className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
-                      href="tel:+919727252239"
+                      href={buildPhoneHref(businessProfile.contactNumber)}
                     >
                       <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
                         <span className="material-symbols-outlined text-[20px]">call</span>
@@ -2274,13 +2277,13 @@ export const StitchHomeView: React.FC = () => {
                           Front Desk Phone
                         </p>
                         <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                          +91 97272 52239
+                          {businessProfile.contactNumber}
                         </p>
                       </div>
                     </a>
                     <a
                       className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
-                      href="https://wa.me/919727252239"
+                      href={buildWhatsappHref(businessProfile.whatsappNumber || businessProfile.contactNumber)}
                       rel="noopener noreferrer"
                       target="_blank"
                     >
@@ -2296,24 +2299,26 @@ export const StitchHomeView: React.FC = () => {
                         </p>
                       </div>
                     </a>
-                    <a
-                      className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
-                      href="https://instagram.com/gymrevolution23"
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
-                        <span className="material-symbols-outlined text-[20px]">photo_camera</span>
-                      </div>
-                      <div>
-                        <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                          Official Instagram
-                        </p>
-                        <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                          @gymrevolution23
-                        </p>
-                      </div>
-                    </a>
+                    {businessProfile.instagramUrl && (
+                      <a
+                        className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
+                        href={businessProfile.instagramUrl}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
+                          <span className="material-symbols-outlined text-[20px]">photo_camera</span>
+                        </div>
+                        <div>
+                          <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+                            Official Instagram
+                          </p>
+                          <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
+                            {businessProfile.instagramHandle || '@gymrevolution23'}
+                          </p>
+                        </div>
+                      </a>
+                    )}
                     <div className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md">
                       <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626]">
                         <span className="material-symbols-outlined text-[20px]">mail</span>
@@ -2322,8 +2327,8 @@ export const StitchHomeView: React.FC = () => {
                         <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
                           Email Address
                         </p>
-                        <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                          info@gymrevolution.com
+                        <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5 break-all">
+                          {businessProfile.email}
                         </p>
                       </div>
                     </div>
@@ -2452,7 +2457,10 @@ export const StitchHomeView: React.FC = () => {
               </div>
               <a
                 className="inline-flex items-center justify-center gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-label-md uppercase px-6 py-3 rounded-lg tracking-wider transition-all duration-150 shrink-0 shadow-lg shadow-black/40"
-                href="https://www.google.com/maps/dir/?api=1&destination=SF-3,+Vedant+Aeon,+Sardar+Patel+Ring+Rd,+Nana+Chiloda,+Ahmedabad,+Gujarat+382330"
+                href={
+                  businessProfile.googleMapsUrl ||
+                  'https://www.google.com/maps/dir/?api=1&destination=SF-3,+Vedant+Aeon,+Sardar+Patel+Ring+Rd,+Nana+Chiloda,+Ahmedabad,+Gujarat+382330'
+                }
                 rel="noopener noreferrer"
                 target="_blank"
               >
@@ -2469,17 +2477,18 @@ export const StitchHomeView: React.FC = () => {
                   </div>
                   <div>
                     <p className="font-headline-sm text-headline-sm uppercase text-white">
-                      GYM REVOLUTION AHMEDABAD
+                      {businessProfile.gymName}
                     </p>
                     <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      Above Hariom Restaurant, near Indian Oil Petrol Pump, SP Ring Road, Nana
-                      Chiloda, Ahmedabad, Gujarat 382330
+                      {businessProfile.address}
                     </p>
                   </div>
                 </div>
-                <div className="shrink-0 font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626] bg-[#DC2626]/10 px-3 py-1.5 rounded-lg border border-[#DC2626]/30">
-                  2ND FLOOR · VEDANT AEON
-                </div>
+                {businessProfile.addressLandmark && (
+                  <div className="shrink-0 font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626] bg-[#DC2626]/10 px-3 py-1.5 rounded-lg border border-[#DC2626]/30">
+                    {businessProfile.addressLandmark}
+                  </div>
+                )}
               </div>
               {/* Interactive Google Maps Frame */}
               <div className="w-full rounded-2xl overflow-hidden border border-outline-variant/30 shadow-2xl relative aspect-[16/9] md:aspect-[21/9] min-h-[380px] bg-surface-container">
@@ -2530,7 +2539,12 @@ export const StitchHomeView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-4">
               {OPERATING_DAY_ROWS.map((row) => {
                 const isSunday = row.key === 'sunday';
-                const hoursText = policies.operatingHours[row.key];
+                const isOpen =
+                  !policies.weeklyOperatingDays ||
+                  policies.weeklyOperatingDays.includes(
+                    row.day as (typeof policies.weeklyOperatingDays)[number]
+                  );
+                const hoursText = isOpen ? policies.operatingHours[row.key] : 'Closed';
                 const [openPart, closePart] = hoursText.includes('–')
                   ? hoursText.split('–').map((s) => s.trim())
                   : [hoursText, ''];
@@ -2538,12 +2552,14 @@ export const StitchHomeView: React.FC = () => {
                   <div
                     key={row.key}
                     className={`bg-surface-container rounded-xl p-space-md flex flex-col justify-between transition-colors ${
-                      isSunday
+                      !isOpen
+                        ? 'border border-[#7F1D1D]/60 opacity-85'
+                        : isSunday
                         ? 'border-2 border-[#DC2626] relative shadow-lg'
                         : 'border border-outline-variant/30 hover:border-outline-variant'
                     }`}
                   >
-                    {isSunday && (
+                    {isSunday && isOpen && (
                       <div className="absolute -top-3 right-3 bg-[#DC2626] text-white font-label-sm text-[10px] uppercase tracking-wider px-2 py-0.5 rounded">
                         WEEKEND
                       </div>
@@ -2572,6 +2588,48 @@ export const StitchHomeView: React.FC = () => {
                 );
               })}
             </div>
+
+            {((policies.specialHours && policies.specialHours.length > 0) ||
+              (policies.holidayClosures && policies.holidayClosures.length > 0)) && (
+              <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                {policies.specialHours?.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="rounded-xl border border-outline-variant/30 bg-surface-container px-5 py-4"
+                  >
+                    <p className="font-label-sm text-label-sm uppercase tracking-wider text-[#FACC15]">
+                      Special Hours · {entry.dateOrRange}
+                    </p>
+                    <p className="mt-1 font-headline-sm text-headline-sm uppercase text-white">
+                      {entry.label}: {entry.hours}
+                    </p>
+                    {entry.note && (
+                      <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
+                        {entry.note}
+                      </p>
+                    )}
+                  </div>
+                ))}
+                {policies.holidayClosures?.map((holiday) => (
+                  <div
+                    key={holiday.id}
+                    className="rounded-xl border border-[#DC2626]/40 bg-[#180A0C] px-5 py-4"
+                  >
+                    <p className="font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626]">
+                      Holiday Closure · {holiday.dateIso}
+                    </p>
+                    <p className="mt-1 font-headline-sm text-headline-sm uppercase text-white">
+                      {holiday.title}
+                    </p>
+                    {holiday.note && (
+                      <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
+                        {holiday.note}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
@@ -2624,44 +2682,45 @@ export const StitchHomeView: React.FC = () => {
               <div className="lg:col-span-4 space-y-4">
                 <div className="flex items-center gap-space-md">
                   <img
-                    alt="GYM REVOLUTION Logo"
+                    alt={`${businessProfile.gymName} Logo`}
                     className="h-8 w-auto object-contain"
-                    src="https://lh3.googleusercontent.com/aida/ALJJyrCGFjtpjYpRu1a4sU4xFzsm9WbA-iZnQuDeYJmdAhpNHx9-ZS40FPStoGlMw7f9GkqeMQILRDCL5qk69HRjaRtFZRYqt1isebuj-N8s0nVdrOBCEyN82uVwhkMb457Bt0zxHB85OuQabMSCOEwxd3lzJQfDdOrbFqfpW1He2QtS-qiqBsHrdenHXMrLIpo9d7zI8--c38MoRjcMO4nkNZg_JzLxr62PUypP31CXdgnz"
+                    src={businessProfile.logoUrl}
                   />
                   <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-white">
-                    GYM REVOLUTION
+                    {businessProfile.gymName}
                   </span>
                 </div>
                 <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed max-w-sm">
-                  A place to train, build strength and move towards your fitness goals. Complete
-                  fitness sanctuary equipped with top-tier equipment and certified training.
+                  {businessProfile.description}
                 </p>
                 <div className="pt-2 flex items-center gap-4">
                   <a
-                    aria-label="Call Gym Revolution"
+                    aria-label={`Call ${businessProfile.gymName}`}
                     className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
-                    href="tel:+919727252239"
+                    href={buildPhoneHref(businessProfile.contactNumber)}
                   >
                     <span className="material-symbols-outlined text-[20px]">call</span>
                   </a>
                   <a
                     aria-label="Chat on WhatsApp"
                     className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
-                    href="https://wa.me/919727252239"
+                    href={buildWhatsappHref(businessProfile.whatsappNumber || businessProfile.contactNumber)}
                     rel="noopener noreferrer"
                     target="_blank"
                   >
                     <span className="material-symbols-outlined text-[20px]">chat</span>
                   </a>
-                  <a
-                    aria-label="Follow on Instagram"
-                    className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
-                    href="https://instagram.com/gymrevolution23"
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <span className="material-symbols-outlined text-[20px]">photo_camera</span>
-                  </a>
+                  {businessProfile.instagramUrl && (
+                    <a
+                      aria-label="Follow on Instagram"
+                      className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
+                      href={businessProfile.instagramUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">photo_camera</span>
+                    </a>
+                  )}
                 </div>
               </div>
               {/* Quick Links 1 */}
@@ -2766,16 +2825,19 @@ export const StitchHomeView: React.FC = () => {
                   LOCATION &amp; CONTACT
                 </h4>
                 <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
-                  SF-3, Vedant Aeon, Sardar Patel Ring Rd, above Hariom Restaurant, near Indian Oil
-                  Petrol Pump, New Shahibaug, Nana Chiloda, Ahmedabad, Gujarat 382330.
+                  {businessProfile.address}
                 </p>
                 <div className="space-y-1 pt-1 font-body-sm text-body-sm">
                   <p className="text-white">
-                    <span className="text-on-surface-variant">Phone:</span> +91 97272 52239
+                    <span className="text-on-surface-variant">Phone:</span>{' '}
+                    {businessProfile.contactNumber}
                   </p>
-                  <p className="text-white">
-                    <span className="text-on-surface-variant">Instagram:</span> @gymrevolution23
-                  </p>
+                  {businessProfile.instagramHandle && (
+                    <p className="text-white">
+                      <span className="text-on-surface-variant">Instagram:</span>{' '}
+                      {businessProfile.instagramHandle}
+                    </p>
+                  )}
                   <p className="text-white">
                     <span className="text-on-surface-variant">Hours:</span> Mon–Sat{' '}
                     {policies.operatingHours.monday} | Sun {policies.operatingHours.sunday}
@@ -2785,7 +2847,7 @@ export const StitchHomeView: React.FC = () => {
             </div>
             {/* Bottom Copyright & Legal Links */}
             <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 font-body-sm text-body-sm text-on-surface-variant">
-              <p>© 2025 GYM REVOLUTION. All rights reserved.</p>
+              <p>© {new Date().getFullYear()} {businessProfile.gymName}. All rights reserved.</p>
               <div className="flex items-center gap-6 font-label-sm text-label-sm uppercase tracking-wider">
                 <a
                   className="hover:text-white transition-colors"

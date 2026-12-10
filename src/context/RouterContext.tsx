@@ -40,6 +40,7 @@ const VALID_ROUTES: VisitorRoute[] = [
   '/staff/communication',
   '/staff/reports',
   '/staff/inventory',
+  '/staff/staff',
   '/staff/settings',
   '/admin',
   '/gym',

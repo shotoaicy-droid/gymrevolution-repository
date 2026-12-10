@@ -186,6 +186,17 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidStaffWeeklySchedule(sched) {
+      return sched is map
+        && sched.keys().hasAll(['workingDays', 'startTime', 'endTime'])
+        && sched.keys().hasOnly(['workingDays', 'startTime', 'endTime', 'notes', 'updatedAtIso'])
+        && sched.workingDays is list && sched.workingDays.size() >= 1 && sched.workingDays.size() <= 7
+        && sched.startTime is string && sched.startTime.size() >= 1 && sched.startTime.size() <= 16
+        && sched.endTime is string && sched.endTime.size() >= 1 && sched.endTime.size() <= 16
+        && (!('notes' in sched) || (sched.notes is string && sched.notes.size() <= 240))
+        && (!('updatedAtIso' in sched) || (sched.updatedAtIso is string && sched.updatedAtIso.size() <= 40));
+    }
+
     function isValidStaffRole(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -198,6 +209,14 @@ service cloud.firestore {
           'specialty',
           'qualifications',
           'phone',
+          'photoURL',
+          'address',
+          'emergencyContactName',
+          'emergencyContactPhone',
+          'joiningDate',
+          'employmentStatus',
+          'responsibilities',
+          'weeklySchedule',
           'createdAt',
           'updatedAt'
         ])
@@ -210,6 +229,14 @@ service cloud.firestore {
         && (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120))
         && (!('qualifications' in data) || (data.qualifications is string && data.qualifications.size() <= 240))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80))
+        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 24))
+        && (!('joiningDate' in data) || (data.joiningDate is string && data.joiningDate.size() <= 32))
+        && (!('employmentStatus' in data) || data.employmentStatus in ['active', 'on_leave', 'inactive'])
+        && (!('responsibilities' in data) || (data.responsibilities is string && data.responsibilities.size() <= 400))
+        && (!('weeklySchedule' in data) || isValidStaffWeeklySchedule(data.weeklySchedule))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1181,7 +1208,9 @@ service cloud.firestore {
           'sendAnnouncements',
           'viewReports',
           'viewFinancialReports',
+          'viewStaff',
           'manageStaff',
+          'viewStaffSalary',
           'viewInventory',
           'manageInventory',
           'manageSettings',
@@ -1209,7 +1238,9 @@ service cloud.firestore {
           'sendAnnouncements',
           'viewReports',
           'viewFinancialReports',
+          'viewStaff',
           'manageStaff',
+          'viewStaffSalary',
           'viewInventory',
           'manageInventory',
           'manageSettings',
@@ -1236,11 +1267,81 @@ service cloud.firestore {
         && perms.sendAnnouncements is bool
         && perms.viewReports is bool
         && perms.viewFinancialReports is bool
+        && perms.viewStaff is bool
         && perms.manageStaff is bool
+        && perms.viewStaffSalary is bool
         && perms.viewInventory is bool
         && perms.manageInventory is bool
         && perms.manageSettings is bool
         && perms.manageCrowdSettings is bool;
+    }
+
+    function isValidStaffSalaryProfile(data, staffUid) {
+      return data.keys().hasAll(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'updatedByUid', 'updatedAtIso', 'updatedAt'])
+        && data.keys().hasOnly(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'notes', 'updatedByUid', 'updatedByName', 'updatedAtIso', 'updatedAt'])
+        && data.staffUid is string && isValidId(data.staffUid) && data.staffUid == staffUid
+        && data.salaryAmountInr is number && data.salaryAmountInr >= 0 && data.salaryAmountInr <= 10000000
+        && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffSalaryPayment(data, paymentId) {
+      return data.keys().hasAll(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])
+        && data.keys().hasOnly(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'notes', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])
+        && data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
+        && data.staffUid is string && isValidId(data.staffUid)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && data.amountInr is number && data.amountInr > 0 && data.amountInr <= 10000000
+        && data.paymentDateIso is string && data.paymentDateIso.size() >= 4 && data.paymentDateIso.size() <= 32
+        && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
+        && data.paymentMethod in ['bank_transfer', 'upi', 'cash', 'card', 'cheque']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffScheduleRequest(data, requestId) {
+      return data.keys().hasAll(['requestId', 'staffUid', 'staffName', 'staffRole', 'requestedDays', 'requestedStartTime', 'requestedEndTime', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'requestId',
+          'staffUid',
+          'staffName',
+          'staffRole',
+          'requestedDays',
+          'requestedStartTime',
+          'requestedEndTime',
+          'reason',
+          'status',
+          'reviewedByUid',
+          'reviewedByName',
+          'reviewNotes',
+          'createdAtIso',
+          'updatedAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.requestId is string && isValidId(data.requestId) && data.requestId == requestId
+        && data.staffUid is string && isValidId(data.staffUid)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && data.staffRole in ['owner', 'manager', 'receptionist', 'trainer']
+        && data.requestedDays is list && data.requestedDays.size() >= 1 && data.requestedDays.size() <= 7
+        && data.requestedStartTime is string && data.requestedStartTime.size() >= 1 && data.requestedStartTime.size() <= 16
+        && data.requestedEndTime is string && data.requestedEndTime.size() >= 1 && data.requestedEndTime.size() <= 16
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 80))
+        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 300))
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidManagerPermissionsDoc(data, settingId) {
@@ -1702,13 +1803,21 @@ service cloud.firestore {
         && (
           (
             isOwnerRole()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'specialty', 'qualifications', 'phone', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'active', 'specialty', 'qualifications', 'phone',
+              'photoURL', 'address', 'emergencyContactName', 'emergencyContactPhone',
+              'joiningDate', 'employmentStatus', 'responsibilities', 'weeklySchedule', 'updatedAt'
+            ])
           )
           || (
             isManagerWith('manageStaff', false)
             && !(existing().role in ['owner', 'admin'])
             && !(incoming().role in ['owner', 'admin'])
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'specialty', 'qualifications', 'phone', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'active', 'specialty', 'qualifications', 'phone',
+              'photoURL', 'address', 'emergencyContactName', 'emergencyContactPhone',
+              'joiningDate', 'employmentStatus', 'responsibilities', 'weeklySchedule', 'updatedAt'
+            ])
           )
           || (
             isManagerWith('manageTrainers', true)
@@ -2784,6 +2893,74 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
 
       allow update, delete: if false;
+    }
+
+    // 25. Private Staff Salary Profiles (Strictly Owner or explicitly authorized salary viewers)
+    match /staffSalaries/{staffUid} {
+      allow get: if isValidId(staffUid) && (isOwnerRole() || isManagerWith('viewStaffSalary', false));
+      allow list: if isOwnerRole() || isManagerWith('viewStaffSalary', false);
+
+      allow create, update: if isVerified()
+        && isValidId(staffUid)
+        && (isOwnerRole() || isManagerWith('viewStaffSalary', false))
+        && isValidStaffSalaryProfile(incoming(), staffUid)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isOwnerRole() && isValidId(staffUid);
+    }
+
+    // 26. Immutable Confidential Staff Salary Payment History
+    match /staffSalaryPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isOwnerRole() || isManagerWith('viewStaffSalary', false));
+      allow list: if isOwnerRole() || isManagerWith('viewStaffSalary', false);
+
+      allow create: if isVerified()
+        && isValidId(paymentId)
+        && (isOwnerRole() || isManagerWith('viewStaffSalary', false))
+        && isValidStaffSalaryPayment(incoming(), paymentId)
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 27. Staff Weekly Schedule Change Requests
+    match /staffScheduleRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && (
+          isOwnerRole()
+          || isManagerWith('manageStaff', false)
+          || isManagerWith('viewStaff', true)
+          || (isActiveStaffRole() && existing().staffUid == request.auth.uid)
+        );
+      allow list: if isOwnerRole()
+        || isManagerWith('manageStaff', false)
+        || isManagerWith('viewStaff', true)
+        || (isActiveStaffRole() && existing().staffUid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(requestId)
+        && isActiveStaffRole()
+        && isValidStaffScheduleRequest(incoming(), requestId)
+        && incoming().staffUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(requestId)
+        && (
+          isOwnerRole()
+          || (isManagerWith('manageStaff', false) && !(existing().staffRole in ['owner', 'admin']))
+        )
+        && isValidStaffScheduleRequest(incoming(), requestId)
+        && incoming().requestId == existing().requestId
+        && incoming().staffUid == existing().staffUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected'];
+
+      allow delete: if isOwnerRole() && isValidId(requestId);
     }
   }
 }

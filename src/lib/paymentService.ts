@@ -299,6 +299,7 @@ export async function recordOfflinePaymentOnBackendApi(input: {
   actorUid?: string;
   actorRole?: StaffPortalRole;
   actorName?: string;
+  branchId?: string;
 }): Promise<{
   success: boolean;
   order?: any;
@@ -346,6 +347,7 @@ export async function recordRefundOrAdjustmentOnBackendApi(input: {
   actorUid?: string;
   actorRole?: StaffPortalRole;
   actorName?: string;
+  branchId?: string;
 }): Promise<{
   success: boolean;
   order?: any;

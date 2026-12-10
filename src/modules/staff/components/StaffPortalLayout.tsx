@@ -26,6 +26,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  UserCog,
   Users,
   X,
   Package,
@@ -67,6 +68,7 @@ export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
   { id: 'communication', label: 'Communication', shortTitle: 'Announcements', route: '/staff/communication', icon: Megaphone },
   { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
   { id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory', icon: Package },
+  { id: 'staff', label: 'Staff', shortTitle: 'Staff Management', route: '/staff/staff', icon: UserCog },
   { id: 'settings', label: 'Settings', shortTitle: 'Team, Roles & Settings', route: '/staff/settings', icon: Settings },
 ];
 

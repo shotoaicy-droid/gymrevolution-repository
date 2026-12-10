@@ -28,7 +28,9 @@ export const OWNER_FULL_PERMISSIONS: StaffPermissionSet = {
   sendAnnouncements: true,
   viewReports: true,
   viewFinancialReports: true,
+  viewStaff: true,
   manageStaff: true,
+  viewStaffSalary: true,
   viewInventory: true,
   manageInventory: true,
   manageSettings: true,
@@ -57,7 +59,9 @@ export const DEFAULT_MANAGER_PERMISSIONS: StaffPermissionSet = {
   sendAnnouncements: true,
   viewReports: true,
   viewFinancialReports: false,
+  viewStaff: true,
   manageStaff: false,
+  viewStaffSalary: false,
   viewInventory: true,
   manageInventory: true,
   manageSettings: true,
@@ -86,7 +90,9 @@ export const RECEPTIONIST_PERMISSIONS: StaffPermissionSet = {
   sendAnnouncements: false,
   viewReports: false,
   viewFinancialReports: false,
+  viewStaff: false,
   manageStaff: false,
+  viewStaffSalary: false,
   viewInventory: true,
   manageInventory: false,
   manageSettings: false,
@@ -115,7 +121,9 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   sendAnnouncements: false,
   viewReports: false,
   viewFinancialReports: false,
+  viewStaff: false,
   manageStaff: false,
+  viewStaffSalary: false,
   viewInventory: true,
   manageInventory: false,
   manageSettings: false,
@@ -137,6 +145,7 @@ export const DEFAULT_CROWD_CONFIG: CrowdManagementConfig = {
 
 export const FULL_MANAGER_PERMISSIONS: StaffPermissionSet = {
   ...OWNER_FULL_PERMISSIONS,
+  viewStaffSalary: false,
 };
 
 export const FLOOR_LEAD_MANAGER_PERMISSIONS: StaffPermissionSet = {
@@ -161,7 +170,9 @@ export const FLOOR_LEAD_MANAGER_PERMISSIONS: StaffPermissionSet = {
   sendAnnouncements: true,
   viewReports: true,
   viewFinancialReports: false,
+  viewStaff: true,
   manageStaff: false,
+  viewStaffSalary: false,
   viewInventory: true,
   manageInventory: true,
   manageSettings: false,
@@ -274,6 +285,8 @@ export function canAccessStaffSection(
       return perms.viewReports;
     case 'inventory':
       return perms.viewInventory;
+    case 'staff':
+      return perms.viewStaff || perms.manageStaff;
     case 'settings':
       return perms.manageSettings || perms.manageStaff || perms.manageCrowdSettings;
   }
@@ -419,10 +432,22 @@ export const PERMISSION_TOGGLE_DEFINITIONS: {
     category: 'Administration',
   },
   {
+    key: 'viewStaff',
+    label: 'View Staff Directory & Schedules',
+    description: 'View employee profiles, duty attendance, and team schedules.',
+    category: 'Administration',
+  },
+  {
     key: 'manageStaff',
     label: 'Invite & Manage Staff Team',
-    description: 'Send invitations and activate/deactivate staff roles.',
+    description: 'Add/edit staff profiles, assign non-owner roles, approve schedules, and activate/deactivate staff.',
     category: 'Administration',
+  },
+  {
+    key: 'viewStaffSalary',
+    label: 'View & Record Staff Salaries (Private)',
+    description: 'Restricted access to employee salary structures and salary payment history.',
+    category: 'Financials',
   },
   {
     key: 'viewInventory',

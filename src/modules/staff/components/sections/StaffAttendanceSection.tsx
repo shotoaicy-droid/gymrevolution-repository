@@ -42,13 +42,20 @@ import {
   isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
 import {
+  ALL_WEEKDAYS,
+  formatWeekdayShortList,
+  normalizeWeeklySchedule,
+} from '../../../../lib/staffManagementUtils';
+import {
   AttendanceAuditRecord,
   AttendanceCheckInMethod,
   AttendanceRecord,
   AttendanceStatus,
   StaffDutyAttendanceRecord,
   StaffRoleRecord,
+  StaffScheduleChangeRequest,
   StaffShiftType,
+  WeekdayKey,
 } from '../../../../types/platform';
 import { isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
 import { StaffCrowdModule } from '../StaffCrowdModule';
@@ -90,6 +97,13 @@ interface StaffAttendanceSectionProps extends StaffPortalSharedProps {
   }) => Promise<{ ok: boolean; error?: string } | void>;
   onOpenReceptionQrDestination?: () => void;
   onOpenMemberProfile?: (uid: string) => void;
+  scheduleRequests?: StaffScheduleChangeRequest[];
+  onSubmitScheduleRequest?: (input: {
+    requestedDays: WeekdayKey[];
+    requestedStartTime: string;
+    requestedEndTime: string;
+    reason: string;
+  }) => Promise<void>;
 }
 
 type AttendanceSubTab = 'members' | 'occupancy' | 'reception_qr' | 'reports' | 'staff_shift';
@@ -129,6 +143,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   onCorrectAttendanceRecord,
   onOpenReceptionQrDestination,
   onOpenMemberProfile,
+  scheduleRequests = [],
+  onSubmitScheduleRequest,
 }) => {
   const [subTab, setSubTab] = useState<AttendanceSubTab>('members');
 
@@ -174,6 +190,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   const [editStatus, setEditStatus] = useState<'on_duty' | 'completed'>('on_duty');
   const [editStaffNotes, setEditStaffNotes] = useState('');
   const [editStaffBusy, setEditStaffBusy] = useState(false);
+
+  // My Weekly Schedule Change Request State
+  const [schedReqOpen, setSchedReqOpen] = useState(false);
+  const [schedReqDays, setSchedReqDays] = useState<WeekdayKey[]>(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+  const [schedReqStart, setSchedReqStart] = useState('10:00');
+  const [schedReqEnd, setSchedReqEnd] = useState('18:00');
+  const [schedReqReason, setSchedReqReason] = useState('');
+  const [schedReqBusy, setSchedReqBusy] = useState(false);
 
   const combinedSearch = (ledgerSearch || globalSearch).trim().toLowerCase();
   const todayDateStr = formatIsoDateInTimezoneClient(Date.now());
@@ -1522,6 +1546,137 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
             </div>
           </div>
+
+          {onSubmitScheduleRequest && (() => {
+            const myStaffDoc = staffRoles.find((s) => s.uid === currentStaffUid);
+            const mySched = normalizeWeeklySchedule(myStaffDoc?.weeklySchedule);
+            const myRequests = scheduleRequests.filter((r) => r.staffUid === currentStaffUid);
+            return (
+              <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                      MY WORKING SCHEDULE
+                    </span>
+                    <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
+                      {formatWeekdayShortList(mySched.workingDays)} · {mySched.startTime} – {mySched.endTime}
+                    </h3>
+                    {mySched.notes && (
+                      <p className="text-xs text-[#8E8E8E] mt-0.5">{mySched.notes}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSchedReqOpen((v) => !v)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#171717] px-3 text-xs font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                  >
+                    <CalendarClock className="h-4 w-4 text-[#EF3340]" />
+                    <span>{schedReqOpen ? 'Close Request Form' : 'Request Schedule Change'}</span>
+                  </button>
+                </div>
+
+                {schedReqOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!schedReqReason.trim()) return;
+                      setSchedReqBusy(true);
+                      try {
+                        await onSubmitScheduleRequest({
+                          requestedDays: schedReqDays.length > 0 ? schedReqDays : ['Monday'],
+                          requestedStartTime: schedReqStart,
+                          requestedEndTime: schedReqEnd,
+                          reason: schedReqReason.trim(),
+                        });
+                        setSchedReqReason('');
+                        setSchedReqOpen(false);
+                      } finally {
+                        setSchedReqBusy(false);
+                      }
+                    }}
+                    className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-3 text-xs"
+                  >
+                    <div className="flex flex-wrap gap-1.5">
+                      {ALL_WEEKDAYS.map((day) => {
+                        const active = schedReqDays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() =>
+                              setSchedReqDays((prev) =>
+                                prev.includes(day)
+                                  ? prev.filter((d) => d !== day)
+                                  : ALL_WEEKDAYS.filter((w) => prev.includes(w) || w === day)
+                              )
+                            }
+                            className={`h-7 rounded px-2.5 text-[10px] font-bold uppercase cursor-pointer ${
+                              active
+                                ? 'bg-[#E11D2E] text-white'
+                                : 'border border-[#2A2A2A] bg-[#141414] text-[#8E8E8E]'
+                            }`}
+                          >
+                            {day.slice(0, 3)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        type="time"
+                        value={schedReqStart}
+                        onChange={(e) => setSchedReqStart(e.target.value)}
+                        aria-label="Requested start time"
+                        className="h-9 rounded-lg border border-[#262626] bg-[#111111] px-3 text-white"
+                      />
+                      <input
+                        type="time"
+                        value={schedReqEnd}
+                        onChange={(e) => setSchedReqEnd(e.target.value)}
+                        aria-label="Requested end time"
+                        className="h-9 rounded-lg border border-[#262626] bg-[#111111] px-3 text-white"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={schedReqReason}
+                        onChange={(e) => setSchedReqReason(e.target.value)}
+                        placeholder="Reason for schedule change..."
+                        className="h-9 rounded-lg border border-[#262626] bg-[#111111] px-3 text-white"
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={schedReqBusy}
+                        className="h-8 rounded-lg bg-[#E11D2E] px-4 text-[11px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                      >
+                        {schedReqBusy ? 'Submitting...' : 'Submit Request'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {myRequests.length > 0 && (
+                  <div className="space-y-1.5 text-xs">
+                    {myRequests.slice(0, 3).map((req) => (
+                      <div
+                        key={req.requestId}
+                        className="rounded border border-[#202020] bg-[#0B0B0B] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <span className="text-[#D4D4D4]">
+                          {formatWeekdayShortList(req.requestedDays)} ({req.requestedStartTime} – {req.requestedEndTime}) — {req.reason}
+                        </span>
+                        <span className="rounded border border-[#2C2C2C] bg-[#161616] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                          {req.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">

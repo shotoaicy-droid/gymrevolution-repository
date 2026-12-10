@@ -19,6 +19,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
@@ -89,6 +90,20 @@ import {
   normalizeEnquiryStatus,
 } from '../../../lib/enquiriesUtils';
 import {
+  canAccessStaffSalary,
+  canModifyStaffTarget,
+  hasActiveShiftCheckIn,
+  normalizeWeeklySchedule,
+} from '../../../lib/staffManagementUtils';
+import {
+  DEFAULT_PRIMARY_BRANCH,
+  DEFAULT_SYSTEM_PREFERENCES,
+  appendSettingsAuditLog,
+  filterRecordsByBranchAccess,
+  normalizeBranchRecord,
+  normalizeSystemPreferences,
+} from '../../../lib/businessSettingsUtils';
+import {
   AdvancedWorkoutPlan,
   AnnouncementRecord,
   AttendanceAuditRecord,
@@ -120,11 +135,19 @@ import {
   StaffPortalRole,
   StaffPortalSection,
   StaffRoleRecord,
+  StaffSalaryPaymentRecord,
+  StaffSalaryProfileRecord,
+  StaffScheduleChangeRequest,
   StaffShiftType,
+  StaffWeeklySchedule,
+  WeekdayKey,
   ExpenseCategory,
   ExpenseRecord,
+  GymBranchRecord,
   InventoryItemRecord,
   InventoryMovementRecord,
+  SettingsAuditEntry,
+  SystemPreferencesConfig,
 } from '../../../types/platform';
 import { ManagerDashboardView } from '../components/dashboards/ManagerDashboardView';
 import { OwnerDashboardView } from '../components/dashboards/OwnerDashboardView';
@@ -145,6 +168,10 @@ import { StaffSettingsAndTeamSection } from '../components/sections/StaffSetting
 import { StaffTrainersSection } from '../components/sections/StaffTrainersSection';
 import { StaffInventorySection } from '../components/sections/StaffInventorySection';
 import {
+  AddStaffAccountInput,
+  StaffManagementSection,
+} from '../components/sections/StaffManagementSection';
+import {
   formatInr,
   isTodayIso,
   MemberDirectoryRow,
@@ -164,6 +191,8 @@ const CLAIMS_CHANGE_EVENT = 'gymrev_claims_changed';
 const PLANS_STORAGE_KEY = 'gymrev_membership_plans';
 const PLANS_CHANGE_EVENT = 'gymrev_membership_plans_changed';
 const LEGAL_DOCS_STORAGE_KEY = 'gymrev_legal_docs';
+const SYSTEM_CONFIG_STORAGE_KEY = 'gymrev_system_config';
+const BRANCHES_STORAGE_KEY = 'gymrev_branches';
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
   return Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined));
@@ -420,7 +449,16 @@ const PREVIEW_STAFF: StaffRoleRecord[] = [
     displayName: 'Vikram Khade (Preview Owner)',
     role: 'owner',
     active: true,
+    phone: '+91 98250 10001',
+    joiningDate: '2022-01-10',
+    employmentStatus: 'active',
+    responsibilities: 'Club Ownership, Financial Oversight & Executive Operations',
     specialty: 'Club Operations',
+    weeklySchedule: {
+      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      startTime: '09:00',
+      endTime: '18:00',
+    },
   },
   {
     uid: 'demo_manager_1',
@@ -428,7 +466,16 @@ const PREVIEW_STAFF: StaffRoleRecord[] = [
     displayName: 'Neha Mehta (Preview Manager)',
     role: 'manager',
     active: true,
+    phone: '+91 98250 10002',
+    joiningDate: '2023-03-15',
+    employmentStatus: 'active',
+    responsibilities: 'Floor Operations, Enquiry Conversion & Class Scheduling',
     specialty: 'Operations & Floor Lead',
+    weeklySchedule: {
+      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      startTime: '08:00',
+      endTime: '17:00',
+    },
   },
   {
     uid: 'demo_reception_1',
@@ -436,7 +483,16 @@ const PREVIEW_STAFF: StaffRoleRecord[] = [
     displayName: 'Karan Joshi (Preview Reception)',
     role: 'receptionist',
     active: true,
+    phone: '+91 98250 10003',
+    joiningDate: '2024-02-01',
+    employmentStatus: 'active',
+    responsibilities: 'Front Desk Check-In, Walk-In Tours & Offline Receipts',
     specialty: 'Member Desk & Shift Terminal',
+    weeklySchedule: {
+      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      startTime: '06:00',
+      endTime: '14:00',
+    },
   },
   {
     uid: 'demo_trainer_1',
@@ -444,8 +500,79 @@ const PREVIEW_STAFF: StaffRoleRecord[] = [
     displayName: 'Marcus Vance (Preview Trainer)',
     role: 'trainer',
     active: true,
+    phone: '+91 98250 10004',
+    joiningDate: '2023-07-12',
+    employmentStatus: 'active',
+    responsibilities: 'Strength Coaching, Personal Training & Conditioning Classes',
     specialty: 'Strength & Conditioning',
     qualifications: 'ACE CPT, Olympic Lifting L1',
+    weeklySchedule: {
+      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      startTime: '06:00',
+      endTime: '14:00',
+    },
+  },
+];
+
+const PREVIEW_SALARY_PROFILES: StaffSalaryProfileRecord[] = [
+  {
+    staffUid: 'demo_manager_1',
+    salaryAmountInr: 42000,
+    paymentFrequency: 'monthly',
+    notes: 'Base monthly salary + quarterly retention incentive.',
+    updatedByUid: 'demo_owner_1',
+    updatedByName: 'Vikram Khade',
+    updatedAtIso: new Date().toISOString(),
+  },
+  {
+    staffUid: 'demo_reception_1',
+    salaryAmountInr: 22000,
+    paymentFrequency: 'monthly',
+    notes: 'Front desk morning shift remuneration.',
+    updatedByUid: 'demo_owner_1',
+    updatedByName: 'Vikram Khade',
+    updatedAtIso: new Date().toISOString(),
+  },
+  {
+    staffUid: 'demo_trainer_1',
+    salaryAmountInr: 35000,
+    paymentFrequency: 'monthly',
+    notes: 'Base coaching retainer + PT commissions.',
+    updatedByUid: 'demo_owner_1',
+    updatedByName: 'Vikram Khade',
+    updatedAtIso: new Date().toISOString(),
+  },
+];
+
+const PREVIEW_SALARY_PAYMENTS: StaffSalaryPaymentRecord[] = [
+  {
+    paymentId: 'salpay_preview_1',
+    staffUid: 'demo_trainer_1',
+    staffName: 'Marcus Vance (Preview Trainer)',
+    amountInr: 35000,
+    paymentDateIso: new Date(Date.now() - 8 * 86400000).toISOString().slice(0, 10),
+    paymentFrequency: 'monthly',
+    paymentMethod: 'bank_transfer',
+    notes: 'Monthly coaching salary payout',
+    recordedByUid: 'demo_owner_1',
+    recordedByName: 'Vikram Khade (Preview Owner)',
+    createdAtIso: new Date(Date.now() - 8 * 86400000).toISOString(),
+  },
+];
+
+const PREVIEW_SCHEDULE_REQUESTS: StaffScheduleChangeRequest[] = [
+  {
+    requestId: 'sreq_preview_1',
+    staffUid: 'demo_reception_1',
+    staffName: 'Karan Joshi (Preview Reception)',
+    staffRole: 'receptionist',
+    requestedDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+    requestedStartTime: '10:00',
+    requestedEndTime: '18:00',
+    reason: 'Requesting general shift transition starting next week.',
+    status: 'pending',
+    createdAtIso: new Date(Date.now() - 2 * 3600000).toISOString(),
+    updatedAtIso: new Date(Date.now() - 2 * 3600000).toISOString(),
   },
 ];
 
@@ -726,6 +853,35 @@ function getInitialLegalDocData() {
   };
 }
 
+function getInitialSystemConfig(): SystemPreferencesConfig {
+  try {
+    const raw = localStorage.getItem(SYSTEM_CONFIG_STORAGE_KEY);
+    if (raw) {
+      return normalizeSystemPreferences(JSON.parse(raw) as Partial<SystemPreferencesConfig>);
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return normalizeSystemPreferences(null);
+}
+
+function getInitialBranches(): GymBranchRecord[] {
+  try {
+    const raw = localStorage.getItem(BRANCHES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((b: Record<string, unknown>, idx: number) =>
+          normalizeBranchRecord(b, typeof b?.branchId === 'string' ? b.branchId : `branch_${idx}`)
+        );
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [DEFAULT_PRIMARY_BRANCH];
+}
+
 export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   initialSection = 'dashboard',
 }) => {
@@ -788,10 +944,16 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     getInitialClaims
   );
   const [legalDocData, setLegalDocData] = useState(getInitialLegalDocData);
+  const [systemConfig, setSystemConfig] = useState<SystemPreferencesConfig>(getInitialSystemConfig);
+  const [branches, setBranches] = useState<GymBranchRecord[]>(getInitialBranches);
+  const [activeBranchFilter, setActiveBranchFilter] = useState<string>('all');
   const [lifecycleState, setLifecycleState] = useState<MembershipLifecycleStateResponse | null>(null);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(getInitialExpenses);
   const [inventoryItems, setInventoryItems] = useState<InventoryItemRecord[]>(getInitialInventoryItems);
   const [inventoryMovements, setInventoryMovements] = useState<InventoryMovementRecord[]>(getInitialInventoryMovements);
+  const [staffSalaryProfiles, setStaffSalaryProfiles] = useState<StaffSalaryProfileRecord[]>([]);
+  const [staffSalaryPayments, setStaffSalaryPayments] = useState<StaffSalaryPaymentRecord[]>([]);
+  const [staffScheduleRequests, setStaffScheduleRequests] = useState<StaffScheduleChangeRequest[]>([]);
 
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -833,6 +995,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     setPaymentTransactions(PREVIEW_PAYMENTS);
     setPaymentAuditLogs(PREVIEW_PAYMENT_AUDITS);
     setStaffRoles(PREVIEW_STAFF);
+    setStaffSalaryProfiles(PREVIEW_SALARY_PROFILES);
+    setStaffSalaryPayments(PREVIEW_SALARY_PAYMENTS);
+    setStaffScheduleRequests(PREVIEW_SCHEDULE_REQUESTS);
     setAttendanceRecords([
       {
         recordId: 'att_preview_1',
@@ -1060,6 +1225,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           address: d.address ? String(d.address) : undefined,
           emergencyContactName: d.emergencyContactName ? String(d.emergencyContactName) : undefined,
           emergencyContactPhone: d.emergencyContactPhone ? String(d.emergencyContactPhone) : undefined,
+          branchId: mem?.branchId || (d.branchId ? String(d.branchId) : undefined),
         };
       });
       list.sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -1129,6 +1295,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               lastVerifiedOrderId: d.lastVerifiedOrderId
                 ? String(d.lastVerifiedOrderId)
                 : undefined,
+              branchId: d.branchId ? String(d.branchId) : undefined,
             };
           });
           membershipDocs = next;
@@ -1192,6 +1359,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 refundedAtIso: d.refundedAtIso ? String(d.refundedAtIso) : undefined,
                 refundReason: d.refundReason ? String(d.refundReason) : undefined,
                 notes: d.notes ? String(d.notes) : undefined,
+                branchId: d.branchId ? String(d.branchId) : undefined,
                 createdAtIso:
                   d.createdAt && typeof d.createdAt.toDate === 'function'
                     ? d.createdAt.toDate().toISOString()
@@ -1260,6 +1428,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 reason: d.reason ? String(d.reason) : undefined,
                 notes: d.notes ? String(d.notes) : undefined,
                 signatureVerified: Boolean(d.signatureVerified),
+                branchId: d.branchId ? String(d.branchId) : undefined,
                 createdAtIso: createdIso,
               });
             });
@@ -1375,6 +1544,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 createdAtIso: d.createdAtIso
                   ? String(d.createdAtIso)
                   : new Date().toISOString(),
+                branchId: d.branchId ? String(d.branchId) : undefined,
               });
             });
             rows.sort((a, b) => b.lastUpdatedIso.localeCompare(a.lastUpdatedIso));
@@ -1528,6 +1698,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               correctedBy: d.correctedBy ? String(d.correctedBy) : undefined,
               correctionReason: d.correctionReason ? String(d.correctionReason) : undefined,
               notes: d.notes ? String(d.notes) : undefined,
+              branchId: d.branchId ? String(d.branchId) : undefined,
               createdAtIso: createdIso || checkInIso,
               updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : undefined,
             });
@@ -1673,19 +1844,46 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               specialty: d.specialty ? String(d.specialty) : undefined,
               qualifications: d.qualifications ? String(d.qualifications) : undefined,
               phone: d.phone ? String(d.phone) : undefined,
+              photoURL: d.photoURL ? String(d.photoURL) : undefined,
+              address: d.address ? String(d.address) : undefined,
+              emergencyContactName: d.emergencyContactName ? String(d.emergencyContactName) : undefined,
+              emergencyContactPhone: d.emergencyContactPhone ? String(d.emergencyContactPhone) : undefined,
+              joiningDate: d.joiningDate ? String(d.joiningDate) : undefined,
+              employmentStatus:
+                d.employmentStatus === 'on_leave' || d.employmentStatus === 'inactive'
+                  ? d.employmentStatus
+                  : d.active === false
+                  ? 'inactive'
+                  : 'active',
+              responsibilities: d.responsibilities ? String(d.responsibilities) : undefined,
+              weeklySchedule: d.weeklySchedule
+                ? normalizeWeeklySchedule(d.weeklySchedule as Partial<StaffWeeklySchedule>)
+                : undefined,
+              branchId: d.branchId ? String(d.branchId) : undefined,
+              primaryBranchId: d.primaryBranchId ? String(d.primaryBranchId) : undefined,
+              assignedBranchIds: Array.isArray(d.assignedBranchIds)
+                ? d.assignedBranchIds.map((b: unknown) => String(b)).filter(Boolean)
+                : undefined,
             });
           });
           rows.sort((a, b) => a.displayName.localeCompare(b.displayName));
           setStaffRoles(rows);
           void syncStaffRolesWithServer(
-            rows.map((r) => ({ uid: r.uid, role: r.role, active: r.active, email: r.email }))
+            rows.map((r) => ({
+              uid: r.uid,
+              role: r.role,
+              active: r.active,
+              email: r.email,
+              primaryBranchId: r.primaryBranchId,
+              assignedBranchIds: r.assignedBranchIds,
+            }))
           );
         },
         safeOnSnapError
       )
     );
 
-    if (staffPermissions.manageStaff) {
+    if (staffPermissions.manageStaff || staffPermissions.viewStaff || staffRole === 'owner') {
       unsubs.push(
         onSnapshot(
           collection(db, 'staffInvitations'),
@@ -1708,6 +1906,100 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           safeOnSnapError
         )
       );
+    }
+
+    // Staff Schedule Change Requests (Authorized managers/owners see all; other staff query own only)
+    const canViewAllRequests =
+      staffRole === 'owner' || staffPermissions.manageStaff || staffPermissions.viewStaff;
+    unsubs.push(
+      onSnapshot(
+        canViewAllRequests
+          ? collection(db, 'staffScheduleRequests')
+          : query(collection(db, 'staffScheduleRequests'), where('staffUid', '==', user.uid)),
+        (snap) => {
+          const rows: StaffScheduleChangeRequest[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              requestId: String(d.requestId || docSnap.id),
+              staffUid: String(d.staffUid || ''),
+              staffName: String(d.staffName || 'Staff'),
+              staffRole: (d.staffRole as StaffPortalRole) || 'receptionist',
+              requestedDays: Array.isArray(d.requestedDays) ? d.requestedDays : ['Monday'],
+              requestedStartTime: String(d.requestedStartTime || '06:00'),
+              requestedEndTime: String(d.requestedEndTime || '14:00'),
+              reason: String(d.reason || ''),
+              status:
+                d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',
+              reviewedByUid: d.reviewedByUid ? String(d.reviewedByUid) : undefined,
+              reviewedByName: d.reviewedByName ? String(d.reviewedByName) : undefined,
+              reviewNotes: d.reviewNotes ? String(d.reviewNotes) : undefined,
+              createdAtIso: String(d.createdAtIso || new Date().toISOString()),
+              updatedAtIso: String(d.updatedAtIso || new Date().toISOString()),
+            };
+          });
+          rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          setStaffScheduleRequests(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    // Private Staff Salary Data (Strictly Owner / viewStaffSalary authorized only)
+    if (canAccessStaffSalary(staffRole, staffPermissions)) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'staffSalaries'),
+          (snap) => {
+            const rows: StaffSalaryProfileRecord[] = snap.docs.map((docSnap) => {
+              const d = docSnap.data();
+              return {
+                staffUid: String(d.staffUid || docSnap.id),
+                salaryAmountInr: Number(d.salaryAmountInr || 0),
+                paymentFrequency:
+                  (d.paymentFrequency as StaffSalaryProfileRecord['paymentFrequency']) || 'monthly',
+                notes: d.notes ? String(d.notes) : undefined,
+                updatedByUid: String(d.updatedByUid || ''),
+                updatedByName: d.updatedByName ? String(d.updatedByName) : undefined,
+                updatedAtIso: String(d.updatedAtIso || new Date().toISOString()),
+              };
+            });
+            setStaffSalaryProfiles(rows);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'staffSalaries')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'staffSalaryPayments'),
+          (snap) => {
+            const rows: StaffSalaryPaymentRecord[] = snap.docs.map((docSnap) => {
+              const d = docSnap.data();
+              return {
+                paymentId: String(d.paymentId || docSnap.id),
+                staffUid: String(d.staffUid || ''),
+                staffName: String(d.staffName || ''),
+                amountInr: Number(d.amountInr || 0),
+                paymentDateIso: String(d.paymentDateIso || new Date().toISOString().slice(0, 10)),
+                paymentFrequency:
+                  (d.paymentFrequency as StaffSalaryPaymentRecord['paymentFrequency']) || 'monthly',
+                paymentMethod:
+                  (d.paymentMethod as StaffSalaryPaymentRecord['paymentMethod']) || 'bank_transfer',
+                notes: d.notes ? String(d.notes) : undefined,
+                recordedByUid: String(d.recordedByUid || ''),
+                recordedByName: String(d.recordedByName || ''),
+                createdAtIso: String(d.createdAtIso || new Date().toISOString()),
+              };
+            });
+            rows.sort((a, b) => b.paymentDateIso.localeCompare(a.paymentDateIso));
+            setStaffSalaryPayments(rows);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'staffSalaryPayments')
+        )
+      );
+    } else {
+      setStaffSalaryProfiles([]);
+      setStaffSalaryPayments([]);
     }
 
     unsubs.push(
@@ -1778,6 +2070,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               status: d.status === 'cancelled' ? 'cancelled' : 'active',
               description: String(d.description || ''),
               isSample: Boolean(d.isSample),
+              branchId: d.branchId ? String(d.branchId) : undefined,
             };
           });
           setScheduleSessions(rows);
@@ -1964,6 +2257,50 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       )
     );
 
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'gymSettings', 'systemConfig'),
+        (snap) => {
+          if (!snap.exists()) return;
+          const normalized = normalizeSystemPreferences(snap.data());
+          setSystemConfig(normalized);
+          try {
+            localStorage.setItem(SYSTEM_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+          } catch {
+            // Ignore storage errors
+          }
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'branches'),
+        (snap) => {
+          if (snap.empty) {
+            setBranches([DEFAULT_PRIMARY_BRANCH]);
+            return;
+          }
+          const rows = snap.docs.map((docSnap) =>
+            normalizeBranchRecord(docSnap.data(), docSnap.id)
+          );
+          rows.sort((a, b) => {
+            if (a.isPrimary && !b.isPrimary) return -1;
+            if (!a.isPrimary && b.isPrimary) return 1;
+            return a.name.localeCompare(b.name);
+          });
+          setBranches(rows);
+          try {
+            localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(rows));
+          } catch {
+            // Ignore storage errors
+          }
+        },
+        safeOnSnapError
+      )
+    );
+
     return () => unsubs.forEach((fn) => fn());
   }, [
     hasLiveBackendStaff,
@@ -1973,7 +2310,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     staffPermissions.verifyPayments,
     staffPermissions.viewMembers,
     staffPermissions.viewEnquiries,
+    staffPermissions.viewStaff,
     staffPermissions.manageStaff,
+    staffPermissions.viewStaffSalary,
     staffPermissions.viewInventory,
   ]);
 
@@ -2056,10 +2395,25 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   useEffect(() => {
     if (!isAuthorized || staffRoles.length === 0) return;
     void syncStaffRolesWithServer(
-      staffRoles.map((r) => ({ uid: r.uid, role: r.role, active: r.active, email: r.email })),
-      { managerManualAttendanceCorrection: managerPermissionsConfig.manualAttendanceCorrection }
+      staffRoles.map((r) => ({
+        uid: r.uid,
+        role: r.role,
+        active: r.active,
+        email: r.email,
+        primaryBranchId: r.primaryBranchId,
+        assignedBranchIds: r.assignedBranchIds,
+      })),
+      {
+        managerManualAttendanceCorrection: managerPermissionsConfig.manualAttendanceCorrection,
+        multiBranchEnabled: systemConfig.multiBranchEnabled,
+      }
     );
-  }, [isAuthorized, staffRoles, managerPermissionsConfig.manualAttendanceCorrection]);
+  }, [
+    isAuthorized,
+    staffRoles,
+    managerPermissionsConfig.manualAttendanceCorrection,
+    systemConfig.multiBranchEnabled,
+  ]);
 
   useEffect(() => {
     if (!isAuthorized) return;
@@ -2548,6 +2902,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   };
 
   const handleStaffSelfCheckIn = async (notes?: string) => {
+    const existingActive = hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords);
+    if (existingActive) {
+      showError('You are already checked in for an active shift today.');
+      return;
+    }
     const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === resolvedStaffUid) || {
       uid: resolvedStaffUid,
       displayName:
@@ -2561,7 +2920,6 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       'Morning Shift (06:00 - 14:00)' as StaffShiftType,
       notes || 'Self check-in'
     );
-    showStatus('Successfully checked in for today.');
   };
 
   const handleStaffSelfCheckOut = async () => {
@@ -2645,6 +3003,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       fallbackStatus: memberRow?.membershipStatus,
       fallbackExpiryDateIso: memberRow?.expiryDateIso,
       fallbackPlanId: memberRow?.planId,
+      branchId: memberRow?.branchId || activeWriteBranchId,
     });
 
     if (!res.success || !res.allowed || !res.record) {
@@ -2771,6 +3130,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       user?.uid || (staffRole === 'receptionist' ? 'demo_reception_1' : `demo_${staffRole}_1`);
     const actorDisplayName = profile?.displayName || staffRole.toUpperCase();
 
+    const existingTarget = attendanceRecords.find((r) => r.recordId === input.recordId);
     const serverRes = await correctAttendanceRecordApi({
       recordId: input.recordId,
       checkInMethod: input.checkInMethod,
@@ -2782,6 +3142,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       actorUid: currentPreviewUid,
       actorName: actorDisplayName,
       actorRole: staffRole,
+      branchId: existingTarget?.branchId,
     });
 
     if (!serverRes.success && !serverRes.networkError) {
@@ -4038,31 +4399,34 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   const handleUpdateStaffRoleAccount = async (
     row: StaffRoleRecord,
-    updates: Partial<
-      Pick<StaffRoleRecord, 'role' | 'active' | 'displayName' | 'specialty' | 'qualifications' | 'phone'>
-    >
+    updates: Partial<StaffRoleRecord>
   ) => {
-    const isRoleOrActiveChange = 'role' in updates || 'active' in updates;
-    if (isRoleOrActiveChange && !staffPermissions.manageStaff) {
-      showError('Your role does not currently have permission to change staff roles or activation.');
+    const permissionCheck = canModifyStaffTarget(staffRole, staffPermissions, row, updates);
+    if (!permissionCheck.allowed) {
+      showError(permissionCheck.reason || 'Permission denied to update staff record.');
       return;
     }
-    if (!isRoleOrActiveChange && !staffPermissions.manageStaff && !staffPermissions.manageTrainers) {
-      showError('Your role does not currently have permission to edit coach profiles.');
+    const isRoleOrActiveChange =
+      'role' in updates || 'active' in updates || 'employmentStatus' in updates;
+    if (!isRoleOrActiveChange && !staffPermissions.manageStaff && !staffPermissions.manageTrainers && staffRole !== 'owner') {
+      showError('Your role does not currently have permission to edit staff profiles.');
       return;
     }
-    const isTargetOwner = row.role === 'owner' || row.role === 'admin';
-    if (
-      (isTargetOwner || updates.role === 'owner' || updates.role === 'admin') &&
-      staffRole !== 'owner'
-    ) {
-      showError('Only the Owner can modify Owner accounts or promote staff to Owner.');
-      return;
+
+    const sanitizedUpdates: Partial<StaffRoleRecord> = {
+      ...updates,
+    };
+    if (updates.employmentStatus === 'inactive') {
+      sanitizedUpdates.active = false;
+    } else if (updates.active === false && !updates.employmentStatus) {
+      sanitizedUpdates.employmentStatus = 'inactive';
+    } else if (updates.active === true && (!updates.employmentStatus || updates.employmentStatus === 'active')) {
+      sanitizedUpdates.employmentStatus = 'active';
     }
 
     if (!hasLiveBackendStaff) {
       setStaffRoles((prev) =>
-        prev.map((s) => (s.uid === row.uid ? { ...s, ...updates } : s))
+        prev.map((s) => (s.uid === row.uid ? { ...s, ...sanitizedUpdates } : s))
       );
       showStatus(`Updated staff profile for ${row.displayName} (Preview).`);
       return;
@@ -4071,13 +4435,313 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       await updateDoc(
         doc(db, 'staffRoles', row.uid),
         stripUndefined({
-          ...updates,
+          ...sanitizedUpdates,
           updatedAt: serverTimestamp(),
         })
       );
       showStatus(`Updated staff record for ${row.displayName}.`);
     } catch {
       showError('Unable to update staff account.');
+    }
+  };
+
+  const handleAddStaffAccount = async (input: AddStaffAccountInput) => {
+    if (!staffPermissions.manageStaff && staffRole !== 'owner') {
+      showError('Your role does not currently have permission to add staff members.');
+      return;
+    }
+    if (input.role === 'owner' && staffRole !== 'owner') {
+      showError('Managers cannot grant Owner permissions.');
+      return;
+    }
+    const normalizedEmail = input.email.trim().toLowerCase().slice(0, 160);
+    if (!normalizedEmail) {
+      showError('A valid email address is required.');
+      return;
+    }
+    const duplicateStaff = staffRoles.find(
+      (s) => s.email.trim().toLowerCase() === normalizedEmail
+    );
+    if (duplicateStaff) {
+      showError(`Staff account already exists for ${normalizedEmail}. Edit the existing record instead.`);
+      return;
+    }
+
+    const staffUid = `staff_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    const inviteId = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    const isActive = input.employmentStatus !== 'inactive';
+    const shouldCreateInvite = input.issueInvite && input.role !== 'owner';
+
+    const newStaffRecord: StaffRoleRecord = {
+      uid: staffUid,
+      email: normalizedEmail,
+      displayName: input.displayName.trim().slice(0, 80),
+      role: input.role,
+      inviteId: shouldCreateInvite ? inviteId : undefined,
+      active: isActive,
+      phone: input.phone?.trim() || undefined,
+      joiningDate: input.joiningDate || undefined,
+      employmentStatus: input.employmentStatus,
+      responsibilities: input.responsibilities?.trim() || undefined,
+      specialty: input.specialty?.trim() || undefined,
+      qualifications: input.qualifications?.trim() || undefined,
+      address: input.address?.trim() || undefined,
+      emergencyContactName: input.emergencyContactName?.trim() || undefined,
+      emergencyContactPhone: input.emergencyContactPhone?.trim() || undefined,
+      photoURL: input.photoURL?.trim() || undefined,
+      weeklySchedule: normalizeWeeklySchedule(input.weeklySchedule),
+    };
+
+    if (!hasLiveBackendStaff || !user) {
+      setStaffRoles((prev) => [newStaffRecord, ...prev]);
+      if (shouldCreateInvite) {
+        setInvitations((prev) => [
+          {
+            inviteId,
+            email: normalizedEmail,
+            fullName: newStaffRecord.displayName,
+            role: input.role === 'owner' ? 'manager' : input.role,
+            status: 'pending',
+            invitedBy: 'preview_owner',
+          },
+          ...prev,
+        ]);
+      }
+      showStatus(`Added ${newStaffRecord.displayName} (${newStaffRecord.role}) in preview.`);
+      return;
+    }
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(
+        doc(db, 'staffRoles', staffUid),
+        stripUndefined({
+          ...newStaffRecord,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      if (shouldCreateInvite) {
+        batch.set(doc(db, 'staffInvitations', inviteId), {
+          inviteId,
+          email: normalizedEmail,
+          fullName: newStaffRecord.displayName,
+          role: input.role,
+          status: 'pending',
+          invitedBy: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      showStatus(
+        shouldCreateInvite
+          ? `Added ${newStaffRecord.displayName} and issued staff invitation.`
+          : `Added ${newStaffRecord.displayName} to staff directory.`
+      );
+    } catch {
+      showError('Unable to create staff account.');
+    }
+  };
+
+  const handleSaveStaffSchedule = async (
+    staff: StaffRoleRecord,
+    schedule: StaffWeeklySchedule
+  ) => {
+    const check = canModifyStaffTarget(staffRole, staffPermissions, staff, {});
+    if (!check.allowed) {
+      showError(check.reason || 'Permission denied to update staff schedule.');
+      return;
+    }
+    const normalized = normalizeWeeklySchedule({
+      ...schedule,
+      updatedAtIso: new Date().toISOString(),
+    });
+    await handleUpdateStaffRoleAccount(staff, { weeklySchedule: normalized });
+  };
+
+  const handleSubmitScheduleRequest = async (input: {
+    requestedDays: WeekdayKey[];
+    requestedStartTime: string;
+    requestedEndTime: string;
+    reason: string;
+  }) => {
+    const reqId = `sreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    const nowIso = new Date().toISOString();
+    const record: StaffScheduleChangeRequest = {
+      requestId: reqId,
+      staffUid: resolvedStaffUid,
+      staffName: sharedProps.currentStaffName,
+      staffRole,
+      requestedDays: input.requestedDays,
+      requestedStartTime: input.requestedStartTime,
+      requestedEndTime: input.requestedEndTime,
+      reason: input.reason.trim().slice(0, 400),
+      status: 'pending',
+      createdAtIso: nowIso,
+      updatedAtIso: nowIso,
+    };
+
+    if (!hasLiveBackendStaff || !user) {
+      setStaffScheduleRequests((prev) => [record, ...prev]);
+      showStatus('Schedule change request submitted (Preview).');
+      return;
+    }
+    try {
+      await setDoc(
+        doc(db, 'staffScheduleRequests', reqId),
+        stripUndefined({
+          ...record,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      showStatus('Schedule change request submitted for review.');
+    } catch {
+      showError('Unable to submit schedule change request.');
+    }
+  };
+
+  const handleReviewScheduleRequest = async (
+    request: StaffScheduleChangeRequest,
+    decision: 'approved' | 'rejected',
+    reviewNotes?: string
+  ) => {
+    if (!staffPermissions.manageStaff && staffRole !== 'owner') {
+      showError('Only Owners or authorized Managers can approve or reject schedule requests.');
+      return;
+    }
+    const targetStaff = staffRoles.find((s) => s.uid === request.staffUid);
+    if (
+      (targetStaff?.role === 'owner' || targetStaff?.role === 'admin' || request.staffRole === 'owner') &&
+      staffRole !== 'owner'
+    ) {
+      showError('Managers cannot modify Owner working schedules.');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextSchedule: StaffWeeklySchedule = normalizeWeeklySchedule({
+      workingDays: request.requestedDays,
+      startTime: request.requestedStartTime,
+      endTime: request.requestedEndTime,
+      notes: reviewNotes?.trim() ? `Approved change: ${reviewNotes.trim()}` : undefined,
+      updatedAtIso: nowIso,
+    });
+
+    if (!hasLiveBackendStaff || !user) {
+      setStaffScheduleRequests((prev) =>
+        prev.map((r) =>
+          r.requestId === request.requestId
+            ? {
+                ...r,
+                status: decision,
+                reviewedByUid: resolvedStaffUid,
+                reviewedByName: sharedProps.currentStaffName,
+                reviewNotes: reviewNotes?.trim() || undefined,
+                updatedAtIso: nowIso,
+              }
+            : r
+        )
+      );
+      if (decision === 'approved') {
+        setStaffRoles((prev) =>
+          prev.map((s) =>
+            s.uid === request.staffUid ? { ...s, weeklySchedule: nextSchedule } : s
+          )
+        );
+      }
+      showStatus(`Schedule request ${decision} for ${request.staffName} (Preview).`);
+      return;
+    }
+
+    try {
+      const batch = writeBatch(db);
+      batch.update(
+        doc(db, 'staffScheduleRequests', request.requestId),
+        stripUndefined({
+          status: decision,
+          reviewedByUid: user.uid,
+          reviewedByName: sharedProps.currentStaffName,
+          reviewNotes: reviewNotes?.trim() || undefined,
+          updatedAtIso: nowIso,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      if (decision === 'approved' && targetStaff) {
+        batch.update(
+          doc(db, 'staffRoles', targetStaff.uid),
+          stripUndefined({
+            weeklySchedule: nextSchedule,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+      await batch.commit();
+      showStatus(
+        decision === 'approved'
+          ? `Approved schedule change and updated ${request.staffName}'s shift schedule.`
+          : `Rejected schedule change request for ${request.staffName}.`
+      );
+    } catch {
+      showError('Unable to review schedule request.');
+    }
+  };
+
+  const handleSaveSalaryProfile = async (salaryProfile: StaffSalaryProfileRecord) => {
+    if (!canAccessStaffSalary(staffRole, staffPermissions)) {
+      showError('Unauthorized: salary information is restricted.');
+      return;
+    }
+    if (!hasLiveBackendStaff || !user) {
+      setStaffSalaryProfiles((prev) => [
+        salaryProfile,
+        ...prev.filter((p) => p.staffUid !== salaryProfile.staffUid),
+      ]);
+      showStatus('Salary structure saved (Preview).');
+      return;
+    }
+    try {
+      await setDoc(
+        doc(db, 'staffSalaries', salaryProfile.staffUid),
+        stripUndefined({
+          ...salaryProfile,
+          updatedByUid: user.uid,
+          updatedByName: sharedProps.currentStaffName,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      showStatus('Confidential salary structure saved.');
+    } catch (err) {
+      showError('Unable to save salary structure.');
+      handleFirestoreError(err, OperationType.WRITE, `staffSalaries/${salaryProfile.staffUid}`);
+    }
+  };
+
+  const handleRecordSalaryPayment = async (payment: StaffSalaryPaymentRecord) => {
+    if (!canAccessStaffSalary(staffRole, staffPermissions)) {
+      showError('Unauthorized: salary payment recording is restricted.');
+      return;
+    }
+    if (!hasLiveBackendStaff || !user) {
+      setStaffSalaryPayments((prev) => [payment, ...prev]);
+      showStatus(`Recorded salary payment of ${formatInr(payment.amountInr)} (Preview).`);
+      return;
+    }
+    try {
+      await setDoc(
+        doc(db, 'staffSalaryPayments', payment.paymentId),
+        stripUndefined({
+          ...payment,
+          recordedByUid: user.uid,
+          recordedByName: sharedProps.currentStaffName,
+          createdAt: serverTimestamp(),
+        })
+      );
+      showStatus(`Recorded salary payment of ${formatInr(payment.amountInr)} for ${payment.staffName}.`);
+    } catch (err) {
+      showError('Unable to record salary payment.');
+      handleFirestoreError(err, OperationType.WRITE, `staffSalaryPayments/${payment.paymentId}`);
     }
   };
 
@@ -4481,6 +5145,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return;
     }
 
+    const targetMemberRow = members.find((m) => m.uid === input.uid);
     const matchedPlan = input.planId ? managedPlans.find((p) => p.planId === input.planId) : undefined;
     const res = await adjustMemberMembershipApi({
       ...input,
@@ -4490,6 +5155,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       staffUid: resolvedStaffUid,
       staffName: sharedProps.currentStaffName,
       staffRole,
+      branchId: targetMemberRow?.branchId || activeWriteBranchId,
     });
 
     if (!res.success || !res.membership) {
@@ -4665,6 +5331,407 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     showStatus('Automated expiry & in-app reminder rules saved.');
   };
 
+  const handleSaveSystemConfig = async (
+    next: SystemPreferencesConfig,
+    auditSummary?: string,
+    auditSection: SettingsAuditEntry['section'] = 'system_preferences'
+  ) => {
+    if (!staffPermissions.manageSettings && staffRole !== 'owner') {
+      showError('Your role does not have permission to update system configuration.');
+      return;
+    }
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const nowIso = new Date().toISOString();
+    const updatedAuditLogs = auditSummary
+      ? appendSettingsAuditLog(next.auditLogs || systemConfig.auditLogs, {
+          section: auditSection,
+          summary: auditSummary,
+          updatedByUid: resolvedStaffUid,
+          updatedByName: actorName,
+          updatedAtIso: nowIso,
+        })
+      : next.auditLogs || systemConfig.auditLogs || [];
+
+    const payload = normalizeSystemPreferences({
+      ...next,
+      auditLogs: updatedAuditLogs,
+      updatedBy: resolvedStaffUid,
+      updatedByName: actorName,
+      updatedAtIso: nowIso,
+    });
+
+    setSystemConfig(payload);
+    try {
+      localStorage.setItem(SYSTEM_CONFIG_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors
+    }
+
+    void syncStaffRolesWithServer(
+      staffRoles.map((r) => ({
+        uid: r.uid,
+        role: r.role,
+        active: r.active,
+        email: r.email,
+        primaryBranchId: r.primaryBranchId,
+        assignedBranchIds: r.assignedBranchIds,
+      })),
+      {
+        managerManualAttendanceCorrection: managerPermissionsConfig.manualAttendanceCorrection,
+        multiBranchEnabled: payload.multiBranchEnabled,
+      }
+    );
+
+    if (!hasLiveBackendStaff || !user) {
+      showStatus(auditSummary || 'System preferences updated (Preview).');
+      return;
+    }
+
+    try {
+      await setDoc(
+        doc(db, 'gymSettings', 'systemConfig'),
+        stripUndefined({
+          ...payload,
+          updatedBy: user.uid,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      showStatus(auditSummary || 'System preferences saved to cloud.');
+    } catch {
+      showError('Unable to save system preferences to Firestore.');
+    }
+  };
+
+  const handleRecordSettingsAudit = async (
+    section: SettingsAuditEntry['section'],
+    summary: string
+  ) => {
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const nextLogs = appendSettingsAuditLog(systemConfig.auditLogs, {
+      section,
+      summary,
+      updatedByUid: resolvedStaffUid,
+      updatedByName: actorName,
+    });
+    const nextConfig: SystemPreferencesConfig = {
+      ...systemConfig,
+      auditLogs: nextLogs,
+      updatedBy: resolvedStaffUid,
+      updatedByName: actorName,
+      updatedAtIso: new Date().toISOString(),
+    };
+    setSystemConfig(nextConfig);
+    try {
+      localStorage.setItem(SYSTEM_CONFIG_STORAGE_KEY, JSON.stringify(nextConfig));
+    } catch {
+      // Ignore storage errors
+    }
+    if (hasLiveBackendStaff && user) {
+      try {
+        await setDoc(
+          doc(db, 'gymSettings', 'systemConfig'),
+          stripUndefined({
+            ...nextConfig,
+            updatedBy: user.uid,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } catch {
+        // Non-blocking audit log write
+      }
+    }
+  };
+
+  const handleSaveBranch = async (
+    input: Partial<GymBranchRecord> & { name: string; address: string; phone: string }
+  ) => {
+    if (staffRole !== 'owner') {
+      showError('Only the Owner can add or edit gym branches.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const isNew = !input.branchId;
+    const branchId =
+      input.branchId ||
+      `branch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    const existing = branches.find((b) => b.branchId === branchId);
+    const managerRecord = input.managerUid
+      ? staffRoles.find((s) => s.uid === input.managerUid)
+      : undefined;
+
+    const branchDoc = normalizeBranchRecord(
+      {
+        ...existing,
+        ...input,
+        branchId,
+        managerUid: input.managerUid || undefined,
+        managerName: input.managerUid
+          ? input.managerName || managerRecord?.displayName || existing?.managerName
+          : undefined,
+        status: input.status || existing?.status || 'active',
+        isPrimary:
+          typeof input.isPrimary === 'boolean'
+            ? input.isPrimary
+            : existing?.isPrimary ?? false,
+        createdAtIso: existing?.createdAtIso || nowIso,
+        updatedAtIso: nowIso,
+        updatedBy: resolvedStaffUid,
+        updatedByName: actorName,
+      },
+      branchId
+    );
+
+    const nextBranches = (() => {
+      const filtered = branches.filter((b) => b.branchId !== branchId);
+      const merged = branchDoc.isPrimary
+        ? [branchDoc, ...filtered.map((b) => ({ ...b, isPrimary: false }))]
+        : [branchDoc, ...filtered];
+      return merged.sort((a, b) => {
+        if (a.isPrimary && !b.isPrimary) return -1;
+        if (!a.isPrimary && b.isPrimary) return 1;
+        return a.name.localeCompare(b.name);
+      });
+    })();
+
+    setBranches(nextBranches);
+    try {
+      localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(nextBranches));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (branchDoc.managerUid && managerRecord) {
+      const mergedAssigned = Array.from(
+        new Set([...(managerRecord.assignedBranchIds || []), branchId])
+      );
+      setStaffRoles((prev) =>
+        prev.map((s) =>
+          s.uid === branchDoc.managerUid
+            ? {
+                ...s,
+                primaryBranchId: s.primaryBranchId || branchId,
+                assignedBranchIds: mergedAssigned,
+              }
+            : s
+        )
+      );
+    }
+
+    if (!hasLiveBackendStaff || !user) {
+      await handleRecordSettingsAudit(
+        'branches',
+        `${isNew ? 'Added branch' : 'Updated branch'}: ${branchDoc.name}`
+      );
+      showStatus(`${isNew ? 'Created' : 'Updated'} branch "${branchDoc.name}" (Preview).`);
+      return;
+    }
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(
+        doc(db, 'branches', branchId),
+        stripUndefined({
+          ...branchDoc,
+          updatedBy: user.uid,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      if (branchDoc.isPrimary) {
+        for (const other of branches) {
+          if (other.branchId !== branchId && other.isPrimary) {
+            batch.update(doc(db, 'branches', other.branchId), {
+              isPrimary: false,
+              updatedBy: user.uid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      }
+      if (branchDoc.managerUid && managerRecord) {
+        const mergedAssigned = Array.from(
+          new Set([...(managerRecord.assignedBranchIds || []), branchId])
+        );
+        batch.update(doc(db, 'staffRoles', branchDoc.managerUid), {
+          primaryBranchId: managerRecord.primaryBranchId || branchId,
+          assignedBranchIds: mergedAssigned,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      await handleRecordSettingsAudit(
+        'branches',
+        `${isNew ? 'Added branch' : 'Updated branch'}: ${branchDoc.name}`
+      );
+      showStatus(`${isNew ? 'Created' : 'Updated'} branch "${branchDoc.name}".`);
+    } catch {
+      showError('Unable to save branch configuration to Firestore.');
+    }
+  };
+
+  const handleToggleBranchStatus = async (branch: GymBranchRecord) => {
+    if (staffRole !== 'owner') {
+      showError('Only the Owner can activate or deactivate branches.');
+      return;
+    }
+    if (branch.isPrimary && branch.status === 'active') {
+      showError('Cannot deactivate the Primary Club branch. Set another branch as primary first.');
+      return;
+    }
+    const nextStatus: GymBranchRecord['status'] =
+      branch.status === 'active' ? 'inactive' : 'active';
+    const nowIso = new Date().toISOString();
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const updatedBranch: GymBranchRecord = {
+      ...branch,
+      status: nextStatus,
+      updatedAtIso: nowIso,
+      updatedBy: resolvedStaffUid,
+      updatedByName: actorName,
+    };
+
+    const nextList = branches.map((b) => (b.branchId === branch.branchId ? updatedBranch : b));
+    setBranches(nextList);
+    try {
+      localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(nextList));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!hasLiveBackendStaff || !user) {
+      await handleRecordSettingsAudit(
+        'branches',
+        `${nextStatus === 'active' ? 'Activated' : 'Deactivated'} branch ${branch.name}`
+      );
+      showStatus(`Branch "${branch.name}" marked ${nextStatus}.`);
+      return;
+    }
+
+    try {
+      await updateDoc(doc(db, 'branches', branch.branchId), {
+        status: nextStatus,
+        updatedAtIso: nowIso,
+        updatedBy: user.uid,
+        updatedByName: actorName,
+        updatedAt: serverTimestamp(),
+      });
+      await handleRecordSettingsAudit(
+        'branches',
+        `${nextStatus === 'active' ? 'Activated' : 'Deactivated'} branch ${branch.name}`
+      );
+      showStatus(`Branch "${branch.name}" marked ${nextStatus}.`);
+    } catch {
+      showError('Unable to update branch status.');
+    }
+  };
+
+  const handleAssignBranchManager = async (branchId: string, managerUid: string) => {
+    if (staffRole !== 'owner') {
+      showError('Only the Owner can assign branch managers.');
+      return;
+    }
+    const targetBranch = branches.find((b) => b.branchId === branchId);
+    if (!targetBranch) return;
+    const managerRecord = managerUid
+      ? staffRoles.find((s) => s.uid === managerUid)
+      : undefined;
+    const nowIso = new Date().toISOString();
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+
+    const updatedBranch: GymBranchRecord = {
+      ...targetBranch,
+      managerUid: managerUid || undefined,
+      managerName: managerRecord?.displayName || undefined,
+      updatedAtIso: nowIso,
+      updatedBy: resolvedStaffUid,
+      updatedByName: actorName,
+    };
+
+    const nextList = branches.map((b) => (b.branchId === branchId ? updatedBranch : b));
+    setBranches(nextList);
+    try {
+      localStorage.setItem(BRANCHES_STORAGE_KEY, JSON.stringify(nextList));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (managerRecord) {
+      const mergedAssigned = Array.from(
+        new Set([...(managerRecord.assignedBranchIds || []), branchId])
+      );
+      setStaffRoles((prev) =>
+        prev.map((s) =>
+          s.uid === managerRecord.uid
+            ? {
+                ...s,
+                primaryBranchId: s.primaryBranchId || branchId,
+                assignedBranchIds: mergedAssigned,
+              }
+            : s
+        )
+      );
+    }
+
+    if (!hasLiveBackendStaff || !user) {
+      await handleRecordSettingsAudit(
+        'branches',
+        managerRecord
+          ? `Assigned ${managerRecord.displayName} as manager for ${targetBranch.name}`
+          : `Cleared manager assignment on ${targetBranch.name}`
+      );
+      showStatus(
+        managerRecord
+          ? `Assigned ${managerRecord.displayName} to ${targetBranch.name}.`
+          : `Cleared manager on ${targetBranch.name}.`
+      );
+      return;
+    }
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(
+        doc(db, 'branches', branchId),
+        stripUndefined({
+          ...updatedBranch,
+          managerUid: managerUid || deleteField(),
+          managerName: managerRecord?.displayName || deleteField(),
+          updatedBy: user.uid,
+          updatedAt: serverTimestamp(),
+        }),
+        { merge: true }
+      );
+      if (managerRecord) {
+        const mergedAssigned = Array.from(
+          new Set([...(managerRecord.assignedBranchIds || []), branchId])
+        );
+        batch.update(doc(db, 'staffRoles', managerRecord.uid), {
+          primaryBranchId: managerRecord.primaryBranchId || branchId,
+          assignedBranchIds: mergedAssigned,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      await handleRecordSettingsAudit(
+        'branches',
+        managerRecord
+          ? `Assigned ${managerRecord.displayName} as manager for ${targetBranch.name}`
+          : `Cleared manager assignment on ${targetBranch.name}`
+      );
+      showStatus(
+        managerRecord
+          ? `Assigned ${managerRecord.displayName} to ${targetBranch.name}.`
+          : `Cleared manager on ${targetBranch.name}.`
+      );
+    } catch {
+      showError('Unable to assign branch manager in Firestore.');
+    }
+  };
+
   const handleSwitchPreviewRole = (targetRole: StaffPortalRole) => {
     setDemoRole(mapStaffPortalRoleToUserRole(targetRole), targetRole);
     showStatus(`Switched Staff Portal view to ${getStaffRoleLabel(targetRole)}.`);
@@ -4673,6 +5740,119 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const resolvedStaffUid =
     user?.uid || (staffRole === 'receptionist' ? 'demo_reception_1' : `demo_${staffRole}_1`);
 
+  const currentStaffRecord = useMemo(
+    () =>
+      staffRoles.find(
+        (r) =>
+          r.uid === resolvedStaffUid ||
+          (user?.email && r.email.toLowerCase() === user.email.toLowerCase())
+      ) || null,
+    [staffRoles, resolvedStaffUid, user?.email]
+  );
+
+  const effectiveBranches = useMemo(
+    () => (branches.length > 0 ? branches : [DEFAULT_PRIMARY_BRANCH]),
+    [branches]
+  );
+
+  const activeWriteBranchId = useMemo(() => {
+    if (!systemConfig.multiBranchEnabled) return undefined;
+    if (activeBranchFilter !== 'all') return activeBranchFilter;
+    return currentStaffRecord?.primaryBranchId || systemConfig.defaultBranchId || 'branch_main';
+  }, [
+    systemConfig.multiBranchEnabled,
+    systemConfig.defaultBranchId,
+    activeBranchFilter,
+    currentStaffRecord?.primaryBranchId,
+  ]);
+
+  const scopedMembers = useMemo(
+    () =>
+      filterRecordsByBranchAccess(
+        members,
+        staffRole,
+        currentStaffRecord,
+        systemConfig.multiBranchEnabled,
+        activeBranchFilter
+      ),
+    [members, staffRole, currentStaffRecord, systemConfig.multiBranchEnabled, activeBranchFilter]
+  );
+
+  const scopedOrders = useMemo(
+    () =>
+      staffPermissions.viewPayments
+        ? filterRecordsByBranchAccess(
+            orders,
+            staffRole,
+            currentStaffRecord,
+            systemConfig.multiBranchEnabled,
+            activeBranchFilter
+          )
+        : [],
+    [
+      orders,
+      staffPermissions.viewPayments,
+      staffRole,
+      currentStaffRecord,
+      systemConfig.multiBranchEnabled,
+      activeBranchFilter,
+    ]
+  );
+
+  const scopedAttendanceRecords = useMemo(
+    () =>
+      filterRecordsByBranchAccess(
+        attendanceRecords,
+        staffRole,
+        currentStaffRecord,
+        systemConfig.multiBranchEnabled,
+        activeBranchFilter
+      ),
+    [
+      attendanceRecords,
+      staffRole,
+      currentStaffRecord,
+      systemConfig.multiBranchEnabled,
+      activeBranchFilter,
+    ]
+  );
+
+  const scopedScheduleSessions = useMemo(
+    () =>
+      filterRecordsByBranchAccess(
+        scheduleSessions,
+        staffRole,
+        currentStaffRecord,
+        systemConfig.multiBranchEnabled,
+        activeBranchFilter
+      ),
+    [
+      scheduleSessions,
+      staffRole,
+      currentStaffRecord,
+      systemConfig.multiBranchEnabled,
+      activeBranchFilter,
+    ]
+  );
+
+  const scopedInventoryItems = useMemo(
+    () =>
+      filterRecordsByBranchAccess(
+        inventoryItems,
+        staffRole,
+        currentStaffRecord,
+        systemConfig.multiBranchEnabled,
+        activeBranchFilter
+      ),
+    [
+      inventoryItems,
+      staffRole,
+      currentStaffRecord,
+      systemConfig.multiBranchEnabled,
+      activeBranchFilter,
+    ]
+  );
+
   const sharedProps: StaffPortalSharedProps = {
     staffRole,
     staffPermissions,
@@ -4680,13 +5860,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     currentStaffName:
       profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`,
     isDemoPreview: isDemoOverride,
-    members,
-    orders: staffPermissions.viewPayments ? orders : [],
+    members: scopedMembers,
+    orders: scopedOrders,
     enquiries: staffPermissions.viewEnquiries ? enquiries : [],
-    attendanceRecords,
+    attendanceRecords: scopedAttendanceRecords,
     expectedPlans,
     classBookings,
-    scheduleSessions,
+    scheduleSessions: scopedScheduleSessions,
     staffRoles,
     invitations: staffPermissions.manageStaff ? invitations : [],
     gymContent,
@@ -4697,6 +5877,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     membershipClaims,
     crowdConfig,
     supportTickets,
+    systemConfig,
+    branches: effectiveBranches,
+    activeBranchFilter,
     globalSearch,
     onNavigateSection: (sec) => {
       setActiveSection(sec);
@@ -5296,6 +6479,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       actorUid: staffUid,
       actorRole: staffRole,
       actorName: staffName,
+      branchId: existingMember?.branchId || activeWriteBranchId,
     });
 
     if (!backendRes.success) {
@@ -5594,6 +6778,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       actorUid: staffUid,
       actorRole: staffRole,
       actorName: staffName,
+      branchId: input.order.branchId || activeWriteBranchId,
     });
 
     if (!backendRes.success) {
@@ -5881,6 +7066,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             {...sharedProps}
             staffDutyRecords={staffDutyRecords}
             attendanceAuditLogs={attendanceAuditLogs}
+            scheduleRequests={staffScheduleRequests}
             onManualStaffClockToggle={handleManualStaffClockToggle}
             onStaffSelfCheckIn={handleStaffSelfCheckIn}
             onStaffSelfCheckOut={handleStaffSelfCheckOut}
@@ -5888,6 +7074,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             onLogSessionAttendance={handleLogAttendance}
             onRecordMemberDeparture={handleRecordMemberDeparture}
             onCorrectAttendanceRecord={handleCorrectAttendance}
+            onSubmitScheduleRequest={handleSubmitScheduleRequest}
             onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
             onOpenMemberProfile={(memberUid) => {
               setFocusedMemberUid(memberUid);
@@ -6052,7 +7239,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         return (
           <StaffInventorySection
             {...sharedProps}
-            inventoryItems={inventoryItems}
+            inventoryItems={scopedInventoryItems}
             inventoryMovements={inventoryMovements}
             onSaveInventoryItem={handleSaveInventoryItem}
             onDeleteInventoryItem={handleDeleteInventoryItem}
@@ -6060,11 +7247,41 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           />
         );
 
+      case 'staff':
+        return (
+          <StaffManagementSection
+            {...sharedProps}
+            staffDutyRecords={staffDutyRecords}
+            staffSalaryProfiles={
+              canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryProfiles : []
+            }
+            staffSalaryPayments={
+              canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryPayments : []
+            }
+            scheduleRequests={staffScheduleRequests}
+            onAddStaffAccount={handleAddStaffAccount}
+            onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
+            onRevokeInvitation={handleRevokeInvitation}
+            onManualStaffClockToggle={handleManualStaffClockToggle}
+            onSaveStaffSchedule={handleSaveStaffSchedule}
+            onSubmitScheduleRequest={handleSubmitScheduleRequest}
+            onReviewScheduleRequest={handleReviewScheduleRequest}
+            onSaveSalaryProfile={handleSaveSalaryProfile}
+            onRecordSalaryPayment={handleRecordSalaryPayment}
+          />
+        );
+
       case 'settings':
         return (
           <StaffSettingsAndTeamSection
             {...sharedProps}
+            members={members}
+            orders={staffPermissions.viewPayments ? orders : []}
+            attendanceRecords={attendanceRecords}
+            scheduleSessions={scheduleSessions}
             managerPermissionsConfig={managerPermissionsConfig}
+            systemConfigData={systemConfig}
+            branchesList={effectiveBranches}
             legalDocData={legalDocData}
             onSaveManagerPermissions={async (next: StaffPermissionSet) => {
               if (staffRole !== 'owner') {
@@ -6079,6 +7296,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             onRevokeInvitation={handleRevokeInvitation}
             onUpdateStaffRoleAccount={(row, updates) => handleUpdateStaffRoleAccount(row, updates)}
             onSaveLegalSettings={handleSaveLegalSettings}
+            onSaveSystemConfig={handleSaveSystemConfig}
+            onSaveLifecycleConfig={handleSaveLifecycleConfig}
+            onSaveBranch={handleSaveBranch}
+            onToggleBranchStatus={handleToggleBranchStatus}
+            onAssignBranchManager={handleAssignBranchManager}
+            onRecordSettingsAudit={handleRecordSettingsAudit}
           />
         );
 
@@ -6108,6 +7331,33 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       onSignOut={() => void signOutUser()}
       authBusy={authBusy}
     >
+      {systemConfig.multiBranchEnabled && effectiveBranches.length > 1 && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#262626] bg-[#121212] px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#A1A1A1]">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#E11D2E]" />
+            <span className="font-semibold text-white">Multi-Branch Scope</span>
+            <span className="hidden sm:inline text-[#737373]">
+              · Filter portal records by club branch
+            </span>
+          </div>
+          <select
+            aria-label="Active Branch Filter"
+            value={activeBranchFilter}
+            onChange={(e) => setActiveBranchFilter(e.target.value)}
+            className="h-8 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
+          >
+            <option value="all">
+              {staffRole === 'owner' ? 'All Branches (Owner View)' : 'All Assigned Branches'}
+            </option>
+            {effectiveBranches.map((b) => (
+              <option key={b.branchId} value={b.branchId}>
+                {b.name} {b.status === 'inactive' ? '(Inactive)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {statusMsg && (
         <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#1E3A2A] bg-[#0B1E14] px-4 py-3 text-xs text-[#6EE7B7]">
           <div className="flex items-center gap-2">

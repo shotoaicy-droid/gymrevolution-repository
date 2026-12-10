@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
+import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { useRouter } from '../../context/RouterContext';
 import { scrollToSectionById } from '../../lib/scroll';
 
@@ -43,6 +44,7 @@ const STITCH_LOGO_URL =
 
 export const Navbar: React.FC = () => {
   const { currentPath, navigate } = useRouter();
+  const { businessProfile } = useGymPolicies();
   const {
     user,
     profile,
@@ -196,12 +198,12 @@ export const Navbar: React.FC = () => {
   const BrandMark = () => (
     <span className="inline-flex items-center gap-3">
       <img
-        src={STITCH_LOGO_URL}
-        alt="GYM REVOLUTION Logo"
+        src={businessProfile.logoUrl || STITCH_LOGO_URL}
+        alt={`${businessProfile.gymName} Logo`}
         className="h-8 w-auto object-contain shrink-0"
       />
       <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-white hidden sm:inline-block">
-        GYM REVOLUTION
+        {businessProfile.gymName}
       </span>
     </span>
   );
@@ -548,7 +550,7 @@ export const Navbar: React.FC = () => {
                         {/* Visitor Header */}
                         <div className="border-b border-[#303030] bg-[#0A0A0A] px-4 py-3.5">
                           <p className="text-xs font-semibold uppercase tracking-wider text-[#FFFFFF]">
-                            Welcome to GYM REVOLUTION
+                            Welcome to {businessProfile.gymName}
                           </p>
                           <p className="mt-1 text-[11px] leading-relaxed text-[#B8B8B8]">
                             Sign in or create your account to access member services.
@@ -671,7 +673,7 @@ export const Navbar: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between border-b border-[#303030] pb-4">
                   <span className="font-display text-lg font-bold tracking-wider text-[#FFFFFF] uppercase">
-                    GYM <span className="text-[#DC2626]">REVOLUTION</span>
+                    {businessProfile.gymName}
                   </span>
                   <button
                     type="button"
@@ -750,7 +752,7 @@ export const Navbar: React.FC = () => {
                 >
                   Join Now
                 </a>
-                <p className="text-xs text-[#B8B8B8]">Nana Chiloda, Ahmedabad</p>
+                <p className="text-xs text-[#B8B8B8]">{businessProfile.tagline}</p>
               </div>
             </motion.aside>
           </div>

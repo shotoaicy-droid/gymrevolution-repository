@@ -14,8 +14,29 @@ export const DEFAULT_GYM_POLICIES: GymFacilityPolicies = {
     saturday: '6:00 AM – 11:00 PM',
     sunday: '7:00 AM – 2:00 PM',
   },
+  defaultOpeningTime: '06:00',
+  defaultClosingTime: '23:00',
+  weeklyOperatingDays: [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ],
+  holidayClosures: [],
+  specialHours: [],
   membershipRequirement:
     'An active membership plan is mandatory to access the workout floor, steam bath and daily group fitness classes.',
+  cancellationPolicy:
+    'Memberships are personal and non-transferable. Freeze or extension requests for medical or travel emergencies must be submitted in writing at the front desk before expiry. Confirmed membership payments are non-refundable once the cycle begins, unless cancelled within 48 hours of purchase with zero check-ins.',
+  attendanceRulesText:
+    'Scan the reception QR code or check in with front desk staff upon every arrival. Members on restricted time-window plans must check in strictly within their approved batch hours.',
+  memberInstructions:
+    'Carry a clean pair of indoor training shoes, a personal towel, and a water bottle. Always re-rack dumbbells and plates after completing your sets and wipe down benches before leaving.',
+  generalFacilityInfo:
+    'Equipped with dedicated strength zones, calibrated free weights (1 kg – 45 kg), cardio deck, functional turf, changing rooms, lockers, steam bath, and studio classes.',
   groupClassesList: ['Zumba', 'Aerobics', 'Power Yoga'],
   ladiesRestriction: {
     enabled: true,

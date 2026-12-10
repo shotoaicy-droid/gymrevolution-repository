@@ -18,6 +18,7 @@ export type StaffPortalSection =
   | 'communication'
   | 'reports'
   | 'inventory'
+  | 'staff'
   | 'settings';
 
 export interface StaffPermissionSet {
@@ -42,7 +43,9 @@ export interface StaffPermissionSet {
   sendAnnouncements: boolean;
   viewReports: boolean;
   viewFinancialReports: boolean;
+  viewStaff: boolean;
   manageStaff: boolean;
+  viewStaffSalary: boolean;
   viewInventory: boolean;
   manageInventory: boolean;
   manageSettings: boolean;
@@ -138,6 +141,7 @@ export type VisitorRoute =
   | '/staff/communication'
   | '/staff/reports'
   | '/staff/inventory'
+  | '/staff/staff'
   | '/staff/settings'
   | '/admin'
   | '/gym'
@@ -204,6 +208,7 @@ export interface MembershipRecord {
   lastVerifiedOrderId?: string;
   createdAtIso?: string;
   updatedAtIso?: string;
+  branchId?: string;
 }
 
 export interface MembershipHistoryRecord {
@@ -302,6 +307,7 @@ export interface MembershipOrder {
   refundReason?: string;
   notes?: string;
   createdAtIso: string;
+  branchId?: string;
 }
 
 export type PaymentTransactionStatus =
@@ -343,6 +349,7 @@ export interface PaymentTransactionRecord {
   notes?: string;
   signatureVerified?: boolean;
   createdAtIso: string;
+  branchId?: string;
 }
 
 export type PaymentAuditAction =
@@ -392,6 +399,25 @@ export interface StaffInvitation {
   invitedBy: string;
 }
 
+export type StaffEmploymentStatus = 'active' | 'on_leave' | 'inactive';
+
+export type WeekdayKey =
+  | 'Monday'
+  | 'Tuesday'
+  | 'Wednesday'
+  | 'Thursday'
+  | 'Friday'
+  | 'Saturday'
+  | 'Sunday';
+
+export interface StaffWeeklySchedule {
+  workingDays: WeekdayKey[];
+  startTime: string;
+  endTime: string;
+  notes?: string;
+  updatedAtIso?: string;
+}
+
 export interface StaffRoleRecord {
   uid: string;
   email: string;
@@ -402,6 +428,64 @@ export interface StaffRoleRecord {
   specialty?: string;
   qualifications?: string;
   phone?: string;
+  photoURL?: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  joiningDate?: string;
+  employmentStatus?: StaffEmploymentStatus;
+  responsibilities?: string;
+  weeklySchedule?: StaffWeeklySchedule;
+  primaryBranchId?: string;
+  assignedBranchIds?: string[];
+  branchId?: string;
+}
+
+export type StaffSalaryFrequency = 'monthly' | 'weekly' | 'biweekly' | 'per_session';
+
+export type StaffSalaryPaymentMethod = 'bank_transfer' | 'upi' | 'cash' | 'card' | 'cheque';
+
+export interface StaffSalaryProfileRecord {
+  staffUid: string;
+  salaryAmountInr: number;
+  paymentFrequency: StaffSalaryFrequency;
+  notes?: string;
+  updatedByUid: string;
+  updatedByName?: string;
+  updatedAtIso: string;
+}
+
+export interface StaffSalaryPaymentRecord {
+  paymentId: string;
+  staffUid: string;
+  staffName: string;
+  amountInr: number;
+  paymentDateIso: string;
+  paymentFrequency: StaffSalaryFrequency;
+  paymentMethod: StaffSalaryPaymentMethod;
+  notes?: string;
+  recordedByUid: string;
+  recordedByName: string;
+  createdAtIso: string;
+}
+
+export type StaffScheduleRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface StaffScheduleChangeRequest {
+  requestId: string;
+  staffUid: string;
+  staffName: string;
+  staffRole: StaffPortalRole;
+  requestedDays: WeekdayKey[];
+  requestedStartTime: string;
+  requestedEndTime: string;
+  reason: string;
+  status: StaffScheduleRequestStatus;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  reviewNotes?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
 }
 
 export type DayAttendanceStatus = 'present' | 'planned' | 'absent';
@@ -451,6 +535,7 @@ export interface AttendanceRecord {
   notes?: string;
   createdAtIso: string;
   updatedAtIso?: string;
+  branchId?: string;
 }
 
 export interface AttendanceAuditRecord {
@@ -506,6 +591,7 @@ export interface StaffDutyAttendanceRecord {
   notes?: string;
   verifiedMethod: 'staff_qr_scan' | 'manual_terminal';
   terminalLocation?: string;
+  branchId?: string;
 }
 
 export interface WorkoutPlanRecord {
@@ -735,17 +821,134 @@ export interface GymFloorGuidelinesPolicy {
   substances: string;
 }
 
+export interface GymHolidayClosure {
+  id: string;
+  dateIso: string;
+  title: string;
+  note?: string;
+}
+
+export interface GymSpecialHoursEntry {
+  id: string;
+  label: string;
+  dateOrRange: string;
+  hours: string;
+  note?: string;
+}
+
 export interface GymFacilityPolicies {
   settingId: 'policies';
   rulesTitle: string;
   rulesSubtitle: string;
   operatingHours: GymOperatingHoursMap;
+  defaultOpeningTime?: string;
+  defaultClosingTime?: string;
+  weeklyOperatingDays?: WeekdayKey[];
+  holidayClosures?: GymHolidayClosure[];
+  specialHours?: GymSpecialHoursEntry[];
   membershipRequirement: string;
+  cancellationPolicy?: string;
+  attendanceRulesText?: string;
+  memberInstructions?: string;
+  generalFacilityInfo?: string;
   groupClassesList: string[];
   ladiesRestriction: GymLadiesRestrictionPolicy;
   clientApp: GymClientAppPolicy;
   floorGuidelines: GymFloorGuidelinesPolicy;
   updatedBy?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+}
+
+export interface BusinessProfileSettings {
+  settingId: 'businessProfile';
+  gymName: string;
+  tagline: string;
+  logoUrl: string;
+  contactNumber: string;
+  whatsappNumber?: string;
+  email: string;
+  address: string;
+  addressLandmark?: string;
+  websiteUrl?: string;
+  instagramHandle?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  googleMapsUrl?: string;
+  description: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+}
+
+export interface SettingsAuditEntry {
+  id: string;
+  section: 'business_profile' | 'operating_hours' | 'policies' | 'system_preferences' | 'branches' | 'legal' | 'permissions';
+  summary: string;
+  updatedByUid: string;
+  updatedByName: string;
+  updatedAtIso: string;
+}
+
+export interface SystemPreferencesConfig {
+  settingId: 'systemConfig';
+  attendanceRules: {
+    requireActiveMembership: boolean;
+    preventDuplicateCheckIn: boolean;
+    duplicateWindowHours: number;
+    allowManualCorrections: boolean;
+    trackMemberDepartures: boolean;
+  };
+  qrCheckIn: {
+    qrEnabled: boolean;
+    requireLocationVerification: boolean;
+    allowReceptionFallback: boolean;
+    allowMemberSelfCheckout: boolean;
+  };
+  expiryReminders: {
+    enabled: boolean;
+    timezone: string;
+    expiringSoonDays: number;
+    reminderIntervalsDays: number[];
+  };
+  notifications: {
+    enableExpiryAlerts: boolean;
+    enableEnquiryAlerts: boolean;
+    enablePaymentAlerts: boolean;
+    enableCapacityAlerts: boolean;
+  };
+  staffAccess: {
+    requireVerifiedEmail: boolean;
+    allowStaffScheduleRequests: boolean;
+    enableSelfDutyClockIn: boolean;
+  };
+  multiBranchEnabled: boolean;
+  defaultBranchId?: string;
+  auditLogs?: SettingsAuditEntry[];
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+}
+
+export type BranchStatus = 'active' | 'inactive';
+
+export interface GymBranchRecord {
+  branchId: string;
+  name: string;
+  code?: string;
+  address: string;
+  phone: string;
+  email?: string;
+  operatingHoursSummary: string;
+  operatingHours?: GymOperatingHoursMap;
+  managerUid?: string;
+  managerName?: string;
+  status: BranchStatus;
+  isPrimary?: boolean;
+  createdAtIso: string;
+  updatedAtIso: string;
+  updatedBy?: string;
+  updatedByName?: string;
 }
 
 export interface SiteConfig {
@@ -774,6 +977,7 @@ export interface ValuePillar {
   title: string;
   description: string;
   isSample: boolean;
+  branchId?: string;
 }
 
 export interface TrainingProgram {
@@ -1108,6 +1312,7 @@ export interface InventoryItemRecord {
   lastUpdatedByName?: string;
   lastUpdatedIso: string;
   createdAtIso: string;
+  branchId?: string;
 }
 
 export type InventoryMovementType = 'stock_added' | 'stock_used' | 'damaged' | 'lost' | 'adjusted';

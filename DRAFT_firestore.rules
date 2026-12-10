@@ -108,6 +108,7 @@ service cloud.firestore {
           'profileCompleted',
           'waiverAccepted',
           'enrolledGroupIds',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -126,6 +127,7 @@ service cloud.firestore {
         && (!('profileCompleted' in data) || data.profileCompleted is bool)
         && (!('waiverAccepted' in data) || data.waiverAccepted is bool)
         && (!('enrolledGroupIds' in data) || (data.enrolledGroupIds is list && data.enrolledGroupIds.size() <= 15 && (data.enrolledGroupIds.size() == 0 || data.enrolledGroupIds[0] is string)))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -186,6 +188,17 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidStaffWeeklySchedule(sched) {
+      return sched is map
+        && sched.keys().hasAll(['workingDays', 'startTime', 'endTime'])
+        && sched.keys().hasOnly(['workingDays', 'startTime', 'endTime', 'notes', 'updatedAtIso'])
+        && sched.workingDays is list && sched.workingDays.size() >= 1 && sched.workingDays.size() <= 7
+        && sched.startTime is string && sched.startTime.size() >= 1 && sched.startTime.size() <= 16
+        && sched.endTime is string && sched.endTime.size() >= 1 && sched.endTime.size() <= 16
+        && (!('notes' in sched) || (sched.notes is string && sched.notes.size() <= 240))
+        && (!('updatedAtIso' in sched) || (sched.updatedAtIso is string && sched.updatedAtIso.size() <= 40));
+    }
+
     function isValidStaffRole(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -198,6 +211,17 @@ service cloud.firestore {
           'specialty',
           'qualifications',
           'phone',
+          'photoURL',
+          'address',
+          'emergencyContactName',
+          'emergencyContactPhone',
+          'joiningDate',
+          'employmentStatus',
+          'responsibilities',
+          'weeklySchedule',
+          'primaryBranchId',
+          'assignedBranchIds',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -210,6 +234,17 @@ service cloud.firestore {
         && (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120))
         && (!('qualifications' in data) || (data.qualifications is string && data.qualifications.size() <= 240))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80))
+        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 24))
+        && (!('joiningDate' in data) || (data.joiningDate is string && data.joiningDate.size() <= 32))
+        && (!('employmentStatus' in data) || data.employmentStatus in ['active', 'on_leave', 'inactive'])
+        && (!('responsibilities' in data) || (data.responsibilities is string && data.responsibilities.size() <= 400))
+        && (!('weeklySchedule' in data) || isValidStaffWeeklySchedule(data.weeklySchedule))
+        && (!('primaryBranchId' in data) || (data.primaryBranchId is string && data.primaryBranchId.size() <= 128))
+        && (!('assignedBranchIds' in data) || (data.assignedBranchIds is list && data.assignedBranchIds.size() <= 50))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -250,6 +285,7 @@ service cloud.firestore {
           'correctedBy',
           'timezone',
           'lastVerifiedOrderId',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -273,6 +309,7 @@ service cloud.firestore {
         && (!('correctedBy' in data) || (data.correctedBy is string && data.correctedBy.size() <= 128))
         && (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 64))
         && (!('lastVerifiedOrderId' in data) || (data.lastVerifiedOrderId is string && data.lastVerifiedOrderId.size() <= 128))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -339,6 +376,7 @@ service cloud.firestore {
           'refundReason',
           'notes',
           'createdAtIso',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -369,6 +407,7 @@ service cloud.firestore {
         && (!('refundReason' in data) || (data.refundReason is string && data.refundReason.size() <= 240))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
         && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -409,6 +448,7 @@ service cloud.firestore {
           'notes',
           'signatureVerified',
           'createdAtIso',
+          'branchId',
           'createdAt'
         ])
         && data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
@@ -435,6 +475,7 @@ service cloud.firestore {
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
         && (!('signatureVerified' in data) || data.signatureVerified is bool)
         && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp;
     }
 
@@ -534,6 +575,7 @@ service cloud.firestore {
           'notes',
           'createdAtIso',
           'updatedAtIso',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -558,6 +600,7 @@ service cloud.firestore {
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
         && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
         && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
@@ -616,6 +659,7 @@ service cloud.firestore {
           'notes',
           'verifiedMethod',
           'terminalLocation',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -630,6 +674,7 @@ service cloud.firestore {
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
         && data.verifiedMethod in ['staff_qr_scan', 'manual_terminal']
         && (!('terminalLocation' in data) || (data.terminalLocation is string && data.terminalLocation.size() <= 120))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && (!('createdAt' in data) || data.createdAt is timestamp)
         && data.updatedAt is timestamp;
     }
@@ -798,6 +843,7 @@ service cloud.firestore {
           'status',
           'description',
           'isSample',
+          'branchId',
           'updatedBy',
           'updatedAt'
         ])
@@ -814,6 +860,7 @@ service cloud.firestore {
         && (!('status' in data) || data.status in ['active', 'cancelled'])
         && (!('description' in data) || (data.description is string && data.description.size() <= 600))
         && (!('isSample' in data) || data.isSample is bool)
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
@@ -839,6 +886,7 @@ service cloud.firestore {
           'convertedMemberUid',
           'convertedMemberName',
           'convertedAtIso',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -860,6 +908,7 @@ service cloud.firestore {
         && (!('convertedMemberUid' in data) || (data.convertedMemberUid is string && data.convertedMemberUid.size() <= 128))
         && (!('convertedMemberName' in data) || (data.convertedMemberName is string && data.convertedMemberName.size() <= 80))
         && (!('convertedAtIso' in data) || (data.convertedAtIso is string && data.convertedAtIso.size() <= 40))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1181,7 +1230,9 @@ service cloud.firestore {
           'sendAnnouncements',
           'viewReports',
           'viewFinancialReports',
+          'viewStaff',
           'manageStaff',
+          'viewStaffSalary',
           'viewInventory',
           'manageInventory',
           'manageSettings',
@@ -1209,7 +1260,9 @@ service cloud.firestore {
           'sendAnnouncements',
           'viewReports',
           'viewFinancialReports',
+          'viewStaff',
           'manageStaff',
+          'viewStaffSalary',
           'viewInventory',
           'manageInventory',
           'manageSettings',
@@ -1236,11 +1289,81 @@ service cloud.firestore {
         && perms.sendAnnouncements is bool
         && perms.viewReports is bool
         && perms.viewFinancialReports is bool
+        && perms.viewStaff is bool
         && perms.manageStaff is bool
+        && perms.viewStaffSalary is bool
         && perms.viewInventory is bool
         && perms.manageInventory is bool
         && perms.manageSettings is bool
         && perms.manageCrowdSettings is bool;
+    }
+
+    function isValidStaffSalaryProfile(data, staffUid) {
+      return data.keys().hasAll(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'updatedByUid', 'updatedAtIso', 'updatedAt'])
+        && data.keys().hasOnly(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'notes', 'updatedByUid', 'updatedByName', 'updatedAtIso', 'updatedAt'])
+        && data.staffUid is string && isValidId(data.staffUid) && data.staffUid == staffUid
+        && data.salaryAmountInr is number && data.salaryAmountInr >= 0 && data.salaryAmountInr <= 10000000
+        && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffSalaryPayment(data, paymentId) {
+      return data.keys().hasAll(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])
+        && data.keys().hasOnly(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'notes', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])
+        && data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
+        && data.staffUid is string && isValidId(data.staffUid)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && data.amountInr is number && data.amountInr > 0 && data.amountInr <= 10000000
+        && data.paymentDateIso is string && data.paymentDateIso.size() >= 4 && data.paymentDateIso.size() <= 32
+        && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
+        && data.paymentMethod in ['bank_transfer', 'upi', 'cash', 'card', 'cheque']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffScheduleRequest(data, requestId) {
+      return data.keys().hasAll(['requestId', 'staffUid', 'staffName', 'staffRole', 'requestedDays', 'requestedStartTime', 'requestedEndTime', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'requestId',
+          'staffUid',
+          'staffName',
+          'staffRole',
+          'requestedDays',
+          'requestedStartTime',
+          'requestedEndTime',
+          'reason',
+          'status',
+          'reviewedByUid',
+          'reviewedByName',
+          'reviewNotes',
+          'createdAtIso',
+          'updatedAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.requestId is string && isValidId(data.requestId) && data.requestId == requestId
+        && data.staffUid is string && isValidId(data.staffUid)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && data.staffRole in ['owner', 'manager', 'receptionist', 'trainer']
+        && data.requestedDays is list && data.requestedDays.size() >= 1 && data.requestedDays.size() <= 7
+        && data.requestedStartTime is string && data.requestedStartTime.size() >= 1 && data.requestedStartTime.size() <= 16
+        && data.requestedEndTime is string && data.requestedEndTime.size() >= 1 && data.requestedEndTime.size() <= 16
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128))
+        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 80))
+        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 300))
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidManagerPermissionsDoc(data, settingId) {
@@ -1349,25 +1472,191 @@ service cloud.firestore {
           'rulesTitle',
           'rulesSubtitle',
           'operatingHours',
+          'defaultOpeningTime',
+          'defaultClosingTime',
+          'weeklyOperatingDays',
+          'holidayClosures',
+          'specialHours',
           'membershipRequirement',
+          'cancellationPolicy',
+          'attendanceRulesText',
+          'memberInstructions',
+          'generalFacilityInfo',
           'groupClassesList',
           'ladiesRestriction',
           'clientApp',
           'floorGuidelines',
           'updatedBy',
+          'updatedByName',
+          'updatedAtIso',
           'updatedAt'
         ])
         && data.settingId is string && data.settingId == 'policies' && data.settingId == settingId
         && data.rulesTitle is string && data.rulesTitle.size() >= 3 && data.rulesTitle.size() <= 120
         && data.rulesSubtitle is string && data.rulesSubtitle.size() >= 3 && data.rulesSubtitle.size() <= 300
         && isValidOperatingHours(data.operatingHours)
+        && (!('defaultOpeningTime' in data) || (data.defaultOpeningTime is string && data.defaultOpeningTime.size() <= 16))
+        && (!('defaultClosingTime' in data) || (data.defaultClosingTime is string && data.defaultClosingTime.size() <= 16))
+        && (!('weeklyOperatingDays' in data) || (data.weeklyOperatingDays is list && data.weeklyOperatingDays.size() <= 7))
+        && (!('holidayClosures' in data) || (data.holidayClosures is list && data.holidayClosures.size() <= 25))
+        && (!('specialHours' in data) || (data.specialHours is list && data.specialHours.size() <= 25))
         && data.membershipRequirement is string && data.membershipRequirement.size() >= 10 && data.membershipRequirement.size() <= 600
+        && (!('cancellationPolicy' in data) || (data.cancellationPolicy is string && data.cancellationPolicy.size() <= 1200))
+        && (!('attendanceRulesText' in data) || (data.attendanceRulesText is string && data.attendanceRulesText.size() <= 1200))
+        && (!('memberInstructions' in data) || (data.memberInstructions is string && data.memberInstructions.size() <= 1200))
+        && (!('generalFacilityInfo' in data) || (data.generalFacilityInfo is string && data.generalFacilityInfo.size() <= 1200))
         && data.groupClassesList is list && data.groupClassesList.size() >= 1 && data.groupClassesList.size() <= 10
         && data.groupClassesList[0] is string && data.groupClassesList[0].size() >= 1 && data.groupClassesList[0].size() <= 60
         && isValidLadiesRestriction(data.ladiesRestriction)
         && isValidClientAppPolicy(data.clientApp)
         && isValidFloorGuidelines(data.floorGuidelines)
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessProfileDoc(data, settingId) {
+      return data.keys().hasAll([
+          'settingId',
+          'gymName',
+          'contactNumber',
+          'email',
+          'address',
+          'description',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'settingId',
+          'gymName',
+          'tagline',
+          'logoUrl',
+          'contactNumber',
+          'whatsappNumber',
+          'email',
+          'address',
+          'addressLandmark',
+          'websiteUrl',
+          'instagramHandle',
+          'instagramUrl',
+          'facebookUrl',
+          'googleMapsUrl',
+          'description',
+          'updatedBy',
+          'updatedByName',
+          'updatedAtIso',
+          'updatedAt'
+        ])
+        && data.settingId is string && data.settingId == 'businessProfile' && data.settingId == settingId
+        && data.gymName is string && data.gymName.size() >= 1 && data.gymName.size() <= 80
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 140))
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 120000))
+        && data.contactNumber is string && data.contactNumber.size() >= 1 && data.contactNumber.size() <= 32
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 32))
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 400
+        && (!('addressLandmark' in data) || (data.addressLandmark is string && data.addressLandmark.size() <= 180))
+        && (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 240))
+        && (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 80))
+        && (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 240))
+        && (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 240))
+        && (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 400))
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 800
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemPreferencesDoc(data, settingId) {
+      return data.keys().hasAll([
+          'settingId',
+          'attendanceRules',
+          'qrCheckIn',
+          'expiryReminders',
+          'notifications',
+          'staffAccess',
+          'multiBranchEnabled',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'settingId',
+          'attendanceRules',
+          'qrCheckIn',
+          'expiryReminders',
+          'notifications',
+          'staffAccess',
+          'multiBranchEnabled',
+          'defaultBranchId',
+          'auditLogs',
+          'updatedBy',
+          'updatedByName',
+          'updatedAtIso',
+          'updatedAt'
+        ])
+        && data.settingId is string && data.settingId == 'systemConfig' && data.settingId == settingId
+        && data.attendanceRules is map
+        && data.qrCheckIn is map
+        && data.expiryReminders is map
+        && data.notifications is map
+        && data.staffAccess is map
+        && data.multiBranchEnabled is bool
+        && (!('defaultBranchId' in data) || (data.defaultBranchId is string && data.defaultBranchId.size() <= 128))
+        && (!('auditLogs' in data) || (data.auditLogs is list && data.auditLogs.size() <= 25))
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGymBranch(data, branchId) {
+      return data.keys().hasAll([
+          'branchId',
+          'name',
+          'address',
+          'phone',
+          'status',
+          'createdAtIso',
+          'updatedAtIso',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'branchId',
+          'name',
+          'code',
+          'address',
+          'phone',
+          'email',
+          'operatingHoursSummary',
+          'operatingHours',
+          'managerUid',
+          'managerName',
+          'status',
+          'isPrimary',
+          'createdAtIso',
+          'updatedAtIso',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.branchId is string && isValidId(data.branchId) && data.branchId == branchId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('code' in data) || (data.code is string && data.code.size() <= 32))
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 350
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 32
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('operatingHoursSummary' in data) || (data.operatingHoursSummary is string && data.operatingHoursSummary.size() <= 180))
+        && (!('operatingHours' in data) || (data.operatingHours is map))
+        && (!('managerUid' in data) || (data.managerUid is string && isValidId(data.managerUid)))
+        && (!('managerName' in data) || (data.managerName is string && data.managerName.size() <= 80))
+        && data.status in ['active', 'inactive']
+        && (!('isPrimary' in data) || data.isPrimary is bool)
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
         && data.updatedAt is timestamp;
     }
 
@@ -1446,6 +1735,7 @@ service cloud.firestore {
           'lastUpdatedByName',
           'lastUpdatedIso',
           'createdAtIso',
+          'branchId',
           'createdAt',
           'updatedAt'
         ])
@@ -1465,6 +1755,7 @@ service cloud.firestore {
         && (!('lastUpdatedByName' in data) || (data.lastUpdatedByName is string && data.lastUpdatedByName.size() <= 80))
         && data.lastUpdatedIso is string && data.lastUpdatedIso.size() >= 4 && data.lastUpdatedIso.size() <= 40
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1555,6 +1846,7 @@ service cloud.firestore {
             'profileCompleted',
             'waiverAccepted',
             'enrolledGroupIds',
+            'branchId',
             'updatedAt'
           ]))
           || (
@@ -1574,6 +1866,7 @@ service cloud.firestore {
               'profileCompleted',
               'waiverAccepted',
               'enrolledGroupIds',
+              'branchId',
               'updatedAt'
             ])
           )
@@ -1702,13 +1995,22 @@ service cloud.firestore {
         && (
           (
             isOwnerRole()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'specialty', 'qualifications', 'phone', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'active', 'specialty', 'qualifications', 'phone',
+              'photoURL', 'address', 'emergencyContactName', 'emergencyContactPhone',
+              'joiningDate', 'employmentStatus', 'responsibilities', 'weeklySchedule',
+              'primaryBranchId', 'assignedBranchIds', 'branchId', 'updatedAt'
+            ])
           )
           || (
             isManagerWith('manageStaff', false)
             && !(existing().role in ['owner', 'admin'])
             && !(incoming().role in ['owner', 'admin'])
-            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'specialty', 'qualifications', 'phone', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'active', 'specialty', 'qualifications', 'phone',
+              'photoURL', 'address', 'emergencyContactName', 'emergencyContactPhone',
+              'joiningDate', 'employmentStatus', 'responsibilities', 'weeklySchedule', 'updatedAt'
+            ])
           )
           || (
             isManagerWith('manageTrainers', true)
@@ -1826,6 +2128,7 @@ service cloud.firestore {
               'correctedBy',
               'timezone',
               'lastVerifiedOrderId',
+              'branchId',
               'updatedAt'
             ])
           )
@@ -2691,9 +2994,11 @@ service cloud.firestore {
       allow delete: if isOwnerRole() && isValidId(ticketId);
     }
 
-    // 21. Gym Settings (Owner-only Legal & Manager Permissions; Staff/Manager Policies, Crowd & Membership Lifecycle Config)
+    // 21. Gym Settings (Owner-only Legal & Manager Permissions; Staff/Manager Policies, Business Profile, System Config, Crowd & Membership Lifecycle Config)
     match /gymSettings/{settingId} {
-      allow get: if isValidId(settingId) && settingId in ['legal', 'policies', 'crowdConfig', 'managerPermissions', 'membershipConfig'];
+      allow get: if (isValidId(settingId) && settingId in ['legal', 'policies', 'businessProfile'])
+        || (isSignedIn() && isValidId(settingId) && settingId in ['crowdConfig', 'managerPermissions'])
+        || ((isOwnerRole() || isActiveStaffRole()) && isValidId(settingId) && settingId in ['systemConfig', 'membershipConfig']);
       allow list: if isActiveStaffRole();
 
       allow create, update: if isVerified()
@@ -2703,7 +3008,9 @@ service cloud.firestore {
         && (
           (isOwnerRole() && settingId == 'legal' && isValidGymLegalSettings(incoming(), settingId))
           || (isOwnerRole() && settingId == 'managerPermissions' && isValidManagerPermissionsDoc(incoming(), settingId))
+          || ((isOwnerRole() || isManagerWith('manageSettings', true)) && settingId == 'businessProfile' && isValidBusinessProfileDoc(incoming(), settingId))
           || ((isOwnerRole() || isManagerWith('manageSettings', true)) && settingId == 'policies' && isValidGymFacilityPolicies(incoming(), settingId))
+          || ((isOwnerRole() || isManagerWith('manageSettings', true)) && settingId == 'systemConfig' && isValidSystemPreferencesDoc(incoming(), settingId))
           || ((isOwnerRole() || isManagerWith('manageCrowdSettings', true)) && settingId == 'crowdConfig' && isValidCrowdConfigDoc(incoming(), settingId))
           || ((isOwnerRole() || isManagerWith('manageMemberships', true) || isManagerWith('manageSettings', true)) && settingId == 'membershipConfig' && isValidMembershipConfigDoc(incoming(), settingId))
         );
@@ -2784,6 +3091,101 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
 
       allow update, delete: if false;
+    }
+
+    // 25. Private Staff Salary Profiles (Strictly Owner or explicitly authorized salary viewers)
+    match /staffSalaries/{staffUid} {
+      allow get: if isValidId(staffUid) && (isOwnerRole() || isManagerWith('viewStaffSalary', false));
+      allow list: if isOwnerRole() || isManagerWith('viewStaffSalary', false);
+
+      allow create, update: if isVerified()
+        && isValidId(staffUid)
+        && (isOwnerRole() || isManagerWith('viewStaffSalary', false))
+        && isValidStaffSalaryProfile(incoming(), staffUid)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isOwnerRole() && isValidId(staffUid);
+    }
+
+    // 26. Immutable Confidential Staff Salary Payment History
+    match /staffSalaryPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isOwnerRole() || isManagerWith('viewStaffSalary', false));
+      allow list: if isOwnerRole() || isManagerWith('viewStaffSalary', false);
+
+      allow create: if isVerified()
+        && isValidId(paymentId)
+        && (isOwnerRole() || isManagerWith('viewStaffSalary', false))
+        && isValidStaffSalaryPayment(incoming(), paymentId)
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 27. Staff Weekly Schedule Change Requests
+    match /staffScheduleRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && (
+          isOwnerRole()
+          || isManagerWith('manageStaff', false)
+          || isManagerWith('viewStaff', true)
+          || (isActiveStaffRole() && existing().staffUid == request.auth.uid)
+        );
+      allow list: if isOwnerRole()
+        || isManagerWith('manageStaff', false)
+        || isManagerWith('viewStaff', true)
+        || (isActiveStaffRole() && existing().staffUid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(requestId)
+        && isActiveStaffRole()
+        && isValidStaffScheduleRequest(incoming(), requestId)
+        && incoming().staffUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(requestId)
+        && (
+          isOwnerRole()
+          || (isManagerWith('manageStaff', false) && !(existing().staffRole in ['owner', 'admin']))
+        )
+        && isValidStaffScheduleRequest(incoming(), requestId)
+        && incoming().requestId == existing().requestId
+        && incoming().staffUid == existing().staffUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected'];
+
+      allow delete: if isOwnerRole() && isValidId(requestId);
+    }
+
+    // 28. Gym Branch Management (Owner Managed; Public Active Read; Staff List)
+    match /branches/{branchId} {
+      allow get: if isValidId(branchId) && (isActiveStaffRole() || existing().status == 'active');
+      allow list: if isActiveStaffRole() || resource.data.status == 'active';
+
+      allow create: if isVerified()
+        && isValidId(branchId)
+        && isOwnerRole()
+        && isValidGymBranch(incoming(), branchId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(branchId)
+        && isOwnerRole()
+        && isValidGymBranch(incoming(), branchId)
+        && incoming().branchId == existing().branchId
+        && incoming().createdAtIso == existing().createdAtIso
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isVerified()
+        && isValidId(branchId)
+        && isOwnerRole()
+        && existing().isPrimary != true;
     }
   }
 }

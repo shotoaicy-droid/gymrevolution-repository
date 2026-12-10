@@ -11,6 +11,7 @@ import {
   CrowdManagementConfig,
   EnquiryRecord,
   ExpectedAttendancePlan,
+  GymBranchRecord,
   GymContentRecord,
   ManagedMembershipPlan,
   MembershipClaimRequest,
@@ -23,6 +24,7 @@ import {
   StaffPortalRole,
   StaffPortalSection,
   StaffRoleRecord,
+  SystemPreferencesConfig,
 } from '../../../types/platform';
 import { SharedSupportTicketRecord } from '../../../lib/notifications';
 
@@ -57,6 +59,7 @@ export interface MemberDirectoryRow {
   address?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
+  branchId?: string;
 }
 
 export interface MemberFormData {
@@ -128,6 +131,9 @@ export interface StaffPortalSharedProps {
   physicalMembers: PhysicalMemberRecord[];
   membershipClaims: MembershipClaimRequest[];
   crowdConfig: CrowdManagementConfig;
+  systemConfig?: SystemPreferencesConfig;
+  branches?: GymBranchRecord[];
+  activeBranchFilter?: string;
   supportTickets?: SharedSupportTicketRecord[];
   globalSearch: string;
   onNavigateSection: (section: StaffPortalSection) => void;

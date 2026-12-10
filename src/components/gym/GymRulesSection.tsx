@@ -1,11 +1,16 @@
 import React from 'react';
 import {
   Ban,
+  Building2,
+  CalendarOff,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Dumbbell,
   ExternalLink,
+  FileWarning,
   Footprints,
+  QrCode,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -89,11 +94,18 @@ export const GymRulesSection: React.FC<GymRulesSectionProps> = ({ compact = fals
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
             {OPERATING_DAY_ROWS.map((row) => {
               const isSunday = row.key === 'sunday';
+              const isOpen =
+                !policies.weeklyOperatingDays ||
+                policies.weeklyOperatingDays.includes(
+                  row.day as (typeof policies.weeklyOperatingDays)[number]
+                );
               return (
                 <div
                   key={row.key}
                   className={`rounded-xl p-4 flex flex-col justify-between border transition-colors ${
-                    isSunday
+                    !isOpen
+                      ? 'border-[#3A1E20] bg-[#120A0B]'
+                      : isSunday
                       ? 'border-[#DC2626]/70 bg-[#180A0B]'
                       : 'border-[#242424] bg-[#0B0B0B]'
                   }`}
@@ -107,12 +119,47 @@ export const GymRulesSection: React.FC<GymRulesSectionProps> = ({ compact = fals
                     </p>
                   </div>
                   <p className="mt-3 pt-3 border-t border-[#1E1E1E] text-xs font-semibold text-[#E5E5E5] tabular-nums">
-                    {policies.operatingHours[row.key]}
+                    {isOpen ? policies.operatingHours[row.key] : 'Closed'}
                   </p>
                 </div>
               );
             })}
           </div>
+
+          {((policies.specialHours && policies.specialHours.length > 0) ||
+            (policies.holidayClosures && policies.holidayClosures.length > 0)) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              {policies.specialHours?.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-[#2C2C2C] bg-[#0B0B0B] px-4 py-3 text-xs"
+                >
+                  <p className="font-bold uppercase tracking-wider text-[#FACC15]">
+                    Special Hours · {item.label}
+                  </p>
+                  <p className="mt-1 text-white font-semibold">
+                    {item.dateOrRange}: {item.hours}
+                  </p>
+                  {item.note && <p className="mt-0.5 text-[#8E8E8E]">{item.note}</p>}
+                </div>
+              ))}
+              {policies.holidayClosures?.map((holiday) => (
+                <div
+                  key={holiday.id}
+                  className="flex items-start gap-2.5 rounded-xl border border-[#7F1D1D]/60 bg-[#1A0B0D] px-4 py-3 text-xs"
+                >
+                  <CalendarOff className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold uppercase tracking-wider text-[#FCA5A5]">
+                      Holiday Closure · {holiday.dateIso}
+                    </p>
+                    <p className="mt-0.5 text-white font-semibold">{holiday.title}</p>
+                    {holiday.note && <p className="mt-0.5 text-[#D4D4D8]">{holiday.note}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 2. Membership Requirement + 3. Ladies-Only Timing + 4. Client App Tracking */}
@@ -246,6 +293,57 @@ export const GymRulesSection: React.FC<GymRulesSectionProps> = ({ compact = fals
             </div>
           ))}
         </div>
+        {(policies.cancellationPolicy ||
+          policies.attendanceRulesText ||
+          policies.memberInstructions ||
+          policies.generalFacilityInfo) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-[#202020]">
+            {policies.cancellationPolicy && (
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#EF3340]">
+                  <FileWarning className="h-4 w-4" />
+                  <span>Cancellation &amp; Freeze Policy</span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
+                  {policies.cancellationPolicy}
+                </p>
+              </div>
+            )}
+            {policies.attendanceRulesText && (
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#EF3340]">
+                  <QrCode className="h-4 w-4" />
+                  <span>Attendance &amp; Check-In Rules</span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
+                  {policies.attendanceRulesText}
+                </p>
+              </div>
+            )}
+            {policies.memberInstructions && (
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#EF3340]">
+                  <ClipboardList className="h-4 w-4" />
+                  <span>Member Instructions</span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
+                  {policies.memberInstructions}
+                </p>
+              </div>
+            )}
+            {policies.generalFacilityInfo && (
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#EF3340]">
+                  <Building2 className="h-4 w-4" />
+                  <span>General Facility Information</span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
+                  {policies.generalFacilityInfo}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

@@ -19,6 +19,8 @@ export interface VerifiedActorContext {
   emailVerified: boolean;
   role: ServerActorRole;
   authSource: 'firebase_id_token' | 'session_context';
+  primaryBranchId?: string;
+  assignedBranchIds?: string[];
 }
 
 interface CertCache {
@@ -27,18 +29,53 @@ interface CertCache {
 }
 
 let certCache: CertCache | null = null;
-const staffRoleRegistry = new Map<string, { role: ServerActorRole; active: boolean; email?: string }>();
+let multiBranchModeEnabled = false;
+const staffRoleRegistry = new Map<
+  string,
+  {
+    role: ServerActorRole;
+    active: boolean;
+    email?: string;
+    primaryBranchId?: string;
+    assignedBranchIds?: string[];
+  }
+>();
+
+export function setMultiBranchModeEnabled(enabled: boolean): void {
+  multiBranchModeEnabled = Boolean(enabled);
+}
+
+export function isMultiBranchModeEnabled(): boolean {
+  return multiBranchModeEnabled;
+}
 
 export function syncStaffRolesRegistry(
-  roles: Array<{ uid: string; role: string; active: boolean; email?: string }>
+  roles: Array<{
+    uid: string;
+    role: string;
+    active: boolean;
+    email?: string;
+    primaryBranchId?: string;
+    assignedBranchIds?: string[];
+  }>
 ): void {
   for (const r of roles) {
     if (!r || !r.uid) continue;
     const normalized = normalizeRole(r.role);
+    const cleanedAssigned = Array.isArray(r.assignedBranchIds)
+      ? r.assignedBranchIds
+          .filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
+          .map((b) => b.trim())
+      : undefined;
     staffRoleRegistry.set(r.uid, {
       role: normalized,
       active: Boolean(r.active),
       email: r.email?.toLowerCase(),
+      primaryBranchId:
+        typeof r.primaryBranchId === 'string' && r.primaryBranchId.trim()
+          ? r.primaryBranchId.trim()
+          : undefined,
+      assignedBranchIds: cleanedAssigned && cleanedAssigned.length > 0 ? cleanedAssigned : undefined,
     });
   }
 }
@@ -159,16 +196,25 @@ export async function resolveRequestActor(
     try {
       const verified = await verifyFirebaseIdToken(token);
       let resolvedRole: ServerActorRole = 'member';
+      let resolvedPrimaryBranchId: string | undefined;
+      let resolvedAssignedBranchIds: string[] | undefined;
+
       if (verified.email === OWNER_EMAIL && verified.emailVerified) {
         resolvedRole = 'owner';
       } else if (staffRoleRegistry.has(verified.uid)) {
         const reg = staffRoleRegistry.get(verified.uid)!;
-        if (reg.active) resolvedRole = reg.role;
+        if (reg.active) {
+          resolvedRole = reg.role;
+          resolvedPrimaryBranchId = reg.primaryBranchId;
+          resolvedAssignedBranchIds = reg.assignedBranchIds;
+        }
       } else if (fallback?.actorRole) {
         // When Firestore staffRoles hasn't synced to Express yet during boot, only accept explicit staff role if verified email matches known staff
         for (const reg of staffRoleRegistry.values()) {
           if (reg.active && reg.email && verified.email && reg.email === verified.email && verified.emailVerified) {
             resolvedRole = reg.role;
+            resolvedPrimaryBranchId = reg.primaryBranchId;
+            resolvedAssignedBranchIds = reg.assignedBranchIds;
             break;
           }
         }
@@ -181,6 +227,8 @@ export async function resolveRequestActor(
           emailVerified: verified.emailVerified,
           role: resolvedRole,
           authSource: 'firebase_id_token',
+          primaryBranchId: resolvedPrimaryBranchId,
+          assignedBranchIds: resolvedAssignedBranchIds,
         },
       };
     } catch (err: any) {
@@ -222,10 +270,33 @@ export async function resolveRequestActor(
       emailVerified: true,
       role,
       authSource: 'session_context',
+      primaryBranchId: reg?.primaryBranchId,
+      assignedBranchIds: reg?.assignedBranchIds,
     },
   };
 }
 
 export function isStaffRole(role: ServerActorRole, allowed: ServerActorRole[] = ['owner', 'manager', 'receptionist', 'trainer']): boolean {
   return allowed.includes(role);
+}
+
+export function canActorAccessBranch(
+  actor: Pick<VerifiedActorContext, 'role' | 'primaryBranchId' | 'assignedBranchIds'>,
+  recordBranchId?: string | null
+): boolean {
+  if (actor.role === 'owner') return true;
+  if (!multiBranchModeEnabled) return true;
+  if (!recordBranchId || !recordBranchId.trim()) return true;
+  const target = recordBranchId.trim();
+  const allowed = new Set<string>();
+  if (actor.primaryBranchId) allowed.add(actor.primaryBranchId);
+  if (Array.isArray(actor.assignedBranchIds)) {
+    for (const id of actor.assignedBranchIds) {
+      if (typeof id === 'string' && id.trim()) allowed.add(id.trim());
+    }
+  }
+  if (allowed.size === 0) {
+    return target === 'branch_main';
+  }
+  return allowed.has(target);
 }

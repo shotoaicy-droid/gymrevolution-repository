@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Mail, MapPin, Phone } from 'lucide-react';
+import { CalendarOff, CheckCircle2, Clock, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { PageHero } from '../../../components/layout/PageHero';
-import { SampleNotice } from '../../../components/ui/SampleNotice';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
-import { SITE_CONFIG } from '../../../data/siteConfig';
+import { OPERATING_DAY_ROWS } from '../../../data/gymPolicies';
+import { buildPhoneHref } from '../../../lib/businessSettingsUtils';
 import { db } from '../../../lib/firebase';
 
 type FormMode = 'inquiry' | 'trial';
@@ -23,7 +23,7 @@ const PUBLIC_INTEREST_OPTIONS = [
 
 export const ContactPage: React.FC = () => {
   const { profile } = useAuth();
-  const { policies } = useGymPolicies();
+  const { policies, businessProfile } = useGymPolicies();
   const [formMode, setFormMode] = useState<FormMode>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('type') === 'trial' ? 'trial' : 'inquiry';
@@ -116,29 +116,31 @@ export const ContactPage: React.FC = () => {
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SampleNotice
-            title="Club Location Placeholders"
-            message="Static street address and phone lines below are placeholders pending final confirmation. Your inquiry or trial submission on the right logs directly to the GYM REVOLUTION front desk."
-            className="mb-10"
-          />
-
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            {/* Left Column: Contact Info, Hours & Map Placeholder */}
+            {/* Left Column: Live Business Contact Info, Operating Hours & Special Closures */}
             <div className="lg:col-span-5 space-y-6">
               <div className="rounded-xl border border-[#303030] bg-[#171717] p-6 space-y-5">
-                <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
-                  Club Contact Details
-                </h2>
+                <div>
+                  <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
+                    {businessProfile.gymName}
+                  </h2>
+                  {businessProfile.tagline && (
+                    <p className="mt-1 text-xs text-[#8E8E8E]">{businessProfile.tagline}</p>
+                  )}
+                </div>
 
                 <div className="flex items-start gap-3.5">
                   <MapPin className="w-5 h-5 text-[#E32636] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#B8B8B8]">
-                      {SITE_CONFIG.contact.addressLabel}
+                      Facility Address
                     </p>
-                    <p className="mt-1 text-sm text-[#FFFFFF]">
-                      {SITE_CONFIG.contact.addressValue}
-                    </p>
+                    <p className="mt-1 text-sm text-[#FFFFFF]">{businessProfile.address}</p>
+                    {businessProfile.addressLandmark && (
+                      <p className="mt-1 text-xs text-[#8E8E8E]">
+                        {businessProfile.addressLandmark}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -148,9 +150,12 @@ export const ContactPage: React.FC = () => {
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#B8B8B8]">
                       Phone
                     </p>
-                    <p className="mt-1 text-sm text-[#FFFFFF]">
-                      {SITE_CONFIG.contact.phoneValue}
-                    </p>
+                    <a
+                      href={buildPhoneHref(businessProfile.contactNumber)}
+                      className="mt-1 block text-sm text-[#FFFFFF] hover:text-[#E32636] transition-colors"
+                    >
+                      {businessProfile.contactNumber}
+                    </a>
                   </div>
                 </div>
 
@@ -160,40 +165,105 @@ export const ContactPage: React.FC = () => {
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#B8B8B8]">
                       Email
                     </p>
-                    <p className="mt-1 text-sm text-[#FFFFFF]">
-                      {SITE_CONFIG.contact.emailValue}
+                    <p className="mt-1 text-sm text-[#FFFFFF] break-all">
+                      {businessProfile.email}
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#303030] bg-[#171717] p-6">
-                <div className="flex items-center gap-2 mb-4">
+              <div className="rounded-xl border border-[#303030] bg-[#171717] p-6 space-y-4">
+                <div className="flex items-center gap-2">
                   <Clock className="w-5 h-5 text-[#E32636]" aria-hidden="true" />
                   <h2 className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
                     Facility Operating Hours
                   </h2>
                 </div>
-                <ul className="space-y-3 text-sm">
-                  <li className="flex items-center justify-between gap-4 border-b border-[#303030] pb-2.5">
-                    <span className="text-[#FFFFFF] font-medium">Monday – Saturday</span>
-                    <span className="text-xs text-[#E5E5E5] tabular-nums">{policies.operatingHours.monday}</span>
-                  </li>
-                  <li className="flex items-center justify-between gap-4">
-                    <span className="text-[#FFFFFF] font-medium">Sunday</span>
-                    <span className="text-xs text-[#E32636] font-semibold tabular-nums">{policies.operatingHours.sunday}</span>
-                  </li>
+                <ul className="space-y-2.5 text-sm">
+                  {OPERATING_DAY_ROWS.map((row) => {
+                    const isOpen =
+                      !policies.weeklyOperatingDays ||
+                      policies.weeklyOperatingDays.includes(
+                        row.day as (typeof policies.weeklyOperatingDays)[number]
+                      );
+                    return (
+                      <li
+                        key={row.key}
+                        className="flex items-center justify-between gap-4 border-b border-[#262626] pb-2 last:border-b-0 last:pb-0"
+                      >
+                        <span className="text-[#FFFFFF] font-medium">{row.day}</span>
+                        <span
+                          className={`text-xs font-semibold tabular-nums ${
+                            !isOpen
+                              ? 'text-[#F87171]'
+                              : row.key === 'sunday'
+                              ? 'text-[#E32636]'
+                              : 'text-[#E5E5E5]'
+                          }`}
+                        >
+                          {isOpen ? policies.operatingHours[row.key] : 'Closed'}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
+
+                {((policies.specialHours && policies.specialHours.length > 0) ||
+                  (policies.holidayClosures && policies.holidayClosures.length > 0)) && (
+                  <div className="pt-3 border-t border-[#262626] space-y-2.5">
+                    {policies.specialHours?.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="rounded-lg border border-[#303030] bg-[#0B0B0B] px-3 py-2 text-xs"
+                      >
+                        <p className="font-semibold text-white">
+                          {entry.label} · {entry.hours}
+                        </p>
+                        <p className="text-[11px] text-[#8E8E8E]">
+                          {entry.dateOrRange}
+                          {entry.note ? ` — ${entry.note}` : ''}
+                        </p>
+                      </div>
+                    ))}
+                    {policies.holidayClosures?.map((holiday) => (
+                      <div
+                        key={holiday.id}
+                        className="flex items-start gap-2 rounded-lg border border-[#7F1D1D]/50 bg-[#1B0A0C] px-3 py-2 text-xs"
+                      >
+                        <CalendarOff className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-semibold text-white">
+                            Holiday Closure: {holiday.title} ({holiday.dateIso})
+                          </p>
+                          {holiday.note && (
+                            <p className="text-[11px] text-[#FCA5A5]">{holiday.note}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="rounded-xl border border-[#303030] bg-[#171717] p-6">
-                <h2 className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
-                  Location Map Slot
-                </h2>
-                <p className="mt-2 text-sm text-[#B8B8B8] leading-relaxed">
-                  {SITE_CONFIG.contact.mapStatusNote}
-                </p>
-              </div>
+              {businessProfile.googleMapsUrl && (
+                <div className="rounded-xl border border-[#303030] bg-[#171717] p-6 space-y-3">
+                  <h2 className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+                    Directions &amp; Visit Info
+                  </h2>
+                  <p className="text-xs text-[#B8B8B8] leading-relaxed">
+                    {businessProfile.description}
+                  </p>
+                  <a
+                    href={businessProfile.googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#E11D2E] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] transition-colors"
+                  >
+                    <span>Open Google Maps Directions</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* Right Column: Interactive Inquiry / Trial Request Form */}

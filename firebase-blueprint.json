@@ -71,6 +71,11 @@
           "type": "array",
           "description": "Class/batch tokens derived from active member class bookings for server-enforced group content filtering."
         },
+        "branchId": {
+          "type": "string",
+          "description": "Optional assigned club branch ID for member scoping in multi-branch setups.",
+          "maxLength": 128
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -143,6 +148,17 @@
         "specialty": { "type": "string", "maxLength": 120 },
         "qualifications": { "type": "string", "maxLength": 240 },
         "phone": { "type": "string", "maxLength": 24 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "address": { "type": "string", "maxLength": 300 },
+        "emergencyContactName": { "type": "string", "maxLength": 80 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 24 },
+        "joiningDate": { "type": "string", "maxLength": 32 },
+        "employmentStatus": { "type": "string", "enum": ["active", "on_leave", "inactive"] },
+        "responsibilities": { "type": "string", "maxLength": 400 },
+        "weeklySchedule": { "type": "object" },
+        "primaryBranchId": { "type": "string", "maxLength": 128 },
+        "assignedBranchIds": { "type": "array" },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -192,6 +208,7 @@
         "correctedBy": { "type": "string", "maxLength": 128 },
         "timezone": { "type": "string", "maxLength": 64 },
         "lastVerifiedOrderId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -228,6 +245,7 @@
         "refundedAtIso": { "type": "string", "maxLength": 40 },
         "refundReason": { "type": "string", "maxLength": 240 },
         "notes": { "type": "string", "maxLength": 240 },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAtIso": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -262,6 +280,7 @@
         "reason": { "type": "string", "maxLength": 240 },
         "notes": { "type": "string", "maxLength": 240 },
         "signatureVerified": { "type": "boolean" },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAtIso": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -342,6 +361,7 @@
         "correctedBy": { "type": "string", "maxLength": 128 },
         "correctionReason": { "type": "string", "maxLength": 240 },
         "notes": { "type": "string", "maxLength": 240 },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAtIso": { "type": "string", "maxLength": 40 },
         "updatedAtIso": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -426,6 +446,7 @@
         "notes": { "type": "string", "maxLength": 240 },
         "verifiedMethod": { "type": "string", "enum": ["staff_qr_scan", "manual_terminal"] },
         "terminalLocation": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -533,6 +554,7 @@
         "status": { "type": "string", "enum": ["active", "cancelled"] },
         "description": { "type": "string", "maxLength": 600 },
         "isSample": { "type": "boolean" },
+        "branchId": { "type": "string", "maxLength": 128 },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -561,6 +583,7 @@
         "convertedMemberUid": { "type": "string", "maxLength": 128 },
         "convertedMemberName": { "type": "string", "maxLength": 80 },
         "convertedAtIso": { "type": "string", "maxLength": 40 },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -770,6 +793,7 @@
         "lastUpdatedByName": { "type": "string", "maxLength": 80 },
         "lastUpdatedIso": { "type": "string", "minLength": 4, "maxLength": 40 },
         "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "branchId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -795,6 +819,139 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["movementId", "itemId", "itemName", "delta", "previousQuantity", "newQuantity", "movementType", "reason", "recordedByUid", "recordedByName", "recordedByRole", "timestampIso", "createdAt"]
+    },
+    "StaffSalaryProfileRecord": {
+      "title": "StaffSalaryProfileRecord",
+      "description": "Private compensation structure strictly isolated from non-authorized roles.",
+      "type": "object",
+      "properties": {
+        "staffUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salaryAmountInr": { "type": "number" },
+        "paymentFrequency": { "type": "string", "enum": ["monthly", "weekly", "biweekly", "per_session"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffUid", "salaryAmountInr", "paymentFrequency", "updatedByUid", "updatedAtIso", "updatedAt"]
+    },
+    "StaffSalaryPaymentRecord": {
+      "title": "StaffSalaryPaymentRecord",
+      "description": "Immutable private staff salary payout history.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amountInr": { "type": "number" },
+        "paymentDateIso": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "paymentFrequency": { "type": "string", "enum": ["monthly", "weekly", "biweekly", "per_session"] },
+        "paymentMethod": { "type": "string", "enum": ["bank_transfer", "upi", "cash", "card", "cheque"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "staffUid", "staffName", "amountInr", "paymentDateIso", "paymentFrequency", "paymentMethod", "recordedByUid", "recordedByName", "createdAtIso", "createdAt"]
+    },
+    "StaffScheduleChangeRequest": {
+      "title": "StaffScheduleChangeRequest",
+      "description": "Staff-submitted working schedule change requests reviewed by Owner or authorized Manager.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "staffRole": { "type": "string", "enum": ["owner", "manager", "receptionist", "trainer"] },
+        "requestedDays": { "type": "array" },
+        "requestedStartTime": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "requestedEndTime": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 80 },
+        "reviewNotes": { "type": "string", "maxLength": 300 },
+        "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "staffUid", "staffName", "staffRole", "requestedDays", "requestedStartTime", "requestedEndTime", "reason", "status", "createdAtIso", "updatedAtIso", "createdAt", "updatedAt"]
+    },
+    "BusinessProfileSettings": {
+      "title": "BusinessProfileSettings",
+      "description": "Gym business branding, identity, contact information, social links, and directions.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["businessProfile"] },
+        "gymName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "logoUrl": { "type": "string", "maxLength": 120000 },
+        "contactNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "addressLandmark": { "type": "string", "maxLength": 180 },
+        "websiteUrl": { "type": "string", "maxLength": 240 },
+        "instagramHandle": { "type": "string", "maxLength": 80 },
+        "instagramUrl": { "type": "string", "maxLength": 240 },
+        "facebookUrl": { "type": "string", "maxLength": 240 },
+        "googleMapsUrl": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "gymName", "contactNumber", "email", "address", "description", "updatedBy", "updatedAt"]
+    },
+    "SystemPreferencesConfig": {
+      "title": "SystemPreferencesConfig",
+      "description": "System-wide preferences for attendance, QR check-ins, reminders, alerts, staff access, multi-branch mode, and audit logs.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["systemConfig"] },
+        "attendanceRules": { "type": "object" },
+        "qrCheckIn": { "type": "object" },
+        "expiryReminders": { "type": "object" },
+        "notifications": { "type": "object" },
+        "staffAccess": { "type": "object" },
+        "multiBranchEnabled": { "type": "boolean" },
+        "defaultBranchId": { "type": "string", "maxLength": 128 },
+        "auditLogs": { "type": "array" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "attendanceRules", "qrCheckIn", "expiryReminders", "notifications", "staffAccess", "multiBranchEnabled", "updatedBy", "updatedAt"]
+    },
+    "GymBranchRecord": {
+      "title": "GymBranchRecord",
+      "description": "Gym branch directory entry including contact details, operating hours, manager assignment, and primary flag.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 350 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "operatingHoursSummary": { "type": "string", "maxLength": 180 },
+        "operatingHours": { "type": "object" },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "isPrimary": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["branchId", "name", "address", "phone", "status", "createdAtIso", "updatedAtIso", "updatedAt"]
     }
   },
   "firestore": {
@@ -908,7 +1065,11 @@
     },
     "/gymSettings/{settingId}": {
       "schema": { "$ref": "#/entities/GymSettingsDoc" },
-      "description": "Owner/staff settings: legal, policies, managerPermissions, crowdConfig, and membershipConfig."
+      "description": "Owner/staff settings: businessProfile, policies, systemConfig, legal, managerPermissions, crowdConfig, and membershipConfig."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/GymBranchRecord" },
+      "description": "Gym branch directory entries managed by the Owner with location details, operating hours, manager assignment, and primary flag."
     },
     "/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/ExpenseRecord" },
@@ -921,6 +1082,18 @@
     "/inventoryMovements/{movementId}": {
       "schema": { "$ref": "#/entities/InventoryMovementRecord" },
       "description": "Immutable stock movement audit history."
+    },
+    "/staffSalaries/{staffUid}": {
+      "schema": { "$ref": "#/entities/StaffSalaryProfileRecord" },
+      "description": "Private staff compensation profile strictly restricted to Owner and authorized salary viewers."
+    },
+    "/staffSalaryPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/StaffSalaryPaymentRecord" },
+      "description": "Immutable confidential staff salary payment ledger."
+    },
+    "/staffScheduleRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/StaffScheduleChangeRequest" },
+      "description": "Staff schedule change requests reviewed by Owner or authorized Manager."
     }
   }
 }

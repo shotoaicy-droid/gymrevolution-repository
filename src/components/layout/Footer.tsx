@@ -1,12 +1,16 @@
 import React from 'react';
-import { Facebook, Instagram, Mail, MapPin, Phone } from 'lucide-react';
+import { Clock, Facebook, Instagram, Mail, MapPin, Phone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { RouteLink } from '../../context/RouterContext';
 import { SITE_CONFIG } from '../../data/siteConfig';
+import { buildPhoneHref, formatOperatingHoursCompact } from '../../lib/businessSettingsUtils';
 
 export const Footer: React.FC = () => {
   const { user, role } = useAuth();
+  const { businessProfile, policies } = useGymPolicies();
   const isMemberUser = Boolean(user && role === 'member');
+  const compactHours = formatOperatingHoursCompact(policies);
 
   return (
     <footer className="border-t border-[#303030] bg-[#090909]">
@@ -17,32 +21,41 @@ export const Footer: React.FC = () => {
             to={isMemberUser ? '/member' : '/'}
             className="inline-flex items-center gap-2.5 font-display text-2xl font-bold tracking-wider text-[#FFFFFF] uppercase"
           >
-            <span>
-              GYM <span className="text-[#E32636]">REVOLUTION</span>
-            </span>
+            {businessProfile.logoUrl && (
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Logo`}
+                className="h-7 w-auto object-contain"
+              />
+            )}
+            <span>{businessProfile.gymName}</span>
           </RouteLink>
           <p className="mt-4 text-sm text-[#B8B8B8] leading-relaxed max-w-sm">
-            {SITE_CONFIG.footerTagline}
+            {businessProfile.description || SITE_CONFIG.footerTagline}
           </p>
           <div className="mt-6 flex items-center gap-3">
-            <a
-              href="https://instagram.com/gymrevolution23"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Follow Gym Revolution on Instagram"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#303030] bg-[#171717] text-[#FFFFFF] hover:border-[#E32636] hover:text-[#E32636] transition-colors"
-            >
-              <Instagram className="w-4 h-4" aria-hidden="true" />
-            </a>
-            <a
-              href="https://www.facebook.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Follow Gym Revolution on Facebook"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#303030] bg-[#171717] text-[#FFFFFF] hover:border-[#E32636] hover:text-[#E32636] transition-colors"
-            >
-              <Facebook className="w-4 h-4" aria-hidden="true" />
-            </a>
+            {businessProfile.instagramUrl && (
+              <a
+                href={businessProfile.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Follow ${businessProfile.gymName} on Instagram`}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#303030] bg-[#171717] text-[#FFFFFF] hover:border-[#E32636] hover:text-[#E32636] transition-colors"
+              >
+                <Instagram className="w-4 h-4" aria-hidden="true" />
+              </a>
+            )}
+            {businessProfile.facebookUrl && (
+              <a
+                href={businessProfile.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Follow ${businessProfile.gymName} on Facebook`}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#303030] bg-[#171717] text-[#FFFFFF] hover:border-[#E32636] hover:text-[#E32636] transition-colors"
+              >
+                <Facebook className="w-4 h-4" aria-hidden="true" />
+              </a>
+            )}
           </div>
         </div>
 
@@ -177,20 +190,29 @@ export const Footer: React.FC = () => {
         {/* Contact Info */}
         <div className="lg:col-span-4">
           <h3 className="font-display text-sm font-semibold tracking-wider text-[#FFFFFF] uppercase mb-4">
-            Ahmedabad Club Contact
+            Club Contact &amp; Hours
           </h3>
-          <ul className="space-y-3.5 text-sm text-[#B8B8B8]">
+          <ul className="space-y-3 text-sm text-[#B8B8B8]">
             <li className="flex items-start gap-2.5">
               <MapPin className="w-4 h-4 text-[#E32636] shrink-0 mt-0.5" aria-hidden="true" />
-              <span>Nana Chiloda, Ahmedabad, Gujarat</span>
+              <span>{businessProfile.address}</span>
             </li>
             <li className="flex items-start gap-2.5">
               <Phone className="w-4 h-4 text-[#E32636] shrink-0 mt-0.5" aria-hidden="true" />
-              <span>+91 97272 52239</span>
+              <a
+                href={buildPhoneHref(businessProfile.contactNumber)}
+                className="hover:text-white transition-colors"
+              >
+                {businessProfile.contactNumber}
+              </a>
             </li>
             <li className="flex items-start gap-2.5">
               <Mail className="w-4 h-4 text-[#E32636] shrink-0 mt-0.5" aria-hidden="true" />
-              <span className="break-all">{SITE_CONFIG.contact.emailValue}</span>
+              <span className="break-all">{businessProfile.email}</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Clock className="w-4 h-4 text-[#E32636] shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="text-xs text-[#D4D4D8]">{compactHours}</span>
             </li>
           </ul>
         </div>
@@ -198,8 +220,8 @@ export const Footer: React.FC = () => {
 
       <div className="border-t border-[#303030] py-6">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#B8B8B8]">
-          <p>&copy; {new Date().getFullYear()} {SITE_CONFIG.brandName}. All rights reserved.</p>
-          <p>{SITE_CONFIG.proposalSubtitle}</p>
+          <p>&copy; {new Date().getFullYear()} {businessProfile.gymName}. All rights reserved.</p>
+          <p>{businessProfile.tagline || SITE_CONFIG.proposalSubtitle}</p>
         </div>
       </div>
     </footer>

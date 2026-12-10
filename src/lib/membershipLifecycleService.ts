@@ -355,8 +355,18 @@ export async function syncMembershipsWithServer(
 }
 
 export async function syncStaffRolesWithServer(
-  roles: Array<{ uid: string; role: string; active: boolean; email?: string }>,
-  options?: { managerManualAttendanceCorrection?: boolean }
+  roles: Array<{
+    uid: string;
+    role: string;
+    active: boolean;
+    email?: string;
+    primaryBranchId?: string;
+    assignedBranchIds?: string[];
+  }>,
+  options?: {
+    managerManualAttendanceCorrection?: boolean;
+    multiBranchEnabled?: boolean;
+  }
 ): Promise<void> {
   await fetchWithTimeout('/api/auth/sync-staff-roles', {
     method: 'POST',
@@ -364,6 +374,9 @@ export async function syncStaffRolesWithServer(
       roles,
       ...(typeof options?.managerManualAttendanceCorrection === 'boolean'
         ? { managerManualAttendanceCorrection: options.managerManualAttendanceCorrection }
+        : {}),
+      ...(typeof options?.multiBranchEnabled === 'boolean'
+        ? { multiBranchEnabled: options.multiBranchEnabled }
         : {}),
     }),
     timeoutMs: 6000,
@@ -426,6 +439,7 @@ export async function adjustMemberMembershipApi(input: {
   startDateIso?: string;
   expiryDateIso?: string;
   extendDays?: number;
+  branchId?: string;
 }): Promise<{ success: boolean; membership?: Record<string, any>; error?: string }> {
   const res = await fetchWithTimeout<any>('/api/memberships/staff/adjust', {
     method: 'POST',
@@ -538,6 +552,7 @@ export async function performMemberCheckInApi(input: {
   fallbackStatus?: MembershipLifecycleStatus;
   fallbackExpiryDateIso?: string;
   fallbackPlanId?: string;
+  branchId?: string;
 }): Promise<{
   success: boolean;
   allowed: boolean;
@@ -629,6 +644,7 @@ export async function correctAttendanceRecordApi(input: {
   actorUid: string;
   actorName?: string;
   actorRole: string;
+  branchId?: string;
 }): Promise<{
   success: boolean;
   record?: AttendanceRecord;

@@ -3,20 +3,40 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
+  Building2,
   CheckCircle2,
+  Clock,
   FileText,
+  GitBranch,
+  Globe,
+  History,
+  ImagePlus,
+  Mail,
+  MapPin,
+  Phone,
   Plus,
+  QrCode,
   RotateCcw,
   Settings,
   Shield,
   ShieldCheck,
+  Sliders,
   Users,
 } from 'lucide-react';
 import { GymPoliciesEditor } from '../../../../components/admin/GymPoliciesEditor';
+import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { DEFAULT_GYM_LEGAL_CONTENT } from '../../../../data/legalDocuments';
+import {
+  BRANCH_MIGRATION_CONSIDERATIONS,
+  DEFAULT_BUSINESS_PROFILE,
+  DEFAULT_PRIMARY_BRANCH,
+  DEFAULT_SYSTEM_PREFERENCES,
+  computeLegacyUnassignedSummary,
+} from '../../../../lib/businessSettingsUtils';
 import {
   DEFAULT_CROWD_CONFIG,
   DEFAULT_MANAGER_PERMISSIONS,
@@ -25,14 +45,20 @@ import {
   PERMISSION_TOGGLE_DEFINITIONS,
 } from '../../../../lib/permissions';
 import {
+  BusinessProfileSettings,
   CrowdManagementConfig,
+  GymBranchRecord,
+  SettingsAuditEntry,
   StaffPermissionSet,
   StaffRoleRecord,
+  SystemPreferencesConfig,
 } from '../../../../types/platform';
 import { StaffPortalSharedProps } from '../../types/staffPortal';
 
-interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps {
+export interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps {
   managerPermissionsConfig: StaffPermissionSet;
+  systemConfigData: SystemPreferencesConfig;
+  branchesList: GymBranchRecord[];
   legalDocData: {
     documentVersion: string;
     gymRulesText: string;
@@ -40,13 +66,22 @@ interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps {
     healthDeclarationText: string;
   };
   onSaveManagerPermissions: (next: StaffPermissionSet) => Promise<void>;
-  onSaveCrowdSettings: (next: Omit<CrowdManagementConfig, 'settingId' | 'updatedBy'>) => Promise<void>;
-  onCreateInvitation: (fullName: string, email: string, role: 'manager' | 'receptionist' | 'trainer') => Promise<void>;
+  onSaveCrowdSettings: (
+    next: Omit<CrowdManagementConfig, 'settingId' | 'updatedBy'>
+  ) => Promise<void>;
+  onCreateInvitation: (
+    fullName: string,
+    email: string,
+    role: 'manager' | 'receptionist' | 'trainer'
+  ) => Promise<void>;
   onRevokeInvitation: (inviteId: string) => Promise<void>;
   onUpdateStaffRoleAccount: (
     row: StaffRoleRecord,
     updates: Partial<
-      Pick<StaffRoleRecord, 'role' | 'active' | 'displayName' | 'specialty' | 'qualifications' | 'phone'>
+      Pick<
+        StaffRoleRecord,
+        'role' | 'active' | 'displayName' | 'specialty' | 'qualifications' | 'phone'
+      >
     >
   ) => Promise<void>;
   onSaveLegalSettings: (payload: {
@@ -55,15 +90,80 @@ interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps {
     liabilityWaiverText: string;
     healthDeclarationText: string;
   }) => Promise<void>;
+  onSaveSystemConfig: (
+    next: SystemPreferencesConfig,
+    auditSummary?: string,
+    auditSection?: SettingsAuditEntry['section']
+  ) => Promise<void>;
+  onSaveLifecycleConfig: (input: {
+    timezone: string;
+    expiringSoonDays: number;
+    reminderIntervalsDays: number[];
+  }) => Promise<void>;
+  onSaveBranch: (
+    branch: Partial<GymBranchRecord> & {
+      name: string;
+      address: string;
+      phone: string;
+    }
+  ) => Promise<void>;
+  onToggleBranchStatus: (branch: GymBranchRecord) => Promise<void>;
+  onAssignBranchManager: (branchId: string, managerUid: string) => Promise<void>;
+  onRecordSettingsAudit: (
+    section: SettingsAuditEntry['section'],
+    summary: string
+  ) => Promise<void>;
+}
+
+type SettingsTabKey = 'profile' | 'hours' | 'policies' | 'system' | 'branches';
+
+async function convertLogoFileToCompactDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/png');
+        resolve(
+          dataUrl.length <= 100000 ? dataUrl : canvas.toDataURL('image/jpeg', 0.82)
+        );
+      };
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionProps> = ({
   staffRole,
   staffPermissions,
+  currentStaffUid,
+  currentStaffName,
+  members,
+  orders,
+  attendanceRecords,
+  scheduleSessions,
   staffRoles,
   invitations,
   crowdConfig,
   managerPermissionsConfig,
+  systemConfigData,
+  branchesList,
   legalDocData,
   onSaveManagerPermissions,
   onSaveCrowdSettings,
@@ -71,50 +171,96 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   onRevokeInvitation,
   onUpdateStaffRoleAccount,
   onSaveLegalSettings,
+  onSaveSystemConfig,
+  onSaveLifecycleConfig,
+  onSaveBranch,
+  onToggleBranchStatus,
+  onAssignBranchManager,
+  onRecordSettingsAudit,
+  onNavigateSection,
+  onSetStatus,
+  onSetError,
 }) => {
   const isOwner = staffRole === 'owner';
+  const { businessProfile, isProfileLiveFromFirestore, saveBusinessProfile } = useGymPolicies();
 
-  const [tab, setTab] = useState<'team' | 'permissions' | 'crowd' | 'policies' | 'legal'>(
-    staffPermissions.manageStaff
-      ? 'team'
-      : isOwner
-      ? 'permissions'
-      : staffPermissions.manageCrowdSettings
-      ? 'crowd'
-      : 'policies'
+  const canManageBusinessAndPolicies = isOwner || staffPermissions.manageSettings;
+  const canManageSystem =
+    isOwner ||
+    staffPermissions.manageSettings ||
+    staffPermissions.manageCrowdSettings ||
+    staffPermissions.manageStaff;
+
+  const [tab, setTab] = useState<SettingsTabKey>(
+    canManageBusinessAndPolicies ? 'profile' : canManageSystem ? 'system' : 'branches'
   );
 
-  // Keep active settings tab valid whenever role or Owner-configured manager permissions change
   useEffect(() => {
-    const allowed: ('team' | 'permissions' | 'crowd' | 'policies' | 'legal')[] = [];
-    if (staffPermissions.manageStaff) allowed.push('team');
-    if (isOwner) allowed.push('permissions');
-    if (staffPermissions.manageCrowdSettings) allowed.push('crowd');
-    if (staffPermissions.manageSettings) allowed.push('policies');
-    if (isOwner) allowed.push('legal');
+    const allowed: SettingsTabKey[] = [];
+    if (canManageBusinessAndPolicies) {
+      allowed.push('profile', 'hours', 'policies');
+    }
+    if (canManageSystem) {
+      allowed.push('system');
+    }
+    if (isOwner || staffPermissions.manageSettings) {
+      allowed.push('branches');
+    }
     if (allowed.length > 0 && !allowed.includes(tab)) {
       setTab(allowed[0]);
     }
-  }, [tab, isOwner, staffPermissions.manageStaff, staffPermissions.manageCrowdSettings, staffPermissions.manageSettings]);
+  }, [tab, isOwner, canManageBusinessAndPolicies, canManageSystem, staffPermissions.manageSettings]);
 
-  // Staff Invitation Form
-  const [inviteName, setInviteName] = useState('');
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'manager' | 'receptionist' | 'trainer'>('trainer');
-  const [inviteBusy, setInviteBusy] = useState(false);
-
-  // Manager Permissions Form (Owner only)
-  const [draftManagerPerms, setDraftManagerPerms] = useState<StaffPermissionSet>(
-    managerPermissionsConfig
-  );
-  const [permBusy, setPermBusy] = useState(false);
-  const [permSaved, setPermSaved] = useState('');
+  // 1. Business Profile State
+  const [profileDraft, setProfileDraft] = useState<BusinessProfileSettings>(businessProfile);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setDraftManagerPerms(managerPermissionsConfig);
-  }, [managerPermissionsConfig]);
+    setProfileDraft(businessProfile);
+  }, [businessProfile]);
 
-  // Crowd Settings Form
+  // 3b. Legal Settings State (Owner only inside Policies tab)
+  const [docVer, setDocVer] = useState(
+    legalDocData.documentVersion || DEFAULT_GYM_LEGAL_CONTENT.documentVersion
+  );
+  const [rulesTxt, setRulesTxt] = useState(
+    legalDocData.gymRulesText || DEFAULT_GYM_LEGAL_CONTENT.gymRulesText
+  );
+  const [waiverTxt, setWaiverTxt] = useState(
+    legalDocData.liabilityWaiverText || DEFAULT_GYM_LEGAL_CONTENT.liabilityWaiverText
+  );
+  const [healthTxt, setHealthTxt] = useState(
+    legalDocData.healthDeclarationText || DEFAULT_GYM_LEGAL_CONTENT.healthDeclarationText
+  );
+  const [legalBusy, setLegalBusy] = useState(false);
+
+  useEffect(() => {
+    setDocVer(legalDocData.documentVersion || DEFAULT_GYM_LEGAL_CONTENT.documentVersion);
+    setRulesTxt(legalDocData.gymRulesText || DEFAULT_GYM_LEGAL_CONTENT.gymRulesText);
+    setWaiverTxt(
+      legalDocData.liabilityWaiverText || DEFAULT_GYM_LEGAL_CONTENT.liabilityWaiverText
+    );
+    setHealthTxt(
+      legalDocData.healthDeclarationText || DEFAULT_GYM_LEGAL_CONTENT.healthDeclarationText
+    );
+  }, [legalDocData]);
+
+  // 4. System Preferences State
+  const [sysDraft, setSysDraft] = useState<SystemPreferencesConfig>(systemConfigData);
+  const [intervalsInput, setIntervalsInput] = useState(
+    (systemConfigData.expiryReminders.reminderIntervalsDays || [7, 3, 0]).join(', ')
+  );
+  const [sysBusy, setSysBusy] = useState(false);
+
+  useEffect(() => {
+    setSysDraft(systemConfigData);
+    setIntervalsInput(
+      (systemConfigData.expiryReminders.reminderIntervalsDays || [7, 3, 0]).join(', ')
+    );
+  }, [systemConfigData]);
+
+  // Crowd Capacity Form
   const [safeCap, setSafeCap] = useState(crowdConfig.safeCapacity);
   const [warnPct, setWarnPct] = useState(crowdConfig.warningThresholdPercent);
   const [critPct, setCritPct] = useState(crowdConfig.criticalThresholdPercent);
@@ -134,30 +280,217 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     setStudioCap(crowdConfig.zoneCapacities.groupStudio);
   }, [crowdConfig]);
 
-  // Legal Settings Form (Owner only)
-  const [docVer, setDocVer] = useState(legalDocData.documentVersion || DEFAULT_GYM_LEGAL_CONTENT.documentVersion);
-  const [rulesTxt, setRulesTxt] = useState(legalDocData.gymRulesText || DEFAULT_GYM_LEGAL_CONTENT.gymRulesText);
-  const [waiverTxt, setWaiverTxt] = useState(legalDocData.liabilityWaiverText || DEFAULT_GYM_LEGAL_CONTENT.liabilityWaiverText);
-  const [healthTxt, setHealthTxt] = useState(legalDocData.healthDeclarationText || DEFAULT_GYM_LEGAL_CONTENT.healthDeclarationText);
-  const [legalBusy, setLegalBusy] = useState(false);
+  // Manager Permissions Matrix (Owner only)
+  const [draftManagerPerms, setDraftManagerPerms] = useState<StaffPermissionSet>(
+    managerPermissionsConfig
+  );
+  const [permBusy, setPermBusy] = useState(false);
+  const [permSaved, setPermSaved] = useState('');
 
   useEffect(() => {
-    setDocVer(legalDocData.documentVersion || DEFAULT_GYM_LEGAL_CONTENT.documentVersion);
-    setRulesTxt(legalDocData.gymRulesText || DEFAULT_GYM_LEGAL_CONTENT.gymRulesText);
-    setWaiverTxt(legalDocData.liabilityWaiverText || DEFAULT_GYM_LEGAL_CONTENT.liabilityWaiverText);
-    setHealthTxt(legalDocData.healthDeclarationText || DEFAULT_GYM_LEGAL_CONTENT.healthDeclarationText);
-  }, [legalDocData]);
+    setDraftManagerPerms(managerPermissionsConfig);
+  }, [managerPermissionsConfig]);
 
-  const handleSendInvite = async (e: React.FormEvent) => {
+  // Staff Invite Form
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'manager' | 'receptionist' | 'trainer'>('trainer');
+  const [inviteBusy, setInviteBusy] = useState(false);
+
+  // 5. Branch Management Modal / State
+  const [branchModalOpen, setBranchModalOpen] = useState(false);
+  const [editingBranch, setEditingBranch] = useState<GymBranchRecord | null>(null);
+  const [branchName, setBranchName] = useState('');
+  const [branchCode, setBranchCode] = useState('');
+  const [branchAddress, setBranchAddress] = useState('');
+  const [branchPhone, setBranchPhone] = useState('');
+  const [branchEmail, setBranchEmail] = useState('');
+  const [branchHoursSummary, setBranchHoursSummary] = useState('');
+  const [branchManagerUid, setBranchManagerUid] = useState('');
+  const [branchIsPrimary, setBranchIsPrimary] = useState(false);
+  const [branchBusy, setBranchBusy] = useState(false);
+
+  const effectiveBranches = useMemo(
+    () => (branchesList.length > 0 ? branchesList : [DEFAULT_PRIMARY_BRANCH]),
+    [branchesList]
+  );
+
+  const branchSummaryStats = useMemo(() => {
+    const active = effectiveBranches.filter((b) => b.status === 'active').length;
+    const inactive = effectiveBranches.filter((b) => b.status === 'inactive').length;
+    const assignedManagers = effectiveBranches.filter((b) => Boolean(b.managerUid)).length;
+    return {
+      total: effectiveBranches.length,
+      active,
+      inactive,
+      assignedManagers,
+    };
+  }, [effectiveBranches]);
+
+  const legacyUnassigned = useMemo(
+    () =>
+      computeLegacyUnassignedSummary({
+        members,
+        orders,
+        attendanceRecords,
+        scheduleSessions,
+        staffRoles,
+      }),
+    [members, orders, attendanceRecords, scheduleSessions, staffRoles]
+  );
+
+  const eligibleBranchManagers = useMemo(
+    () =>
+      staffRoles.filter(
+        (s) => s.active && (s.role === 'owner' || s.role === 'admin' || s.role === 'manager')
+      ),
+    [staffRoles]
+  );
+
+  const openCreateBranchModal = () => {
+    setEditingBranch(null);
+    setBranchName('');
+    setBranchCode(`GR-BR-${String(effectiveBranches.length + 1).padStart(2, '0')}`);
+    setBranchAddress('');
+    setBranchPhone(businessProfile.contactNumber);
+    setBranchEmail(businessProfile.email);
+    setBranchHoursSummary('Mon–Sat 6:00 AM – 11:00 PM | Sun 7:00 AM – 2:00 PM');
+    setBranchManagerUid('');
+    setBranchIsPrimary(false);
+    setBranchModalOpen(true);
+  };
+
+  const openEditBranchModal = (b: GymBranchRecord) => {
+    setEditingBranch(b);
+    setBranchName(b.name);
+    setBranchCode(b.code || '');
+    setBranchAddress(b.address);
+    setBranchPhone(b.phone);
+    setBranchEmail(b.email || '');
+    setBranchHoursSummary(b.operatingHoursSummary);
+    setBranchManagerUid(b.managerUid || '');
+    setBranchIsPrimary(Boolean(b.isPrimary));
+    setBranchModalOpen(true);
+  };
+
+  const handleSaveBusinessProfileForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteName.trim() || !inviteEmail.trim()) return;
-    setInviteBusy(true);
+    if (!profileDraft.gymName.trim() || !profileDraft.contactNumber.trim() || !profileDraft.address.trim()) {
+      onSetError('Gym name, contact number, and gym address are required.');
+      return;
+    }
+    setProfileBusy(true);
     try {
-      await onCreateInvitation(inviteName.trim(), inviteEmail.trim().toLowerCase(), inviteRole);
-      setInviteName('');
-      setInviteEmail('');
+      await saveBusinessProfile(profileDraft, currentStaffUid, currentStaffName);
+      await onRecordSettingsAudit(
+        'business_profile',
+        `Updated gym business profile (${profileDraft.gymName.trim()}, ${profileDraft.contactNumber.trim()})`
+      );
+      onSetStatus('Business profile published across website header, footer, and contact pages.');
+    } catch {
+      onSetError('Unable to save business profile. Check your staff permissions.');
     } finally {
-      setInviteBusy(false);
+      setProfileBusy(false);
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compactUrl = await convertLogoFileToCompactDataUrl(file);
+      setProfileDraft((prev) => ({ ...prev, logoUrl: compactUrl }));
+      onSetStatus('Logo loaded into Business Profile editor. Click Save Business Profile to publish.');
+    } catch {
+      onSetError('Unable to process the selected logo image.');
+    } finally {
+      if (logoInputRef.current) logoInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveSystemPrefsForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedIntervals = intervalsInput
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 60)
+      .slice(0, 8);
+
+    const nextConfig: SystemPreferencesConfig = {
+      ...sysDraft,
+      expiryReminders: {
+        ...sysDraft.expiryReminders,
+        reminderIntervalsDays: parsedIntervals.length > 0 ? parsedIntervals : [7, 3, 0],
+      },
+    };
+
+    setSysBusy(true);
+    try {
+      await onSaveSystemConfig(
+        nextConfig,
+        'Updated attendance, QR check-in, expiry reminder, notification, and staff access rules',
+        'system_preferences'
+      );
+      await onSaveLifecycleConfig({
+        timezone: nextConfig.expiryReminders.timezone,
+        expiringSoonDays: nextConfig.expiryReminders.expiringSoonDays,
+        reminderIntervalsDays: nextConfig.expiryReminders.reminderIntervalsDays,
+      });
+    } finally {
+      setSysBusy(false);
+    }
+  };
+
+  const handleSaveBranchForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner) {
+      onSetError('Only the Owner can add or edit branches.');
+      return;
+    }
+    if (!branchName.trim() || !branchAddress.trim() || !branchPhone.trim()) {
+      onSetError('Branch name, address, and contact phone are required.');
+      return;
+    }
+    const selectedMgr = staffRoles.find((s) => s.uid === branchManagerUid);
+    setBranchBusy(true);
+    try {
+      await onSaveBranch({
+        ...(editingBranch || {}),
+        branchId: editingBranch?.branchId,
+        name: branchName.trim(),
+        code: branchCode.trim() || undefined,
+        address: branchAddress.trim(),
+        phone: branchPhone.trim(),
+        email: branchEmail.trim() || undefined,
+        operatingHoursSummary:
+          branchHoursSummary.trim() || 'Mon–Sat 6:00 AM – 11:00 PM | Sun 7:00 AM – 2:00 PM',
+        managerUid: branchManagerUid || undefined,
+        managerName: selectedMgr?.displayName || undefined,
+        status: editingBranch?.status || 'active',
+        isPrimary: branchIsPrimary,
+      });
+      setBranchModalOpen(false);
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const handleSaveLegal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLegalBusy(true);
+    try {
+      await onSaveLegalSettings({
+        documentVersion: docVer.trim(),
+        gymRulesText: rulesTxt.trim(),
+        liabilityWaiverText: waiverTxt.trim(),
+        healthDeclarationText: healthTxt.trim(),
+      });
+      await onRecordSettingsAudit(
+        'legal',
+        `Published digital waiver & legal terms (${docVer.trim()})`
+      );
+    } finally {
+      setLegalBusy(false);
     }
   };
 
@@ -166,6 +499,10 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     setPermSaved('');
     try {
       await onSaveManagerPermissions(draftManagerPerms);
+      await onRecordSettingsAudit(
+        'permissions',
+        'Updated Manager role permission controls'
+      );
       setPermSaved('Manager permissions updated across portal & database security rules.');
     } finally {
       setPermBusy(false);
@@ -187,23 +524,25 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
           groupStudio: Math.max(5, Number(studioCap) || 20),
         },
       });
+      await onRecordSettingsAudit(
+        'system_preferences',
+        `Updated floor capacity limit to ${Math.max(10, Number(safeCap) || 80)} athletes`
+      );
     } finally {
       setCrowdBusy(false);
     }
   };
 
-  const handleSaveLegal = async (e: React.FormEvent) => {
+  const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLegalBusy(true);
+    if (!inviteName.trim() || !inviteEmail.trim()) return;
+    setInviteBusy(true);
     try {
-      await onSaveLegalSettings({
-        documentVersion: docVer.trim(),
-        gymRulesText: rulesTxt.trim(),
-        liabilityWaiverText: waiverTxt.trim(),
-        healthDeclarationText: healthTxt.trim(),
-      });
+      await onCreateInvitation(inviteName.trim(), inviteEmail.trim().toLowerCase(), inviteRole);
+      setInviteName('');
+      setInviteEmail('');
     } finally {
-      setLegalBusy(false);
+      setInviteBusy(false);
     }
   };
 
@@ -211,24 +550,66 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5">
-        <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-          <Settings className="h-5 w-5 text-[#EF3340]" />
-          <span>Team Access, Role Permissions &amp; Facility Settings</span>
-        </h2>
-        <p className="text-xs text-[#8E8E8E] mt-0.5">
-          Manage staff invitations, Owner-configurable Manager controls, Crowd capacity thresholds, and official club policies.
-        </p>
+      {/* Header Banner */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
+            <Settings className="h-5 w-5 text-[#EF3340]" />
+            <span>Business Settings &amp; Branch Management</span>
+          </h2>
+          <p className="text-xs text-[#8E8E8E] mt-0.5">
+            Centralized owner &amp; manager controls for business identity, operating hours, gym policies, system rules, and multi-branch growth.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span
+            className={`rounded-lg border px-3 py-1 font-bold uppercase tracking-wider ${
+              systemConfigData.multiBranchEnabled
+                ? 'border-[#DC2626]/60 bg-[#1B0A0C] text-[#FCA5A5]'
+                : 'border-[#065F46] bg-[#062E22] text-[#34D399]'
+            }`}
+          >
+            {systemConfigData.multiBranchEnabled
+              ? `Multi-Branch Active (${branchSummaryStats.active} Active)`
+              : 'Single-Gym Mode Compatible'}
+          </span>
+        </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* 5 Core Section Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'team', label: 'Staff & Invitations', icon: Users, show: staffPermissions.manageStaff },
-          { id: 'permissions', label: 'Manager Permissions (Owner)', icon: Shield, show: isOwner },
-          { id: 'crowd', label: 'Crowd & Capacity', icon: Activity, show: staffPermissions.manageCrowdSettings },
-          { id: 'policies', label: 'Gym Rules & Hours', icon: ShieldCheck, show: staffPermissions.manageSettings },
-          { id: 'legal', label: 'Legal & Waivers', icon: FileText, show: isOwner },
+          {
+            id: 'profile',
+            label: 'Business Profile',
+            icon: Building2,
+            show: canManageBusinessAndPolicies,
+          },
+          {
+            id: 'hours',
+            label: 'Operating Hours',
+            icon: Clock,
+            show: canManageBusinessAndPolicies,
+          },
+          {
+            id: 'policies',
+            label: 'Gym Policies',
+            icon: ShieldCheck,
+            show: canManageBusinessAndPolicies,
+          },
+          {
+            id: 'system',
+            label: 'System Preferences',
+            icon: Sliders,
+            show: canManageSystem,
+          },
+          {
+            id: 'branches',
+            label: 'Branch Management',
+            icon: GitBranch,
+            show: isOwner || staffPermissions.manageSettings,
+          },
         ]
           .filter((t) => t.show)
           .map((t) => {
@@ -237,8 +618,8 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id as typeof tab)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
+                onClick={() => setTab(t.id as SettingsTabKey)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
                   tab === t.id
                     ? 'bg-[#E11D2E] text-white'
                     : 'border border-[#262626] bg-[#141414] text-[#A3A3A3] hover:text-white'
@@ -251,436 +632,1598 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
           })}
       </div>
 
-      {/* 1. STAFF TEAM & INVITATIONS */}
-      {tab === 'team' && staffPermissions.manageStaff && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form
-            onSubmit={handleSendInvite}
-            className="lg:col-span-5 rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4 h-fit text-xs"
-          >
-            <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-              <Plus className="h-4 w-4 text-[#EF3340]" />
-              <span>Invite Staff Member</span>
-            </h3>
+      {/* TAB 1: BUSINESS PROFILE */}
+      {tab === 'profile' && canManageBusinessAndPolicies && (
+        <form
+          onSubmit={handleSaveBusinessProfileForm}
+          className="rounded-2xl border border-[#242424] bg-[#111111] p-6 sm:p-7 space-y-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#202020] pb-4">
             <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Full Name</label>
+              <h3 className="font-display text-xl font-bold uppercase text-white">
+                Gym Business Profile
+              </h3>
+              <p className="text-xs text-[#8E8E8E] mt-1">
+                Synchronizes live across the public Header, Footer, Contact page, and Maps directions.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={`rounded-lg border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                  isProfileLiveFromFirestore
+                    ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
+                    : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
+                }`}
+              >
+                {isProfileLiveFromFirestore ? 'Live Firestore Profile' : 'Default Club Profile'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setProfileDraft({ ...DEFAULT_BUSINESS_PROFILE })}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#0B0B0B] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#B8B8B8] hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Brand Logo + Core Name */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-4 rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 space-y-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                Gym Logo Preview
+              </p>
+              <div className="flex items-center gap-3">
+                <div className="h-16 w-16 rounded-xl border border-[#2A2A2A] bg-[#141414] flex items-center justify-center overflow-hidden p-2 shrink-0">
+                  {profileDraft.logoUrl ? (
+                    <img
+                      src={profileDraft.logoUrl}
+                      alt={`${profileDraft.gymName} Logo`}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  ) : (
+                    <Building2 className="h-6 w-6 text-[#666]" />
+                  )}
+                </div>
+                <div className="space-y-2 flex-1">
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <span>Upload Logo</span>
+                  </button>
+                  <p className="text-[10px] text-[#7A7A7A]">
+                    PNG/JPG resized automatically for fast header loading.
+                  </p>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                  Or Logo Image URL
+                </label>
+                <input
+                  type="text"
+                  value={profileDraft.logoUrl}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, logoUrl: e.target.value })}
+                  className="h-9 w-full rounded-lg border border-[#242424] bg-[#121212] px-2.5 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Gym Business Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={profileDraft.gymName}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, gymName: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Brand Tagline / City Label
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={profileDraft.tagline}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, tagline: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Business Contact Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={32}
+                  value={profileDraft.contactNumber}
+                  onChange={(e) =>
+                    setProfileDraft({ ...profileDraft, contactNumber: e.target.value })
+                  }
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  WhatsApp Enquiries Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={profileDraft.whatsappNumber || ''}
+                  onChange={(e) =>
+                    setProfileDraft({ ...profileDraft, whatsappNumber: e.target.value })
+                  }
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Business Email Address *
+                </label>
+                <input
+                  type="email"
+                  required
+                  maxLength={160}
+                  value={profileDraft.email}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, email: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Website URL
+                </label>
+                <input
+                  type="url"
+                  maxLength={240}
+                  value={profileDraft.websiteUrl || ''}
+                  onChange={(e) => setProfileDraft({ ...profileDraft, websiteUrl: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs border-t border-[#202020] pt-5">
+            <div>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Primary Gym Address *
+              </label>
+              <textarea
+                rows={3}
+                required
+                maxLength={400}
+                value={profileDraft.address}
+                onChange={(e) => setProfileDraft({ ...profileDraft, address: e.target.value })}
+                className="w-full rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 text-white focus:border-[#E11D2E] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Business Description *
+              </label>
+              <textarea
+                rows={3}
+                required
+                maxLength={800}
+                value={profileDraft.description}
+                onChange={(e) => setProfileDraft({ ...profileDraft, description: e.target.value })}
+                className="w-full rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 text-white focus:border-[#E11D2E] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Address Landmark Badge
+              </label>
               <input
                 type="text"
-                required
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                placeholder="Staff member name"
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                maxLength={180}
+                value={profileDraft.addressLandmark || ''}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, addressLandmark: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Google Email</label>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Google Maps Directions Link
+              </label>
               <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="coach@gmail.com"
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                type="url"
+                maxLength={400}
+                value={profileDraft.googleMapsUrl || ''}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, googleMapsUrl: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Assigned Staff Role</label>
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as 'manager' | 'receptionist' | 'trainer')}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-              >
-                <option value="trainer">Trainer (Fitness &amp; Workouts Only)</option>
-                <option value="receptionist">Receptionist (Check-Ins, Payments &amp; Enquiries)</option>
-                <option value="manager">Manager (Operations — Owner Configurable)</option>
-              </select>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Instagram Handle
+              </label>
+              <input
+                type="text"
+                maxLength={80}
+                value={profileDraft.instagramHandle || ''}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, instagramHandle: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+              />
             </div>
+            <div>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Instagram Profile URL
+              </label>
+              <input
+                type="url"
+                maxLength={240}
+                value={profileDraft.instagramUrl || ''}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, instagramUrl: e.target.value })
+                }
+                className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Facebook Page URL
+              </label>
+              <input
+                type="url"
+                maxLength={240}
+                value={profileDraft.facebookUrl || ''}
+                onChange={(e) => setProfileDraft({ ...profileDraft, facebookUrl: e.target.value })}
+                className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#202020] pt-4">
+            <p className="text-[11px] text-[#7A7A7A]">
+              {businessProfile.updatedAtIso
+                ? `Last updated by ${businessProfile.updatedByName || 'Owner'} on ${new Date(
+                    businessProfile.updatedAtIso
+                  ).toLocaleString()}`
+                : 'Using official GYM REVOLUTION baseline profile.'}
+            </p>
             <button
               type="submit"
-              disabled={inviteBusy}
-              className="w-full h-10 rounded-lg bg-[#E11D2E] font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              disabled={profileBusy}
+              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#E11D2E] px-6 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
             >
-              {inviteBusy ? 'Issuing Invite...' : 'Send Role Invitation'}
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{profileBusy ? 'Saving Profile...' : 'Save Business Profile'}</span>
             </button>
+          </div>
+        </form>
+      )}
 
-            {/* Pending Invites */}
-            <div className="border-t border-[#1E1E1E] pt-4 space-y-2">
-              <p className="font-bold uppercase tracking-wider text-[#8E8E8E]">
-                Invitations ({invitations.length})
-              </p>
-              {invitations.length === 0 ? (
-                <p className="text-[#7A7A7A]">No invitations sent yet.</p>
-              ) : (
-                <div className="divide-y divide-[#1C1C1C] rounded-lg border border-[#202020] bg-[#0B0B0B]">
-                  {invitations.map((inv) => (
-                    <div key={inv.inviteId} className="p-3 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-white truncate">{inv.fullName}</p>
-                        <p className="text-[11px] text-[#8E8E8E] truncate">
-                          {inv.email} &middot; {inv.role} ({inv.status})
-                        </p>
-                      </div>
-                      {inv.status === 'pending' && (
-                        <button
-                          type="button"
-                          onClick={() => void onRevokeInvitation(inv.inviteId)}
-                          className="text-[10px] font-bold uppercase text-[#FCA5A5] hover:underline shrink-0 cursor-pointer"
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
+      {/* TAB 2: OPERATING HOURS */}
+      {tab === 'hours' && canManageBusinessAndPolicies && (
+        <GymPoliciesEditor
+          mode="hours"
+          onSavedAudit={(sec, summary) => onRecordSettingsAudit(sec, summary)}
+        />
+      )}
+
+      {/* TAB 3: GYM POLICIES & LEGAL WAIVER */}
+      {tab === 'policies' && canManageBusinessAndPolicies && (
+        <div className="space-y-6">
+          <GymPoliciesEditor
+            mode="policies"
+            onSavedAudit={(sec, summary) => onRecordSettingsAudit(sec, summary)}
+          />
+
+          {isOwner && (
+            <form
+              onSubmit={handleSaveLegal}
+              className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-4 text-xs"
+            >
+              <div className="border-b border-[#202020] pb-4">
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-[#EF3340]" />
+                  <span>Digital Waiver &amp; Legal Acceptance Documents (Owner Only)</span>
+                </h3>
+                <p className="text-[#8E8E8E] mt-0.5">
+                  Published legal terms apply during member onboarding waiver acceptance.
+                </p>
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Document Version
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={docVer}
+                  onChange={(e) => setDocVer(e.target.value)}
+                  className="w-48 h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Gym Rules Agreement Text
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={rulesTxt}
+                  onChange={(e) => setRulesTxt(e.target.value)}
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Liability Waiver Text
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={waiverTxt}
+                  onChange={(e) => setWaiverTxt(e.target.value)}
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Health Declaration Text
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={healthTxt}
+                  onChange={(e) => setHealthTxt(e.target.value)}
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={legalBusy}
+                className="h-10 rounded-lg bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              >
+                {legalBusy ? 'Publishing...' : 'Save Legal Waiver Terms'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: SYSTEM PREFERENCES */}
+      {tab === 'system' && canManageSystem && (
+        <div className="space-y-6">
+          {/* Core System Rules Form */}
+          {(isOwner || staffPermissions.manageSettings) && (
+            <form
+              onSubmit={handleSaveSystemPrefsForm}
+              className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-6 text-xs"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#202020] pb-4">
+                <div>
+                  <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
+                    <QrCode className="h-5 w-5 text-[#EF3340]" />
+                    <span>Attendance, QR, Reminder &amp; Notification Settings</span>
+                  </h3>
+                  <p className="text-[#8E8E8E] mt-1">
+                    Restricted to Owners and authorized Managers. Not accessible to ordinary members.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateSection('memberships')}
+                  className="h-9 rounded-lg border border-[#303030] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                >
+                  Open Membership Plans Config
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Attendance Rules */}
+                <div className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-3">
+                  <p className="font-display text-sm font-bold uppercase text-[#EF3340]">
+                    Attendance Rules
+                  </p>
+                  {[
+                    {
+                      key: 'requireActiveMembership' as const,
+                      label: 'Require active membership for floor check-in',
+                    },
+                    {
+                      key: 'preventDuplicateCheckIn' as const,
+                      label: 'Prevent duplicate member check-ins in same window',
+                    },
+                    {
+                      key: 'allowManualCorrections' as const,
+                      label: 'Allow authorized reception/manager corrections',
+                    },
+                    {
+                      key: 'trackMemberDepartures' as const,
+                      label: 'Track departure checkout timestamps for occupancy',
+                    },
+                  ].map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#121212] px-3 py-2 cursor-pointer"
+                    >
+                      <span className="text-white">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={sysDraft.attendanceRules[item.key]}
+                        onChange={(e) =>
+                          setSysDraft((prev) => ({
+                            ...prev,
+                            attendanceRules: {
+                              ...prev.attendanceRules,
+                              [item.key]: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#E11D2E]"
+                      />
+                    </label>
+                  ))}
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                      Duplicate Check-In Guard Window (Hours)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={sysDraft.attendanceRules.duplicateWindowHours}
+                      onChange={(e) =>
+                        setSysDraft((prev) => ({
+                          ...prev,
+                          attendanceRules: {
+                            ...prev.attendanceRules,
+                            duplicateWindowHours: Number(e.target.value) || 12,
+                          },
+                        }))
+                      }
+                      className="h-9 w-36 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* QR Check-In Preferences */}
+                <div className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-3">
+                  <p className="font-display text-sm font-bold uppercase text-[#EF3340]">
+                    QR Check-In Settings
+                  </p>
+                  {[
+                    {
+                      key: 'qrEnabled' as const,
+                      label: 'Enable Reception Desk QR scanning',
+                    },
+                    {
+                      key: 'requireLocationVerification' as const,
+                      label: 'Request on-premise location verification during QR check-in',
+                    },
+                    {
+                      key: 'allowReceptionFallback' as const,
+                      label: 'Allow front-desk manual fallback when member device lacks camera',
+                    },
+                    {
+                      key: 'allowMemberSelfCheckout' as const,
+                      label: 'Allow members to mark departure from their dashboard',
+                    },
+                  ].map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#121212] px-3 py-2 cursor-pointer"
+                    >
+                      <span className="text-white">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={sysDraft.qrCheckIn[item.key]}
+                        onChange={(e) =>
+                          setSysDraft((prev) => ({
+                            ...prev,
+                            qrCheckIn: {
+                              ...prev.qrCheckIn,
+                              [item.key]: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#E11D2E]"
+                      />
+                    </label>
                   ))}
                 </div>
+
+                {/* Expiry Reminder Settings */}
+                <div className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-3">
+                  <p className="font-display text-sm font-bold uppercase text-[#EF3340]">
+                    Membership Expiry &amp; Reminder Rules
+                  </p>
+                  <label className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#121212] px-3 py-2 cursor-pointer">
+                    <span className="text-white">
+                      Automatically emit renewal reminders &amp; expiring-soon flags
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={sysDraft.expiryReminders.enabled}
+                      onChange={(e) =>
+                        setSysDraft((prev) => ({
+                          ...prev,
+                          expiryReminders: {
+                            ...prev.expiryReminders,
+                            enabled: e.target.checked,
+                          },
+                        }))
+                      }
+                      className="h-4 w-4 accent-[#E11D2E]"
+                    />
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                        Club Timezone
+                      </label>
+                      <input
+                        type="text"
+                        value={sysDraft.expiryReminders.timezone}
+                        onChange={(e) =>
+                          setSysDraft((prev) => ({
+                            ...prev,
+                            expiryReminders: {
+                              ...prev.expiryReminders,
+                              timezone: e.target.value,
+                            },
+                          }))
+                        }
+                        className="h-9 w-full rounded-lg border border-[#262626] bg-[#121212] px-3 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                        Expiring Soon Window (Days)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={sysDraft.expiryReminders.expiringSoonDays}
+                        onChange={(e) =>
+                          setSysDraft((prev) => ({
+                            ...prev,
+                            expiryReminders: {
+                              ...prev.expiryReminders,
+                              expiringSoonDays: Number(e.target.value) || 7,
+                            },
+                          }))
+                        }
+                        className="h-9 w-full rounded-lg border border-[#262626] bg-[#121212] px-3 text-white tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                      Reminder Trigger Offsets (Days before expiry, comma separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={intervalsInput}
+                      onChange={(e) => setIntervalsInput(e.target.value)}
+                      placeholder="7, 3, 0"
+                      className="h-9 w-full rounded-lg border border-[#262626] bg-[#121212] px-3 text-white font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Notifications & Staff Access Preferences */}
+                <div className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-3">
+                  <p className="font-display text-sm font-bold uppercase text-[#EF3340]">
+                    Alerts &amp; Staff Access Preferences
+                  </p>
+                  {[
+                    {
+                      group: 'notifications' as const,
+                      key: 'enableExpiryAlerts' as const,
+                      label: 'Notify staff on upcoming membership expirations',
+                    },
+                    {
+                      group: 'notifications' as const,
+                      key: 'enableEnquiryAlerts' as const,
+                      label: 'Notify front desk on new visitor enquiries & trials',
+                    },
+                    {
+                      group: 'notifications' as const,
+                      key: 'enablePaymentAlerts' as const,
+                      label: 'Notify desk on pending verification & offline payments',
+                    },
+                    {
+                      group: 'notifications' as const,
+                      key: 'enableCapacityAlerts' as const,
+                      label: 'Show busy/critical gym crowd occupancy warnings',
+                    },
+                  ].map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#121212] px-3 py-2 cursor-pointer"
+                    >
+                      <span className="text-white">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={sysDraft.notifications[item.key]}
+                        onChange={(e) =>
+                          setSysDraft((prev) => ({
+                            ...prev,
+                            notifications: {
+                              ...prev.notifications,
+                              [item.key]: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#E11D2E]"
+                      />
+                    </label>
+                  ))}
+                  {[
+                    {
+                      key: 'requireVerifiedEmail' as const,
+                      label: 'Require verified Google/Email before activating staff invites',
+                    },
+                    {
+                      key: 'enableSelfDutyClockIn' as const,
+                      label: 'Allow staff self duty clock-in via portal QR terminal',
+                    },
+                  ].map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#121212] px-3 py-2 cursor-pointer"
+                    >
+                      <span className="text-white">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={sysDraft.staffAccess[item.key]}
+                        onChange={(e) =>
+                          setSysDraft((prev) => ({
+                            ...prev,
+                            staffAccess: {
+                              ...prev.staffAccess,
+                              [item.key]: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#E11D2E]"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#202020] pt-4">
+                <p className="text-[11px] text-[#7A7A7A]">
+                  {systemConfigData.updatedAtIso
+                    ? `Last saved by ${systemConfigData.updatedByName || 'Owner'} on ${new Date(
+                        systemConfigData.updatedAtIso
+                      ).toLocaleString()}`
+                    : `Default baseline (${DEFAULT_SYSTEM_PREFERENCES.expiryReminders.timezone})`}
+                </p>
+                <button
+                  type="submit"
+                  disabled={sysBusy}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>{sysBusy ? 'Saving...' : 'Save System Preferences'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Crowd Capacity Thresholds */}
+          {staffPermissions.manageCrowdSettings && (
+            <form
+              onSubmit={handleSaveCrowd}
+              className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-4 text-xs"
+            >
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-[#EF3340]" />
+                  <span>Facility Capacity &amp; Crowd Alert Thresholds</span>
+                </h3>
+                <p className="text-[#8E8E8E] mt-0.5">
+                  Default floor baseline: {DEFAULT_CROWD_CONFIG.safeCapacity} simultaneous athletes.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Safe Floor Capacity
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={1000}
+                    value={safeCap}
+                    onChange={(e) => setSafeCap(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Busy Alert (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={40}
+                    max={95}
+                    value={warnPct}
+                    onChange={(e) => setWarnPct(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Near Full Alert (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={50}
+                    max={100}
+                    value={critPct}
+                    onChange={(e) => setCritPct(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#1E1E1E] pt-4">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Strength Floor
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    value={strengthCap}
+                    onChange={(e) => setStrengthCap(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Cardio Zone
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    value={cardioCap}
+                    onChange={(e) => setCardioCap(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Functional Turf
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    value={turfCap}
+                    onChange={(e) => setTurfCap(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Group Studio
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    value={studioCap}
+                    onChange={(e) => setStudioCap(Number(e.target.value))}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={crowdBusy}
+                className="h-10 rounded-lg bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              >
+                {crowdBusy ? 'Saving...' : 'Save Crowd Capacity Rules'}
+              </button>
+            </form>
+          )}
+
+          {/* Owner Exclusive Manager Permissions Matrix */}
+          {isOwner && (
+            <div className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1E1E1E] pb-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-[#EF3340]" />
+                      <span>Manager Role Permission Controls (Owner Exclusive)</span>
+                    </h3>
+                    <span className="rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#EF3340] tabular-nums">
+                      {PERMISSION_TOGGLE_DEFINITIONS.filter((d) => Boolean(draftManagerPerms[d.key])).length} /{' '}
+                      {PERMISSION_TOGGLE_DEFINITIONS.length} Active
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#8E8E8E] mt-0.5">
+                    Configure which operational, financial, and administrative controls Managers can use.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPermSaved('');
+                      setDraftManagerPerms({ ...FULL_MANAGER_PERMISSIONS });
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                  >
+                    Full Operations
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPermSaved('');
+                      setDraftManagerPerms({ ...FLOOR_LEAD_MANAGER_PERMISSIONS });
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                  >
+                    Floor Lead
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPermSaved('');
+                      setDraftManagerPerms({ ...DEFAULT_MANAGER_PERMISSIONS });
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset Defaults</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={permBusy}
+                    onClick={() => void handleSavePerms()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{permBusy ? 'Saving...' : 'Save Permissions'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {permSaved && (
+                <div className="rounded-lg border border-[#164E35] bg-[#0B2218] px-4 py-2.5 text-xs text-[#6EE7B7]">
+                  {permSaved}
+                </div>
               )}
-            </div>
-          </form>
 
-          {/* Active Staff Roster */}
-          <div className="lg:col-span-7 rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-            <h3 className="font-display text-lg font-bold uppercase text-white">
-              Staff &amp; Leadership Roster ({staffRoles.length})
-            </h3>
-            {staffRoles.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E]">No staff accounts registered yet.</p>
-            ) : (
-              <div className="divide-y divide-[#1E1E1E] rounded-lg border border-[#202020] bg-[#0B0B0B] text-xs">
-                {staffRoles.map((st) => {
-                  const isTargetOwner = st.role === 'owner' || st.role === 'admin';
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {permissionGroups.map((group) => {
+                  const items = PERMISSION_TOGGLE_DEFINITIONS.filter((d) => d.category === group);
                   return (
-                    <div key={st.uid} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-white">{st.displayName}</p>
-                        <p className="text-[11px] text-[#8E8E8E]">{st.email}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {(!isTargetOwner || isOwner) ? (
-                          <select
-                            value={st.role}
-                            onChange={(e) =>
-                              void onUpdateStaffRoleAccount(st, {
-                                role: e.target.value as StaffRoleRecord['role'],
-                              })
-                            }
-                            className="h-8 rounded border border-[#2C2C2C] bg-[#161616] px-2 text-[11px] font-semibold uppercase text-white"
+                    <div
+                      key={group}
+                      className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-2.5"
+                    >
+                      <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#EF3340]">
+                        {group}
+                      </h4>
+                      {items.map((item) => {
+                        const enabled = Boolean(draftManagerPerms[item.key]);
+                        return (
+                          <label
+                            key={item.key}
+                            className="flex items-start justify-between gap-3 rounded-lg border border-[#1D1D1D] bg-[#121212] p-2.5 cursor-pointer hover:border-[#333]"
                           >
-                            {isOwner && <option value="owner">Owner</option>}
-                            <option value="manager">Manager</option>
-                            <option value="receptionist">Receptionist</option>
-                            <option value="trainer">Trainer</option>
-                          </select>
-                        ) : (
-                          <span className="rounded border border-[#2C2C2C] bg-[#161616] px-2.5 py-1 text-[10px] font-bold uppercase text-[#EF3340]">
-                            Owner
-                          </span>
-                        )}
-
-                        {!isTargetOwner && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void onUpdateStaffRoleAccount(st, { active: !st.active })
-                            }
-                            className={`h-8 rounded border px-2.5 text-[10px] font-bold uppercase cursor-pointer ${
-                              st.active
-                                ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                                : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                            }`}
-                          >
-                            {st.active ? 'Active' : 'Disabled'}
-                          </button>
-                        )}
-                      </div>
+                            <div>
+                              <p className="text-xs font-semibold text-white">{item.label}</p>
+                              <p className="text-[11px] text-[#8E8E8E] mt-0.5">{item.description}</p>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={enabled}
+                              onChange={(e) => {
+                                setPermSaved('');
+                                setDraftManagerPerms((prev) => ({
+                                  ...prev,
+                                  [item.key]: e.target.checked,
+                                }));
+                              }}
+                              className="mt-1 h-4 w-4 accent-[#E11D2E] shrink-0"
+                            />
+                          </label>
+                        );
+                      })}
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* Staff Invitations & Quick Access Roster */}
+          {staffPermissions.manageStaff && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <form
+                onSubmit={handleSendInvite}
+                className="lg:col-span-5 rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4 h-fit text-xs"
+              >
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <Plus className="h-4 w-4 text-[#EF3340]" />
+                  <span>Invite Staff Account</span>
+                </h3>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="Staff member name"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Google Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="coach@gmail.com"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Assigned Staff Role
+                  </label>
+                  <select
+                    value={inviteRole}
+                    onChange={(e) =>
+                      setInviteRole(e.target.value as 'manager' | 'receptionist' | 'trainer')
+                    }
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="trainer">Trainer (Fitness &amp; Workouts Only)</option>
+                    <option value="receptionist">Receptionist (Check-Ins &amp; Enquiries)</option>
+                    <option value="manager">Manager (Owner Configurable)</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={inviteBusy}
+                  className="w-full h-10 rounded-lg bg-[#E11D2E] font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  {inviteBusy ? 'Issuing Invite...' : 'Send Role Invitation'}
+                </button>
+
+                {invitations.length > 0 && (
+                  <div className="border-t border-[#1E1E1E] pt-3 space-y-2">
+                    <p className="font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      Invitations ({invitations.length})
+                    </p>
+                    <div className="divide-y divide-[#1C1C1C] rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                      {invitations.map((inv) => (
+                        <div
+                          key={inv.inviteId}
+                          className="p-2.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-white truncate">{inv.fullName}</p>
+                            <p className="text-[11px] text-[#8E8E8E] truncate">
+                              {inv.email} &middot; {inv.role} ({inv.status})
+                            </p>
+                          </div>
+                          {inv.status === 'pending' && (
+                            <button
+                              type="button"
+                              onClick={() => void onRevokeInvitation(inv.inviteId)}
+                              className="text-[10px] font-bold uppercase text-[#FCA5A5] hover:underline shrink-0 cursor-pointer"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </form>
+
+              <div className="lg:col-span-7 rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                    <Users className="h-4 w-4 text-[#EF3340]" />
+                    <span>Staff Role Assignments ({staffRoles.length})</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateSection('staff')}
+                    className="h-8 rounded-lg border border-[#2C2C2C] bg-[#161616] px-3 text-[11px] font-bold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                  >
+                    Open Staff Management
+                  </button>
+                </div>
+                <div className="divide-y divide-[#1E1E1E] rounded-lg border border-[#202020] bg-[#0B0B0B] text-xs">
+                  {staffRoles.map((st) => {
+                    const isTargetOwner = st.role === 'owner' || st.role === 'admin';
+                    return (
+                      <div
+                        key={st.uid}
+                        className="p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="font-semibold text-white">{st.displayName}</p>
+                          <p className="text-[11px] text-[#8E8E8E]">{st.email}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {!isTargetOwner || isOwner ? (
+                            <select
+                              value={st.role}
+                              onChange={(e) =>
+                                void onUpdateStaffRoleAccount(st, {
+                                  role: e.target.value as StaffRoleRecord['role'],
+                                })
+                              }
+                              className="h-8 rounded border border-[#2C2C2C] bg-[#161616] px-2 text-[11px] font-semibold uppercase text-white"
+                            >
+                              {isOwner && <option value="owner">Owner</option>}
+                              <option value="manager">Manager</option>
+                              <option value="receptionist">Receptionist</option>
+                              <option value="trainer">Trainer</option>
+                            </select>
+                          ) : (
+                            <span className="rounded border border-[#2C2C2C] bg-[#161616] px-2.5 py-1 text-[10px] font-bold uppercase text-[#EF3340]">
+                              Owner
+                            </span>
+                          )}
+
+                          {!isTargetOwner && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onUpdateStaffRoleAccount(st, { active: !st.active })
+                              }
+                              className={`h-8 rounded border px-2.5 text-[10px] font-bold uppercase cursor-pointer ${
+                                st.active
+                                  ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                  : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                              }`}
+                            >
+                              {st.active ? 'Active' : 'Disabled'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Settings Audit Log */}
+          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+              <History className="h-4 w-4 text-[#EF3340]" />
+              <span>Important Settings Audit History</span>
+            </h3>
+            {(!systemConfigData.auditLogs || systemConfigData.auditLogs.length === 0) ? (
+              <p className="text-xs text-[#8E8E8E]">
+                Recent configuration changes made by Owner or authorized Managers will appear here with actor and timestamp.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#1D1D1D] rounded-xl border border-[#202020] bg-[#0B0B0B] text-xs">
+                {systemConfigData.auditLogs.slice(0, 10).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div>
+                      <span className="inline-block rounded bg-[#181818] border border-[#2A2A2A] px-2 py-0.5 text-[10px] font-bold uppercase text-[#EF3340] mr-2">
+                        {entry.section.replace('_', ' ')}
+                      </span>
+                      <span className="text-white">{entry.summary}</span>
+                    </div>
+                    <span className="text-[11px] text-[#8E8E8E]">
+                      {entry.updatedByName} · {new Date(entry.updatedAtIso).toLocaleString()}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* 2. OWNER MANAGER PERMISSIONS MATRIX */}
-      {tab === 'permissions' && isOwner && (
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1E1E1E] pb-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-lg font-bold uppercase text-white">
-                  Manager Permission Controls (Owner Exclusive)
+      {/* TAB 5: BRANCH MANAGEMENT */}
+      {tab === 'branches' && (isOwner || staffPermissions.manageSettings) && (
+        <div className="space-y-6">
+          {/* Top Multi-Branch Mode & Overview Bar */}
+          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#202020] pb-4">
+              <div>
+                <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
+                  <GitBranch className="h-5 w-5 text-[#EF3340]" />
+                  <span>Branch Directory &amp; Expansion Mode</span>
                 </h3>
-                <span className="rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#EF3340] tabular-nums">
-                  {PERMISSION_TOGGLE_DEFINITIONS.filter((d) => Boolean(draftManagerPerms[d.key])).length} /{' '}
-                  {PERMISSION_TOGGLE_DEFINITIONS.length} Active
-                </span>
+                <p className="text-xs text-[#8E8E8E] mt-1">
+                  Runs smoothly as a single gym by default. Enable Multi-Branch Mode when expanding to additional clubs with branch-isolated staff &amp; data.
+                </p>
               </div>
-              <p className="text-xs text-[#8E8E8E] mt-0.5">
-                Configure exactly which operational, financial, and administrative powers the Manager role can access across the portal &amp; database rules.
-              </p>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={openCreateBranchModal}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E11D2E] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add New Branch</span>
+                </button>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPermSaved('');
-                  setDraftManagerPerms({ ...FULL_MANAGER_PERMISSIONS });
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
-              >
-                <span>Full Operations</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPermSaved('');
-                  setDraftManagerPerms({ ...FLOOR_LEAD_MANAGER_PERMISSIONS });
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
-              >
-                <span>Floor Lead</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPermSaved('');
-                  setDraftManagerPerms({ ...DEFAULT_MANAGER_PERMISSIONS });
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset Defaults</span>
-              </button>
-              <button
-                type="button"
-                disabled={permBusy}
-                onClick={() => void handleSavePerms()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{permBusy ? 'Saving...' : 'Save Manager Permissions'}</span>
-              </button>
+
+            {/* Overview Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Total Branches
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
+                  {branchSummaryStats.total}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Active Branches
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#34D399] tabular-nums">
+                  {branchSummaryStats.active}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Inactive Branches
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
+                  {branchSummaryStats.inactive}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Assigned Managers
+                </p>
+                <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
+                  {branchSummaryStats.assignedManagers}
+                </p>
+              </div>
+            </div>
+
+            {/* Multi-Branch Toggle & Default Branch */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 cursor-pointer">
+                <div>
+                  <p className="font-semibold text-white">Enable Multi-Branch Isolation Mode</p>
+                  <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                    When OFF, all records run seamlessly as a unified single club. When ON, non-owner staff only see their assigned branch records.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={systemConfigData.multiBranchEnabled}
+                  onChange={(e) => {
+                    if (!isOwner) return;
+                    const nextVal = e.target.checked;
+                    void onSaveSystemConfig(
+                      {
+                        ...systemConfigData,
+                        multiBranchEnabled: nextVal,
+                      },
+                      `${nextVal ? 'Enabled' : 'Disabled'} Multi-Branch Mode`,
+                      'branches'
+                    );
+                  }}
+                  className="h-4 w-4 accent-[#E11D2E] shrink-0"
+                />
+              </label>
+
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 flex flex-col justify-center">
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] mb-1.5">
+                  Default / Primary Branch (For Unassigned Walk-Ins &amp; Single-Club Compatibility)
+                </label>
+                <select
+                  disabled={!isOwner}
+                  value={systemConfigData.defaultBranchId || 'branch_main'}
+                  onChange={(e) => {
+                    if (!isOwner) return;
+                    void onSaveSystemConfig(
+                      {
+                        ...systemConfigData,
+                        defaultBranchId: e.target.value,
+                      },
+                      `Changed default branch to ${e.target.value}`,
+                      'branches'
+                    );
+                  }}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white text-xs"
+                >
+                  {effectiveBranches.map((b) => (
+                    <option key={b.branchId} value={b.branchId}>
+                      {b.name} ({b.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
-          {permSaved && (
-            <div className="rounded-lg border border-[#164E35] bg-[#0B2218] px-4 py-2.5 text-xs text-[#6EE7B7]">
-              {permSaved}
-            </div>
-          )}
+          {/* Branch Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {effectiveBranches.map((branch) => {
+              const memberCount = members.filter(
+                (m) => (m.branchId || 'branch_main') === branch.branchId
+              ).length;
+              const staffCount = staffRoles.filter(
+                (s) =>
+                  (s.primaryBranchId || s.branchId || 'branch_main') === branch.branchId ||
+                  s.assignedBranchIds?.includes(branch.branchId)
+              ).length;
+              const isDefault =
+                branch.isPrimary || branch.branchId === (systemConfigData.defaultBranchId || 'branch_main');
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {permissionGroups.map((group) => {
-              const items = PERMISSION_TOGGLE_DEFINITIONS.filter((d) => d.category === group);
               return (
-                <div key={group} className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-3">
-                  <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#EF3340]">
-                    {group}
-                  </h4>
-                  <div className="space-y-2.5">
-                    {items.map((item) => {
-                      const enabled = Boolean(draftManagerPerms[item.key]);
-                      return (
-                        <label
-                          key={item.key}
-                          className="flex items-start justify-between gap-3 rounded-lg border border-[#1D1D1D] bg-[#121212] p-3 cursor-pointer hover:border-[#333]"
-                        >
-                          <div>
-                            <p className="text-xs font-semibold text-white">{item.label}</p>
-                            <p className="text-[11px] text-[#8E8E8E] mt-0.5">{item.description}</p>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={enabled}
-                            onChange={(e) => {
-                              setPermSaved('');
-                              setDraftManagerPerms((prev) => ({
-                                ...prev,
-                                [item.key]: e.target.checked,
-                              }));
-                            }}
-                            className="mt-1 h-4 w-4 accent-[#E11D2E] shrink-0"
-                          />
-                        </label>
-                      );
-                    })}
+                <div
+                  key={branch.branchId}
+                  className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4 text-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#1E1E1E] pb-3.5">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-display text-lg font-bold uppercase text-white">
+                          {branch.name}
+                        </h4>
+                        {branch.code && (
+                          <span className="rounded bg-[#181818] border border-[#2C2C2C] px-2 py-0.5 font-mono text-[10px] text-[#B8B8B8]">
+                            {branch.code}
+                          </span>
+                        )}
+                        {isDefault && (
+                          <span className="rounded bg-[#1E0A0C] border border-[#DC2626]/60 px-2 py-0.5 text-[10px] font-bold uppercase text-[#EF3340]">
+                            Primary
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#7A7A7A] mt-0.5 font-mono">{branch.branchId}</p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                        branch.status === 'active'
+                          ? 'bg-[#062E22] text-[#34D399] border border-[#065F46]'
+                          : 'bg-[#2D0F12] text-[#FCA5A5] border border-[#7F1D1D]'
+                      }`}
+                    >
+                      {branch.status}
+                    </span>
                   </div>
+
+                  <div className="space-y-2 text-[#D4D4D8]">
+                    <p className="flex items-start gap-2">
+                      <MapPin className="h-3.5 w-3.5 text-[#EF3340] shrink-0 mt-0.5" />
+                      <span>{branch.address}</span>
+                    </p>
+                    <div className="flex flex-wrap gap-4">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
+                        <span>{branch.phone}</span>
+                      </span>
+                      {branch.email && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5 text-[#EF3340]" />
+                          <span>{branch.email}</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="flex items-start gap-2 text-[#B8B8B8]">
+                      <Clock className="h-3.5 w-3.5 text-[#EF3340] shrink-0 mt-0.5" />
+                      <span>{branch.operatingHoursSummary}</span>
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#202020] bg-[#0B0B0B] p-3 text-center">
+                    <div>
+                      <p className="text-[10px] uppercase text-[#8E8E8E]">Members</p>
+                      <p className="font-display text-base font-bold text-white tabular-nums">
+                        {memberCount}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-[#8E8E8E]">Staff</p>
+                      <p className="font-display text-base font-bold text-white tabular-nums">
+                        {staffCount}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase text-[#8E8E8E]">Manager</p>
+                      <p className="font-semibold text-white truncate px-1">
+                        {branch.managerName || 'Unassigned'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isOwner && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <select
+                        value={branch.managerUid || ''}
+                        onChange={(e) =>
+                          void onAssignBranchManager(branch.branchId, e.target.value)
+                        }
+                        aria-label={`Assign manager for ${branch.name}`}
+                        className="h-9 flex-1 min-w-[170px] rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-2.5 text-white"
+                      >
+                        <option value="">Assign Branch Manager...</option>
+                        {eligibleBranchManagers.map((mgr) => (
+                          <option key={mgr.uid} value={mgr.uid}>
+                            {mgr.displayName} ({mgr.role})
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditBranchModal(branch)}
+                          className="h-9 rounded-lg border border-[#2C2C2C] bg-[#161616] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                        >
+                          Edit Branch
+                        </button>
+                        {!isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => void onToggleBranchStatus(branch)}
+                            className={`h-9 rounded-lg border px-3 font-semibold uppercase cursor-pointer ${
+                              branch.status === 'active'
+                                ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                                : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                            }`}
+                          >
+                            {branch.status === 'active' ? 'Deactivate' : 'Activate'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
+
+          {/* Single-Gym Compatibility & Migration Readiness Card */}
+          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-[#FACC15]" />
+              <h4 className="font-display text-base font-bold uppercase text-white">
+                Single-Gym Compatibility &amp; Safe Migration Plan
+              </h4>
+            </div>
+            <p className="text-[#B8B8B8]">
+              Existing production records without a <code className="text-white">branchId</code> are preserved untouched and resolve automatically to the Primary Club (<code className="text-white">branch_main</code>) to guarantee zero broken historical data.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {[
+                { label: 'Unassigned Members', count: legacyUnassigned.membersWithoutBranch },
+                { label: 'Unassigned Orders', count: legacyUnassigned.ordersWithoutBranch },
+                { label: 'Unassigned Check-Ins', count: legacyUnassigned.attendanceWithoutBranch },
+                { label: 'Unassigned Classes', count: legacyUnassigned.classesWithoutBranch },
+                { label: 'Unassigned Staff', count: legacyUnassigned.staffWithoutBranch },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-3 text-center"
+                >
+                  <p className="text-[10px] uppercase text-[#8E8E8E]">{stat.label}</p>
+                  <p className="mt-1 font-display text-lg font-bold text-white tabular-nums">
+                    {stat.count}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <ul className="space-y-1.5 text-[11px] text-[#A3A3A3] border-t border-[#1E1E1E] pt-3">
+              {BRANCH_MIGRATION_CONSIDERATIONS.map((note) => (
+                <li key={note} className="flex items-start gap-2">
+                  <Globe className="h-3.5 w-3.5 text-[#EF3340] shrink-0 mt-0.5" />
+                  <span>{note}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
 
-      {/* 3. CROWD & CAPACITY SETTINGS */}
-      {tab === 'crowd' && staffPermissions.manageCrowdSettings && (
-        <form
-          onSubmit={handleSaveCrowd}
-          className="rounded-xl border border-[#242424] bg-[#111111] p-6 space-y-5 text-xs max-w-3xl"
+      {/* Add / Edit Branch Modal */}
+      {branchModalOpen && isOwner && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingBranch ? 'Edit Branch' : 'Add New Branch'}
         >
-          <div>
-            <h3 className="font-display text-lg font-bold uppercase text-white">
-              Facility Capacity &amp; Crowd Alert Thresholds
-            </h3>
-            <p className="text-[#8E8E8E] mt-0.5">
-              Default baseline capacity is {DEFAULT_CROWD_CONFIG.safeCapacity} simultaneous floor athletes.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Safe Floor Capacity</label>
-              <input
-                type="number"
-                min={10}
-                max={1000}
-                value={safeCap}
-                onChange={(e) => setSafeCap(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Busy Alert (%)</label>
-              <input
-                type="number"
-                min={40}
-                max={95}
-                value={warnPct}
-                onChange={(e) => setWarnPct(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Near Full Alert (%)</label>
-              <input
-                type="number"
-                min={50}
-                max={100}
-                value={critPct}
-                onChange={(e) => setCritPct(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#1E1E1E] pt-4">
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Strength Floor</label>
-              <input
-                type="number"
-                min={5}
-                value={strengthCap}
-                onChange={(e) => setStrengthCap(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Cardio Zone</label>
-              <input
-                type="number"
-                min={5}
-                value={cardioCap}
-                onChange={(e) => setCardioCap(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Functional Turf</label>
-              <input
-                type="number"
-                min={5}
-                value={turfCap}
-                onChange={(e) => setTurfCap(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Group Studio</label>
-              <input
-                type="number"
-                min={5}
-                value={studioCap}
-                onChange={(e) => setStudioCap(Number(e.target.value))}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={crowdBusy}
-            className="h-10 rounded-lg bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+          <form
+            onSubmit={handleSaveBranchForm}
+            className="w-full max-w-xl rounded-2xl border border-[#303030] bg-[#111111] p-6 space-y-4 text-xs shadow-2xl"
           >
-            {crowdBusy ? 'Saving...' : 'Save Crowd Capacity Rules'}
-          </button>
-        </form>
-      )}
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <h3 className="font-display text-lg font-bold uppercase text-white">
+                {editingBranch ? `Edit Branch: ${editingBranch.name}` : 'Create New Gym Branch'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBranchModalOpen(false)}
+                className="text-xs font-bold uppercase text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
 
-      {/* 4. FACILITY RULES & POLICIES */}
-      {tab === 'policies' && staffPermissions.manageSettings && <GymPoliciesEditor />}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Branch Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={branchName}
+                  onChange={(e) => setBranchName(e.target.value)}
+                  placeholder="GYM REVOLUTION — Bopal"
+                  className="h-10 w-full rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Branch Code
+                </label>
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={branchCode}
+                  onChange={(e) => setBranchCode(e.target.value)}
+                  placeholder="GR-AMD-02"
+                  className="h-10 w-full rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Contact Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={32}
+                  value={branchPhone}
+                  onChange={(e) => setBranchPhone(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Branch Email
+                </label>
+                <input
+                  type="email"
+                  maxLength={160}
+                  value={branchEmail}
+                  onChange={(e) => setBranchEmail(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+            </div>
 
-      {/* 5. LEGAL & WAIVER DOCUMENTS (OWNER) */}
-      {tab === 'legal' && isOwner && (
-        <form
-          onSubmit={handleSaveLegal}
-          className="rounded-xl border border-[#242424] bg-[#111111] p-6 space-y-4 text-xs max-w-4xl"
-        >
-          <div>
-            <h3 className="font-display text-lg font-bold uppercase text-white">
-              Digital Waiver &amp; Legal Acceptance Documents
-            </h3>
-            <p className="text-[#8E8E8E] mt-0.5">
-              Changes published here apply to member digital waiver sign-off during onboarding.
-            </p>
-          </div>
-          <div>
-            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Document Version</label>
-            <input
-              type="text"
-              required
-              value={docVer}
-              onChange={(e) => setDocVer(e.target.value)}
-              className="w-48 h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Gym Rules Text</label>
-            <textarea
-              rows={4}
-              required
-              value={rulesTxt}
-              onChange={(e) => setRulesTxt(e.target.value)}
-              className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Liability Waiver Text</label>
-            <textarea
-              rows={4}
-              required
-              value={waiverTxt}
-              onChange={(e) => setWaiverTxt(e.target.value)}
-              className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Health Declaration Text</label>
-            <textarea
-              rows={3}
-              required
-              value={healthTxt}
-              onChange={(e) => setHealthTxt(e.target.value)}
-              className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={legalBusy}
-            className="h-10 rounded-lg bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
-          >
-            {legalBusy ? 'Publishing...' : 'Save Legal Settings'}
-          </button>
-        </form>
+            <div>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                Branch Address *
+              </label>
+              <textarea
+                rows={2}
+                required
+                maxLength={350}
+                value={branchAddress}
+                onChange={(e) => setBranchAddress(e.target.value)}
+                className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Operating Hours Summary
+                </label>
+                <input
+                  type="text"
+                  maxLength={180}
+                  value={branchHoursSummary}
+                  onChange={(e) => setBranchHoursSummary(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Assigned Manager
+                </label>
+                <select
+                  value={branchManagerUid}
+                  onChange={(e) => setBranchManagerUid(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  <option value="">No Manager Assigned Yet</option>
+                  {eligibleBranchManagers.map((mgr) => (
+                    <option key={mgr.uid} value={mgr.uid}>
+                      {mgr.displayName} ({mgr.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-white cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={branchIsPrimary}
+                onChange={(e) => setBranchIsPrimary(e.target.checked)}
+                className="h-4 w-4 accent-[#E11D2E]"
+              />
+              <span>Mark as Primary Headquarters Branch</span>
+            </label>
+
+            <div className="flex justify-end gap-2 border-t border-[#202020] pt-4">
+              <button
+                type="button"
+                onClick={() => setBranchModalOpen(false)}
+                className="h-10 rounded-lg border border-[#303030] bg-[#161616] px-4 font-semibold uppercase text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={branchBusy}
+                className="h-10 rounded-lg bg-[#E11D2E] px-5 font-display font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              >
+                {branchBusy ? 'Saving...' : editingBranch ? 'Save Branch Changes' : 'Create Branch'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );
