@@ -3,10 +3,52 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { MessageSquare, Plus, Search, ShieldAlert, X } from 'lucide-react';
-import { EnquiryRecord, EnquiryStatus } from '../../../../types/platform';
-import { StaffPortalSharedProps } from '../../types/staffPortal';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Mail,
+  MessageSquare,
+  Phone,
+  PhoneCall,
+  Plus,
+  Search,
+  ShieldAlert,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  computeEnquiryOverviewMetrics,
+  ENQUIRY_INTERACTION_TYPES,
+  ENQUIRY_SOURCES,
+  ENQUIRY_STATUS_OPTIONS,
+  findDuplicateMemberForEnquiry,
+  getEnquiryStatusBadgeClass,
+  getEnquiryStatusLabel,
+  getScheduledTrialVisits,
+  getTodayDateIso,
+  getTrialVisitBadgeClass,
+  isFollowUpDueOrOverdue,
+  isFollowUpDueToday,
+  isFollowUpOverdue,
+  matchPlanIdFromEnquiry,
+  normalizePhoneDigits,
+  TRIAL_VISIT_STATUS_OPTIONS,
+} from '../../../../lib/enquiriesUtils';
+import {
+  EnquiryInteractionRecord,
+  EnquiryInteractionType,
+  EnquiryRecord,
+  EnquiryStatus,
+  EnquiryTrialVisitRecord,
+  TrialVisitStatus,
+} from '../../../../types/platform';
+import { MemberDirectoryRow, StaffPortalSharedProps } from '../../types/staffPortal';
 
 interface StaffEnquiriesSectionProps extends StaffPortalSharedProps {
   onCreateEnquiry: (payload: {
@@ -14,68 +56,251 @@ interface StaffEnquiriesSectionProps extends StaffPortalSharedProps {
     phone: string;
     email?: string;
     interest: string;
+    interestedPlanId?: string;
+    source?: string;
     message?: string;
+    status?: EnquiryStatus;
+    followUpDate?: string;
+    assignedStaffId?: string;
+    assignedStaffName?: string;
+    notes?: string;
   }) => Promise<void>;
   onUpdateEnquiry: (
     enquiryId: string,
-    updates: Partial<Pick<EnquiryRecord, 'status' | 'followUpDate' | 'assignedStaffId' | 'assignedStaffName' | 'notes'>>
+    updates: Partial<Omit<EnquiryRecord, 'enquiryId' | 'createdAtIso'>>
   ) => Promise<void>;
+  onStartConvertEnquiry: (enquiry: EnquiryRecord) => void;
+  onLinkExistingMemberToEnquiry: (
+    enquiry: EnquiryRecord,
+    existingMember: MemberDirectoryRow
+  ) => Promise<void>;
+  onOpenMemberProfile: (memberUid: string) => void;
 }
 
-const ENQUIRY_STATUSES: { id: EnquiryStatus; label: string }[] = [
-  { id: 'new', label: 'New' },
-  { id: 'contacted', label: 'Contacted' },
-  { id: 'interested', label: 'Interested' },
-  { id: 'converted', label: 'Converted' },
-  { id: 'closed', label: 'Closed' },
+const DEFAULT_INTEREST_FALLBACKS = [
+  { id: 'plan-annual', name: 'Annual Membership (₹5,999)' },
+  { id: 'plan-female-annual', name: 'Female Annual Offer (₹4,999)' },
+  { id: 'plan-monthly', name: 'Monthly Membership (₹2,500)' },
+  { id: 'plan-quarterly', name: '3-Month Term Pass (₹4,500)' },
+  { id: 'plan-couple-annual', name: 'Couple Membership (₹10,999)' },
+  { id: 'plan-group4-annual', name: 'Group of 4 Membership (₹19,999)' },
 ];
 
+function addDaysIso(baseDateIso: string, days: number): string {
+  const dt = new Date(`${baseDateIso}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return baseDateIso;
+  dt.setDate(dt.getDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatDateLabel(iso?: string): string {
+  if (!iso) return 'Recent';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
+  return dt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatTimestampLabel(iso?: string): string {
+  if (!iso) return 'Just now';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
+  staffRole,
   staffPermissions,
+  currentStaffUid,
+  currentStaffName,
+  members,
   enquiries,
   staffRoles,
+  managedPlans,
+  globalSearch,
   onCreateEnquiry,
   onUpdateEnquiry,
+  onStartConvertEnquiry,
+  onLinkExistingMemberToEnquiry,
+  onOpenMemberProfile,
 }) => {
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | EnquiryStatus>('all');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [search, setSearch] = useState(globalSearch);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'follow_ups_due' | EnquiryStatus>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine' | 'unassigned'>('all');
 
+  // Create Enquiry Modal
+  const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [source, setSource] = useState('Walk-In');
   const [interest, setInterest] = useState('Annual Membership (₹5,999)');
+  const [createStatus, setCreateStatus] = useState<EnquiryStatus>('new');
+  const [createFollowUp, setCreateFollowUp] = useState(() => getTodayDateIso());
+  const [createAssigneeId, setCreateAssigneeId] = useState('');
   const [message, setMessage] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const [selectedEnquiry, setSelectedEnquiry] = useState<EnquiryRecord | null>(null);
+  // Selected Enquiry Details Drawer/Modal
+  const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editInterest, setEditInterest] = useState('');
+  const [editSource, setEditSource] = useState('Walk-In');
   const [editStatus, setEditStatus] = useState<EnquiryStatus>('contacted');
   const [editFollowUp, setEditFollowUp] = useState('');
   const [editAssigneeId, setEditAssigneeId] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Interaction Log composer
+  const [interactionType, setInteractionType] = useState<EnquiryInteractionType>('call');
+  const [interactionSummary, setInteractionSummary] = useState('');
+  const [loggingInteraction, setLoggingInteraction] = useState(false);
+
+  // Trial Visit composer
+  const [trialFormOpen, setTrialFormOpen] = useState(false);
+  const [trialVisitorName, setTrialVisitorName] = useState('');
+  const [trialVisitorPhone, setTrialVisitorPhone] = useState('');
+  const [trialVisitDate, setTrialVisitDate] = useState(() => getTodayDateIso());
+  const [trialVisitTime, setTrialVisitTime] = useState('18:00');
+  const [trialAssigneeId, setTrialAssigneeId] = useState('');
+  const [trialNotes, setTrialNotes] = useState('');
+  const [savingTrial, setSavingTrial] = useState(false);
+
+  const [linkingDuplicate, setLinkingDuplicate] = useState(false);
+
+  useEffect(() => {
+    if (globalSearch) setSearch(globalSearch);
+  }, [globalSearch]);
+
+  const todayIso = getTodayDateIso();
+
+  const planOptions = useMemo(() => {
+    if (managedPlans && managedPlans.length > 0) {
+      return managedPlans
+        .filter((p) => p.active !== false)
+        .map((p) => ({ id: p.planId, name: `${p.tierName} (${p.priceDisplay})` }));
+    }
+    return DEFAULT_INTEREST_FALLBACKS;
+  }, [managedPlans]);
+
+  const activeStaff = useMemo(() => staffRoles.filter((s) => s.active), [staffRoles]);
+
+  const metrics = useMemo(() => computeEnquiryOverviewMetrics(enquiries), [enquiries]);
+
+  const dueOrOverdueList = useMemo(
+    () =>
+      enquiries
+        .filter((e) => isFollowUpDueOrOverdue(e))
+        .sort((a, b) => (a.followUpDate || '').localeCompare(b.followUpDate || '')),
+    [enquiries]
+  );
+
+  const selectedEnquiry = useMemo(
+    () => enquiries.find((e) => e.enquiryId === selectedEnquiryId) || null,
+    [enquiries, selectedEnquiryId]
+  );
+
+  const openManage = (enq: EnquiryRecord) => {
+    setSelectedEnquiryId(enq.enquiryId);
+    setEditName(enq.name);
+    setEditPhone(enq.phone);
+    setEditEmail(enq.email || '');
+    setEditInterest(enq.interest);
+    setEditSource(enq.source || 'Walk-In');
+    setEditStatus(enq.status);
+    setEditFollowUp(enq.followUpDate || '');
+    setEditAssigneeId(enq.assignedStaffId || '');
+    setEditNotes(enq.notes || '');
+    setInteractionType('call');
+    setInteractionSummary('');
+    setTrialFormOpen(false);
+    setTrialVisitorName(enq.name);
+    setTrialVisitorPhone(enq.phone);
+    setTrialVisitDate(todayIso);
+    setTrialVisitTime('18:00');
+    setTrialAssigneeId(enq.assignedStaffId || '');
+    setTrialNotes('');
+  };
+
+  const closeManage = () => {
+    setSelectedEnquiryId(null);
+    setTrialFormOpen(false);
+  };
+
+  // Duplicate check inside Create Lead modal
+  const createExistingMemberMatch = useMemo(() => {
+    const cleanPhone = normalizePhoneDigits(phone);
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanPhone.length < 7 && !cleanEmail) return null;
+    return findDuplicateMemberForEnquiry(
+      { phone: phone.trim(), email: email.trim() || undefined },
+      members
+    );
+  }, [phone, email, members]);
+
+  // Duplicate check inside Selected Enquiry details
+  const selectedDuplicateMember = useMemo(() => {
+    if (!selectedEnquiry) return null;
+    return findDuplicateMemberForEnquiry(selectedEnquiry, members);
+  }, [selectedEnquiry, members]);
+
   if (!staffPermissions.viewEnquiries) {
     return (
       <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
         <ShieldAlert className="mx-auto h-8 w-8 text-[#EF3340]" />
-        <h2 className="font-display text-lg font-bold uppercase text-white">Enquiries Access Restricted</h2>
+        <h2 className="font-display text-lg font-bold uppercase text-white">
+          Enquiries Access Restricted
+        </h2>
         <p className="text-xs text-[#FCA5A5]">
-          Only authorized reception, manager, and owner roles can manage prospect enquiries.
+          Only authorized reception, manager, and owner roles can view or manage prospect enquiries.
         </p>
       </div>
     );
   }
 
+  const canManage = staffPermissions.manageEnquiries || staffRole === 'owner';
+  const canConvertToMember =
+    canManage &&
+    (staffPermissions.editMembers ||
+      staffPermissions.manageMemberships ||
+      staffRole === 'owner' ||
+      staffRole === 'receptionist');
+
   const filtered = enquiries.filter((e) => {
     const q = search.trim().toLowerCase();
+    const qDigits = normalizePhoneDigits(q);
     const matchesQ =
       !q ||
       e.name.toLowerCase().includes(q) ||
       e.phone.toLowerCase().includes(q) ||
-      e.interest.toLowerCase().includes(q);
-    const matchesStatus = statusFilter === 'all' || e.status === statusFilter;
-    return matchesQ && matchesStatus;
+      (qDigits.length >= 4 && normalizePhoneDigits(e.phone).includes(qDigits)) ||
+      (e.email || '').toLowerCase().includes(q) ||
+      e.interest.toLowerCase().includes(q) ||
+      (e.source || '').toLowerCase().includes(q);
+
+    if (!matchesQ) return false;
+
+    if (statusFilter === 'follow_ups_due') {
+      if (!isFollowUpDueOrOverdue(e)) return false;
+    } else if (statusFilter !== 'all' && e.status !== statusFilter) {
+      return false;
+    }
+
+    if (assigneeFilter === 'mine' && e.assignedStaffId !== currentStaffUid) return false;
+    if (assigneeFilter === 'unassigned' && e.assignedStaffId) return false;
+
+    return true;
   });
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -83,16 +308,31 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
     if (!name.trim() || !phone.trim()) return;
     setCreating(true);
     try {
+      const assignedStaff = activeStaff.find((s) => s.uid === createAssigneeId);
+      const matchedPlanId = matchPlanIdFromEnquiry(
+        { interest },
+        planOptions
+      );
       await onCreateEnquiry({
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim() || undefined,
-        interest,
+        interest: interest.trim() || 'Membership Enquiry',
+        interestedPlanId: matchedPlanId,
+        source: source || 'Walk-In',
+        status: createStatus,
+        followUpDate: createFollowUp.trim() || undefined,
+        assignedStaffId: assignedStaff?.uid || undefined,
+        assignedStaffName: assignedStaff?.displayName || undefined,
         message: message.trim() || undefined,
       });
       setName('');
       setPhone('');
       setEmail('');
+      setSource('Walk-In');
+      setCreateStatus('new');
+      setCreateFollowUp(todayIso);
+      setCreateAssigneeId('');
       setMessage('');
       setCreateOpen(false);
     } finally {
@@ -100,45 +340,341 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
     }
   };
 
-  const openManage = (enq: EnquiryRecord) => {
-    setSelectedEnquiry(enq);
-    setEditStatus(enq.status);
-    setEditFollowUp(enq.followUpDate || '');
-    setEditAssigneeId(enq.assignedStaffId || '');
-    setEditNotes(enq.notes || '');
-  };
-
   const handleSaveManage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEnquiry) return;
+    if (!selectedEnquiry || !canManage) return;
     setSaving(true);
     try {
-      const staffMatch = staffRoles.find((s) => s.uid === editAssigneeId);
+      const staffMatch = activeStaff.find((s) => s.uid === editAssigneeId);
+      const existingInteractions = selectedEnquiry.interactions || [];
+      let nextInteractions = existingInteractions;
+
+      if (editStatus !== selectedEnquiry.status) {
+        const statusLog: EnquiryInteractionRecord = {
+          interactionId: `int_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          type: 'status_change',
+          summary: `Status updated from ${getEnquiryStatusLabel(selectedEnquiry.status)} to ${getEnquiryStatusLabel(editStatus)}`,
+          staffUid: currentStaffUid,
+          staffName: currentStaffName,
+          staffRole,
+          createdAtIso: new Date().toISOString(),
+        };
+        nextInteractions = [statusLog, ...existingInteractions].slice(0, 50);
+      }
+
       await onUpdateEnquiry(selectedEnquiry.enquiryId, {
+        name: editName.trim() || selectedEnquiry.name,
+        phone: editPhone.trim() || selectedEnquiry.phone,
+        email: editEmail.trim() || undefined,
+        interest: editInterest.trim() || selectedEnquiry.interest,
+        source: editSource || undefined,
         status: editStatus,
         followUpDate: editFollowUp.trim() || undefined,
         assignedStaffId: editAssigneeId || undefined,
         assignedStaffName: staffMatch?.displayName || undefined,
         notes: editNotes.trim() || undefined,
+        interactions: nextInteractions,
       });
-      setSelectedEnquiry(null);
     } finally {
       setSaving(false);
     }
   };
 
+  const handleQuickStatus = async (nextStatus: EnquiryStatus) => {
+    if (!selectedEnquiry || !canManage) return;
+    setSaving(true);
+    try {
+      const logEntry: EnquiryInteractionRecord = {
+        interactionId: `int_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        type: 'status_change',
+        summary: `Marked enquiry as ${getEnquiryStatusLabel(nextStatus)}`,
+        staffUid: currentStaffUid,
+        staffName: currentStaffName,
+        staffRole,
+        createdAtIso: new Date().toISOString(),
+      };
+      const nextInteractions = [logEntry, ...(selectedEnquiry.interactions || [])].slice(0, 50);
+      setEditStatus(nextStatus);
+      await onUpdateEnquiry(selectedEnquiry.enquiryId, {
+        status: nextStatus,
+        interactions: nextInteractions,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogInteraction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEnquiry || !canManage || !interactionSummary.trim()) return;
+    setLoggingInteraction(true);
+    try {
+      const entry: EnquiryInteractionRecord = {
+        interactionId: `int_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        type: interactionType,
+        summary: interactionSummary.trim().slice(0, 400),
+        staffUid: currentStaffUid,
+        staffName: currentStaffName,
+        staffRole,
+        createdAtIso: new Date().toISOString(),
+      };
+      const nextInteractions = [entry, ...(selectedEnquiry.interactions || [])].slice(0, 50);
+      const nextStatus: EnquiryStatus =
+        selectedEnquiry.status === 'new' ? 'contacted' : selectedEnquiry.status;
+      setEditStatus(nextStatus);
+
+      await onUpdateEnquiry(selectedEnquiry.enquiryId, {
+        status: nextStatus,
+        interactions: nextInteractions,
+      });
+      setInteractionSummary('');
+    } finally {
+      setLoggingInteraction(false);
+    }
+  };
+
+  const handleScheduleTrial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEnquiry || !canManage || !trialVisitDate) return;
+    setSavingTrial(true);
+    try {
+      const assigned = activeStaff.find((s) => s.uid === trialAssigneeId);
+      const newVisit: EnquiryTrialVisitRecord = {
+        visitId: `trl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        visitorName: (trialVisitorName.trim() || selectedEnquiry.name).slice(0, 80),
+        visitorPhone: (trialVisitorPhone.trim() || selectedEnquiry.phone).slice(0, 24),
+        visitDate: trialVisitDate,
+        visitTime: trialVisitTime.trim() || undefined,
+        status: 'scheduled',
+        assignedStaffId: assigned?.uid || undefined,
+        assignedStaffName: assigned?.displayName || undefined,
+        notes: trialNotes.trim().slice(0, 300) || undefined,
+        updatedAtIso: new Date().toISOString(),
+      };
+      const nextTrials = [newVisit, ...(selectedEnquiry.trialVisits || [])].slice(0, 20);
+      const logEntry: EnquiryInteractionRecord = {
+        interactionId: `int_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        type: 'trial_update',
+        summary: `Scheduled trial visit for ${newVisit.visitDate}${newVisit.visitTime ? ` at ${newVisit.visitTime}` : ''}${assigned ? ` with ${assigned.displayName}` : ''}`,
+        staffUid: currentStaffUid,
+        staffName: currentStaffName,
+        staffRole,
+        createdAtIso: new Date().toISOString(),
+      };
+      const nextInteractions = [logEntry, ...(selectedEnquiry.interactions || [])].slice(0, 50);
+      const nextStatus: EnquiryStatus =
+        selectedEnquiry.status === 'converted' ? 'converted' : 'trial_scheduled';
+      setEditStatus(nextStatus);
+      setEditFollowUp(trialVisitDate);
+
+      await onUpdateEnquiry(selectedEnquiry.enquiryId, {
+        status: nextStatus,
+        followUpDate: trialVisitDate,
+        trialVisits: nextTrials,
+        interactions: nextInteractions,
+      });
+      setTrialNotes('');
+      setTrialFormOpen(false);
+    } finally {
+      setSavingTrial(false);
+    }
+  };
+
+  const handleUpdateTrialStatus = async (visitId: string, nextTrialStatus: TrialVisitStatus) => {
+    if (!selectedEnquiry || !canManage) return;
+    setSavingTrial(true);
+    try {
+      const updatedTrials = (selectedEnquiry.trialVisits || []).map((tv) =>
+        tv.visitId === visitId
+          ? { ...tv, status: nextTrialStatus, updatedAtIso: new Date().toISOString() }
+          : tv
+      );
+      const targetVisit = (selectedEnquiry.trialVisits || []).find((tv) => tv.visitId === visitId);
+      const logEntry: EnquiryInteractionRecord = {
+        interactionId: `int_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        type: 'trial_update',
+        summary: `Trial visit (${targetVisit?.visitDate || ''}) marked ${nextTrialStatus.replace('_', ' ')}`,
+        staffUid: currentStaffUid,
+        staffName: currentStaffName,
+        staffRole,
+        createdAtIso: new Date().toISOString(),
+      };
+      const nextInteractions = [logEntry, ...(selectedEnquiry.interactions || [])].slice(0, 50);
+      const nextStatus: EnquiryStatus =
+        nextTrialStatus === 'completed' && selectedEnquiry.status === 'trial_scheduled'
+          ? 'interested'
+          : selectedEnquiry.status;
+      setEditStatus(nextStatus);
+
+      await onUpdateEnquiry(selectedEnquiry.enquiryId, {
+        status: nextStatus,
+        trialVisits: updatedTrials,
+        interactions: nextInteractions,
+      });
+    } finally {
+      setSavingTrial(false);
+    }
+  };
+
+  const handleLinkDuplicate = async (enq: EnquiryRecord, member: MemberDirectoryRow) => {
+    setLinkingDuplicate(true);
+    try {
+      await onLinkExistingMemberToEnquiry(enq, member);
+    } finally {
+      setLinkingDuplicate(false);
+    }
+  };
+
+  const conversionRate =
+    metrics.total > 0 ? Math.round((metrics.converted / metrics.total) * 100) : 0;
+
   return (
     <div className="space-y-6">
-      {/* Header & Controls */}
+      {/* 1. Enquiry Overview KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <button
+          type="button"
+          onClick={() => setStatusFilter('all')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#383838] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-[#8E8E8E]">
+            <span className="text-[10px] font-bold uppercase tracking-wider">Total Enquiries</span>
+            <MessageSquare className="h-4 w-4 text-[#EF3340]" />
+          </div>
+          <p className="font-display text-2xl font-bold text-white tabular-nums">{metrics.total}</p>
+          <p className="text-[11px] text-[#7A7A7A]">Website &amp; front desk</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('new')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#E11D2E]/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-[#8E8E8E]">
+            <span className="text-[10px] font-bold uppercase tracking-wider">New Enquiries</span>
+            <Plus className="h-4 w-4 text-[#FCA5A5]" />
+          </div>
+          <p className="font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
+            {metrics.newCount}
+          </p>
+          <p className="text-[11px] text-[#7A7A7A]">Awaiting first contact</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('follow_ups_due')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#F59E0B]/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-[#8E8E8E]">
+            <span className="text-[10px] font-bold uppercase tracking-wider">Follow-Ups Due</span>
+            <Clock className="h-4 w-4 text-[#FBBF24]" />
+          </div>
+          <p className="font-display text-2xl font-bold text-[#FBBF24] tabular-nums">
+            {metrics.followUpsDue}
+          </p>
+          <p className="text-[11px] text-[#7A7A7A]">
+            {metrics.followUpsOverdue} overdue &middot; {metrics.followUpsDueToday} today
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('trial_scheduled')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#A855F7]/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-[#8E8E8E]">
+            <span className="text-[10px] font-bold uppercase tracking-wider">Trial Visits</span>
+            <Calendar className="h-4 w-4 text-[#D8B4FE]" />
+          </div>
+          <p className="font-display text-2xl font-bold text-[#D8B4FE] tabular-nums">
+            {metrics.trialVisitsScheduled}
+          </p>
+          <p className="text-[11px] text-[#7A7A7A]">Scheduled visits</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('converted')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#10B981]/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center justify-between text-[#8E8E8E]">
+            <span className="text-[10px] font-bold uppercase tracking-wider">Converted</span>
+            <CheckCircle2 className="h-4 w-4 text-[#34D399]" />
+          </div>
+          <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums">
+            {metrics.converted}
+          </p>
+          <p className="text-[11px] text-[#7A7A7A]">{conversionRate}% conversion rate</p>
+        </button>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#8E8E8E]">
+            <span className="text-[10px] font-bold uppercase tracking-wider">Unconverted</span>
+            <Users className="h-4 w-4 text-[#A3A3A3]" />
+          </div>
+          <p className="font-display text-2xl font-bold text-white tabular-nums">
+            {metrics.unconverted}
+          </p>
+          <p className="text-[11px] text-[#7A7A7A]">Open &amp; closed leads</p>
+        </div>
+      </div>
+
+      {/* 2. Due Today & Overdue Follow-Ups Highlight Strip */}
+      {dueOrOverdueList.length > 0 && (
+        <div className="rounded-xl border border-[#78350F] bg-[#1B1106] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[#FBBF24]">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider">
+                Follow-Up Queue Attention ({dueOrOverdueList.length})
+              </span>
+              <span className="text-[11px] text-[#FDE68A]/80 font-normal normal-case">
+                — {metrics.followUpsOverdue} overdue, {metrics.followUpsDueToday} due today
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusFilter('follow_ups_due')}
+              className="text-[11px] font-bold uppercase text-[#FBBF24] hover:underline cursor-pointer"
+            >
+              Filter Due List
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {dueOrOverdueList.slice(0, 6).map((enq) => {
+              const overdue = isFollowUpOverdue(enq.followUpDate, enq.status);
+              return (
+                <button
+                  key={enq.enquiryId}
+                  type="button"
+                  onClick={() => openManage(enq)}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                    overdue
+                      ? 'border-[#7F1D1D] bg-[#2B0E11] text-[#FCA5A5] hover:border-[#EF3340]'
+                      : 'border-[#78350F] bg-[#2D1A08] text-[#FDE68A] hover:border-[#F59E0B]'
+                  }`}
+                >
+                  <span className="font-semibold text-white">{enq.name}</span>
+                  <span className="text-[10px] uppercase font-bold">
+                    {overdue ? `Overdue (${enq.followUpDate})` : 'Due Today'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Search, Filter Tabs & Action Bar */}
       <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-[#EF3340]" />
-              <span>Lead Pipeline &amp; Enquiries ({filtered.length})</span>
+              <span>Enquiries &amp; Follow-Ups ({filtered.length})</span>
             </h2>
             <p className="text-xs text-[#8E8E8E] mt-0.5">
-              Track public website submissions and front-desk walk-in enquiries through conversion.
+              Track website leads, walk-ins, trial visits, follow-up calls, and convert visitors into members.
             </p>
           </div>
 
@@ -149,29 +685,41 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search lead name or phone..."
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white"
+                placeholder="Search name or phone number..."
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E11D2E]"
               />
             </div>
-            {staffPermissions.manageEnquiries && (
+
+            <select
+              value={assigneeFilter}
+              onChange={(e) => setAssigneeFilter(e.target.value as typeof assigneeFilter)}
+              className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-[#D4D4D4] focus:outline-none focus:border-[#E11D2E]"
+              aria-label="Filter by assigned staff"
+            >
+              <option value="all">All Assignees</option>
+              <option value="mine">Assigned to Me</option>
+              <option value="unassigned">Unassigned Only</option>
+            </select>
+
+            {canManage && (
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Add Walk-In Lead</span>
+                <span>Add Enquiry</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Status Filter Pills */}
+        {/* Status Filter Bar */}
         <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
           <button
             type="button"
             onClick={() => setStatusFilter('all')}
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer ${
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer transition-colors ${
               statusFilter === 'all'
                 ? 'bg-[#E11D2E] text-white'
                 : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
@@ -179,12 +727,23 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
           >
             All ({enquiries.length})
           </button>
-          {ENQUIRY_STATUSES.map((st) => (
+          <button
+            type="button"
+            onClick={() => setStatusFilter('follow_ups_due')}
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer transition-colors ${
+              statusFilter === 'follow_ups_due'
+                ? 'bg-[#D97706] text-black font-bold'
+                : 'border border-[#78350F] bg-[#1F1407] text-[#FBBF24] hover:border-[#F59E0B]'
+            }`}
+          >
+            Follow-Ups Due ({metrics.followUpsDue})
+          </button>
+          {ENQUIRY_STATUS_OPTIONS.map((st) => (
             <button
               key={st.id}
               type="button"
               onClick={() => setStatusFilter(st.id)}
-              className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer transition-colors ${
                 statusFilter === st.id
                   ? 'bg-[#E11D2E] text-white'
                   : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
@@ -196,146 +755,370 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
         </div>
       </div>
 
-      {/* Enquiries Table */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] overflow-hidden">
+      {/* 4. Enquiries Table */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] overflow-hidden shadow-lg">
         {filtered.length === 0 ? (
-          <p className="p-10 text-center text-xs text-[#8E8E8E]">No matching enquiries found.</p>
+          <div className="p-10 text-center space-y-2">
+            <MessageSquare className="h-8 w-8 text-[#444444] mx-auto" />
+            <p className="text-sm font-semibold text-white">No enquiries match these filters</p>
+            <p className="text-xs text-[#8E8E8E]">
+              Try clearing your search query or switching the status filter above.
+            </p>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[#202020] bg-[#0B0B0B] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
-                  <th className="py-3 px-4">Prospect</th>
-                  <th className="py-3 px-4">Interest</th>
+                  <th className="py-3 px-4">Person &amp; Contact</th>
+                  <th className="py-3 px-4 hidden sm:table-cell">Date &amp; Source</th>
+                  <th className="py-3 px-4">Interested Plan</th>
+                  <th className="py-3 px-4 hidden lg:table-cell">Assigned Staff</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 hidden md:table-cell">Follow-Up &amp; Assignee</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-4 hidden md:table-cell">Next Follow-Up</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1D1D1D]">
-                {filtered.map((enq) => (
-                  <tr key={enq.enquiryId} className="hover:bg-[#151515]">
-                    <td className="py-3 px-4">
-                      <p className="font-semibold text-white">{enq.name}</p>
-                      <p className="text-[11px] text-[#8E8E8E]">
-                        {enq.phone} {enq.email ? `· ${enq.email}` : ''}
-                      </p>
-                    </td>
-                    <td className="py-3 px-4">
-                      <p className="text-[#D4D4D4]">{enq.interest}</p>
-                      {enq.message && (
-                        <p className="text-[11px] text-[#7A7A7A] line-clamp-1">{enq.message}</p>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          enq.status === 'converted'
-                            ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                            : enq.status === 'new'
-                            ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
-                            : 'border-[#2C2C2C] bg-[#161616] text-[#D4D4D4]'
-                        }`}
-                      >
-                        {enq.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 hidden md:table-cell text-[11px] text-[#A3A3A3]">
-                      <p>Follow-up: {enq.followUpDate || 'Unscheduled'}</p>
-                      <p>Assigned: {enq.assignedStaffName || 'Unassigned'}</p>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {staffPermissions.manageEnquiries && (
-                        <button
-                          type="button"
-                          onClick={() => openManage(enq)}
-                          className="rounded-md border border-[#2C2C2C] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                {filtered.map((enq) => {
+                  const overdue = isFollowUpOverdue(enq.followUpDate, enq.status);
+                  const dueToday = isFollowUpDueToday(enq.followUpDate, enq.status);
+                  const scheduledTrials = getScheduledTrialVisits(enq);
+                  const interactionCount = enq.interactions?.length || 0;
+
+                  return (
+                    <tr key={enq.enquiryId} className="hover:bg-[#151515] transition-colors">
+                      <td className="py-3.5 px-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openManage(enq)}
+                            className="font-semibold text-white hover:text-[#EF3340] text-left cursor-pointer"
+                          >
+                            {enq.name}
+                          </button>
+                          {overdue && (
+                            <span className="rounded bg-[#7F1D1D] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#FCA5A5]">
+                              Overdue
+                            </span>
+                          )}
+                          {dueToday && (
+                            <span className="rounded bg-[#78350F] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#FDE68A]">
+                              Due Today
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#A3A3A3] mt-0.5 font-mono">
+                          {enq.phone}
+                          {enq.email ? <span className="font-sans text-[#7A7A7A]"> · {enq.email}</span> : null}
+                        </p>
+                      </td>
+
+                      <td className="py-3.5 px-4 hidden sm:table-cell">
+                        <p className="text-[#D4D4D4]">{formatDateLabel(enq.createdAtIso)}</p>
+                        <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E] mt-0.5">
+                          {enq.source || 'Direct / Walk-In'}
+                        </p>
+                      </td>
+
+                      <td className="py-3.5 px-4 max-w-[220px]">
+                        <p className="text-[#E5E5E5] font-medium truncate">{enq.interest}</p>
+                        <p className="text-[11px] text-[#7A7A7A] truncate">
+                          {enq.message
+                            ? enq.message
+                            : interactionCount > 0
+                            ? `${interactionCount} interaction note(s)`
+                            : 'No message notes'}
+                        </p>
+                      </td>
+
+                      <td className="py-3.5 px-4 hidden lg:table-cell text-[#A3A3A3]">
+                        {enq.assignedStaffName ? (
+                          <span className="text-white font-medium">{enq.assignedStaffName}</span>
+                        ) : (
+                          <span className="text-[#6E6E6E]">Unassigned</span>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-bold uppercase whitespace-nowrap ${getEnquiryStatusBadgeClass(
+                            enq.status
+                          )}`}
                         >
-                          Manage Lead
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                          {getEnquiryStatusLabel(enq.status)}
+                        </span>
+                        {scheduledTrials.length > 0 && enq.status !== 'converted' && (
+                          <p className="text-[10px] text-[#D8B4FE] mt-1">
+                            Trial: {scheduledTrials[0].visitDate}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 hidden md:table-cell text-[11px]">
+                        {enq.status === 'converted' ? (
+                          <span className="text-[#6EE7B7] font-medium">
+                            {enq.convertedMemberName
+                              ? `Member: ${enq.convertedMemberName}`
+                              : 'Converted'}
+                          </span>
+                        ) : enq.followUpDate ? (
+                          <span
+                            className={`font-mono ${
+                              overdue
+                                ? 'text-[#FCA5A5] font-bold'
+                                : dueToday
+                                ? 'text-[#FCD34D] font-bold'
+                                : 'text-[#D4D4D4]'
+                            }`}
+                          >
+                            {enq.followUpDate}
+                          </span>
+                        ) : (
+                          <span className="text-[#6E6E6E]">Not scheduled</span>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {enq.status === 'converted' && enq.convertedMemberUid ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMemberProfile(enq.convertedMemberUid!)}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#164E35] bg-[#0B2218] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-[#6EE7B7] hover:bg-[#113825] cursor-pointer whitespace-nowrap"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              <span>Member</span>
+                            </button>
+                          ) : (
+                            canConvertToMember &&
+                            enq.status !== 'converted' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const dup = findDuplicateMemberForEnquiry(enq, members);
+                                  if (dup) {
+                                    openManage(enq);
+                                  } else {
+                                    onStartConvertEnquiry(enq);
+                                  }
+                                }}
+                                className="rounded-md bg-[#E11D2E] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer whitespace-nowrap"
+                              >
+                                Convert
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openManage(enq)}
+                            className="rounded-md border border-[#2C2C2C] bg-[#181818] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer whitespace-nowrap"
+                          >
+                            {canManage ? 'Details' : 'View'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {/* Add Walk-In Lead Modal */}
+      {/* 5. Add Walk-In / Phone Enquiry Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 my-auto">
             <div className="flex items-center justify-between border-b border-[#202020] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">Add Walk-In Enquiry</h3>
-              <button type="button" onClick={() => setCreateOpen(false)} className="text-[#8E8E8E] hover:text-white">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  FRONT DESK ENQUIRY
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Record New Enquiry
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {createExistingMemberMatch && (
+              <div className="rounded-lg border border-[#854D0E] bg-[#2E1805] p-3 text-xs space-y-1">
+                <p className="font-bold text-[#FBBF24] uppercase text-[11px] flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  <span>Matching Member Found in Directory</span>
+                </p>
+                <p className="text-[#FDE68A]">
+                  <span className="font-semibold text-white">{createExistingMemberMatch.displayName}</span>{' '}
+                  already exists ({createExistingMemberMatch.phone} · {createExistingMemberMatch.planName}).
+                </p>
+              </div>
+            )}
+
             <form onSubmit={handleCreate} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Visitor Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Rohan Mehta"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98250 00000"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Email (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="visitor@example.com"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Enquiry Source
+                  </label>
+                  <select
+                    value={source}
+                    onChange={(e) => setSource(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    {ENQUIRY_SOURCES.map((src) => (
+                      <option key={src} value={src}>
+                        {src}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Email (Optional)</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Interested Plan
+                  </label>
+                  <select
+                    value={interest}
+                    onChange={(e) => setInterest(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    {planOptions.map((pl) => (
+                      <option key={pl.id} value={pl.name}>
+                        {pl.name}
+                      </option>
+                    ))}
+                    <option value="Trial Visit & Facility Tour">Trial Visit &amp; Facility Tour</option>
+                    <option value="Personal Training Coaching">Personal Training Coaching</option>
+                    <option value="General Gym Inquiry">General Gym Inquiry</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Initial Status
+                  </label>
+                  <select
+                    value={createStatus}
+                    onChange={(e) => setCreateStatus(e.target.value as EnquiryStatus)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    {ENQUIRY_STATUS_OPTIONS.filter((s) => s.id !== 'converted').map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Interest</label>
-                <input
-                  type="text"
-                  required
-                  value={interest}
-                  onChange={(e) => setInterest(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Next Follow-Up Date
+                  </label>
+                  <input
+                    type="date"
+                    value={createFollowUp}
+                    onChange={(e) => setCreateFollowUp(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Assign Staff Member
+                  </label>
+                  <select
+                    value={createAssigneeId}
+                    onChange={(e) => setCreateAssigneeId(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  >
+                    <option value="">Unassigned</option>
+                    {activeStaff.map((s) => (
+                      <option key={s.uid} value={s.uid}>
+                        {s.displayName} ({s.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+
               <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Notes / Message</label>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Questions or Message
+                </label>
                 <textarea
                   rows={2}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Preferred batch timing, fitness goal, or questions asked..."
                   className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
                 />
               </div>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50"
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
                 >
-                  {creating ? 'Saving...' : 'Create Lead'}
+                  {creating ? 'Saving...' : 'Save Enquiry'}
                 </button>
               </div>
             </form>
@@ -343,85 +1126,699 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
         </div>
       )}
 
-      {/* Manage Lead Modal */}
+      {/* 6. Enquiry Details, Follow-Up Log, Trial Visits & Member Conversion Modal */}
       {selectedEnquiry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-5xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-[#202020] bg-[#0B0B0B] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">MANAGE ENQUIRY</p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">{selectedEnquiry.name}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                    ENQUIRY DETAILS
+                  </span>
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getEnquiryStatusBadgeClass(
+                      selectedEnquiry.status
+                    )}`}
+                  >
+                    {getEnquiryStatusLabel(selectedEnquiry.status)}
+                  </span>
+                  {selectedEnquiry.source && (
+                    <span className="rounded border border-[#2A2A2A] bg-[#161616] px-2 py-0.5 text-[10px] text-[#B8B8B8]">
+                      Source: {selectedEnquiry.source}
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-display text-xl font-bold uppercase text-white mt-1">
+                  {selectedEnquiry.name}
+                </h3>
+                <p className="text-[11px] text-[#8E8E8E]">
+                  Enquired {formatDateLabel(selectedEnquiry.createdAtIso)} &middot; {selectedEnquiry.phone}
+                  {selectedEnquiry.email ? ` · ${selectedEnquiry.email}` : ''}
+                </p>
               </div>
-              <button type="button" onClick={() => setSelectedEnquiry(null)} className="text-[#8E8E8E] hover:text-white">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveManage} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Lead Status</label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as EnquiryStatus)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                >
-                  {ENQUIRY_STATUSES.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Follow-Up Date</label>
-                <input
-                  type="date"
-                  value={editFollowUp}
-                  onChange={(e) => setEditFollowUp(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Assign Staff Member</label>
-                <select
-                  value={editAssigneeId}
-                  onChange={(e) => setEditAssigneeId(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                >
-                  <option value="">Unassigned</option>
-                  {staffRoles.filter((s) => s.active).map((s) => (
-                    <option key={s.uid} value={s.uid}>
-                      {s.displayName} ({s.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Follow-Up Notes</label>
-                <textarea
-                  rows={3}
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  placeholder="Call outcome, requested batch timing, offer quoted..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedEnquiry.phone && (
+                  <a
+                    href={`tel:${selectedEnquiry.phone}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#E11D2E]"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <span>Call</span>
+                  </a>
+                )}
+                {selectedEnquiry.email && (
+                  <a
+                    href={`mailto:${selectedEnquiry.email}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#E11D2E]"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <span>Email</span>
+                  </a>
+                )}
+
+                {selectedEnquiry.status === 'converted' && selectedEnquiry.convertedMemberUid ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const uid = selectedEnquiry.convertedMemberUid!;
+                      closeManage();
+                      onOpenMemberProfile(uid);
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 text-xs font-semibold uppercase text-[#6EE7B7] hover:bg-[#113825] cursor-pointer"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" />
+                    <span>Open Member Profile</span>
+                  </button>
+                ) : (
+                  canConvertToMember &&
+                  !selectedDuplicateMember && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = selectedEnquiry;
+                        closeManage();
+                        onStartConvertEnquiry(target);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span>Convert to Member</span>
+                    </button>
+                  )
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setSelectedEnquiry(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  onClick={closeManage}
+                  className="p-2 text-[#8E8E8E] hover:text-white cursor-pointer"
+                  aria-label="Close details"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50"
-                >
-                  {saving ? 'Updating...' : 'Save Updates'}
+                  <X className="h-5 w-5" />
                 </button>
               </div>
-            </form>
+            </div>
+
+            {/* Modal Body — 2 Columns */}
+            <div className="p-6 max-h-[82vh] overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+              {/* Left Column: Prospect Summary, Duplicate Guard, Lead Status & Follow-Up Controls */}
+              <div className="lg:col-span-6 space-y-5">
+                {/* Converted Banner */}
+                {selectedEnquiry.status === 'converted' && (
+                  <div className="rounded-xl border border-[#164E35] bg-[#0B2218] p-3.5 space-y-1">
+                    <p className="text-[11px] font-bold uppercase text-[#6EE7B7] flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Converted to Gym Member</span>
+                    </p>
+                    <p className="text-white">
+                      Linked Member:{' '}
+                      <span className="font-semibold">
+                        {selectedEnquiry.convertedMemberName || selectedEnquiry.name}
+                      </span>
+                      {selectedEnquiry.convertedAtIso && (
+                        <span className="text-[#A7F3D0]">
+                          {' '}
+                          on {formatDateLabel(selectedEnquiry.convertedAtIso)}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                {/* Duplicate Member Prevention Notice */}
+                {selectedEnquiry.status !== 'converted' && selectedDuplicateMember && (
+                  <div className="rounded-xl border border-[#854D0E] bg-[#2E1805] p-4 space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24] flex items-center gap-1.5">
+                      <AlertTriangle className="h-4 w-4" />
+                      <span>Existing Member Account Detected</span>
+                    </p>
+                    <p className="text-[#FDE68A]">
+                      <span className="font-semibold text-white">
+                        {selectedDuplicateMember.displayName}
+                      </span>{' '}
+                      already exists with matching phone or email ({selectedDuplicateMember.phone} ·{' '}
+                      {selectedDuplicateMember.planName}). Link this member instead of creating a duplicate.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {canManage && (
+                        <button
+                          type="button"
+                          disabled={linkingDuplicate}
+                          onClick={() => handleLinkDuplicate(selectedEnquiry, selectedDuplicateMember)}
+                          className="rounded-lg bg-[#FBBF24] px-3 py-1.5 text-[11px] font-bold uppercase text-black hover:bg-[#F59E0B] cursor-pointer disabled:opacity-50"
+                        >
+                          {linkingDuplicate ? 'Linking...' : 'Link Existing Member & Mark Converted'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeManage();
+                          onOpenMemberProfile(selectedDuplicateMember.uid);
+                        }}
+                        className="rounded-lg border border-[#A16207] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#FDE68A] hover:bg-[#A16207]/20 cursor-pointer"
+                      >
+                        Inspect Member Profile
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Questions / Original Visitor Message */}
+                <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    Prospect Questions &amp; Initial Interest
+                  </p>
+                  <p className="text-white font-semibold">{selectedEnquiry.interest}</p>
+                  <p className="text-[#B8B8B8] leading-relaxed">
+                    {selectedEnquiry.message || 'No specific questions or initial message recorded.'}
+                  </p>
+                </div>
+
+                {/* Follow-Up, Status & Assignment Form */}
+                <form
+                  onSubmit={handleSaveManage}
+                  className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3.5"
+                >
+                  <div className="flex items-center justify-between border-b border-[#1D1D1D] pb-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      Follow-Up Schedule &amp; Assignment
+                    </p>
+                    {!canManage && (
+                      <span className="text-[10px] text-[#FBBF24]">View-Only Access</span>
+                    )}
+                  </div>
+
+                  {/* Quick Status Actions */}
+                  {canManage && selectedEnquiry.status !== 'converted' && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleQuickStatus('interested')}
+                        className="rounded border border-[#78350F] bg-[#311705] px-2.5 py-1 text-[10px] font-bold uppercase text-[#FCD34D] hover:bg-[#451F07] cursor-pointer"
+                      >
+                        Mark Interested
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleQuickStatus('not_interested')}
+                        className="rounded border border-[#3F3F46] bg-[#18181B] px-2.5 py-1 text-[10px] font-bold uppercase text-[#A1A1AA] hover:text-white cursor-pointer"
+                      >
+                        Mark Not Interested
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleQuickStatus('closed')}
+                        className="rounded border border-[#2C2C2C] bg-[#161616] px-2.5 py-1 text-[10px] font-bold uppercase text-[#8E8E8E] hover:text-white cursor-pointer"
+                      >
+                        Close Lead
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                        Current Status
+                      </label>
+                      <select
+                        disabled={!canManage}
+                        value={editStatus}
+                        onChange={(e) => setEditStatus(e.target.value as EnquiryStatus)}
+                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      >
+                        {ENQUIRY_STATUS_OPTIONS.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                        Assigned Staff Member
+                      </label>
+                      <select
+                        disabled={!canManage}
+                        value={editAssigneeId}
+                        onChange={(e) => setEditAssigneeId(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      >
+                        <option value="">Unassigned</option>
+                        {activeStaff.map((s) => (
+                          <option key={s.uid} value={s.uid}>
+                            {s.displayName} ({s.role})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-semibold uppercase text-[#B8B8B8]">
+                        Next Follow-Up Date
+                      </label>
+                      {canManage && (
+                        <div className="flex items-center gap-1.5 text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() => setEditFollowUp(todayIso)}
+                            className="text-[#EF3340] hover:underline cursor-pointer"
+                          >
+                            Today
+                          </button>
+                          <span className="text-[#444]">·</span>
+                          <button
+                            type="button"
+                            onClick={() => setEditFollowUp(addDaysIso(todayIso, 1))}
+                            className="text-[#D4D4D4] hover:underline cursor-pointer"
+                          >
+                            Tomorrow
+                          </button>
+                          <span className="text-[#444]">·</span>
+                          <button
+                            type="button"
+                            onClick={() => setEditFollowUp(addDaysIso(todayIso, 3))}
+                            className="text-[#D4D4D4] hover:underline cursor-pointer"
+                          >
+                            +3 Days
+                          </button>
+                          {editFollowUp && (
+                            <>
+                              <span className="text-[#444]">·</span>
+                              <button
+                                type="button"
+                                onClick={() => setEditFollowUp('')}
+                                className="text-[#8E8E8E] hover:underline cursor-pointer"
+                              >
+                                Clear
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <input
+                      type="date"
+                      disabled={!canManage}
+                      value={editFollowUp}
+                      onChange={(e) => setEditFollowUp(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                        Name
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canManage}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                        Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        disabled={!canManage}
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                        Email (Optional)
+                      </label>
+                      <input
+                        type="email"
+                        disabled={!canManage}
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                        Source
+                      </label>
+                      <select
+                        disabled={!canManage}
+                        value={editSource}
+                        onChange={(e) => setEditSource(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      >
+                        {ENQUIRY_SOURCES.map((src) => (
+                          <option key={src} value={src}>
+                            {src}
+                          </option>
+                        ))}
+                        {!ENQUIRY_SOURCES.includes(editSource) && (
+                          <option value={editSource}>{editSource}</option>
+                        )}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      Interested Membership Plan
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!canManage}
+                      value={editInterest}
+                      onChange={(e) => setEditInterest(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      Summary Notes
+                    </label>
+                    <textarea
+                      rows={2}
+                      disabled={!canManage}
+                      value={editNotes}
+                      onChange={(e) => setEditNotes(e.target.value)}
+                      placeholder="Preferred batch timing, fee discussion, special requests..."
+                      className="w-full rounded-lg border border-[#262626] bg-[#141414] p-2.5 text-white disabled:opacity-60"
+                    />
+                  </div>
+
+                  {canManage && (
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                      >
+                        {saving ? 'Saving...' : 'Save Lead Changes'}
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </div>
+
+              {/* Right Column: Trial Visits & Previous Interactions Timeline */}
+              <div className="lg:col-span-6 space-y-5">
+                {/* Trial Visits Section (inside Enquiry workflow) */}
+                <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#1D1D1D] pb-2">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#D8B4FE] flex items-center gap-1.5">
+                        <Calendar className="h-3.5 w-3.5" />
+                        <span>Trial Visits ({selectedEnquiry.trialVisits?.length || 0})</span>
+                      </p>
+                      <p className="text-[11px] text-[#7A7A7A]">
+                        Schedule and track gym floor trials directly on this enquiry.
+                      </p>
+                    </div>
+                    {canManage && selectedEnquiry.status !== 'converted' && (
+                      <button
+                        type="button"
+                        onClick={() => setTrialFormOpen((prev) => !prev)}
+                        className="rounded-lg border border-[#581C87] bg-[#240B3B] px-3 py-1.5 text-[10px] font-bold uppercase text-[#D8B4FE] hover:bg-[#331054] cursor-pointer"
+                      >
+                        {trialFormOpen ? 'Close Form' : '+ Schedule Trial'}
+                      </button>
+                    )}
+                  </div>
+
+                  {trialFormOpen && canManage && (
+                    <form
+                      onSubmit={handleScheduleTrial}
+                      className="rounded-lg border border-[#2E2040] bg-[#130D1B] p-3.5 space-y-3"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
+                            Visitor Name
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={trialVisitorName}
+                            onChange={(e) => setTrialVisitorName(e.target.value)}
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2.5 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
+                            Phone Number
+                          </label>
+                          <input
+                            type="tel"
+                            required
+                            value={trialVisitorPhone}
+                            onChange={(e) => setTrialVisitorPhone(e.target.value)}
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2.5 text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
+                            Visit Date *
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={trialVisitDate}
+                            onChange={(e) => setTrialVisitDate(e.target.value)}
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
+                            Time Slot
+                          </label>
+                          <input
+                            type="time"
+                            value={trialVisitTime}
+                            onChange={(e) => setTrialVisitTime(e.target.value)}
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
+                            Host Staff
+                          </label>
+                          <select
+                            value={trialAssigneeId}
+                            onChange={(e) => setTrialAssigneeId(e.target.value)}
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2 text-white"
+                          >
+                            <option value="">Unassigned</option>
+                            {activeStaff.map((s) => (
+                              <option key={s.uid} value={s.uid}>
+                                {s.displayName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
+                          Trial Notes
+                        </label>
+                        <input
+                          type="text"
+                          value={trialNotes}
+                          onChange={(e) => setTrialNotes(e.target.value)}
+                          placeholder="e.g. Wants facility tour + strength assessment"
+                          className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2.5 text-white"
+                        />
+                      </div>
+
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="submit"
+                          disabled={savingTrial}
+                          className="h-8 rounded-lg bg-[#7E22CE] hover:bg-[#9333EA] px-3.5 text-[11px] font-bold uppercase text-white cursor-pointer disabled:opacity-50"
+                        >
+                          {savingTrial ? 'Scheduling...' : 'Confirm Trial Visit'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {(selectedEnquiry.trialVisits || []).length === 0 ? (
+                    <p className="text-[11px] text-[#7A7A7A]">
+                      No trial visits recorded yet for this prospect.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {(selectedEnquiry.trialVisits || []).map((tv) => (
+                        <div
+                          key={tv.visitId}
+                          className="rounded-lg border border-[#222222] bg-[#121212] p-3 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="font-semibold text-white">
+                                {tv.visitDate}
+                                {tv.visitTime ? ` · ${tv.visitTime}` : ''} — {tv.visitorName}
+                              </p>
+                              <p className="text-[11px] text-[#8E8E8E]">
+                                {tv.visitorPhone}
+                                {tv.assignedStaffName ? ` · Host: ${tv.assignedStaffName}` : ''}
+                              </p>
+                            </div>
+                            <span
+                              className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getTrialVisitBadgeClass(
+                                tv.status
+                              )}`}
+                            >
+                              {TRIAL_VISIT_STATUS_OPTIONS.find((o) => o.id === tv.status)?.label ||
+                                tv.status}
+                            </span>
+                          </div>
+                          {tv.notes && <p className="text-[11px] text-[#B8B8B8]">{tv.notes}</p>}
+                          {canManage && tv.status === 'scheduled' && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                disabled={savingTrial}
+                                onClick={() => handleUpdateTrialStatus(tv.visitId, 'completed')}
+                                className="rounded border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[10px] font-bold uppercase text-[#6EE7B7] cursor-pointer"
+                              >
+                                Mark Completed
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingTrial}
+                                onClick={() => handleUpdateTrialStatus(tv.visitId, 'no_show')}
+                                className="rounded border border-[#78350F] bg-[#311705] px-2.5 py-1 text-[10px] font-bold uppercase text-[#FCD34D] cursor-pointer"
+                              >
+                                No Show
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingTrial}
+                                onClick={() => handleUpdateTrialStatus(tv.visitId, 'cancelled')}
+                                className="rounded border border-[#3F3F46] bg-[#18181B] px-2.5 py-1 text-[10px] font-bold uppercase text-[#A1A1AA] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Record Call / Conversation / Note */}
+                {canManage && (
+                  <form
+                    onSubmit={handleLogInteraction}
+                    className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between border-b border-[#1D1D1D] pb-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340] flex items-center gap-1.5">
+                        <PhoneCall className="h-3.5 w-3.5" />
+                        <span>Record Call / Conversation / Follow-Up Note</span>
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                          Interaction Type
+                        </label>
+                        <select
+                          value={interactionType}
+                          onChange={(e) =>
+                            setInteractionType(e.target.value as EnquiryInteractionType)
+                          }
+                          className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white"
+                        >
+                          {ENQUIRY_INTERACTION_TYPES.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-end">
+                        <p className="text-[10px] text-[#7A7A7A] pb-1">
+                          Logs manual staff communication for front-desk continuity.
+                        </p>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      required
+                      value={interactionSummary}
+                      onChange={(e) => setInteractionSummary(e.target.value)}
+                      placeholder="What was discussed? e.g. Called prospect, asked for 7 PM visit tomorrow..."
+                      className="w-full rounded-lg border border-[#262626] bg-[#141414] p-2.5 text-white"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={loggingInteraction || !interactionSummary.trim()}
+                        className="h-8 rounded-lg bg-[#1F1F1F] border border-[#333333] hover:border-[#E11D2E] px-3.5 text-[11px] font-semibold uppercase text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {loggingInteraction ? 'Logging...' : 'Log Interaction'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Previous Interactions History */}
+                <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] border-b border-[#1D1D1D] pb-2">
+                    Previous Interactions ({selectedEnquiry.interactions?.length || 0})
+                  </p>
+                  {(selectedEnquiry.interactions || []).length === 0 ? (
+                    <p className="text-[11px] text-[#7A7A7A]">
+                      No interactions logged yet. Record a phone call or conversation above.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                      {(selectedEnquiry.interactions || []).map((item) => (
+                        <div
+                          key={item.interactionId}
+                          className="rounded-lg border border-[#1E1E1E] bg-[#131313] p-3 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px]">
+                            <span className="font-bold uppercase tracking-wider text-[#EF3340]">
+                              {item.type.replace('_', ' ')}
+                            </span>
+                            <span className="text-[#7A7A7A] font-mono">
+                              {formatTimestampLabel(item.createdAtIso)}
+                            </span>
+                          </div>
+                          <p className="text-white text-xs">{item.summary}</p>
+                          <p className="text-[10px] text-[#7A7A7A]">
+                            Logged by {item.staffName} ({item.staffRole})
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -1,0 +1,1572 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Boxes,
+  CheckCircle2,
+  ClipboardCheck,
+  History,
+  Package,
+  Plus,
+  Search,
+  ShieldAlert,
+  Trash2,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { ImageSourceInput } from '../../../../components/ui/VideoSourceInput';
+import { SmartMediaImage } from '../../../../components/ui/SmartVideoPlayer';
+import {
+  InventoryCategory,
+  InventoryItemRecord,
+  InventoryMovementRecord,
+  InventoryMovementType,
+  ItemCondition,
+} from '../../../../types/platform';
+import { formatInr, StaffPortalSharedProps } from '../../types/staffPortal';
+
+interface StaffInventorySectionProps extends StaffPortalSharedProps {
+  inventoryItems: InventoryItemRecord[];
+  inventoryMovements: InventoryMovementRecord[];
+  onSaveInventoryItem: (
+    item: InventoryItemRecord,
+    isNew: boolean,
+    initialOrAdjustmentMovement?: InventoryMovementRecord
+  ) => Promise<void>;
+  onDeleteInventoryItem: (itemId: string) => Promise<void>;
+  onRecordStockMovement: (
+    movement: InventoryMovementRecord,
+    updatedItem: InventoryItemRecord
+  ) => Promise<void>;
+}
+
+const CATEGORIES: InventoryCategory[] = [
+  'Gym equipment',
+  'Accessories',
+  'Cleaning supplies',
+  'Maintenance supplies',
+  'Retail products',
+  'Other',
+];
+
+const CONDITIONS: ItemCondition[] = ['Good', 'Needs maintenance', 'Under repair', 'Unusable'];
+
+const MOVEMENT_TYPE_LABELS: Record<InventoryMovementType, string> = {
+  stock_added: 'Stock Added',
+  stock_used: 'Stock Used',
+  damaged: 'Damaged',
+  lost: 'Lost / Missing',
+  adjusted: 'Audit Adjustment',
+};
+
+function formatDateTime(iso?: string): string {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatDateOnly(iso?: string): string {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
+  staffPermissions,
+  currentStaffUid,
+  currentStaffName,
+  staffRole,
+  inventoryItems = [],
+  inventoryMovements = [],
+  onSaveInventoryItem,
+  onDeleteInventoryItem,
+  onRecordStockMovement,
+}) => {
+  const canManageInventory = staffPermissions.manageInventory || staffRole === 'owner';
+
+  const [subTab, setSubTab] = useState<'inventory' | 'alerts' | 'movements'>('inventory');
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | InventoryCategory>('all');
+  const [stockStatusFilter, setStockStatusFilter] = useState<
+    'all' | 'in_stock' | 'low_stock' | 'out_of_stock' | 'needs_service'
+  >('all');
+  const [movementTypeFilter, setMovementTypeFilter] = useState<'all' | InventoryMovementType>('all');
+  const [movementSearch, setMovementSearch] = useState('');
+
+  // Modals
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [isNewItem, setIsNewItem] = useState(true);
+  const [editingOriginalQty, setEditingOriginalQty] = useState<number>(0);
+  const [movementModalItem, setMovementModalItem] = useState<InventoryItemRecord | null>(null);
+  const [conditionModalItem, setConditionModalItem] = useState<InventoryItemRecord | null>(null);
+
+  // Item form state
+  const [itemId, setItemId] = useState('');
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<InventoryCategory>('Gym equipment');
+  const [description, setDescription] = useState('');
+  const [quantity, setQuantity] = useState('10');
+  const [quantityChangeReason, setQuantityChangeReason] = useState('');
+  const [unit, setUnit] = useState('pcs');
+  const [minStockLevel, setMinStockLevel] = useState('3');
+  const [purchasePrice, setPurchasePrice] = useState('');
+  const [supplierInfo, setSupplierInfo] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [condition, setCondition] = useState<ItemCondition>('Good');
+  const [maintenanceNotes, setMaintenanceNotes] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Stock movement form state
+  const [movementType, setMovementType] = useState<InventoryMovementType>('stock_added');
+  const [movementQty, setMovementQty] = useState('1');
+  const [adjustedTargetQty, setAdjustedTargetQty] = useState('0');
+  const [movementReason, setMovementReason] = useState('');
+  const [movementError, setMovementError] = useState('');
+  const [movementBusy, setMovementBusy] = useState(false);
+
+  // Condition quick-update modal state
+  const [quickCondition, setQuickCondition] = useState<ItemCondition>('Good');
+  const [quickMaintenanceNotes, setQuickMaintenanceNotes] = useState('');
+  const [conditionBusy, setConditionBusy] = useState(false);
+
+  // KPI Calculations
+  const totalItemsCount = inventoryItems.length;
+  const lowStockItems = useMemo(
+    () => inventoryItems.filter((i) => i.quantity <= i.minStockLevel && i.quantity > 0),
+    [inventoryItems]
+  );
+  const outOfStockItems = useMemo(
+    () => inventoryItems.filter((i) => i.quantity === 0),
+    [inventoryItems]
+  );
+  const lowStockCount = lowStockItems.length;
+  const outOfStockCount = outOfStockItems.length;
+  const alertItemsCount = lowStockCount + outOfStockCount;
+  const equipmentCount = useMemo(
+    () => inventoryItems.filter((i) => i.category === 'Gym equipment').length,
+    [inventoryItems]
+  );
+  const needsServiceCount = useMemo(
+    () => inventoryItems.filter((i) => i.condition !== 'Good').length,
+    [inventoryItems]
+  );
+
+  const recentMovements = useMemo(() => inventoryMovements.slice(0, 4), [inventoryMovements]);
+
+  const filteredItems = useMemo(() => {
+    return inventoryItems.filter((item) => {
+      const q = search.trim().toLowerCase();
+      const matchesQ =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        (item.description && item.description.toLowerCase().includes(q)) ||
+        (item.supplierInfo && item.supplierInfo.toLowerCase().includes(q)) ||
+        (item.maintenanceNotes && item.maintenanceNotes.toLowerCase().includes(q));
+      const matchesCat = categoryFilter === 'all' || item.category === categoryFilter;
+      const isLow = item.quantity <= item.minStockLevel && item.quantity > 0;
+      const isOut = item.quantity === 0;
+      const isHealthy = item.quantity > item.minStockLevel;
+      const needsService = item.condition !== 'Good';
+
+      let matchesStatus = true;
+      if (stockStatusFilter === 'in_stock') matchesStatus = isHealthy;
+      if (stockStatusFilter === 'low_stock') matchesStatus = isLow;
+      if (stockStatusFilter === 'out_of_stock') matchesStatus = isOut;
+      if (stockStatusFilter === 'needs_service') matchesStatus = needsService;
+
+      return matchesQ && matchesCat && matchesStatus;
+    });
+  }, [inventoryItems, search, categoryFilter, stockStatusFilter]);
+
+  const filteredMovements = useMemo(() => {
+    const q = movementSearch.trim().toLowerCase();
+    return inventoryMovements.filter((m) => {
+      const matchesType = movementTypeFilter === 'all' || m.movementType === movementTypeFilter;
+      const matchesQ =
+        !q ||
+        m.itemName.toLowerCase().includes(q) ||
+        m.reason.toLowerCase().includes(q) ||
+        m.recordedByName.toLowerCase().includes(q);
+      return matchesType && matchesQ;
+    });
+  }, [inventoryMovements, movementTypeFilter, movementSearch]);
+
+  const openCreate = () => {
+    if (!canManageInventory) return;
+    setIsNewItem(true);
+    setEditingOriginalQty(0);
+    setItemId(`inv_${Date.now().toString(36)}`);
+    setName('');
+    setCategory('Gym equipment');
+    setDescription('');
+    setQuantity('10');
+    setQuantityChangeReason('');
+    setUnit('pcs');
+    setMinStockLevel('3');
+    setPurchasePrice('');
+    setSupplierInfo('');
+    setPurchaseDate(new Date().toISOString().slice(0, 10));
+    setCondition('Good');
+    setMaintenanceNotes('');
+    setImageUrl('');
+    setFormError('');
+    setEditorOpen(true);
+  };
+
+  const openEdit = (item: InventoryItemRecord) => {
+    if (!canManageInventory) return;
+    setIsNewItem(false);
+    setEditingOriginalQty(item.quantity);
+    setItemId(item.itemId);
+    setName(item.name);
+    setCategory(item.category);
+    setDescription(item.description || '');
+    setQuantity(String(item.quantity));
+    setQuantityChangeReason('');
+    setUnit(item.unit || 'pcs');
+    setMinStockLevel(String(item.minStockLevel));
+    setPurchasePrice(item.purchasePriceInr !== undefined ? String(item.purchasePriceInr) : '');
+    setSupplierInfo(item.supplierInfo || '');
+    setPurchaseDate(item.purchaseDateIso || '');
+    setCondition(item.condition);
+    setMaintenanceNotes(item.maintenanceNotes || '');
+    setImageUrl(item.imageUrl || '');
+    setFormError('');
+    setEditorOpen(true);
+  };
+
+  const openStockMovementModal = (
+    item: InventoryItemRecord,
+    presetType: InventoryMovementType = 'stock_added'
+  ) => {
+    if (!canManageInventory) return;
+    setMovementModalItem(item);
+    setMovementType(presetType);
+    setMovementQty(presetType === 'stock_added' && item.quantity <= item.minStockLevel
+      ? String(Math.max(1, item.minStockLevel * 2 - item.quantity))
+      : '1');
+    setAdjustedTargetQty(String(item.quantity));
+    setMovementReason('');
+    setMovementError('');
+  };
+
+  const openConditionModal = (item: InventoryItemRecord) => {
+    if (!canManageInventory) return;
+    setConditionModalItem(item);
+    setQuickCondition(item.condition);
+    setQuickMaintenanceNotes(item.maintenanceNotes || '');
+  };
+
+  const parsedFormQty = Math.max(0, Number.parseInt(quantity, 10) || 0);
+  const editQuantityChanged = !isNewItem && parsedFormQty !== editingOriginalQty;
+
+  const handleSaveItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (!name.trim()) {
+      setFormError('Item name is required.');
+      return;
+    }
+    if (editQuantityChanged && !quantityChangeReason.trim()) {
+      setFormError('Please provide an audit reason when changing stock quantity.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const parsedMin = Math.max(0, Number.parseInt(minStockLevel, 10) || 0);
+      const parsedPrice = purchasePrice.trim() ? Number.parseFloat(purchasePrice) : undefined;
+      const nowIso = new Date().toISOString();
+      const existingItem = inventoryItems.find((i) => i.itemId === itemId);
+
+      const itemRecord: InventoryItemRecord = {
+        itemId,
+        name: name.trim().slice(0, 120),
+        category,
+        description: description.trim().slice(0, 500) || undefined,
+        quantity: parsedFormQty,
+        unit: unit.trim().slice(0, 20) || 'pcs',
+        minStockLevel: parsedMin,
+        purchasePriceInr:
+          parsedPrice !== undefined && !Number.isNaN(parsedPrice) && parsedPrice >= 0
+            ? parsedPrice
+            : undefined,
+        supplierInfo: supplierInfo.trim().slice(0, 120) || undefined,
+        purchaseDateIso: purchaseDate || undefined,
+        condition,
+        maintenanceNotes: maintenanceNotes.trim().slice(0, 500) || undefined,
+        imageUrl: imageUrl.trim().slice(0, 1000) || undefined,
+        lastUpdatedByName: currentStaffName || 'Staff Member',
+        lastUpdatedIso: nowIso,
+        createdAtIso: isNewItem ? nowIso : existingItem?.createdAtIso || nowIso,
+      };
+
+      let movementToRecord: InventoryMovementRecord | undefined;
+      if (isNewItem && parsedFormQty > 0) {
+        movementToRecord = {
+          movementId: `mov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          itemId,
+          itemName: itemRecord.name,
+          delta: parsedFormQty,
+          previousQuantity: 0,
+          newQuantity: parsedFormQty,
+          movementType: 'stock_added',
+          reason: 'Initial inventory item stock added',
+          recordedByUid: currentStaffUid || 'staff_admin',
+          recordedByName: currentStaffName || 'Staff Member',
+          recordedByRole: staffRole,
+          timestampIso: nowIso,
+        };
+      } else if (editQuantityChanged) {
+        movementToRecord = {
+          movementId: `mov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          itemId,
+          itemName: itemRecord.name,
+          delta: parsedFormQty - editingOriginalQty,
+          previousQuantity: editingOriginalQty,
+          newQuantity: parsedFormQty,
+          movementType: 'adjusted',
+          reason: quantityChangeReason.trim().slice(0, 240),
+          recordedByUid: currentStaffUid || 'staff_admin',
+          recordedByName: currentStaffName || 'Staff Member',
+          recordedByRole: staffRole,
+          timestampIso: nowIso,
+        };
+      }
+
+      await onSaveInventoryItem(itemRecord, isNewItem, movementToRecord);
+      setEditorOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const movementPreview = useMemo(() => {
+    if (!movementModalItem) return { nextQty: 0, delta: 0, valid: false };
+    const prev = movementModalItem.quantity;
+    if (movementType === 'adjusted') {
+      const target = Number.parseInt(adjustedTargetQty, 10);
+      if (Number.isNaN(target) || target < 0) return { nextQty: prev, delta: 0, valid: false };
+      const delta = target - prev;
+      return { nextQty: target, delta, valid: delta !== 0 };
+    }
+    const qtyVal = Number.parseInt(movementQty, 10) || 0;
+    if (qtyVal <= 0) return { nextQty: prev, delta: 0, valid: false };
+    if (movementType === 'stock_added') {
+      return { nextQty: prev + qtyVal, delta: qtyVal, valid: true };
+    }
+    if (qtyVal > prev) {
+      return { nextQty: 0, delta: -prev, valid: false };
+    }
+    return { nextQty: prev - qtyVal, delta: -qtyVal, valid: true };
+  }, [movementModalItem, movementType, movementQty, adjustedTargetQty]);
+
+  const handleExecuteMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMovementError('');
+    if (!movementModalItem) return;
+
+    const prevQty = movementModalItem.quantity;
+    if (movementType === 'adjusted') {
+      const target = Number.parseInt(adjustedTargetQty, 10);
+      if (Number.isNaN(target) || target < 0) {
+        setMovementError('Counted quantity must be 0 or greater.');
+        return;
+      }
+      if (target === prevQty) {
+        setMovementError('Adjusted quantity must differ from current stock.');
+        return;
+      }
+    } else {
+      const qtyVal = Number.parseInt(movementQty, 10) || 0;
+      if (qtyVal <= 0) {
+        setMovementError('Quantity change must be at least 1.');
+        return;
+      }
+      if (movementType !== 'stock_added' && qtyVal > prevQty) {
+        setMovementError(
+          `Cannot deduct ${qtyVal} ${movementModalItem.unit}; only ${prevQty} currently in stock.`
+        );
+        return;
+      }
+    }
+
+    if (!movementReason.trim()) {
+      setMovementError('Reason / audit note is required for every stock movement.');
+      return;
+    }
+
+    setMovementBusy(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const updatedItem: InventoryItemRecord = {
+        ...movementModalItem,
+        quantity: movementPreview.nextQty,
+        lastUpdatedByName: currentStaffName || 'Staff Member',
+        lastUpdatedIso: nowIso,
+      };
+
+      const movementRecord: InventoryMovementRecord = {
+        movementId: `mov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        itemId: movementModalItem.itemId,
+        itemName: movementModalItem.name,
+        delta: movementPreview.delta,
+        previousQuantity: prevQty,
+        newQuantity: movementPreview.nextQty,
+        movementType,
+        reason: movementReason.trim().slice(0, 240),
+        recordedByUid: currentStaffUid || 'staff_admin',
+        recordedByName: currentStaffName || 'Staff Member',
+        recordedByRole: staffRole,
+        timestampIso: nowIso,
+      };
+
+      await onRecordStockMovement(movementRecord, updatedItem);
+      setMovementModalItem(null);
+      setMovementQty('1');
+      setMovementReason('');
+    } finally {
+      setMovementBusy(false);
+    }
+  };
+
+  const handleSaveCondition = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!conditionModalItem) return;
+    setConditionBusy(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const updatedItem: InventoryItemRecord = {
+        ...conditionModalItem,
+        condition: quickCondition,
+        maintenanceNotes: quickMaintenanceNotes.trim().slice(0, 500) || undefined,
+        lastUpdatedByName: currentStaffName || 'Staff Member',
+        lastUpdatedIso: nowIso,
+      };
+      await onSaveInventoryItem(updatedItem, false);
+      setConditionModalItem(null);
+    } finally {
+      setConditionBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header Toolbar */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
+            <Package className="h-5 w-5 text-[#EF3340]" />
+            <span>Gym Inventory &amp; Equipment Management</span>
+          </h2>
+          <p className="text-xs text-[#8E8E8E] mt-0.5">
+            Track gym equipment conditions, supplies, retail stock, low-stock alerts, and full stock audit movements.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#090909] border border-[#262626] rounded-lg p-1">
+            <button
+              type="button"
+              onClick={() => setSubTab('inventory')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
+                subTab === 'inventory' ? 'bg-[#E11D2E] text-white' : 'text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              Inventory ({inventoryItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('alerts')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1.5 ${
+                subTab === 'alerts' ? 'bg-[#E11D2E] text-white' : 'text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              <span>Low-Stock Alerts</span>
+              {alertItemsCount > 0 && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    subTab === 'alerts'
+                      ? 'bg-black/30 text-white'
+                      : outOfStockCount > 0
+                      ? 'bg-[#E11D2E] text-white'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {alertItemsCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('movements')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
+                subTab === 'movements' ? 'bg-[#E11D2E] text-white' : 'text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              Stock Audit Log ({inventoryMovements.length})
+            </button>
+          </div>
+
+          {canManageInventory ? (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer shadow-lg shadow-red-950/40"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Item</span>
+            </button>
+          ) : (
+            <span className="inline-flex h-9 items-center rounded-lg border border-[#262626] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-[#8E8E8E]">
+              Read-Only Access
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Overview KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Total Items</p>
+            <p className="font-display text-2xl font-extrabold text-white mt-1">{totalItemsCount}</p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+            <Boxes className="h-5 w-5" />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('alerts')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between hover:border-amber-500/40 cursor-pointer"
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Low Stock</p>
+            <p className="font-display text-2xl font-extrabold text-amber-400 mt-1">{lowStockCount}</p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-amber-400">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('alerts')}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between hover:border-[#E11D2E]/50 cursor-pointer"
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Out of Stock</p>
+            <p className="font-display text-2xl font-extrabold text-[#EF3340] mt-1">{outOfStockCount}</p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+        </button>
+
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Equipment</p>
+            <p className="font-display text-2xl font-extrabold text-white mt-1">{equipmentCount}</p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-emerald-400">
+            <Package className="h-5 w-5" />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSubTab('inventory');
+            setStockStatusFilter('needs_service');
+          }}
+          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between hover:border-amber-500/40 cursor-pointer"
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Needs Service</p>
+            <p className="font-display text-2xl font-extrabold text-amber-400 mt-1">{needsServiceCount}</p>
+          </div>
+          <div className="rounded-xl bg-[#1A1A1A] p-3 text-amber-400">
+            <Wrench className="h-5 w-5" />
+          </div>
+        </button>
+      </div>
+
+      {/* Overview Recent Stock Updates Summary */}
+      {subTab === 'inventory' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                <History className="h-4 w-4 text-[#EF3340]" />
+                <span>Recent Stock Updates</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSubTab('movements')}
+                className="text-[11px] font-semibold uppercase text-[#EF3340] hover:text-white cursor-pointer"
+              >
+                View All ({inventoryMovements.length}) →
+              </button>
+            </div>
+            {recentMovements.length === 0 ? (
+              <p className="text-xs text-[#8E8E8E] py-2">
+                No stock movements recorded yet. Use &ldquo;Stock +/-&rdquo; to log restocks, usage, damage, or counts.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {recentMovements.map((m) => (
+                  <div
+                    key={m.movementId}
+                    className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-3 flex items-start justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{m.itemName}</p>
+                      <p className="text-[11px] text-[#8E8E8E] truncate">
+                        {MOVEMENT_TYPE_LABELS[m.movementType]} · {m.reason}
+                      </p>
+                      <p className="text-[10px] text-[#737373] mt-1">
+                        {m.recordedByName} · {formatDateTime(m.timestampIso)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                        m.delta > 0
+                          ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-900'
+                          : 'bg-red-950/60 text-[#EF3340] border border-red-900'
+                      }`}
+                    >
+                      {m.delta > 0 ? (
+                        <ArrowUpRight className="h-3 w-3" />
+                      ) : (
+                        <ArrowDownRight className="h-3 w-3" />
+                      )}
+                      {m.delta > 0 ? `+${m.delta}` : m.delta}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-col justify-between space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-400" />
+                <span>Stock Alert Monitor</span>
+              </h3>
+              <span
+                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  alertItemsCount > 0
+                    ? 'bg-amber-950/70 border border-amber-900 text-amber-300'
+                    : 'bg-emerald-950/60 border border-emerald-900 text-emerald-400'
+                }`}
+              >
+                {alertItemsCount > 0 ? `${alertItemsCount} Attention` : 'Healthy'}
+              </span>
+            </div>
+
+            {alertItemsCount === 0 ? (
+              <div className="flex items-center gap-2 text-xs text-emerald-400 py-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>All inventory items are above minimum stock levels.</span>
+              </div>
+            ) : (
+              <div className="space-y-1.5 text-xs">
+                {[...outOfStockItems, ...lowStockItems].slice(0, 3).map((item) => (
+                  <div
+                    key={item.itemId}
+                    className="flex items-center justify-between rounded-lg border border-[#222222] bg-[#0B0B0B] px-3 py-1.5"
+                  >
+                    <span className="text-white font-medium truncate pr-2">{item.name}</span>
+                    <span
+                      className={`font-mono text-[11px] font-bold shrink-0 ${
+                        item.quantity === 0 ? 'text-[#EF3340]' : 'text-amber-400'
+                      }`}
+                    >
+                      {item.quantity}/{item.minStockLevel} {item.unit}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSubTab('alerts')}
+              className="w-full h-8 rounded-lg border border-[#2B2B2B] bg-[#171717] text-[11px] font-bold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+            >
+              Open Low-Stock Alerts View ({alertItemsCount})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'inventory' && (
+        <div className="space-y-4">
+          {/* Search & Filters */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search item name, description, supplier, or maintenance notes..."
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#090909] pl-8 pr-3 text-xs text-white"
+              />
+            </div>
+
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)}
+              className="h-9 rounded-lg border border-[#262626] bg-[#090909] px-3 text-xs text-white"
+            >
+              <option value="all">All Categories</option>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={stockStatusFilter}
+              onChange={(e) => setStockStatusFilter(e.target.value as typeof stockStatusFilter)}
+              className="h-9 rounded-lg border border-[#262626] bg-[#090909] px-3 text-xs text-white"
+            >
+              <option value="all">All Stock Status</option>
+              <option value="in_stock">Healthy Stock</option>
+              <option value="low_stock">Low Stock Alerts</option>
+              <option value="out_of_stock">Out of Stock</option>
+              <option value="needs_service">Needs Maintenance / Repair</option>
+            </select>
+          </div>
+
+          {/* Inventory Table */}
+          {filteredItems.length === 0 ? (
+            <div className="rounded-xl border border-[#242424] bg-[#111111] p-12 text-center text-xs text-[#8E8E8E]">
+              <Boxes className="h-8 w-8 mx-auto mb-2 opacity-40" />
+              <p className="font-semibold uppercase">No inventory items found matching your filters.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#242424] bg-[#111111]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#202020] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <th className="py-3 px-4">Item</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Stock Qty</th>
+                    <th className="py-3 px-4">Min Stock</th>
+                    <th className="py-3 px-4">Purchase Price</th>
+                    <th className="py-3 px-4">Condition</th>
+                    <th className="py-3 px-4">Last Updated</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A]">
+                  {filteredItems.map((item) => {
+                    const isLow = item.quantity <= item.minStockLevel && item.quantity > 0;
+                    const isOut = item.quantity === 0;
+
+                    return (
+                      <tr key={item.itemId} className="hover:bg-[#161616]">
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-3">
+                            {item.imageUrl ? (
+                              <div className="h-10 w-10 rounded-lg overflow-hidden border border-[#282828] bg-[#0B0B0B] shrink-0">
+                                <SmartMediaImage src={item.imageUrl} alt={item.name} />
+                              </div>
+                            ) : (
+                              <div className="h-10 w-10 rounded-lg border border-[#242424] bg-[#161616] flex items-center justify-center text-[#737373] shrink-0">
+                                <Package className="h-4 w-4" />
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-display font-bold text-white">{item.name}</p>
+                              {item.supplierInfo && (
+                                <p className="text-[11px] text-[#8E8E8E]">Supplier: {item.supplierInfo}</p>
+                              )}
+                              {item.description && (
+                                <p className="text-[11px] text-[#737373] line-clamp-1 max-w-[260px]">
+                                  {item.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-0.5 text-[10px] font-semibold uppercase text-[#D4D4D4] whitespace-nowrap">
+                            {item.category}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-white tabular-nums whitespace-nowrap">
+                              {item.quantity} {item.unit}
+                            </span>
+                            {isOut ? (
+                              <span className="rounded bg-red-950/85 border border-red-900 px-1.5 py-0.5 text-[9px] font-bold text-red-400 uppercase whitespace-nowrap">
+                                Out of Stock
+                              </span>
+                            ) : isLow ? (
+                              <span className="rounded bg-amber-950/85 border border-amber-900 px-1.5 py-0.5 text-[9px] font-bold text-amber-400 uppercase whitespace-nowrap">
+                                Low Stock
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[#8E8E8E] whitespace-nowrap">
+                          {item.minStockLevel} {item.unit}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-white">
+                          <div>{item.purchasePriceInr !== undefined ? formatInr(item.purchasePriceInr) : '—'}</div>
+                          {item.purchaseDateIso && (
+                            <div className="text-[10px] text-[#737373]">
+                              {formatDateOnly(item.purchaseDateIso)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="space-y-1">
+                            <span
+                              className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase whitespace-nowrap ${
+                                item.condition === 'Good'
+                                  ? 'border-emerald-900 bg-emerald-950/50 text-emerald-400'
+                                  : item.condition === 'Unusable'
+                                  ? 'border-red-900 bg-red-950/60 text-red-400'
+                                  : 'border-amber-900 bg-amber-950/50 text-amber-400'
+                              }`}
+                            >
+                              {item.condition}
+                            </span>
+                            {item.maintenanceNotes && (
+                              <p className="text-[10px] text-[#9E9E9E] max-w-[180px] line-clamp-2">
+                                {item.maintenanceNotes}
+                              </p>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-[#9E9E9E] whitespace-nowrap">
+                          <div className="font-mono text-[11px]">{formatDateOnly(item.lastUpdatedIso)}</div>
+                          {item.lastUpdatedByName && (
+                            <div className="text-[10px] text-[#737373]">by {item.lastUpdatedByName}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canManageInventory ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openStockMovementModal(item, 'stock_added')}
+                                  className="rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-emerald-400 hover:border-emerald-500 cursor-pointer whitespace-nowrap"
+                                  title="Add, Use, Damage, or Audit Stock"
+                                >
+                                  Stock +/-
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openConditionModal(item)}
+                                  className="rounded border border-[#2C2C2C] bg-[#181818] p-1 text-amber-300 hover:border-amber-500 cursor-pointer"
+                                  title="Update Equipment Condition & Maintenance Notes"
+                                >
+                                  <Wrench className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(item)}
+                                  className="rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void onDeleteInventoryItem(item.itemId)}
+                                  className="rounded border border-[#2C2C2C] bg-[#181818] p-1 text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                                  title="Delete item"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-[10px] uppercase text-[#737373]">View only</span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'alerts' && (
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-amber-400" />
+                <span>Low-Stock &amp; Out-of-Stock Alerts ({alertItemsCount})</span>
+              </h3>
+              <p className="text-xs text-[#8E8E8E] mt-0.5">
+                All items whose current quantity has reached or fallen below their configured minimum stock level.
+              </p>
+            </div>
+          </div>
+
+          {alertItemsCount === 0 ? (
+            <div className="rounded-xl border border-[#1E3A2A] bg-[#0B1E14] p-8 text-center space-y-2">
+              <CheckCircle2 className="h-8 w-8 mx-auto text-[#6EE7B7]" />
+              <p className="text-sm font-bold uppercase text-white">No Low-Stock Alerts</p>
+              <p className="text-xs text-[#A7F3D0]">
+                Every item in your gym inventory is currently above its minimum stock threshold.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {outOfStockItems.length > 0 && (
+                <div className="space-y-2.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#EF3340]">
+                    Out of Stock — Immediate Restock Needed ({outOfStockItems.length})
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {outOfStockItems.map((item) => (
+                      <div
+                        key={item.itemId}
+                        className="rounded-xl border border-red-900/60 bg-[#180A0C] p-4 flex items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-red-950 border border-red-800 px-2 py-0.5 text-[10px] font-bold uppercase text-red-300">
+                              Out of Stock
+                            </span>
+                            <span className="text-[11px] text-[#A3A3A3]">{item.category}</span>
+                          </div>
+                          <p className="font-display text-sm font-bold text-white truncate">{item.name}</p>
+                          <p className="text-xs text-[#FCA5A5] font-mono">
+                            Current: 0 {item.unit} · Min required: {item.minStockLevel} {item.unit}
+                          </p>
+                          {item.supplierInfo && (
+                            <p className="text-[11px] text-[#9E9E9E]">Supplier: {item.supplierInfo}</p>
+                          )}
+                        </div>
+                        {canManageInventory && (
+                          <button
+                            type="button"
+                            onClick={() => openStockMovementModal(item, 'stock_added')}
+                            className="shrink-0 h-9 rounded-lg bg-[#E11D2E] px-3.5 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                          >
+                            Restock +
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {lowStockItems.length > 0 && (
+                <div className="space-y-2.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                    Running Low — At or Below Minimum Threshold ({lowStockItems.length})
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {lowStockItems.map((item) => (
+                      <div
+                        key={item.itemId}
+                        className="rounded-xl border border-amber-900/50 bg-[#171209] p-4 flex items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-amber-950 border border-amber-800 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+                              Low Stock
+                            </span>
+                            <span className="text-[11px] text-[#A3A3A3]">{item.category}</span>
+                          </div>
+                          <p className="font-display text-sm font-bold text-white truncate">{item.name}</p>
+                          <p className="text-xs text-amber-200 font-mono">
+                            Current: {item.quantity} {item.unit} · Min threshold: {item.minStockLevel} {item.unit}
+                          </p>
+                          {item.supplierInfo && (
+                            <p className="text-[11px] text-[#9E9E9E]">Supplier: {item.supplierInfo}</p>
+                          )}
+                        </div>
+                        {canManageInventory && (
+                          <button
+                            type="button"
+                            onClick={() => openStockMovementModal(item, 'stock_added')}
+                            className="shrink-0 h-9 rounded-lg border border-amber-700 bg-amber-950/60 px-3.5 text-xs font-bold uppercase text-amber-200 hover:bg-amber-900/60 cursor-pointer"
+                          >
+                            Restock +
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'movements' && (
+        /* Stock Audit Log */
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+              <History className="h-4 w-4 text-[#EF3340]" />
+              <span>Stock Movement History ({filteredMovements.length})</span>
+            </h3>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+                <input
+                  type="search"
+                  value={movementSearch}
+                  onChange={(e) => setMovementSearch(e.target.value)}
+                  placeholder="Search item, reason, staff..."
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#090909] pl-8 pr-3 text-xs text-white"
+                />
+              </div>
+              <select
+                value={movementTypeFilter}
+                onChange={(e) => setMovementTypeFilter(e.target.value as typeof movementTypeFilter)}
+                className="h-9 rounded-lg border border-[#262626] bg-[#090909] px-3 text-xs text-white"
+              >
+                <option value="all">All Movement Types</option>
+                {(Object.keys(MOVEMENT_TYPE_LABELS) as InventoryMovementType[]).map((mt) => (
+                  <option key={mt} value={mt}>
+                    {MOVEMENT_TYPE_LABELS[mt]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {filteredMovements.length === 0 ? (
+            <p className="text-xs text-[#8E8E8E]">No stock movements recorded matching your filters.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <th className="py-2.5 px-4">Date &amp; Time</th>
+                    <th className="py-2.5 px-4">Item Name</th>
+                    <th className="py-2.5 px-4">Movement</th>
+                    <th className="py-2.5 px-4">Qty Changed</th>
+                    <th className="py-2.5 px-4">Reason</th>
+                    <th className="py-2.5 px-4">Staff Responsible</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A]">
+                  {filteredMovements.map((m) => (
+                    <tr key={m.movementId} className="hover:bg-[#141414]">
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-[#8E8E8E] whitespace-nowrap">
+                        {formatDateTime(m.timestampIso)}
+                      </td>
+                      <td className="py-2.5 px-4 font-bold text-white">{m.itemName}</td>
+                      <td className="py-2.5 px-4 uppercase text-[11px] font-semibold text-[#D4D4D4] whitespace-nowrap">
+                        {MOVEMENT_TYPE_LABELS[m.movementType]}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono font-bold tabular-nums whitespace-nowrap">
+                        <span className={m.delta > 0 ? 'text-emerald-400' : 'text-[#EF3340]'}>
+                          {m.delta > 0 ? `+${m.delta}` : m.delta} ({m.previousQuantity} → {m.newQuantity})
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-[#9E9E9E]">{m.reason}</td>
+                      <td className="py-2.5 px-4 text-[#B8B8B8] whitespace-nowrap">
+                        {m.recordedByName}{' '}
+                        <span className="text-[10px] uppercase text-[#8E8E8E]">({m.recordedByRole})</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add / Edit Inventory Item Modal */}
+      {editorOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
+          <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <h3 className="font-display text-lg font-bold uppercase text-white">
+                {isNewItem ? 'Add Inventory Item' : 'Edit Inventory Item'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {formError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-900 bg-red-950/60 px-3 py-2 text-xs text-[#FCA5A5]"
+              >
+                {formError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveItem} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Item Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Rubber Hex Dumbbell 15kg"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Category</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as InventoryCategory)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Quantity</label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Unit</label>
+                  <input
+                    type="text"
+                    required
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value)}
+                    placeholder="pcs / kg / bottles"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Min Stock Level
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={minStockLevel}
+                    onChange={(e) => setMinStockLevel(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {editQuantityChanged && (
+                <div className="rounded-lg border border-amber-800/70 bg-amber-950/30 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold uppercase text-amber-300 flex items-center gap-1.5">
+                      <ClipboardCheck className="h-3.5 w-3.5" />
+                      Stock Audit Reason Required
+                    </span>
+                    <span className="font-mono text-white">
+                      {editingOriginalQty} → {parsedFormQty} (
+                      {parsedFormQty - editingOriginalQty > 0
+                        ? `+${parsedFormQty - editingOriginalQty}`
+                        : parsedFormQty - editingOriginalQty}
+                      )
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={quantityChangeReason}
+                    onChange={(e) => setQuantityChangeReason(e.target.value)}
+                    placeholder="Reason for quantity adjustment (logged in audit history)"
+                    className="w-full h-9 rounded-lg border border-amber-700/60 bg-[#090909] px-3 text-white"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Purchase Price (INR)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={purchasePrice}
+                    onChange={(e) => setPurchasePrice(e.target.value)}
+                    placeholder="2500"
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Condition</label>
+                  <select
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value as ItemCondition)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  >
+                    {CONDITIONS.map((cond) => (
+                      <option key={cond} value={cond}>
+                        {cond}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Supplier Info (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={supplierInfo}
+                    onChange={(e) => setSupplierInfo(e.target.value)}
+                    placeholder="e.g. FitPro Equipment Co."
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Purchase Date (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Description / Storage Location
+                </label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Floor zone, specification, warranty details..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#090909] p-3 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Maintenance Notes (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={maintenanceNotes}
+                  onChange={(e) => setMaintenanceNotes(e.target.value)}
+                  placeholder="Inspection status, repair schedule, technician remarks..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#090909] p-3 text-white"
+                />
+              </div>
+
+              <ImageSourceInput
+                value={imageUrl}
+                onChange={setImageUrl}
+                label="Item Photo (Optional)"
+              />
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+                <button
+                  type="button"
+                  onClick={() => setEditorOpen(false)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {saving ? 'Saving...' : 'Save Item'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Stock Movement Modal (+ / - / Usage / Damage / Audit Adjustment) */}
+      {movementModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  Stock Movement &amp; Audit
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
+                  {movementModalItem.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMovementModalItem(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {movementError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-900 bg-red-950/60 px-3 py-2 text-xs text-[#FCA5A5]"
+              >
+                {movementError}
+              </div>
+            )}
+
+            <form onSubmit={handleExecuteMovement} className="space-y-3.5 text-xs">
+              <div className="rounded-lg bg-[#090909] p-3 border border-[#202020] flex items-center justify-between">
+                <div>
+                  <span className="text-[#8E8E8E] uppercase font-semibold block">Current Stock</span>
+                  <span className="text-[10px] text-[#737373]">
+                    Min threshold: {movementModalItem.minStockLevel} {movementModalItem.unit}
+                  </span>
+                </div>
+                <span className="font-mono text-sm font-bold text-white">
+                  {movementModalItem.quantity} {movementModalItem.unit}
+                </span>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Movement Type
+                </label>
+                <select
+                  value={movementType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as InventoryMovementType;
+                    setMovementType(nextType);
+                    setMovementError('');
+                    if (nextType === 'adjusted') {
+                      setAdjustedTargetQty(String(movementModalItem.quantity));
+                    }
+                  }}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white uppercase font-semibold"
+                >
+                  <option value="stock_added">Add Stock (Restock / Purchase)</option>
+                  <option value="stock_used">Record Stock Usage</option>
+                  <option value="damaged">Record Damaged Item</option>
+                  <option value="lost">Record Lost / Missing Item</option>
+                  <option value="adjusted">Adjust Count (Audit Up / Down)</option>
+                </select>
+              </div>
+
+              {movementType === 'adjusted' ? (
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Verified Physical Count ({movementModalItem.unit})
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={adjustedTargetQty}
+                    onChange={(e) => setAdjustedTargetQty(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Quantity ({movementModalItem.unit})
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={movementType === 'stock_added' ? undefined : movementModalItem.quantity}
+                    value={movementQty}
+                    onChange={(e) => setMovementQty(e.target.value)}
+                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
+                  />
+                </div>
+              )}
+
+              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] px-3 py-2 flex items-center justify-between">
+                <span className="text-[#8E8E8E]">Resulting Stock:</span>
+                <span
+                  className={`font-mono font-bold ${
+                    movementPreview.delta > 0
+                      ? 'text-emerald-400'
+                      : movementPreview.delta < 0
+                      ? 'text-[#EF3340]'
+                      : 'text-[#8E8E8E]'
+                  }`}
+                >
+                  {movementModalItem.quantity} → {movementPreview.nextQty} {movementModalItem.unit} (
+                  {movementPreview.delta > 0 ? `+${movementPreview.delta}` : movementPreview.delta})
+                </span>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Reason / Audit Notes
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={movementReason}
+                  onChange={(e) => setMovementReason(e.target.value)}
+                  placeholder="e.g. Monthly supplier delivery / Physical audit count"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+                <button
+                  type="button"
+                  onClick={() => setMovementModalItem(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={movementBusy || !movementPreview.valid}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {movementBusy ? 'Recording...' : 'Confirm Stock Change'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Equipment Condition & Maintenance Notes Modal */}
+      {conditionModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-amber-400">
+                  Condition &amp; Maintenance
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
+                  {conditionModalItem.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConditionModalItem(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCondition} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Equipment / Item Condition
+                </label>
+                <select
+                  value={quickCondition}
+                  onChange={(e) => setQuickCondition(e.target.value as ItemCondition)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                >
+                  {CONDITIONS.map((cond) => (
+                    <option key={cond} value={cond}>
+                      {cond}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Maintenance Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={quickMaintenanceNotes}
+                  onChange={(e) => setQuickMaintenanceNotes(e.target.value)}
+                  placeholder="Describe repair issues, scheduled technician visit, or inspection result..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#090909] p-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+                <button
+                  type="button"
+                  onClick={() => setConditionModalItem(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={conditionBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {conditionBusy ? 'Updating...' : 'Save Condition'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

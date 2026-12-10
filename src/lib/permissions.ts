@@ -29,6 +29,8 @@ export const OWNER_FULL_PERMISSIONS: StaffPermissionSet = {
   viewReports: true,
   viewFinancialReports: true,
   manageStaff: true,
+  viewInventory: true,
+  manageInventory: true,
   manageSettings: true,
   manageCrowdSettings: true,
 };
@@ -56,6 +58,8 @@ export const DEFAULT_MANAGER_PERMISSIONS: StaffPermissionSet = {
   viewReports: true,
   viewFinancialReports: false,
   manageStaff: false,
+  viewInventory: true,
+  manageInventory: true,
   manageSettings: true,
   manageCrowdSettings: true,
 };
@@ -83,6 +87,8 @@ export const RECEPTIONIST_PERMISSIONS: StaffPermissionSet = {
   viewReports: false,
   viewFinancialReports: false,
   manageStaff: false,
+  viewInventory: true,
+  manageInventory: false,
   manageSettings: false,
   manageCrowdSettings: false,
 };
@@ -110,6 +116,8 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   viewReports: false,
   viewFinancialReports: false,
   manageStaff: false,
+  viewInventory: true,
+  manageInventory: false,
   manageSettings: false,
   manageCrowdSettings: false,
 };
@@ -154,6 +162,8 @@ export const FLOOR_LEAD_MANAGER_PERMISSIONS: StaffPermissionSet = {
   viewReports: true,
   viewFinancialReports: false,
   manageStaff: false,
+  viewInventory: true,
+  manageInventory: true,
   manageSettings: false,
   manageCrowdSettings: true,
 };
@@ -262,6 +272,8 @@ export function canAccessStaffSection(
       return perms.viewCommunication;
     case 'reports':
       return perms.viewReports;
+    case 'inventory':
+      return perms.viewInventory;
     case 'settings':
       return perms.manageSettings || perms.manageStaff || perms.manageCrowdSettings;
   }
@@ -411,5 +423,17 @@ export const PERMISSION_TOGGLE_DEFINITIONS: {
     label: 'Invite & Manage Staff Team',
     description: 'Send invitations and activate/deactivate staff roles.',
     category: 'Administration',
+  },
+  {
+    key: 'viewInventory',
+    label: 'View Gym Inventory & Stock',
+    description: 'Inspect equipment, supplies, and low-stock alerts.',
+    category: 'Operations',
+  },
+  {
+    key: 'manageInventory',
+    label: 'Manage Inventory & Stock Movements',
+    description: 'Add items, adjust quantities, and record usage/damage.',
+    category: 'Operations',
   },
 ];

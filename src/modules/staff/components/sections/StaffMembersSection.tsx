@@ -30,11 +30,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  findDuplicateMemberForEnquiry,
+  matchPlanIdFromEnquiry,
+} from '../../../../lib/enquiriesUtils';
+import {
   formatMembershipStatusLabel,
   getMembershipStatusBadgeClass,
   isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
-import { MembershipHistoryRecord } from '../../../../types/platform';
+import { EnquiryRecord, MembershipHistoryRecord } from '../../../../types/platform';
 import {
   formatInr,
   MemberDirectoryRow,
@@ -89,6 +93,13 @@ interface StaffMembersSectionProps extends StaffPortalSharedProps {
   }) => Promise<{ success: boolean; orderId?: string; error?: string }>;
   initialSelectedMemberUid?: string | null;
   onClearInitialSelectedMember?: () => void;
+  pendingEnquiryConversion?: EnquiryRecord | null;
+  onClearPendingEnquiryConversion?: () => void;
+  onEnquiryConverted?: (
+    enquiryId: string,
+    memberUid: string,
+    memberName: string
+  ) => Promise<void>;
 }
 
 const PRESET_AVATARS = [
@@ -129,6 +140,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
     onRecordPayment,
     initialSelectedMemberUid,
     onClearInitialSelectedMember,
+    pendingEnquiryConversion,
+    onClearPendingEnquiryConversion,
+    onEnquiryConverted,
   } = props;
   const [search, setSearch] = useState(globalSearch);
   const [statusFilter, setStatusFilter] = useState<
@@ -162,6 +176,8 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
   const [addPaymentMethod, setAddPaymentMethod] = useState<'upi' | 'front_desk' | 'card_gateway'>('upi');
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState('');
+  const [convertingEnquiry, setConvertingEnquiry] = useState<EnquiryRecord | null>(null);
+  const [linkingExistingBusy, setLinkingExistingBusy] = useState(false);
 
   // Edit Member form state
   const [editName, setEditName] = useState('');
@@ -252,12 +268,39 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
     return DEFAULT_PLANS;
   }, [managedPlans]);
 
-  // Live duplicate phone check for Add Member form
+  // Live duplicate phone or email check for Add Member form
   const duplicatePhoneMatch = useMemo(() => {
-    const raw = addPhone.trim().replace(/\D/g, '').slice(-10);
-    if (!raw || raw.length < 10) return null;
-    return members.find((m) => (m.phone || '').replace(/\D/g, '').slice(-10) === raw) || null;
-  }, [addPhone, members]);
+    return findDuplicateMemberForEnquiry(
+      {
+        phone: addPhone.trim(),
+        email: addEmail.trim() || undefined,
+      },
+      members
+    );
+  }, [addPhone, addEmail, members]);
+
+  useEffect(() => {
+    if (!pendingEnquiryConversion) return;
+    setSelectedMember(null);
+    setConvertingEnquiry(pendingEnquiryConversion);
+    setAddName(pendingEnquiryConversion.name || '');
+    setAddPhone(pendingEnquiryConversion.phone || '');
+    setAddEmail(pendingEnquiryConversion.email || '');
+    setAddPlanId(matchPlanIdFromEnquiry(pendingEnquiryConversion, availablePlans));
+    const interestAndMsg = `${pendingEnquiryConversion.interest || ''} ${pendingEnquiryConversion.message || ''}`.toLowerCase();
+    if (interestAndMsg.includes('zumba') || interestAndMsg.includes('toning')) {
+      setAddGoal('Zumba & Toning');
+    } else if (interestAndMsg.includes('fat') || interestAndMsg.includes('weight loss')) {
+      setAddGoal('Fat Loss & Conditioning');
+    } else if (interestAndMsg.includes('strength') || interestAndMsg.includes('muscle')) {
+      setAddGoal('Hypertrophy & Strength');
+    } else {
+      setAddGoal('General Fitness');
+    }
+    setAddError('');
+    setAddModalOpen(true);
+    onClearPendingEnquiryConversion?.();
+  }, [pendingEnquiryConversion, availablePlans, onClearPendingEnquiryConversion]);
 
   // Filter members
   const filteredMembers = useMemo(() => {
@@ -392,6 +435,12 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       setAddError('Full name and phone number are required.');
       return;
     }
+    if (duplicatePhoneMatch) {
+      setAddError(
+        `A member with matching phone or email already exists (${duplicatePhoneMatch.displayName}). Link or update the existing member instead of creating a duplicate.`
+      );
+      return;
+    }
     setAddBusy(true);
     setAddError('');
 
@@ -422,11 +471,21 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       paymentCollected: addCollectPayment,
       paymentMethod: addPaymentMethod,
       amountInr: chosenPlan.priceInr,
+      preventDuplicate: true,
+      sourceEnquiryId: convertingEnquiry?.enquiryId,
     };
 
     try {
       const res = await onAddMember(formData);
       if (res.success) {
+        if (convertingEnquiry && res.memberUid && onEnquiryConverted) {
+          await onEnquiryConverted(
+            convertingEnquiry.enquiryId,
+            res.memberUid,
+            formData.displayName
+          );
+        }
+        setConvertingEnquiry(null);
         setAddName('');
         setAddPhone('');
         setAddEmail('');
@@ -866,7 +925,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               </div>
               <button
                 type="button"
-                onClick={() => setAddModalOpen(false)}
+                onClick={() => {
+                  setAddModalOpen(false);
+                  setConvertingEnquiry(null);
+                }}
                 className="text-[#8E8E8E] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -874,6 +936,23 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
             </div>
 
             <form onSubmit={handleAddSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+              {convertingEnquiry && (
+                <div className="rounded-lg border border-[#164E35] bg-[#0B2218] p-3.5 space-y-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#6EE7B7]">
+                    Converting Enquiry to Member
+                  </p>
+                  <p className="text-xs text-white">
+                    Lead: <span className="font-semibold">{convertingEnquiry.name}</span> ({convertingEnquiry.interest})
+                    {convertingEnquiry.source ? ` · Source: ${convertingEnquiry.source}` : ''}
+                  </p>
+                  {convertingEnquiry.message && (
+                    <p className="text-[11px] text-[#A7F3D0]">
+                      Enquiry note: {convertingEnquiry.message}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {addError && (
                 <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-xs text-[#FCA5A5] flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
@@ -881,7 +960,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 </div>
               )}
 
-              {/* Duplicate Phone Notice & Linking */}
+              {/* Duplicate Phone/Email Notice & Linking */}
               {duplicatePhoneMatch && (
                 <div className="rounded-lg border border-[#854D0E] bg-[#2E1805] p-3.5 space-y-2">
                   <div className="flex items-center gap-2 text-[#FBBF24]">
@@ -891,17 +970,42 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     </span>
                   </div>
                   <p className="text-white text-xs">
-                    Phone number <span className="font-bold text-[#FBBF24]">{addPhone}</span> matches an existing registered member:{' '}
-                    <span className="font-bold">{duplicatePhoneMatch.displayName}</span> ({duplicatePhoneMatch.planName}).
+                    Contact details match an existing registered member:{' '}
+                    <span className="font-bold">{duplicatePhoneMatch.displayName}</span> ({duplicatePhoneMatch.phone} · {duplicatePhoneMatch.planName}).
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1">
+                    {convertingEnquiry && onEnquiryConverted && (
+                      <button
+                        type="button"
+                        disabled={linkingExistingBusy}
+                        onClick={async () => {
+                          setLinkingExistingBusy(true);
+                          try {
+                            await onEnquiryConverted(
+                              convertingEnquiry.enquiryId,
+                              duplicatePhoneMatch.uid,
+                              duplicatePhoneMatch.displayName
+                            );
+                            setConvertingEnquiry(null);
+                            setAddModalOpen(false);
+                            setSelectedMember(duplicatePhoneMatch);
+                          } finally {
+                            setLinkingExistingBusy(false);
+                          }
+                        }}
+                        className="rounded bg-[#10B981] px-3 py-1.5 text-[11px] font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                      >
+                        {linkingExistingBusy ? 'Linking...' : 'Link Existing Member & Mark Converted'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
                         setAddModalOpen(false);
+                        setConvertingEnquiry(null);
                         openEditModal(duplicatePhoneMatch);
                       }}
-                      className="rounded bg-[#FBBF24] px-3 py-1.5 text-[11px] font-bold uppercase text-black hover:bg-[#F59E0B]"
+                      className="rounded bg-[#FBBF24] px-3 py-1.5 text-[11px] font-bold uppercase text-black hover:bg-[#F59E0B] cursor-pointer"
                     >
                       Update Existing Account
                     </button>
@@ -909,9 +1013,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="button"
                       onClick={() => {
                         setAddModalOpen(false);
+                        setConvertingEnquiry(null);
                         setSelectedMember(duplicatePhoneMatch);
                       }}
-                      className="rounded border border-[#A16207] bg-transparent px-3 py-1.5 text-[11px] font-semibold uppercase text-[#FDE68A] hover:bg-[#A16207]/20"
+                      className="rounded border border-[#A16207] bg-transparent px-3 py-1.5 text-[11px] font-semibold uppercase text-[#FDE68A] hover:bg-[#A16207]/20 cursor-pointer"
                     >
                       View Existing Profile
                     </button>
@@ -1212,17 +1317,24 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#1E1E1E]">
                 <button
                   type="button"
-                  onClick={() => setAddModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white"
+                  onClick={() => {
+                    setAddModalOpen(false);
+                    setConvertingEnquiry(null);
+                  }}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={addBusy}
+                  disabled={addBusy || Boolean(duplicatePhoneMatch)}
                   className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer shadow-md shadow-[#E11D2E]/20"
                 >
-                  {addBusy ? 'Registering Member...' : 'Register Member'}
+                  {addBusy
+                    ? 'Registering Member...'
+                    : convertingEnquiry
+                    ? 'Convert & Register Member'
+                    : 'Register Member'}
                 </button>
               </div>
             </form>

@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Users,
   X,
+  Package,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
@@ -65,6 +66,7 @@ export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
   { id: 'enquiries', label: 'Enquiries', shortTitle: 'Leads & Trial Desk', route: '/staff/enquiries', icon: MessageSquare },
   { id: 'communication', label: 'Communication', shortTitle: 'Announcements', route: '/staff/communication', icon: Megaphone },
   { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
+  { id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory', icon: Package },
   { id: 'settings', label: 'Settings', shortTitle: 'Team, Roles & Settings', route: '/staff/settings', icon: Settings },
 ];
 

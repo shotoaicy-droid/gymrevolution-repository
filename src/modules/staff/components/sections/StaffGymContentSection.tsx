@@ -5,9 +5,12 @@
 
 import React, { useState } from 'react';
 import {
+  Archive,
   BookOpen,
+  CheckCircle2,
   Edit3,
   Eye,
+  FileText,
   Plus,
   Search,
   ShieldCheck,
@@ -47,7 +50,7 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | GymContentType>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | GymContentStatus>('all');
   const [showRulesPreview, setShowRulesPreview] = useState(false);
 
   const [previewItem, setPreviewItem] = useState<GymContentRecord | null>(null);
@@ -65,6 +68,11 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
   const [visibility, setVisibility] = useState<ContentVisibility>('all');
   const [status, setStatus] = useState<GymContentStatus>('published');
   const [saving, setSaving] = useState(false);
+
+  const totalCount = gymContent.length;
+  const publishedCount = gymContent.filter((c) => c.status === 'published').length;
+  const draftCount = gymContent.filter((c) => c.status === 'draft').length;
+  const archivedCount = gymContent.filter((c) => c.status === 'archived').length;
 
   const filtered = gymContent.filter((item) => {
     const q = search.trim().toLowerCase();
@@ -106,6 +114,14 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
     setVisibility(item.visibility);
     setStatus(item.status);
     setEditorOpen(true);
+  };
+
+  const handleStatusChange = async (item: GymContentRecord, newStatus: GymContentStatus) => {
+    const updated: GymContentRecord = {
+      ...item,
+      status: newStatus,
+    };
+    await onSaveGymContent(updated, false);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -167,12 +183,44 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
               <button
                 type="button"
                 onClick={openCreate}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer shadow-lg shadow-red-950/40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Create Content</span>
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Content Overview KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+          <div className="rounded-lg border border-[#202020] bg-[#090909] p-3 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Total Items</p>
+              <p className="font-display text-xl font-extrabold text-white mt-0.5">{totalCount}</p>
+            </div>
+            <BookOpen className="h-4 w-4 text-[#EF3340]" />
+          </div>
+          <div className="rounded-lg border border-[#202020] bg-[#090909] p-3 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Published</p>
+              <p className="font-display text-xl font-extrabold text-emerald-400 mt-0.5">{publishedCount}</p>
+            </div>
+            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+          </div>
+          <div className="rounded-lg border border-[#202020] bg-[#090909] p-3 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Drafts</p>
+              <p className="font-display text-xl font-extrabold text-amber-400 mt-0.5">{draftCount}</p>
+            </div>
+            <FileText className="h-4 w-4 text-amber-400" />
+          </div>
+          <div className="rounded-lg border border-[#202020] bg-[#090909] p-3 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Archived</p>
+              <p className="font-display text-xl font-extrabold text-[#8E8E8E] mt-0.5">{archivedCount}</p>
+            </div>
+            <Archive className="h-4 w-4 text-[#8E8E8E]" />
           </div>
         </div>
 
@@ -210,6 +258,7 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
             <option value="all">All Statuses</option>
             <option value="published">Published</option>
             <option value="draft">Drafts</option>
+            <option value="archived">Archived</option>
           </select>
         </div>
       </div>
@@ -250,7 +299,9 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
                     className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
                       item.status === 'published'
                         ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                        : 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                        : item.status === 'draft'
+                        ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                        : 'border-zinc-800 bg-zinc-900 text-[#8E8E8E]'
                     }`}
                   >
                     {item.status}
@@ -274,8 +325,41 @@ export const StaffGymContentSection: React.FC<StaffGymContentSectionProps> = ({
                   <Eye className="h-3.5 w-3.5 text-[#EF3340]" />
                   <span>Preview</span>
                 </button>
+
                 {staffPermissions.manageGymContent && (
                   <div className="flex items-center gap-1.5">
+                    {/* Quick status toggle */}
+                    {item.status !== 'published' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleStatusChange(item, 'published')}
+                        className="rounded border border-emerald-900 bg-emerald-950/55 px-2 py-1 text-[10px] font-semibold uppercase text-emerald-400 hover:bg-emerald-900 cursor-pointer"
+                        title="Publish content"
+                      >
+                        Publish
+                      </button>
+                    )}
+                    {item.status !== 'draft' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleStatusChange(item, 'draft')}
+                        className="rounded border border-amber-950 bg-amber-950/40 px-2 py-1 text-[10px] font-semibold uppercase text-amber-400 hover:bg-amber-900 cursor-pointer"
+                        title="Move to draft"
+                      >
+                        Draft
+                      </button>
+                    )}
+                    {item.status !== 'archived' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleStatusChange(item, 'archived')}
+                        className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[10px] font-semibold uppercase text-zinc-400 hover:text-white cursor-pointer"
+                        title="Archive content"
+                      >
+                        Archive
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => openEdit(item)}

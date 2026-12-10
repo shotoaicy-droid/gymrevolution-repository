@@ -17,6 +17,7 @@ export type StaffPortalSection =
   | 'enquiries'
   | 'communication'
   | 'reports'
+  | 'inventory'
   | 'settings';
 
 export interface StaffPermissionSet {
@@ -42,6 +43,8 @@ export interface StaffPermissionSet {
   viewReports: boolean;
   viewFinancialReports: boolean;
   manageStaff: boolean;
+  viewInventory: boolean;
+  manageInventory: boolean;
   manageSettings: boolean;
   manageCrowdSettings: boolean;
 }
@@ -134,6 +137,7 @@ export type VisitorRoute =
   | '/staff/enquiries'
   | '/staff/communication'
   | '/staff/reports'
+  | '/staff/inventory'
   | '/staff/settings'
   | '/admin'
   | '/gym'
@@ -622,7 +626,49 @@ export interface ClassLiveSummary {
   }>;
 }
 
-export type EnquiryStatus = 'new' | 'contacted' | 'interested' | 'converted' | 'closed';
+export type EnquiryStatus =
+  | 'new'
+  | 'contacted'
+  | 'interested'
+  | 'trial_scheduled'
+  | 'converted'
+  | 'not_interested'
+  | 'closed';
+
+export type EnquiryInteractionType =
+  | 'call'
+  | 'in_person'
+  | 'message'
+  | 'email'
+  | 'note'
+  | 'trial_update'
+  | 'status_change';
+
+export interface EnquiryInteractionRecord {
+  interactionId: string;
+  type: EnquiryInteractionType;
+  summary: string;
+  outcome?: string;
+  staffUid: string;
+  staffName: string;
+  staffRole: StaffPortalRole;
+  createdAtIso: string;
+}
+
+export type TrialVisitStatus = 'scheduled' | 'completed' | 'no_show' | 'cancelled';
+
+export interface EnquiryTrialVisitRecord {
+  visitId: string;
+  visitorName: string;
+  visitorPhone: string;
+  visitDate: string;
+  visitTime?: string;
+  status: TrialVisitStatus;
+  assignedStaffId?: string;
+  assignedStaffName?: string;
+  notes?: string;
+  updatedAtIso: string;
+}
 
 export interface EnquiryRecord {
   enquiryId: string;
@@ -630,13 +676,21 @@ export interface EnquiryRecord {
   phone: string;
   email?: string;
   interest: string;
+  interestedPlanId?: string;
+  source?: string;
   message?: string;
   status: EnquiryStatus;
   followUpDate?: string;
   assignedStaffId?: string;
   assignedStaffName?: string;
   notes?: string;
+  interactions?: EnquiryInteractionRecord[];
+  trialVisits?: EnquiryTrialVisitRecord[];
+  convertedMemberUid?: string;
+  convertedMemberName?: string;
+  convertedAtIso?: string;
   createdAtIso: string;
+  updatedAtIso?: string;
 }
 
 export interface GymLegalContent {
@@ -1001,3 +1055,75 @@ export interface MembershipClaimRequest {
   reviewNotes?: string;
   reviewedAtIso?: string;
 }
+
+export type ExpenseCategory =
+  | 'Rent'
+  | 'Electricity'
+  | 'Staff salaries'
+  | 'Equipment'
+  | 'Maintenance'
+  | 'Cleaning'
+  | 'Marketing'
+  | 'Other';
+
+export interface ExpenseRecord {
+  expenseId: string;
+  title: string;
+  category: ExpenseCategory;
+  amountInr: number;
+  dateIso: string;
+  paymentMethod: PaymentMethodType;
+  description?: string;
+  receiptUrl?: string;
+  recordedByUid: string;
+  recordedByName: string;
+  recordedByRole: string;
+  createdAtIso: string;
+}
+
+export type InventoryCategory =
+  | 'Gym equipment'
+  | 'Accessories'
+  | 'Cleaning supplies'
+  | 'Maintenance supplies'
+  | 'Retail products'
+  | 'Other';
+
+export type ItemCondition = 'Good' | 'Needs maintenance' | 'Under repair' | 'Unusable';
+
+export interface InventoryItemRecord {
+  itemId: string;
+  name: string;
+  category: InventoryCategory;
+  description?: string;
+  quantity: number;
+  unit: string;
+  minStockLevel: number;
+  purchasePriceInr?: number;
+  supplierInfo?: string;
+  purchaseDateIso?: string;
+  condition: ItemCondition;
+  maintenanceNotes?: string;
+  imageUrl?: string;
+  lastUpdatedByName?: string;
+  lastUpdatedIso: string;
+  createdAtIso: string;
+}
+
+export type InventoryMovementType = 'stock_added' | 'stock_used' | 'damaged' | 'lost' | 'adjusted';
+
+export interface InventoryMovementRecord {
+  movementId: string;
+  itemId: string;
+  itemName: string;
+  delta: number;
+  previousQuantity: number;
+  newQuantity: number;
+  movementType: InventoryMovementType;
+  reason: string;
+  recordedByUid: string;
+  recordedByName: string;
+  recordedByRole: string;
+  timestampIso: string;
+}
+

@@ -92,6 +92,8 @@ const VisitorShell: React.FC = () => {
         return 'communication' as const;
       case '/staff/reports':
         return 'reports' as const;
+      case '/staff/inventory':
+        return 'inventory' as const;
       case '/staff/settings':
         return 'settings' as const;
       default:

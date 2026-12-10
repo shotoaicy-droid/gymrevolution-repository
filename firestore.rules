@@ -826,12 +826,19 @@ service cloud.firestore {
           'phone',
           'email',
           'interest',
+          'interestedPlanId',
+          'source',
           'message',
           'status',
           'followUpDate',
           'assignedStaffId',
           'assignedStaffName',
           'notes',
+          'interactions',
+          'trialVisits',
+          'convertedMemberUid',
+          'convertedMemberName',
+          'convertedAtIso',
           'createdAt',
           'updatedAt'
         ])
@@ -840,12 +847,19 @@ service cloud.firestore {
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
         && data.interest is string && data.interest.size() >= 1 && data.interest.size() <= 120
+        && (!('interestedPlanId' in data) || (data.interestedPlanId is string && data.interestedPlanId.size() <= 64))
+        && (!('source' in data) || (data.source is string && data.source.size() <= 60))
         && (!('message' in data) || (data.message is string && data.message.size() <= 600))
-        && data.status in ['new', 'contacted', 'interested', 'converted', 'closed']
+        && data.status in ['new', 'contacted', 'interested', 'trial_scheduled', 'converted', 'not_interested', 'closed']
         && (!('followUpDate' in data) || (data.followUpDate is string && data.followUpDate.size() <= 32))
         && (!('assignedStaffId' in data) || (data.assignedStaffId is string && data.assignedStaffId.size() <= 128))
         && (!('assignedStaffName' in data) || (data.assignedStaffName is string && data.assignedStaffName.size() <= 80))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && (!('interactions' in data) || (data.interactions is list && data.interactions.size() <= 50 && (data.interactions.size() == 0 || data.interactions[0] is map)))
+        && (!('trialVisits' in data) || (data.trialVisits is list && data.trialVisits.size() <= 20 && (data.trialVisits.size() == 0 || data.trialVisits[0] is map)))
+        && (!('convertedMemberUid' in data) || (data.convertedMemberUid is string && data.convertedMemberUid.size() <= 128))
+        && (!('convertedMemberName' in data) || (data.convertedMemberName is string && data.convertedMemberName.size() <= 80))
+        && (!('convertedAtIso' in data) || (data.convertedAtIso is string && data.convertedAtIso.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1168,6 +1182,8 @@ service cloud.firestore {
           'viewReports',
           'viewFinancialReports',
           'manageStaff',
+          'viewInventory',
+          'manageInventory',
           'manageSettings',
           'manageCrowdSettings'
         ])
@@ -1194,6 +1210,8 @@ service cloud.firestore {
           'viewReports',
           'viewFinancialReports',
           'manageStaff',
+          'viewInventory',
+          'manageInventory',
           'manageSettings',
           'manageCrowdSettings'
         ])
@@ -1219,6 +1237,8 @@ service cloud.firestore {
         && perms.viewReports is bool
         && perms.viewFinancialReports is bool
         && perms.manageStaff is bool
+        && perms.viewInventory is bool
+        && perms.manageInventory is bool
         && perms.manageSettings is bool
         && perms.manageCrowdSettings is bool;
     }
@@ -1349,6 +1369,151 @@ service cloud.firestore {
         && isValidFloorGuidelines(data.floorGuidelines)
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, expenseId) {
+      return data.keys().hasAll([
+          'expenseId',
+          'title',
+          'category',
+          'amountInr',
+          'dateIso',
+          'paymentMethod',
+          'recordedByUid',
+          'recordedByName',
+          'recordedByRole',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'expenseId',
+          'title',
+          'category',
+          'amountInr',
+          'dateIso',
+          'paymentMethod',
+          'description',
+          'receiptUrl',
+          'recordedByUid',
+          'recordedByName',
+          'recordedByRole',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.expenseId is string && isValidId(data.expenseId) && data.expenseId == expenseId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category in ['Rent', 'Electricity', 'Staff salaries', 'Equipment', 'Maintenance', 'Cleaning', 'Marketing', 'Other']
+        && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 50000000
+        && data.dateIso is string && data.dateIso.size() >= 4 && data.dateIso.size() <= 32
+        && data.paymentMethod in ['upi', 'card_gateway', 'front_desk', 'cash', 'card', 'bank_transfer']
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 600))
+        && data.recordedByUid is string && isValidId(data.recordedByUid) && data.recordedByUid == request.auth.uid
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
+        && data.recordedByRole is string && data.recordedByRole.size() >= 1 && data.recordedByRole.size() <= 32
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInventoryItem(data, itemId) {
+      return data.keys().hasAll([
+          'itemId',
+          'name',
+          'category',
+          'quantity',
+          'unit',
+          'minStockLevel',
+          'condition',
+          'lastUpdatedIso',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'itemId',
+          'name',
+          'category',
+          'description',
+          'quantity',
+          'unit',
+          'minStockLevel',
+          'purchasePriceInr',
+          'supplierInfo',
+          'purchaseDateIso',
+          'condition',
+          'maintenanceNotes',
+          'imageUrl',
+          'lastUpdatedByName',
+          'lastUpdatedIso',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.itemId is string && isValidId(data.itemId) && data.itemId == itemId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.category in ['Gym equipment', 'Accessories', 'Cleaning supplies', 'Maintenance supplies', 'Retail products', 'Other']
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.minStockLevel is number && data.minStockLevel >= 0 && data.minStockLevel <= 100000
+        && (!('purchasePriceInr' in data) || (data.purchasePriceInr is number && data.purchasePriceInr >= 0 && data.purchasePriceInr <= 50000000))
+        && (!('supplierInfo' in data) || (data.supplierInfo is string && data.supplierInfo.size() <= 120))
+        && (!('purchaseDateIso' in data) || (data.purchaseDateIso is string && data.purchaseDateIso.size() <= 32))
+        && data.condition in ['Good', 'Needs maintenance', 'Under repair', 'Unusable']
+        && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 500))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && (!('lastUpdatedByName' in data) || (data.lastUpdatedByName is string && data.lastUpdatedByName.size() <= 80))
+        && data.lastUpdatedIso is string && data.lastUpdatedIso.size() >= 4 && data.lastUpdatedIso.size() <= 40
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryMovement(data, movementId) {
+      return data.keys().hasAll([
+          'movementId',
+          'itemId',
+          'itemName',
+          'delta',
+          'previousQuantity',
+          'newQuantity',
+          'movementType',
+          'reason',
+          'recordedByUid',
+          'recordedByName',
+          'recordedByRole',
+          'timestampIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'movementId',
+          'itemId',
+          'itemName',
+          'delta',
+          'previousQuantity',
+          'newQuantity',
+          'movementType',
+          'reason',
+          'recordedByUid',
+          'recordedByName',
+          'recordedByRole',
+          'timestampIso',
+          'createdAt'
+        ])
+        && data.movementId is string && isValidId(data.movementId) && data.movementId == movementId
+        && data.itemId is string && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
+        && data.delta is number && data.delta != 0 && data.delta >= -1000000 && data.delta <= 1000000
+        && data.previousQuantity is number && data.previousQuantity >= 0 && data.previousQuantity <= 1000000
+        && data.newQuantity is number && data.newQuantity >= 0 && data.newQuantity <= 1000000
+        && data.newQuantity == data.previousQuantity + data.delta
+        && data.movementType in ['stock_added', 'stock_used', 'damaged', 'lost', 'adjusted']
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
+        && data.recordedByUid is string && isValidId(data.recordedByUid) && data.recordedByUid == request.auth.uid
+        && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
+        && data.recordedByRole is string && data.recordedByRole.size() >= 1 && data.recordedByRole.size() <= 32
+        && data.timestampIso is string && data.timestampIso.size() >= 4 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
     }
 
     // 1. User Profiles
@@ -2227,9 +2392,25 @@ service cloud.firestore {
 
       allow create: if isValidId(enquiryId)
         && isValidEnquiry(incoming(), enquiryId)
-        && incoming().status == 'new'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'new'
+            && !('assignedStaffId' in incoming())
+            && !('assignedStaffName' in incoming())
+            && !('interactions' in incoming())
+            && !('trialVisits' in incoming())
+            && !('convertedMemberUid' in incoming())
+            && !('convertedMemberName' in incoming())
+            && !('convertedAtIso' in incoming())
+          )
+          || (
+            (isOwnerRole() || isManagerWith('manageEnquiries', true) || isReceptionist())
+            && incoming().status in ['new', 'contacted', 'interested', 'trial_scheduled']
+            && !('convertedMemberUid' in incoming())
+          )
+        );
 
       allow update: if (isOwnerRole() || isManagerWith('manageEnquiries', true) || isReceptionist())
         && isValidId(enquiryId)
@@ -2238,12 +2419,23 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'email',
+          'interest',
+          'interestedPlanId',
+          'source',
+          'message',
           'status',
           'followUpDate',
           'assignedStaffId',
           'assignedStaffName',
           'notes',
-          'message',
+          'interactions',
+          'trialVisits',
+          'convertedMemberUid',
+          'convertedMemberName',
+          'convertedAtIso',
           'updatedAt'
         ]);
 
@@ -2517,6 +2709,81 @@ service cloud.firestore {
         );
 
       allow delete: if isOwnerRole() && isValidId(settingId);
+    }
+
+    // 22. Gym Operating Expenses Ledger (Owner & Financial Reports Manager)
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && (isOwnerRole() || isManagerWith('viewFinancialReports', false));
+      allow list: if isOwnerRole() || isManagerWith('viewFinancialReports', false);
+
+      allow create: if isVerified()
+        && isValidId(expenseId)
+        && (isOwnerRole() || isManagerWith('viewFinancialReports', false))
+        && isValidExpense(incoming(), expenseId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(expenseId) && (isOwnerRole() || isManagerWith('viewFinancialReports', false));
+    }
+
+    // 23. Gym Inventory & Equipment Catalog
+    match /inventoryItems/{itemId} {
+      allow get: if isValidId(itemId)
+        && (isOwnerRole() || isManagerWith('viewInventory', true) || isReceptionist() || isTrainer());
+      allow list: if isOwnerRole() || isManagerWith('viewInventory', true) || isReceptionist() || isTrainer();
+
+      allow create: if isVerified()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming(), itemId)
+        && (isOwnerRole() || isManagerWith('manageInventory', true))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming(), itemId)
+        && (isOwnerRole() || isManagerWith('manageInventory', true))
+        && incoming().itemId == existing().itemId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtIso == existing().createdAtIso
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'description',
+          'quantity',
+          'unit',
+          'minStockLevel',
+          'purchasePriceInr',
+          'supplierInfo',
+          'purchaseDateIso',
+          'condition',
+          'maintenanceNotes',
+          'imageUrl',
+          'lastUpdatedByName',
+          'lastUpdatedIso',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified()
+        && isValidId(itemId)
+        && (isOwnerRole() || isManagerWith('manageInventory', true));
+    }
+
+    // 24. Immutable Inventory Stock Movement Audit Trail
+    match /inventoryMovements/{movementId} {
+      allow get: if isValidId(movementId)
+        && (isOwnerRole() || isManagerWith('viewInventory', true) || isReceptionist() || isTrainer());
+      allow list: if isOwnerRole() || isManagerWith('viewInventory', true) || isReceptionist() || isTrainer();
+
+      allow create: if isVerified()
+        && isValidId(movementId)
+        && isValidInventoryMovement(incoming(), movementId)
+        && (isOwnerRole() || isManagerWith('manageInventory', true))
+        && existsAfter(/databases/$(database)/documents/inventoryItems/$(incoming().itemId))
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
     }
   }
 }

@@ -69,7 +69,13 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
 
   const onDutyStaff = staffDutyRecords.filter((r) => r.status === 'on_duty');
   const pendingOrders = orders.filter((o) => o.status === 'pending_verification');
-  const openEnquiries = enquiries.filter((e) => e.status === 'new' || e.status === 'contacted');
+  const openEnquiries = enquiries.filter(
+    (e) =>
+      e.status === 'new' ||
+      e.status === 'contacted' ||
+      e.status === 'interested' ||
+      e.status === 'trial_scheduled'
+  );
   const expiringSoonMembers = members.filter((m) => m.membershipStatus === 'expiring_soon');
   const expiryOrInactiveMembers = members.filter(
     (m) =>
@@ -144,8 +150,8 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
             {openEnquiries.length}
           </p>
           <p className="text-[11px] text-[#7A7A7A]">
-            {expiringSoonMembers.length} expiring soon &middot; {expiryOrInactiveMembers.length}{' '}
-            restricted
+            {enquiries.filter((e) => e.status === 'trial_scheduled').length} trials &middot;{' '}
+            {expiringSoonMembers.length} expiring soon
           </p>
         </div>
       </div>

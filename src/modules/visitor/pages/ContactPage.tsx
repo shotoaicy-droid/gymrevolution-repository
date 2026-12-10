@@ -1,12 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Mail, MapPin, Phone } from 'lucide-react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { PageHero } from '../../../components/layout/PageHero';
 import { SampleNotice } from '../../../components/ui/SampleNotice';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { SITE_CONFIG } from '../../../data/siteConfig';
+import { db } from '../../../lib/firebase';
 
 type FormMode = 'inquiry' | 'trial';
+
+const PUBLIC_INTEREST_OPTIONS = [
+  'Annual Membership (₹5,999)',
+  'Female Annual Offer (₹4,999)',
+  'Monthly Membership (₹2,500)',
+  '3-Month Term Pass (₹4,500)',
+  'Couple Membership (₹10,999)',
+  'Group of 4 Membership (₹19,999)',
+  'Trial Visit & Facility Tour',
+  'Personal Training / General Inquiry',
+];
 
 export const ContactPage: React.FC = () => {
   const { profile } = useAuth();
@@ -18,8 +31,12 @@ export const ContactPage: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [interestPlan, setInterestPlan] = useState(() =>
+    formMode === 'trial' ? 'Trial Visit & Facility Tour' : 'Annual Membership (₹5,999)'
+  );
   const [preferredWindow, setPreferredWindow] = useState('');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedSummary, setSubmittedSummary] = useState<{
     refId: string;
@@ -35,17 +52,21 @@ export const ContactPage: React.FC = () => {
     }
   }, [profile]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.trim();
+
+    if (cleanName.length < 2) {
       setErrorMsg('Please enter your name.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setErrorMsg('Please enter a valid email address.');
       return;
     }
-    if (phone.trim().length < 7) {
+    if (cleanPhone.length < 7) {
       setErrorMsg('Please provide a valid phone number.');
       return;
     }
@@ -55,23 +76,49 @@ export const ContactPage: React.FC = () => {
     }
 
     setErrorMsg('');
-    const refId = `DEMO-${Math.floor(1000 + Math.random() * 9000)}`;
-    setSubmittedSummary({ refId, mode: formMode, name: name.trim() });
+    setSubmitting(true);
+    const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const combinedMessage = [
+      formMode === 'trial' && preferredWindow ? `Preferred Visit Window: ${preferredWindow}` : '',
+      message.trim(),
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    try {
+      await setDoc(doc(db, 'enquiries', enquiryId), {
+        enquiryId,
+        name: cleanName.slice(0, 80),
+        phone: cleanPhone.slice(0, 24),
+        email: cleanEmail.slice(0, 160),
+        interest: (interestPlan || (formMode === 'trial' ? 'Trial Visit Request' : 'General Inquiry')).slice(0, 120),
+        source: formMode === 'trial' ? 'Website Contact Trial' : 'Website Contact Form',
+        message: combinedMessage ? combinedMessage.slice(0, 600) : undefined,
+        status: 'new',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setSubmittedSummary({ refId: enquiryId, mode: formMode, name: cleanName });
+    } catch {
+      setErrorMsg('Unable to submit your enquiry right now. Please try again or call the front desk.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div>
       <PageHero
         title="Contact & Inquiry"
-        subtitle="Reach out with membership questions, schedule a trial visit, or review club location and hours placeholders."
+        subtitle="Reach out with membership questions, request a trial visit, or check club hours and location details."
         breadcrumbCurrent="Contact"
       />
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SampleNotice
-            title="Demo Contact & Trial Flow"
-            message="Address, phone, email, and opening hours below are placeholders pending confirmation. Submitting the form runs a local demo confirmation without sending data to a live gym backend."
+            title="Club Location Placeholders"
+            message="Static street address and phone lines below are placeholders pending final confirmation. Your inquiry or trial submission on the right logs directly to the GYM REVOLUTION front desk."
             className="mb-10"
           />
 
@@ -157,7 +204,7 @@ export const ContactPage: React.FC = () => {
                     {formMode === 'inquiry' ? 'General & Membership Inquiry' : 'Trial Visit Request'}
                   </h2>
                   <p className="text-xs text-[#B8B8B8] mt-1">
-                    Demo form submission flow — no external CRM connected yet.
+                    Requests go directly to the GYM REVOLUTION reception &amp; membership desk.
                   </p>
                 </div>
 
@@ -170,6 +217,7 @@ export const ContactPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setFormMode('inquiry');
+                      setInterestPlan('Annual Membership (₹5,999)');
                       setSubmittedSummary(null);
                       setErrorMsg('');
                     }}
@@ -185,6 +233,7 @@ export const ContactPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setFormMode('trial');
+                      setInterestPlan('Trial Visit & Facility Tour');
                       setSubmittedSummary(null);
                       setErrorMsg('');
                     }}
@@ -205,12 +254,11 @@ export const ContactPage: React.FC = () => {
                     <CheckCircle2 className="w-5 h-5 text-[#E32636] shrink-0 mt-0.5" />
                     <div className="text-sm text-[#B8B8B8] space-y-1.5">
                       <p className="font-semibold uppercase tracking-wide text-[#FFFFFF]">
-                        Demo {submittedSummary.mode === 'trial' ? 'Trial Visit Request' : 'Inquiry'} Received ({submittedSummary.refId})
+                        {submittedSummary.mode === 'trial' ? 'Trial Visit Request' : 'Enquiry'} Logged ({submittedSummary.refId})
                       </p>
                       <p>
-                        Thank you, {submittedSummary.name}. This confirmation demonstrates how
-                        visitor submissions will behave once connected to GYM REVOLUTION’s email or
-                        future Staff Portal.
+                        Thank you, {submittedSummary.name}. Your request has been saved for the GYM REVOLUTION
+                        front desk team, and a staff member will follow up with you shortly.
                       </p>
                     </div>
                   </div>
@@ -226,7 +274,7 @@ export const ContactPage: React.FC = () => {
                     }}
                     className="rounded-md border border-[#303030] bg-[#090909] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] cursor-pointer"
                   >
-                    Submit Another Demo Message
+                    Submit Another Enquiry
                   </button>
                 </div>
               ) : (
@@ -277,6 +325,24 @@ export const ContactPage: React.FC = () => {
                     </div>
                   </div>
 
+                  <div>
+                    <label htmlFor="contact-interest" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                      Interested Membership Plan / Topic
+                    </label>
+                    <select
+                      id="contact-interest"
+                      value={interestPlan}
+                      onChange={(e) => setInterestPlan(e.target.value)}
+                      className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] focus:outline-none focus:border-[#E32636]"
+                    >
+                      {PUBLIC_INTEREST_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   {formMode === 'trial' && (
                     <div>
                       <label htmlFor="contact-window" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
@@ -323,9 +389,14 @@ export const ContactPage: React.FC = () => {
 
                   <button
                     type="submit"
-                    className="w-full sm:w-auto rounded-md bg-[#E32636] px-7 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer"
+                    disabled={submitting}
+                    className="w-full sm:w-auto rounded-md bg-[#E32636] px-7 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {formMode === 'trial' ? 'Submit Demo Trial Request' : 'Send Demo Inquiry'}
+                    {submitting
+                      ? 'Submitting...'
+                      : formMode === 'trial'
+                      ? 'Submit Trial Request'
+                      : 'Send Inquiry'}
                   </button>
                 </form>
               )}

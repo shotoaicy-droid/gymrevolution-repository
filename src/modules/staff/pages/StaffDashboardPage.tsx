@@ -11,7 +11,10 @@ import {
   deleteField,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -28,7 +31,7 @@ import {
   getStoredScheduleSessions,
   saveStoredScheduleSessions,
 } from '../../../data/scheduleData';
-import { db } from '../../../lib/firebase';
+import { db, handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { generateIdempotencyKey } from '../../../lib/apiClient';
 import {
   fetchServerPaymentsLedgerApi,
@@ -78,6 +81,14 @@ import {
   toggleStaffDutyShiftApi,
 } from '../../../lib/membershipLifecycleService';
 import {
+  findDuplicateMemberForEnquiry,
+  getScheduledTrialVisits,
+  getTodayDateIso,
+  isFollowUpDueToday,
+  isFollowUpOverdue,
+  normalizeEnquiryStatus,
+} from '../../../lib/enquiriesUtils';
+import {
   AdvancedWorkoutPlan,
   AnnouncementRecord,
   AttendanceAuditRecord,
@@ -86,7 +97,10 @@ import {
   AttendanceStatus,
   ClassBookingRecord,
   CrowdManagementConfig,
+  EnquiryInteractionRecord,
   EnquiryRecord,
+  EnquiryStatus,
+  EnquiryTrialVisitRecord,
   ExpectedAttendancePlan,
   GymContentRecord,
   ManagedMembershipPlan,
@@ -107,6 +121,10 @@ import {
   StaffPortalSection,
   StaffRoleRecord,
   StaffShiftType,
+  ExpenseCategory,
+  ExpenseRecord,
+  InventoryItemRecord,
+  InventoryMovementRecord,
 } from '../../../types/platform';
 import { ManagerDashboardView } from '../components/dashboards/ManagerDashboardView';
 import { OwnerDashboardView } from '../components/dashboards/OwnerDashboardView';
@@ -125,6 +143,7 @@ import { StaffPaymentsSection } from '../components/sections/StaffPaymentsSectio
 import { StaffReportsSection } from '../components/sections/StaffReportsSection';
 import { StaffSettingsAndTeamSection } from '../components/sections/StaffSettingsAndTeamSection';
 import { StaffTrainersSection } from '../components/sections/StaffTrainersSection';
+import { StaffInventorySection } from '../components/sections/StaffInventorySection';
 import {
   formatInr,
   isTodayIso,
@@ -431,6 +450,116 @@ const PREVIEW_STAFF: StaffRoleRecord[] = [
 ];
 
 const STAFF_DUTY_STORAGE_KEY = 'gymrev_staff_duty_attendance';
+const EXPENSES_STORAGE_KEY = 'gymrev_expenses';
+
+function getInitialExpenses(): ExpenseRecord[] {
+  try {
+    const raw = localStorage.getItem(EXPENSES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as ExpenseRecord[];
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [
+    {
+      expenseId: 'exp_1',
+      title: 'Monthly Studio Rent - SP Ring Road',
+      category: 'Rent',
+      amountInr: 75000,
+      dateIso: new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10),
+      paymentMethod: 'bank_transfer',
+      description: 'Monthly commercial lease payment for main gym facility.',
+      recordedByUid: 'demo_owner_1',
+      recordedByName: 'Vikram Khade',
+      recordedByRole: 'owner',
+      createdAtIso: new Date(Date.now() - 5 * 86400000).toISOString(),
+    },
+    {
+      expenseId: 'exp_2',
+      title: 'Commercial Electricity Bill',
+      category: 'Electricity',
+      amountInr: 18400,
+      dateIso: new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10),
+      paymentMethod: 'upi',
+      description: 'HVAC & lighting power grid bill.',
+      recordedByUid: 'demo_owner_1',
+      recordedByName: 'Vikram Khade',
+      recordedByRole: 'owner',
+      createdAtIso: new Date(Date.now() - 2 * 86400000).toISOString(),
+    },
+  ];
+}
+
+const INVENTORY_STORAGE_KEY = 'gymrev_inventory_items';
+const MOVEMENTS_STORAGE_KEY = 'gymrev_inventory_movements';
+
+function getInitialInventoryItems(): InventoryItemRecord[] {
+  try {
+    const raw = localStorage.getItem(INVENTORY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as InventoryItemRecord[];
+    }
+  } catch {}
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      itemId: 'inv_1',
+      name: 'Rubber Hex Dumbbell 15kg (Pair)',
+      category: 'Gym equipment',
+      description: 'Heavy duty commercial rubber coated dumbbells.',
+      quantity: 12,
+      unit: 'pairs',
+      minStockLevel: 4,
+      purchasePriceInr: 4500,
+      supplierInfo: 'FitPro India',
+      condition: 'Good',
+      lastUpdatedIso: nowIso,
+      createdAtIso: nowIso,
+    },
+    {
+      itemId: 'inv_2',
+      name: 'Anti-Slip Yoga Mats',
+      category: 'Accessories',
+      description: 'Studio mats for yoga and mobility sessions.',
+      quantity: 2,
+      unit: 'pcs',
+      minStockLevel: 5,
+      purchasePriceInr: 850,
+      supplierInfo: 'YogaEssentials',
+      condition: 'Needs maintenance',
+      lastUpdatedIso: nowIso,
+      createdAtIso: nowIso,
+    },
+    {
+      itemId: 'inv_3',
+      name: 'Surface Disinfectant Spray & Wipes',
+      category: 'Cleaning supplies',
+      description: 'Anti-bacterial gym equipment wipe refills.',
+      quantity: 18,
+      unit: 'bottles',
+      minStockLevel: 6,
+      purchasePriceInr: 320,
+      supplierInfo: 'HygienePro',
+      condition: 'Good',
+      lastUpdatedIso: nowIso,
+      createdAtIso: nowIso,
+    },
+  ];
+}
+
+function getInitialInventoryMovements(): InventoryMovementRecord[] {
+  try {
+    const raw = localStorage.getItem(MOVEMENTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as InventoryMovementRecord[];
+    }
+  } catch {}
+  return [];
+}
 
 function getInitialStaffDutyRecords(): StaffDutyAttendanceRecord[] {
   try {
@@ -622,6 +751,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const [activeSection, setActiveSection] = useState<StaffPortalSection>(initialSection);
   const [globalSearch, setGlobalSearch] = useState('');
   const [focusedMemberUid, setFocusedMemberUid] = useState<string | null>(null);
+  const [pendingEnquiryConversion, setPendingEnquiryConversion] = useState<EnquiryRecord | null>(
+    null
+  );
   const previewInitializedRef = useRef(false);
 
   // Portal live datasets
@@ -657,6 +789,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   );
   const [legalDocData, setLegalDocData] = useState(getInitialLegalDocData);
   const [lifecycleState, setLifecycleState] = useState<MembershipLifecycleStateResponse | null>(null);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(getInitialExpenses);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItemRecord[]>(getInitialInventoryItems);
+  const [inventoryMovements, setInventoryMovements] = useState<InventoryMovementRecord[]>(getInitialInventoryMovements);
 
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -745,15 +880,85 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         updatedAtIso: new Date().toISOString(),
       },
     ]);
+    const yesterdayPreviewIso = formatIsoDateInTimezoneClient(Date.now() - 86400000);
     setEnquiries([
       {
         enquiryId: 'enq_preview_1',
         name: 'Devansh Kulkarni',
         phone: '+91 98765 43210',
+        email: 'devansh.k@example.com',
         interest: 'Annual Membership (₹5,999)',
+        interestedPlanId: 'plan-annual',
+        source: 'Website Inquiry Modal',
         message: 'Interested in 6 PM strength coaching tour.',
         status: 'new',
+        followUpDate: todayPreviewIso,
         createdAtIso: new Date().toISOString(),
+      },
+      {
+        enquiryId: 'enq_preview_2',
+        name: 'Niharika Joshi',
+        phone: '+91 98250 11223',
+        email: 'niharika.j@example.com',
+        interest: 'Female Annual Offer (12–3 PM)',
+        interestedPlanId: 'plan-female-annual',
+        source: 'Website Contact Trial',
+        message: 'Preferred Visit Window: Afternoon | Looking for Zumba & toning guidance.',
+        status: 'trial_scheduled',
+        followUpDate: todayPreviewIso,
+        assignedStaffId: 'demo_staff_rec',
+        assignedStaffName: 'Neha Patel (Desk)',
+        trialVisits: [
+          {
+            visitId: 'trl_preview_1',
+            visitorName: 'Niharika Joshi',
+            visitorPhone: '+91 98250 11223',
+            visitDate: todayPreviewIso,
+            visitTime: '13:30',
+            status: 'scheduled',
+            assignedStaffId: 'demo_staff_rec',
+            assignedStaffName: 'Neha Patel (Desk)',
+            notes: 'Afternoon gym tour and Zumba floor intro',
+            updatedAtIso: new Date().toISOString(),
+          },
+        ],
+        interactions: [
+          {
+            interactionId: 'int_preview_1',
+            type: 'call',
+            summary: 'Confirmed afternoon trial visit slot for today at 1:30 PM.',
+            staffUid: 'demo_staff_rec',
+            staffName: 'Neha Patel',
+            staffRole: 'receptionist',
+            createdAtIso: new Date(Date.now() - 3600000).toISOString(),
+          },
+        ],
+        createdAtIso: new Date(Date.now() - 86400000).toISOString(),
+      },
+      {
+        enquiryId: 'enq_preview_3',
+        name: 'Siddharth Rao',
+        phone: '+91 98980 55443',
+        interest: '3-Month Term Pass (₹4,500)',
+        interestedPlanId: 'plan-quarterly',
+        source: 'Walk-In',
+        message: 'Visited reception, comparing 3-month vs annual pricing.',
+        status: 'interested',
+        followUpDate: yesterdayPreviewIso,
+        assignedStaffId: 'demo_staff_mgr',
+        assignedStaffName: 'Kabir Verma (Manager)',
+        interactions: [
+          {
+            interactionId: 'int_preview_2',
+            type: 'in_person',
+            summary: 'Showed weight floor & shared annual savings comparison.',
+            staffUid: 'demo_staff_mgr',
+            staffName: 'Kabir Verma',
+            staffRole: 'manager',
+            createdAtIso: new Date(Date.now() - 2 * 86400000).toISOString(),
+          },
+        ],
+        createdAtIso: new Date(Date.now() - 2 * 86400000).toISOString(),
       },
     ]);
     setAnnouncements(() => {
@@ -1101,10 +1306,118 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           safeOnSnapError
         )
       );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'expenses'),
+          (snap) => {
+            const rows: ExpenseRecord[] = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              rows.push({
+                expenseId: String(d.expenseId || docSnap.id),
+                title: String(d.title || ''),
+                category: d.category as ExpenseCategory,
+                amountInr: Number(d.amountInr || 0),
+                dateIso: String(d.dateIso || new Date().toISOString().slice(0, 10)),
+                paymentMethod: (d.paymentMethod as PaymentMethodType) || 'upi',
+                description: d.description ? String(d.description) : undefined,
+                receiptUrl: d.receiptUrl ? String(d.receiptUrl) : undefined,
+                recordedByUid: String(d.recordedByUid || ''),
+                recordedByName: String(d.recordedByName || ''),
+                recordedByRole: String(d.recordedByRole || ''),
+                createdAtIso: d.createdAtIso || new Date().toISOString(),
+              });
+            });
+            rows.sort((a, b) => b.dateIso.localeCompare(a.dateIso));
+            setExpenses(rows);
+          },
+          safeOnSnapError
+        )
+      );
     } else {
       setOrders([]);
       setPaymentTransactions([]);
       setPaymentAuditLogs([]);
+    }
+
+    if (staffPermissions.viewInventory) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'inventoryItems'), limit(250)),
+          (snap) => {
+            if (snap.empty) {
+              setInventoryItems([]);
+              return;
+            }
+            const rows: InventoryItemRecord[] = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              rows.push({
+                itemId: String(d.itemId || docSnap.id),
+                name: String(d.name || ''),
+                category: (d.category as InventoryItemRecord['category']) || 'Other',
+                description: d.description ? String(d.description) : undefined,
+                quantity: Number(d.quantity || 0),
+                unit: String(d.unit || 'pcs'),
+                minStockLevel: Number(d.minStockLevel ?? 1),
+                purchasePriceInr:
+                  typeof d.purchasePriceInr === 'number' ? d.purchasePriceInr : undefined,
+                supplierInfo: d.supplierInfo ? String(d.supplierInfo) : undefined,
+                purchaseDateIso: d.purchaseDateIso ? String(d.purchaseDateIso) : undefined,
+                condition: (d.condition as InventoryItemRecord['condition']) || 'Good',
+                maintenanceNotes: d.maintenanceNotes ? String(d.maintenanceNotes) : undefined,
+                imageUrl: d.imageUrl ? String(d.imageUrl) : undefined,
+                lastUpdatedByName: d.lastUpdatedByName ? String(d.lastUpdatedByName) : undefined,
+                lastUpdatedIso: d.lastUpdatedIso
+                  ? String(d.lastUpdatedIso)
+                  : new Date().toISOString(),
+                createdAtIso: d.createdAtIso
+                  ? String(d.createdAtIso)
+                  : new Date().toISOString(),
+              });
+            });
+            rows.sort((a, b) => b.lastUpdatedIso.localeCompare(a.lastUpdatedIso));
+            setInventoryItems(rows);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'inventoryItems')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'inventoryMovements'), orderBy('timestampIso', 'desc'), limit(300)),
+          (snap) => {
+            const rows: InventoryMovementRecord[] = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              rows.push({
+                movementId: String(d.movementId || docSnap.id),
+                itemId: String(d.itemId || ''),
+                itemName: String(d.itemName || ''),
+                delta: Number(d.delta || 0),
+                previousQuantity: Number(d.previousQuantity || 0),
+                newQuantity: Number(d.newQuantity || 0),
+                movementType:
+                  (d.movementType as InventoryMovementRecord['movementType']) || 'adjusted',
+                reason: String(d.reason || ''),
+                recordedByUid: String(d.recordedByUid || ''),
+                recordedByName: String(d.recordedByName || ''),
+                recordedByRole: String(d.recordedByRole || ''),
+                timestampIso: d.timestampIso
+                  ? String(d.timestampIso)
+                  : new Date().toISOString(),
+              });
+            });
+            rows.sort((a, b) => b.timestampIso.localeCompare(a.timestampIso));
+            setInventoryMovements(rows);
+          },
+          (error) => handleFirestoreError(error, OperationType.LIST, 'inventoryMovements')
+        )
+      );
+    } else {
+      setInventoryItems([]);
+      setInventoryMovements([]);
     }
 
     if (staffPermissions.viewEnquiries) {
@@ -1115,28 +1428,39 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             const rows: EnquiryRecord[] = [];
             snap.forEach((docSnap) => {
               const d = docSnap.data();
+              const interactions = Array.isArray(d.interactions)
+                ? (d.interactions as EnquiryInteractionRecord[])
+                : undefined;
+              const trialVisits = Array.isArray(d.trialVisits)
+                ? (d.trialVisits as EnquiryTrialVisitRecord[])
+                : undefined;
               rows.push({
                 enquiryId: String(d.enquiryId || docSnap.id),
                 name: String(d.name || ''),
                 phone: String(d.phone || ''),
                 email: d.email ? String(d.email) : undefined,
                 interest: String(d.interest || ''),
+                interestedPlanId: d.interestedPlanId ? String(d.interestedPlanId) : undefined,
+                source: d.source ? String(d.source) : undefined,
                 message: d.message ? String(d.message) : undefined,
-                status:
-                  d.status === 'contacted' ||
-                  d.status === 'interested' ||
-                  d.status === 'converted' ||
-                  d.status === 'closed'
-                    ? d.status
-                    : 'new',
+                status: normalizeEnquiryStatus(d.status),
                 followUpDate: d.followUpDate ? String(d.followUpDate) : undefined,
                 assignedStaffId: d.assignedStaffId ? String(d.assignedStaffId) : undefined,
                 assignedStaffName: d.assignedStaffName ? String(d.assignedStaffName) : undefined,
                 notes: d.notes ? String(d.notes) : undefined,
+                interactions,
+                trialVisits,
+                convertedMemberUid: d.convertedMemberUid ? String(d.convertedMemberUid) : undefined,
+                convertedMemberName: d.convertedMemberName ? String(d.convertedMemberName) : undefined,
+                convertedAtIso: d.convertedAtIso ? String(d.convertedAtIso) : undefined,
                 createdAtIso:
                   d.createdAt && typeof d.createdAt.toDate === 'function'
                     ? d.createdAt.toDate().toISOString()
                     : '',
+                updatedAtIso:
+                  d.updatedAt && typeof d.updatedAt.toDate === 'function'
+                    ? d.updatedAt.toDate().toISOString()
+                    : undefined,
               });
             });
             rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
@@ -1650,6 +1974,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     staffPermissions.viewMembers,
     staffPermissions.viewEnquiries,
     staffPermissions.manageStaff,
+    staffPermissions.viewInventory,
   ]);
 
   // Synchronize & poll automated membership lifecycle engine
@@ -1842,13 +2167,62 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     }
 
     if (staffPermissions.viewEnquiries) {
+      const todayIso = getTodayDateIso();
+      enquiries
+        .filter((e) => isFollowUpOverdue(e.followUpDate, e.status))
+        .slice(0, 4)
+        .forEach((e) => {
+          items.push({
+            id: `not_enq_overdue_${e.enquiryId}`,
+            title: `Overdue Follow-Up: ${e.name}`,
+            detail: `Scheduled ${e.followUpDate} · ${e.interest} · ${e.phone}`,
+            category: 'enquiry',
+            priority: 'urgent',
+            timestampLabel: 'Overdue',
+            targetSection: 'enquiries',
+          });
+        });
+
+      enquiries
+        .filter((e) => isFollowUpDueToday(e.followUpDate, e.status))
+        .slice(0, 4)
+        .forEach((e) => {
+          items.push({
+            id: `not_enq_due_${e.enquiryId}`,
+            title: `Follow-Up Due Today: ${e.name}`,
+            detail: `${e.interest} · ${e.phone}${e.assignedStaffName ? ` · ${e.assignedStaffName}` : ''}`,
+            category: 'enquiry',
+            priority: 'important',
+            timestampLabel: 'Today',
+            targetSection: 'enquiries',
+          });
+        });
+
+      enquiries
+        .filter((e) =>
+          getScheduledTrialVisits(e).some((tv) => tv.visitDate === todayIso)
+        )
+        .slice(0, 3)
+        .forEach((e) => {
+          const visit = getScheduledTrialVisits(e).find((tv) => tv.visitDate === todayIso);
+          items.push({
+            id: `not_enq_trial_${e.enquiryId}`,
+            title: `Trial Visit Today: ${e.name}`,
+            detail: `${visit?.visitTime ? `${visit.visitTime} · ` : ''}${e.phone} · ${e.interest}`,
+            category: 'enquiry',
+            priority: 'important',
+            timestampLabel: visit?.visitTime || 'Today',
+            targetSection: 'enquiries',
+          });
+        });
+
       enquiries
         .filter((e) => e.status === 'new')
-        .slice(0, 5)
+        .slice(0, 4)
         .forEach((e) => {
           items.push({
             id: `not_enq_${e.enquiryId}`,
-            title: `New Lead: ${e.name}`,
+            title: `New Enquiry: ${e.name}`,
             detail: `${e.interest} · ${e.phone}`,
             category: 'enquiry',
             priority: 'normal',
@@ -3159,24 +3533,34 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     phone: string;
     email?: string;
     interest: string;
+    interestedPlanId?: string;
+    source?: string;
     message?: string;
+    status?: EnquiryStatus;
+    followUpDate?: string;
+    assignedStaffId?: string;
+    assignedStaffName?: string;
+    notes?: string;
   }) => {
-    if (!staffPermissions.manageEnquiries) {
+    if (!staffPermissions.manageEnquiries && staffRole !== 'owner') {
       showError('Your role does not currently have enquiry management permission.');
       return;
     }
     const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    const initialStatus: EnquiryStatus = payload.status || 'new';
+    const initialSource = payload.source || 'Walk-In';
     if (!hasLiveBackendStaff) {
       setEnquiries((prev) => [
         {
           enquiryId,
           ...payload,
-          status: 'new',
+          source: initialSource,
+          status: initialStatus,
           createdAtIso: new Date().toISOString(),
         },
         ...prev,
       ]);
-      showStatus(`Recorded walk-in enquiry for ${payload.name} (Preview).`);
+      showStatus(`Recorded enquiry for ${payload.name} (Preview).`);
       return;
     }
     try {
@@ -3188,13 +3572,19 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           phone: payload.phone.slice(0, 24),
           email: payload.email ? payload.email.slice(0, 160) : undefined,
           interest: payload.interest.slice(0, 120),
+          interestedPlanId: payload.interestedPlanId ? payload.interestedPlanId.slice(0, 64) : undefined,
+          source: initialSource.slice(0, 60),
           message: payload.message ? payload.message.slice(0, 600) : undefined,
-          status: 'new',
+          status: initialStatus,
+          followUpDate: payload.followUpDate ? payload.followUpDate.slice(0, 32) : undefined,
+          assignedStaffId: payload.assignedStaffId ? payload.assignedStaffId.slice(0, 128) : undefined,
+          assignedStaffName: payload.assignedStaffName ? payload.assignedStaffName.slice(0, 80) : undefined,
+          notes: payload.notes ? payload.notes.slice(0, 600) : undefined,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
       );
-      showStatus(`Walk-in enquiry recorded for ${payload.name}.`);
+      showStatus(`Enquiry recorded for ${payload.name}.`);
     } catch {
       showError('Unable to create enquiry.');
     }
@@ -3202,45 +3592,95 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   const handleUpdateEnquiry = async (
     enquiryId: string,
-    updates: Partial<
-      Pick<EnquiryRecord, 'status' | 'followUpDate' | 'assignedStaffId' | 'assignedStaffName' | 'notes'>
-    >
+    updates: Partial<Omit<EnquiryRecord, 'enquiryId' | 'createdAtIso'>>
   ) => {
-    if (!staffPermissions.manageEnquiries) {
+    if (!staffPermissions.manageEnquiries && staffRole !== 'owner') {
       showError('Your role does not currently have enquiry update permission.');
       return;
     }
     if (!hasLiveBackendStaff) {
       setEnquiries((prev) =>
-        prev.map((e) => (e.enquiryId === enquiryId ? { ...e, ...updates } : e))
+        prev.map((e) =>
+          e.enquiryId === enquiryId
+            ? { ...e, ...updates, updatedAtIso: new Date().toISOString() }
+            : e
+        )
       );
-      showStatus('Lead pipeline updated (Preview).');
+      showStatus('Enquiry record updated (Preview).');
       return;
     }
     try {
       const firestoreUpdates: Record<string, unknown> = {
         updatedAt: serverTimestamp(),
       };
+      if (updates.name !== undefined) {
+        firestoreUpdates.name = updates.name.slice(0, 80);
+      }
+      if (updates.phone !== undefined) {
+        firestoreUpdates.phone = updates.phone.slice(0, 24);
+      }
+      if ('email' in updates) {
+        firestoreUpdates.email = updates.email ? updates.email.slice(0, 160) : deleteField();
+      }
+      if (updates.interest !== undefined) {
+        firestoreUpdates.interest = updates.interest.slice(0, 120);
+      }
+      if ('interestedPlanId' in updates) {
+        firestoreUpdates.interestedPlanId = updates.interestedPlanId
+          ? updates.interestedPlanId.slice(0, 64)
+          : deleteField();
+      }
+      if ('source' in updates) {
+        firestoreUpdates.source = updates.source ? updates.source.slice(0, 60) : deleteField();
+      }
+      if ('message' in updates) {
+        firestoreUpdates.message = updates.message ? updates.message.slice(0, 600) : deleteField();
+      }
       if (updates.status !== undefined) {
         firestoreUpdates.status = updates.status;
       }
       if ('followUpDate' in updates) {
         firestoreUpdates.followUpDate = updates.followUpDate
-          ? updates.followUpDate
+          ? updates.followUpDate.slice(0, 32)
           : deleteField();
       }
       if ('assignedStaffId' in updates) {
         firestoreUpdates.assignedStaffId = updates.assignedStaffId
-          ? updates.assignedStaffId
+          ? updates.assignedStaffId.slice(0, 128)
           : deleteField();
       }
       if ('assignedStaffName' in updates) {
         firestoreUpdates.assignedStaffName = updates.assignedStaffName
-          ? updates.assignedStaffName
+          ? updates.assignedStaffName.slice(0, 80)
           : deleteField();
       }
       if ('notes' in updates) {
-        firestoreUpdates.notes = updates.notes ? updates.notes : deleteField();
+        firestoreUpdates.notes = updates.notes ? updates.notes.slice(0, 600) : deleteField();
+      }
+      if ('interactions' in updates) {
+        firestoreUpdates.interactions = Array.isArray(updates.interactions)
+          ? updates.interactions.slice(0, 50).map((item) => stripUndefined(item as unknown as Record<string, unknown>))
+          : deleteField();
+      }
+      if ('trialVisits' in updates) {
+        firestoreUpdates.trialVisits = Array.isArray(updates.trialVisits)
+          ? updates.trialVisits.slice(0, 20).map((tv) => stripUndefined(tv as unknown as Record<string, unknown>))
+          : deleteField();
+      }
+      if ('convertedMemberUid' in updates) {
+        firestoreUpdates.convertedMemberUid = updates.convertedMemberUid
+          ? updates.convertedMemberUid.slice(0, 128)
+          : deleteField();
+      }
+      if ('convertedMemberName' in updates) {
+        firestoreUpdates.convertedMemberName = updates.convertedMemberName
+          ? updates.convertedMemberName.slice(0, 80)
+          : deleteField();
+      }
+      if ('convertedAtIso' in updates) {
+        firestoreUpdates.convertedAtIso = updates.convertedAtIso
+          ? updates.convertedAtIso.slice(0, 40)
+          : deleteField();
       }
 
       await updateDoc(doc(db, 'enquiries', enquiryId), firestoreUpdates);
@@ -3248,6 +3688,34 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     } catch {
       showError('Unable to update enquiry.');
     }
+  };
+
+  const handleCompleteEnquiryConversion = async (
+    enquiryId: string,
+    memberUid: string,
+    memberName: string
+  ) => {
+    const existingEnq = enquiries.find((e) => e.enquiryId === enquiryId);
+    const convertedAtIso = new Date().toISOString();
+    const conversionLog: EnquiryInteractionRecord = {
+      interactionId: `int_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      type: 'status_change',
+      summary: `Converted to member account: ${memberName} (${memberUid.slice(0, 12)})`,
+      staffUid: resolvedStaffUid,
+      staffName:
+        profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`,
+      staffRole,
+      createdAtIso: convertedAtIso,
+    };
+    const nextInteractions = [conversionLog, ...(existingEnq?.interactions || [])].slice(0, 50);
+    await handleUpdateEnquiry(enquiryId, {
+      status: 'converted',
+      convertedMemberUid: memberUid,
+      convertedMemberName: memberName,
+      convertedAtIso,
+      interactions: nextInteractions,
+    });
+    showStatus(`Enquiry converted and linked to member ${memberName}.`);
   };
 
   const handleSaveGymContent = async (item: GymContentRecord, isNew: boolean) => {
@@ -3422,6 +3890,152 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     }
   };
 
+  const handleSaveInventoryItem = async (
+    item: InventoryItemRecord,
+    isNew: boolean,
+    initialOrAdjustmentMovement?: InventoryMovementRecord
+  ) => {
+    if (!staffPermissions.manageInventory && staffRole !== 'owner') {
+      showError('Your role does not have permission to manage inventory.');
+      return;
+    }
+    const next = [item, ...inventoryItems.filter((i) => i.itemId !== item.itemId)];
+    setInventoryItems(next);
+    const nextMovs = initialOrAdjustmentMovement
+      ? [initialOrAdjustmentMovement, ...inventoryMovements]
+      : inventoryMovements;
+    if (initialOrAdjustmentMovement) {
+      setInventoryMovements(nextMovs);
+    }
+    try {
+      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(next));
+      if (initialOrAdjustmentMovement) {
+        localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(nextMovs));
+      }
+    } catch {}
+    if (!hasLiveBackendStaff) {
+      showStatus(`Inventory item "${item.name}" ${isNew ? 'added' : 'updated'} in preview.`);
+      return;
+    }
+    try {
+      const itemRef = doc(db, 'inventoryItems', item.itemId);
+      const existingSnap = isNew ? null : await getDoc(itemRef);
+      const batch = writeBatch(db);
+      if (isNew || !existingSnap?.exists()) {
+        batch.set(
+          itemRef,
+          stripUndefined({
+            ...item,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        batch.update(
+          itemRef,
+          stripUndefined({
+            ...item,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+      if (initialOrAdjustmentMovement) {
+        batch.set(
+          doc(db, 'inventoryMovements', initialOrAdjustmentMovement.movementId),
+          stripUndefined({
+            ...initialOrAdjustmentMovement,
+            createdAt: serverTimestamp(),
+          })
+        );
+      }
+      await batch.commit();
+      showStatus(`Inventory item "${item.name}" saved successfully.`);
+    } catch (err) {
+      showError('Unable to save inventory item.');
+      handleFirestoreError(err, OperationType.WRITE, `inventoryItems/${item.itemId}`);
+    }
+  };
+
+  const handleDeleteInventoryItem = async (itemId: string) => {
+    if (!staffPermissions.manageInventory && staffRole !== 'owner') {
+      showError('Your role does not have permission to manage inventory.');
+      return;
+    }
+    const next = inventoryItems.filter((i) => i.itemId !== itemId);
+    setInventoryItems(next);
+    try {
+      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    if (!hasLiveBackendStaff) {
+      showStatus('Inventory item deleted in preview.');
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'inventoryItems', itemId));
+      showStatus('Inventory item deleted.');
+    } catch (err) {
+      showError('Unable to delete inventory item.');
+      handleFirestoreError(err, OperationType.DELETE, `inventoryItems/${itemId}`);
+    }
+  };
+
+  const handleRecordStockMovement = async (
+    movement: InventoryMovementRecord,
+    updatedItem: InventoryItemRecord
+  ) => {
+    if (!staffPermissions.manageInventory && staffRole !== 'owner') {
+      showError('Your role does not have permission to record stock movements.');
+      return;
+    }
+    const nextItems = inventoryItems.map((i) => (i.itemId === updatedItem.itemId ? updatedItem : i));
+    const nextMovs = [movement, ...inventoryMovements];
+    setInventoryItems(nextItems);
+    setInventoryMovements(nextMovs);
+    try {
+      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(nextItems));
+      localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(nextMovs));
+    } catch {}
+    if (!hasLiveBackendStaff) {
+      showStatus(`Stock movement recorded for "${updatedItem.name}".`);
+      return;
+    }
+    try {
+      const itemRef = doc(db, 'inventoryItems', updatedItem.itemId);
+      const existingSnap = await getDoc(itemRef);
+      const batch = writeBatch(db);
+      if (existingSnap.exists()) {
+        batch.update(
+          itemRef,
+          stripUndefined({
+            ...updatedItem,
+            updatedAt: serverTimestamp(),
+          })
+        );
+      } else {
+        batch.set(
+          itemRef,
+          stripUndefined({
+            ...updatedItem,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+      batch.set(
+        doc(db, 'inventoryMovements', movement.movementId),
+        stripUndefined({
+          ...movement,
+          createdAt: serverTimestamp(),
+        })
+      );
+      await batch.commit();
+      showStatus(`Stock adjustment saved for "${updatedItem.name}".`);
+    } catch (err) {
+      showError('Unable to record stock movement.');
+      handleFirestoreError(err, OperationType.WRITE, `inventoryMovements/${movement.movementId}`);
+    }
+  };
+
   const handleUpdateStaffRoleAccount = async (
     row: StaffRoleRecord,
     updates: Partial<
@@ -3464,6 +4078,56 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       showStatus(`Updated staff record for ${row.displayName}.`);
     } catch {
       showError('Unable to update staff account.');
+    }
+  };
+
+  const handleSaveExpense = async (record: ExpenseRecord) => {
+    if (!staffPermissions.viewFinancialReports) {
+      showError('Your role does not have financial reporting permissions.');
+      return;
+    }
+    const next = [record, ...expenses.filter((e) => e.expenseId !== record.expenseId)];
+    setExpenses(next);
+    try {
+      localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    if (!hasLiveBackendStaff) {
+      showStatus(`Expense "${record.title}" recorded in preview.`);
+      return;
+    }
+    try {
+      await setDoc(
+        doc(db, 'expenses', record.expenseId),
+        stripUndefined({
+          ...record,
+          createdAt: serverTimestamp(),
+        })
+      );
+      showStatus(`Expense "${record.title}" recorded successfully.`);
+    } catch {
+      showError('Unable to save expense record.');
+    }
+  };
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    if (!staffPermissions.viewFinancialReports) {
+      showError('Your role does not have financial reporting permissions.');
+      return;
+    }
+    const next = expenses.filter((e) => e.expenseId !== expenseId);
+    setExpenses(next);
+    try {
+      localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    if (!hasLiveBackendStaff) {
+      showStatus('Expense removed in preview.');
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'expenses', expenseId));
+      showStatus('Expense deleted.');
+    } catch {
+      showError('Unable to delete expense.');
     }
   };
 
@@ -4068,12 +4732,17 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return { success: false, error: 'Member contact phone number is required.' };
     }
 
-    // Check duplicate phone in existing roster
-    const normalizedDigits = cleanPhone.replace(/\D/g, '').slice(-10);
-    const existing = members.find((m) => {
-      const exDigits = (m.phone || '').replace(/\D/g, '').slice(-10);
-      return normalizedDigits && exDigits === normalizedDigits;
-    });
+    // Check duplicate phone or email in existing roster
+    const existing = findDuplicateMemberForEnquiry(
+      { phone: cleanPhone, email: formData.email?.trim() },
+      members
+    );
+
+    if (existing && formData.preventDuplicate) {
+      const msg = `Duplicate member prevented: ${existing.displayName} (${existing.phone}) is already registered.`;
+      showError(msg);
+      return { success: false, error: msg };
+    }
 
     const targetUid =
       formData.uid ||
@@ -5189,6 +5858,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             onRecordPayment={handleRecordPayment}
             initialSelectedMemberUid={focusedMemberUid}
             onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
+            pendingEnquiryConversion={pendingEnquiryConversion}
+            onClearPendingEnquiryConversion={() => setPendingEnquiryConversion(null)}
+            onEnquiryConverted={handleCompleteEnquiryConversion}
           />
         );
 
@@ -5329,6 +6001,31 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             {...sharedProps}
             onCreateEnquiry={handleCreateEnquiry}
             onUpdateEnquiry={handleUpdateEnquiry}
+            onStartConvertEnquiry={(enq) => {
+              if (enq.status === 'converted') {
+                if (enq.convertedMemberUid) {
+                  setFocusedMemberUid(enq.convertedMemberUid);
+                  setActiveSection('members');
+                  navigate('/staff/members');
+                }
+                return;
+              }
+              setPendingEnquiryConversion(enq);
+              setActiveSection('members');
+              navigate('/staff/members');
+            }}
+            onLinkExistingMemberToEnquiry={async (enq, existingMember) => {
+              await handleCompleteEnquiryConversion(
+                enq.enquiryId,
+                existingMember.uid,
+                existingMember.displayName
+              );
+            }}
+            onOpenMemberProfile={(memberUid) => {
+              setFocusedMemberUid(memberUid);
+              setActiveSection('members');
+              navigate('/staff/members');
+            }}
           />
         );
 
@@ -5342,7 +6039,26 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
 
       case 'reports':
-        return <StaffReportsSection {...sharedProps} />;
+        return (
+          <StaffReportsSection
+            {...sharedProps}
+            expenses={expenses}
+            onSaveExpense={handleSaveExpense}
+            onDeleteExpense={handleDeleteExpense}
+          />
+        );
+
+      case 'inventory':
+        return (
+          <StaffInventorySection
+            {...sharedProps}
+            inventoryItems={inventoryItems}
+            inventoryMovements={inventoryMovements}
+            onSaveInventoryItem={handleSaveInventoryItem}
+            onDeleteInventoryItem={handleDeleteInventoryItem}
+            onRecordStockMovement={handleRecordStockMovement}
+          />
+        );
 
       case 'settings':
         return (

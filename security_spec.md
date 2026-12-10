@@ -25,3 +25,6 @@
 10. **Member editing legal waiver text**: `UPDATE /gymSettings/legal` as member or trainer -> `PERMISSION_DENIED`.
 11. **Oversized ID poisoning**: `CREATE /users/a...200chars` -> `PERMISSION_DENIED`.
 12. **Client-forged timestamp**: `CREATE /users/uid_1` with `createdAt != request.time` -> `PERMISSION_DENIED`.
+13. **Member / non-manager inventory mutation**: `CREATE /inventoryItems/inv_1` or `CREATE /inventoryMovements/mov_1` as `member`, `trainer`, or `receptionist` -> `PERMISSION_DENIED`.
+14. **Silent audit tampering or orphan stock movement**: `UPDATE /inventoryMovements/mov_1`, `DELETE /inventoryMovements/mov_1`, or `CREATE /inventoryMovements/mov_1` without matching `inventoryItems/{itemId}` or with invalid `delta` math -> `PERMISSION_DENIED`.
+

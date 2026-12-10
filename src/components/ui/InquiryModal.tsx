@@ -76,6 +76,13 @@ export const InquiryModal: React.FC = () => {
     setErrorMsg('');
     setSubmitting(true);
     const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const sourceLabel =
+      inquiryModal.mode === 'trial'
+        ? 'Website Trial Modal'
+        : inquiryModal.mode === 'membership'
+        ? 'Website Pricing Modal'
+        : 'Website Inquiry Modal';
+
     try {
       await setDoc(doc(db, 'enquiries', enquiryId), {
         enquiryId,
@@ -83,6 +90,7 @@ export const InquiryModal: React.FC = () => {
         phone: trimmedPhone.slice(0, 24),
         email: trimmedEmail.slice(0, 160),
         interest: (inquiryModal.subjectLabel || heading).slice(0, 120),
+        source: sourceLabel,
         message: goalNote.trim().slice(0, 600),
         status: 'new',
         createdAt: serverTimestamp(),

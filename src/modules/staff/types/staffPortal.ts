@@ -81,6 +81,8 @@ export interface MemberFormData {
   paymentCollected?: boolean;
   paymentMethod?: 'upi' | 'card_gateway' | 'front_desk';
   amountInr?: number;
+  preventDuplicate?: boolean;
+  sourceEnquiryId?: string;
 }
 
 export interface MemberInternalNote {

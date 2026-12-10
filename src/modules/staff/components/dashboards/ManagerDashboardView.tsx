@@ -45,7 +45,13 @@ export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = ({
       m.membershipStatus === 'cancelled'
   ).length;
   const todayAttendance = attendanceRecords.filter((a) => isTodayIso(a.createdAtIso)).length;
-  const openEnquiries = enquiries.filter((e) => e.status === 'new' || e.status === 'contacted').length;
+  const openEnquiries = enquiries.filter(
+    (e) =>
+      e.status === 'new' ||
+      e.status === 'contacted' ||
+      e.status === 'interested' ||
+      e.status === 'trial_scheduled'
+  ).length;
   const pendingOrders = orders.filter((o) => o.status === 'pending_verification').length;
   const monthlyRevenue = orders
     .filter((o) => o.status === 'verified' && o.createdAtIso)

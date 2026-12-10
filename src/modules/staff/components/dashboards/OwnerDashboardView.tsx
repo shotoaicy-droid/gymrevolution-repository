@@ -173,9 +173,10 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
   // 7. Memberships Expiring Soon
   const expiringSoonCount = expiringSoonMembers.length;
 
-  // 8. Total Enquiries
+  // 8. Total Enquiries & Conversions
   const totalEnquiriesCount = enquiries.length;
   const newEnquiriesCount = enquiries.filter((e) => e.status === 'new').length;
+  const convertedEnquiriesCount = enquiries.filter((e) => e.status === 'converted').length;
 
   // Revenue Breakdown by Payment Method
   const revenueByMethod = useMemo(() => {
@@ -553,14 +554,14 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         {/* Metric 8: Total Enquiries */}
         <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-1.5 shadow-md">
           <div className="flex items-center justify-between text-[#8E8E8E]">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Enquiries</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Enquiries &amp; Conversions</span>
             <MessageSquare className="h-4 w-4 text-[#EF3340]" />
           </div>
           <p className="font-display text-3xl font-bold text-white tabular-nums">
             {totalEnquiriesCount}
           </p>
           <p className="text-[11px] text-[#7A7A7A]">
-            {newEnquiriesCount} new lead(s) requiring follow-up
+            {newEnquiriesCount} new &middot; {convertedEnquiriesCount} converted
           </p>
         </div>
       </div>

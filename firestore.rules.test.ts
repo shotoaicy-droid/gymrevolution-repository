@@ -110,4 +110,28 @@ export const DIRTY_DOZEN_CASES: SecurityRuleTestCase[] = [
     auth: { uid: 'uid_1', email: 'member@example.com', email_verified: true },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 'DD-13',
+    description: 'Receptionist or trainer mutating inventory stock items directly',
+    operation: 'create',
+    path: '/inventoryItems/inv_test',
+    auth: { uid: 'uid_trainer', email: 'trainer@gym.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-14',
+    description: 'Attempting to modify or delete an immutable stock movement audit log',
+    operation: 'update',
+    path: '/inventoryMovements/mov_1',
+    auth: { uid: 'uid_manager', email: 'manager@gym.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-15',
+    description: 'Trainer or non-financial manager creating/reading operating expense records',
+    operation: 'list',
+    path: '/expenses',
+    auth: { uid: 'uid_trainer', email: 'trainer@gym.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
