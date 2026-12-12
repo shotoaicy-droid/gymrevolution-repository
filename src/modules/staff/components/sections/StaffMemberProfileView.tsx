@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { db } from '../../../../lib/firebase';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -171,28 +173,28 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
   const [adjustBusy, setAdjustBusy] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
 
-  // Internal Notes state
-  const notesStorageKey = `gymrev_member_notes_${member.uid}`;
-  const [internalNotes, setInternalNotes] = useState<MemberInternalNote[]>(() => {
+  // Internal Notes state subscribed from Firestore collection memberInternalNotes
+  const [internalNotes, setInternalNotes] = useState<MemberInternalNote[]>([]);
+  useEffect(() => {
+    if (!member?.uid) return;
+    let unsub: (() => void) | undefined;
     try {
-      const raw = localStorage.getItem(notesStorageKey);
-      if (raw) return JSON.parse(raw);
-    } catch {
-      // Ignore
-    }
-    return [
-      {
-        noteId: `note_initial_${member.uid}`,
-        memberUid: member.uid,
-        authorStaffUid: 'demo_owner_1',
-        authorStaffName: 'Vikram Khade',
-        authorStaffRole: 'owner',
-        category: 'general',
-        content: `Member profile established. Primary focus: ${member.preferredGoal || 'General Fitness'}.`,
-        createdAtIso: member.joinedAtIso || new Date(Date.now() - 5 * 86400000).toISOString(),
-      },
-    ];
-  });
+      const q = query(collection(db, 'memberInternalNotes'), where('memberUid', '==', member.uid));
+      unsub = onSnapshot(
+        q,
+        (snap) => {
+          const rows = snap.docs.map((d) => d.data() as MemberInternalNote);
+          rows.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
+          setInternalNotes(rows);
+        },
+        () => {}
+      );
+    } catch {}
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [member?.uid]);
+
   const [newNoteCategory, setNewNoteCategory] = useState<MemberInternalNote['category']>('service');
   const [newNoteContent, setNewNoteContent] = useState('');
 
@@ -285,36 +287,38 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
     }
   };
 
-  const handleSaveNote = (e: React.FormEvent) => {
+  const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newNoteContent.trim()) return;
+    const nowIso = new Date().toISOString();
+    const noteId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newNote: MemberInternalNote = {
-      noteId: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      noteId,
       memberUid: member.uid,
       authorStaffUid: currentStaffUid,
       authorStaffName: currentStaffName,
       authorStaffRole: staffRole,
       category: newNoteCategory,
       content: newNoteContent.trim(),
-      createdAtIso: new Date().toISOString(),
+      createdAtIso: nowIso,
     };
-    const updated = [newNote, ...internalNotes];
-    setInternalNotes(updated);
     try {
-      localStorage.setItem(notesStorageKey, JSON.stringify(updated));
-    } catch {
-      // Ignore
+      await setDoc(doc(db, 'memberInternalNotes', noteId), {
+        ...newNote,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (err) {
+      console.warn('[StaffMemberProfileView] Failed to save internal note:', err);
     }
     setNewNoteContent('');
   };
 
-  const handleDeleteNote = (noteId: string) => {
-    const updated = internalNotes.filter((n) => n.noteId !== noteId);
-    setInternalNotes(updated);
+  const handleDeleteNote = async (noteId: string) => {
     try {
-      localStorage.setItem(notesStorageKey, JSON.stringify(updated));
-    } catch {
-      // Ignore
+      await deleteDoc(doc(db, 'memberInternalNotes', noteId));
+    } catch (err) {
+      console.warn('[StaffMemberProfileView] Failed to delete internal note:', err);
     }
   };
 

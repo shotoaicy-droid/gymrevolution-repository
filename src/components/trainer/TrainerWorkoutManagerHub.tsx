@@ -43,6 +43,7 @@ import { SmartMediaImage, SmartVideoPlayer } from '../ui/SmartVideoPlayer';
 import { VideoSourceInput } from '../ui/VideoSourceInput';
 import {
   getLocalWorkoutProgress,
+  saveMemberWorkoutProgress,
   WORKOUT_PROGRESS_EVENT,
 } from '../../lib/workoutProgressService';
 import { collection, onSnapshot } from 'firebase/firestore';
@@ -166,11 +167,17 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
 
   const handleSaveCoachFeedback = async (prog: MemberWorkoutProgressRecord) => {
     if (!coachFeedbackInput.trim()) return;
+    const nowIso = new Date().toISOString();
+    const coachLabel = currentStaffName || profile?.displayName || user?.displayName || 'Coach';
     const updated: MemberWorkoutProgressRecord = {
       ...prog,
-      sessionNotes: prog.sessionNotes ? `${prog.sessionNotes}\nCoach Note: ${coachFeedbackInput.trim()}` : `Coach Note: ${coachFeedbackInput.trim()}`,
-      lastActivityIso: new Date().toISOString(),
+      sessionNotes: prog.sessionNotes
+        ? `${prog.sessionNotes}\nCoach Note (${coachLabel}): ${coachFeedbackInput.trim()}`
+        : `Coach Note (${coachLabel}): ${coachFeedbackInput.trim()}`,
+      lastActivityIso: nowIso,
+      updatedAtIso: nowIso,
     };
+    await saveMemberWorkoutProgress(updated);
     setProgressRecords((prev) => prev.map((r) => (r.progressId === prog.progressId ? updated : r)));
     setSelectedProgressRecord(updated);
     setCoachFeedbackInput('');

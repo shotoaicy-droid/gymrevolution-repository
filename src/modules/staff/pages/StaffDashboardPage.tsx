@@ -4875,16 +4875,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return;
     }
     try {
-      await setDoc(
+      await updateDoc(
         doc(db, 'membershipClaims', claim.claimId),
-        stripUndefined({
-          ...claim,
+        {
           status: 'approved',
           reviewedBy: user.uid,
           reviewedAtIso,
           updatedAt: serverTimestamp(),
-        }),
-        { merge: true }
+        }
       );
       if (physicalMatch) {
         await setDoc(
@@ -4987,16 +4985,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return;
     }
     try {
-      await setDoc(
+      await updateDoc(
         doc(db, 'membershipClaims', claim.claimId),
-        stripUndefined({
-          ...claim,
+        {
           status: 'rejected',
           reviewedBy: user.uid,
           reviewedAtIso,
           updatedAt: serverTimestamp(),
-        }),
-        { merge: true }
+        }
       );
       showStatus('Membership claim marked as rejected.');
     } catch {

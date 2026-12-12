@@ -764,6 +764,11 @@ service cloud.firestore {
           'lastActivityIso',
           'sessionNotes',
           'difficultyFeedback',
+          'exerciseWeights',
+          'exerciseNotes',
+          'completedSets',
+          'skippedExercises',
+          'durationSeconds',
           'history',
           'completedAtIso',
           'updatedAtIso',
@@ -782,6 +787,11 @@ service cloud.firestore {
         && (!('lastActivityIso' in data) || (data.lastActivityIso is string && data.lastActivityIso.size() <= 40))
         && (!('sessionNotes' in data) || (data.sessionNotes is string && data.sessionNotes.size() <= 1000))
         && (!('difficultyFeedback' in data) || data.difficultyFeedback in ['easy', 'moderate', 'challenging', 'too_hard'])
+        && (!('exerciseWeights' in data) || data.exerciseWeights is map)
+        && (!('exerciseNotes' in data) || data.exerciseNotes is map)
+        && (!('completedSets' in data) || data.completedSets is map)
+        && (!('skippedExercises' in data) || (data.skippedExercises is list && data.skippedExercises.size() <= 50))
+        && (!('durationSeconds' in data) || data.durationSeconds is number)
         && (!('history' in data) || (data.history is list && data.history.size() <= 50))
         && (!('completedAtIso' in data) || (data.completedAtIso is string && data.completedAtIso.size() <= 40))
         && data.updatedAtIso is string && data.updatedAtIso.size() <= 40
@@ -1413,6 +1423,21 @@ service cloud.firestore {
         && data.globalPromotionWindowSeconds <= 86400
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberInternalNote(data, noteId) {
+      return data.keys().hasAll(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'createdAt'])
+        && data.keys().hasOnly(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])
+        && data.noteId is string && isValidId(data.noteId) && data.noteId == noteId
+        && data.memberUid is string && isValidId(data.memberUid)
+        && data.authorStaffUid is string && isValidId(data.authorStaffUid)
+        && data.authorStaffName is string && data.authorStaffName.size() >= 1 && data.authorStaffName.size() <= 80
+        && data.authorStaffRole in ['owner', 'manager', 'receptionist', 'trainer']
+        && data.category in ['general', 'service', 'billing', 'attendance', 'workout', 'alert']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidAttendanceAuditLog(data, auditId) {
@@ -3486,6 +3511,33 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(classId) && (isOwnerRole() || isManagerWith('manageClasses', true));
+    }
+
+    // 33. Private Internal Member Notes (Strictly for Authorized Staff)
+    match /memberInternalNotes/{noteId} {
+      allow get, list: if isActiveStaffRole();
+
+      allow create: if isVerified()
+        && isValidId(noteId)
+        && isActiveStaffRole()
+        && isValidMemberInternalNote(incoming(), noteId)
+        && incoming().authorStaffUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(noteId)
+        && isActiveStaffRole()
+        && isValidMemberInternalNote(incoming(), noteId)
+        && incoming().noteId == existing().noteId
+        && incoming().memberUid == existing().memberUid
+        && incoming().authorStaffUid == existing().authorStaffUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwnerRole() || existing().authorStaffUid == request.auth.uid);
+
+      allow delete: if isVerified()
+        && isValidId(noteId)
+        && (isOwnerRole() || isManagerWith('manageStaff', false) || resource.data.authorStaffUid == request.auth.uid);
     }
   }
 }

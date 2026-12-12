@@ -506,6 +506,11 @@
         "lastActivityIso": { "type": "string", "maxLength": 40 },
         "sessionNotes": { "type": "string", "maxLength": 1000 },
         "difficultyFeedback": { "type": "string", "enum": ["easy", "moderate", "challenging", "too_hard"] },
+        "exerciseWeights": { "type": "object" },
+        "exerciseNotes": { "type": "object" },
+        "completedSets": { "type": "object" },
+        "skippedExercises": { "type": "array" },
+        "durationSeconds": { "type": "number" },
         "history": { "type": "array" },
         "completedAtIso": { "type": "string", "maxLength": 40 },
         "updatedAtIso": { "type": "string", "maxLength": 40 },
@@ -953,6 +958,24 @@
       },
       "required": ["branchId", "name", "address", "phone", "status", "createdAtIso", "updatedAtIso", "updatedAt"]
     },
+    "MemberInternalNoteRecord": {
+      "title": "MemberInternalNoteRecord",
+      "description": "Private operational staff notes recorded for gym members.",
+      "type": "object",
+      "properties": {
+        "noteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorStaffUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorStaffName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorStaffRole": { "type": "string", "enum": ["owner", "manager", "receptionist", "trainer"] },
+        "category": { "type": "string", "enum": ["general", "service", "billing", "attendance", "workout", "alert"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteId", "memberUid", "authorStaffUid", "authorStaffName", "authorStaffRole", "category", "content", "createdAtIso"]
+    },
     "MembershipHistoryRecord": {
       "title": "MembershipHistoryRecord",
       "description": "Immutable membership lifecycle event log covering activations, renewals, expiring-soon transitions, expirations, suspensions, cancellations, reinstatements, manual corrections, and failed renewal attempts.",
@@ -1164,6 +1187,10 @@
     "/classAvailability/{classId}": {
       "schema": { "$ref": "#/entities/ClassAvailabilityRecord" },
       "description": "Persistent group class confirmed and waitlist occupancy counters."
+    },
+    "/memberInternalNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/MemberInternalNoteRecord" },
+      "description": "Private operational notes recorded by staff regarding gym members."
     }
   }
 }

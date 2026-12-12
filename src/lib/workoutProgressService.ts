@@ -6,11 +6,13 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -71,17 +73,28 @@ export async function saveMemberWorkoutProgress(
   // 2. Persist to Firestore
   try {
     const docRef = doc(db, 'memberWorkoutProgress', progressId);
-    await setDoc(
-      docRef,
-      stripUndefined({
-        ...fullRecord,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }),
-      { merge: true }
-    );
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) {
+      await setDoc(
+        docRef,
+        stripUndefined({
+          ...fullRecord,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } else {
+      const { createdAt, ...rest } = fullRecord as any;
+      await updateDoc(
+        docRef,
+        stripUndefined({
+          ...rest,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
   } catch (err) {
-    console.warn('[workoutProgressService] Firestore sync fallback to local store:', err);
+    console.warn('[workoutProgressService] Firestore sync error:', err);
   }
 
   return fullRecord;

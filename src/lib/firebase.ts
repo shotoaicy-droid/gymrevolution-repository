@@ -1,8 +1,15 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, initializeFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, initializeFirestore, setLogLevel } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
+
+// Silence internal watchdog timeout warnings in iframe/headless preview test environments
+try {
+  setLogLevel('silent');
+} catch {
+  // Ignore if already set
+}
 
 const app = initializeApp(firebaseConfig);
 
@@ -11,7 +18,7 @@ function initDb() {
     try {
       return initializeFirestore(
         app,
-        { experimentalForceLongPolling: true },
+        { experimentalAutoDetectLongPolling: true },
         firebaseConfig.firestoreDatabaseId
       );
     } catch {
@@ -87,7 +94,7 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.warn('Firestore initial connection: operating in offline mode.');
     }
   }
 }

@@ -224,6 +224,15 @@ export const MemberAccountPage: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Membership claim submission state
+  const [claimMemberId, setClaimMemberId] = useState('');
+  const [claimName, setClaimName] = useState('');
+  const [claimPhone, setClaimPhone] = useState('');
+  const [claimEmail, setClaimEmail] = useState('');
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
+  const [claimMessage, setClaimMessage] = useState('');
+  const [claimError, setClaimError] = useState('');
+
   // Member records from Firestore
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [expectedPlans, setExpectedPlans] = useState<ExpectedAttendancePlan[]>([]);
@@ -1731,6 +1740,48 @@ export const MemberAccountPage: React.FC = () => {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleClaimSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimMemberId.trim() || !claimName.trim()) {
+      setClaimError('Please provide your Member ID / Desk Receipt and Full Name.');
+      return;
+    }
+    if (!user) return;
+
+    const effectivePhone = (claimPhone || phone || profile?.phone || '').trim();
+    if (effectivePhone.length < 6) {
+      setClaimError('Please enter a valid contact phone number (at least 6 digits).');
+      return;
+    }
+
+    setClaimSubmitting(true);
+    setClaimError('');
+    setClaimMessage('');
+    try {
+      const claimId = `claim_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+      const submittedAtIso = new Date().toISOString();
+      await setDoc(doc(db, 'membershipClaims', claimId), {
+        claimId,
+        memberId: claimMemberId.trim().slice(0, 64),
+        fullName: claimName.trim().slice(0, 80),
+        phone: effectivePhone.slice(0, 24),
+        email: (claimEmail || user.email || '').trim().slice(0, 160),
+        uid: user.uid,
+        status: 'pending',
+        submittedAtIso,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setClaimMessage('Membership claim submitted successfully. Front desk staff will verify your receipt.');
+      setClaimMemberId('');
+      setClaimName('');
+    } catch (err) {
+      setClaimError(err instanceof Error ? err.message : 'Failed to submit claim. Please try again.');
+    } finally {
+      setClaimSubmitting(false);
     }
   };
 
@@ -4452,6 +4503,63 @@ export const MemberAccountPage: React.FC = () => {
                   </select>
                 </div>
 
+                <div className="border-t border-[#202020] pt-5 space-y-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                    HEALTH &amp; SAFETY DISCLOSURE
+                  </p>
+                  <label className="flex items-center gap-3 cursor-pointer text-sm text-white">
+                    <input
+                      type="checkbox"
+                      checked={hasConditions}
+                      onChange={(e) => setHasConditions(e.target.checked)}
+                      className="h-4 w-4 rounded border-[#333] bg-[#0A0A0A] text-[#E32636] focus:ring-0"
+                    />
+                    <span>I have pre-existing medical conditions, injuries or restrictions</span>
+                  </label>
+                  {hasConditions && (
+                    <div className="space-y-4 pl-7">
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-1.5">
+                          Medical Conditions Summary
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={conditionsSummary}
+                          onChange={(e) => setConditionsSummary(e.target.value)}
+                          placeholder="Describe any conditions (e.g. asthma, hypertension, back issues)"
+                          className="w-full rounded-xl border border-[#262626] bg-[#080808] p-3 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-1.5">
+                            Recent Injuries
+                          </label>
+                          <input
+                            type="text"
+                            value={injuries}
+                            onChange={(e) => setInjuries(e.target.value)}
+                            placeholder="e.g. left knee surgery"
+                            className="h-11 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-1.5">
+                            Current Medications
+                          </label>
+                          <input
+                            type="text"
+                            value={medications}
+                            onChange={(e) => setMedications(e.target.value)}
+                            placeholder="e.g. inhaler"
+                            className="h-11 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="submit"
                   disabled={saving}
@@ -4460,6 +4568,114 @@ export const MemberAccountPage: React.FC = () => {
                   {saving ? 'Saving Settings...' : 'Save Settings'}
                 </button>
               </form>
+
+              {/* Membership Claim / Desk Receipt Linking */}
+              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
+                <div className="border-b border-[#202020] pb-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                    OFFLINE REGISTRATION
+                  </p>
+                  <h3 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+                    Claim Desk Receipt / Membership ID
+                  </h3>
+                  <p className="text-xs text-[#9E9E9E] mt-1">
+                    If you paid at the gym reception desk, submit your Member ID or Desk Receipt code here to link your offline membership to this online account.
+                  </p>
+                </div>
+
+                {claimMessage && (
+                  <div className="rounded-xl border border-emerald-800 bg-emerald-950/40 p-4 text-xs text-emerald-400">
+                    {claimMessage}
+                  </div>
+                )}
+                {claimError && (
+                  <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5]">
+                    {claimError}
+                  </div>
+                )}
+
+                <form onSubmit={handleClaimSubmit} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                        Member ID / Desk Receipt No.
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={claimMemberId}
+                        onChange={(e) => setClaimMemberId(e.target.value)}
+                        placeholder="e.g. GR-9821 or Receipt #1042"
+                        className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                        Full Name on Receipt
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={claimName}
+                        onChange={(e) => setClaimName(e.target.value)}
+                        placeholder="Your full name"
+                        className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                        Contact Phone
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={claimPhone || phone}
+                        onChange={(e) => setClaimPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={claimSubmitting}
+                    className="rounded-xl bg-[#262626] hover:bg-[#333333] border border-[#383838] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {claimSubmitting ? 'Submitting Claim...' : 'Submit Membership Claim'}
+                  </button>
+                </form>
+
+                {membershipClaims.length > 0 && (
+                  <div className="border-t border-[#202020] pt-4 space-y-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
+                      Submitted Claim History
+                    </p>
+                    <div className="divide-y divide-[#1E1E1E] text-xs">
+                      {membershipClaims.map((claim) => (
+                        <div key={claim.claimId} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="font-semibold text-white">ID / Receipt: {claim.memberId}</p>
+                            <p className="text-[#8E8E8E] text-[11px]">Submitted {new Date(claim.submittedAtIso).toLocaleDateString()}</p>
+                            {claim.reviewNotes && (
+                              <p className="text-[#FBBF24] text-[11px] mt-1">Staff Note: {claim.reviewNotes}</p>
+                            )}
+                          </div>
+                          <div>
+                            <span className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
+                              claim.status === 'approved' ? 'bg-[#064E3B] text-[#34D399]' :
+                              claim.status === 'rejected' ? 'bg-[#451417] text-[#FCA5A5]' :
+                              claim.status === 'needs_info' ? 'bg-[#78350F] text-[#FDE68A]' :
+                              'bg-[#1F2937] text-[#9CA3AF]'
+                            }`}>
+                              {claim.status === 'needs_info' ? 'Needs Info' : claim.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Active Sessions & Security */}
               <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-4 shadow-xl">
