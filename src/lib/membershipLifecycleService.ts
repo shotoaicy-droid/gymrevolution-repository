@@ -383,17 +383,14 @@ export async function syncStaffRolesWithServer(
   });
 }
 
-export async function syncAttendanceRecordsWithServer(records: AttendanceRecord[]): Promise<void> {
-  if (!records.length) return;
-  await fetchWithTimeout('/api/attendance/sync', {
-    method: 'POST',
-    body: JSON.stringify({ records: records.slice(0, 250) }),
-    timeoutMs: 6000,
-  });
+export async function syncAttendanceRecordsWithServer(_records: AttendanceRecord[]): Promise<void> {
+  // No-op: attendance records are persisted directly in Firestore.
+  return;
 }
 
 export async function runMembershipExpirySweepApi(referenceNowMs?: number): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   evaluatedCount?: number;
   expiredTransitionCount?: number;
   expiringSoonTransitionCount?: number;
@@ -414,7 +411,7 @@ export async function saveMembershipLifecycleConfigApi(input: {
   expiringSoonDays?: number;
   reminderIntervalsDays?: number[];
   updatedBy?: string;
-}): Promise<{ success: boolean; config?: MembershipLifecycleConfig }> {
+}): Promise<{ success: boolean; persistedInFirestore?: boolean; config?: MembershipLifecycleConfig }> {
   const res = await fetchWithTimeout<any>('/api/memberships/config', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -440,7 +437,7 @@ export async function adjustMemberMembershipApi(input: {
   expiryDateIso?: string;
   extendDays?: number;
   branchId?: string;
-}): Promise<{ success: boolean; membership?: Record<string, any>; error?: string }> {
+}): Promise<{ success: boolean; persistedInFirestore?: boolean; membership?: Record<string, any>; error?: string }> {
   const res = await fetchWithTimeout<any>('/api/memberships/staff/adjust', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -518,6 +515,7 @@ export async function saveExpectedVisitPlanApi(input: {
   actorRole: string;
 }): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   plan?: ExpectedAttendancePlan;
   error?: string;
   networkError?: boolean;
@@ -556,6 +554,7 @@ export async function performMemberCheckInApi(input: {
 }): Promise<{
   success: boolean;
   allowed: boolean;
+  persistedInFirestore?: boolean;
   status?: MembershipLifecycleStatus;
   errorCode?: string;
   error?: string;
@@ -600,8 +599,10 @@ export async function performMemberDepartureApi(input: {
   idempotencyKey?: string;
   actorUid: string;
   actorRole: string;
+  branchId?: string;
 }): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   record?: AttendanceRecord;
   errorCode?: string;
   error?: string;
@@ -647,6 +648,7 @@ export async function correctAttendanceRecordApi(input: {
   branchId?: string;
 }): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   record?: AttendanceRecord;
   auditLog?: AttendanceAuditRecord;
   error?: string;
@@ -676,8 +678,10 @@ export async function toggleStaffDutyShiftApi(input: {
   idempotencyKey?: string;
   actorUid: string;
   actorRole: string;
+  branchId?: string;
 }): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   action?: 'in' | 'out';
   record?: StaffDutyAttendanceRecord;
   errorCode?: string;

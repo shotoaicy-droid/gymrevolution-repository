@@ -130,34 +130,57 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
   const [submittingSession, setSubmittingSession] = useState(false);
   const [celebrationMsg, setCelebrationMsg] = useState('');
 
-  // 1. Subscribe to Firestore workoutPlans
+  // 1. Securely subscribe to Firestore workoutPlans matching Firestore rules (assignmentType == 'all' or memberId == effectiveUid)
   useEffect(() => {
-    let unsub: (() => void) | undefined;
+    let unsubs: (() => void)[] = [];
     try {
-      unsub = onSnapshot(
-        collection(db, 'workoutPlans'),
+      const qAll = query(collection(db, 'workoutPlans'), where('assignmentType', '==', 'all'));
+      const unsubAll = onSnapshot(
+        qAll,
         (snap) => {
-          if (!snap.empty) {
-            const rows = snap.docs.map((d) => d.data() as AdvancedWorkoutPlan);
-            setAllPlans(rows);
+          const rowsAll = snap.docs.map((d) => d.data() as AdvancedWorkoutPlan);
+          setAllPlans((prev) => {
+            const map = new Map<string, AdvancedWorkoutPlan>();
+            [...rowsAll, ...prev].forEach((p) => map.set(p.planId, p));
+            const merged = Array.from(map.values());
             try {
-              localStorage.setItem(WORKOUT_PLANS_STORAGE_KEY, JSON.stringify(rows));
-            } catch {
-              // ignore
-            }
-          }
+              localStorage.setItem(WORKOUT_PLANS_STORAGE_KEY, JSON.stringify(merged));
+            } catch {}
+            return merged;
+          });
         },
-        () => {
-          // Graceful fallback to local cache
-        }
+        () => {}
       );
+      unsubs.push(unsubAll);
+
+      if (effectiveUid) {
+        const qMember = query(collection(db, 'workoutPlans'), where('memberId', '==', effectiveUid));
+        const unsubMember = onSnapshot(
+          qMember,
+          (snap) => {
+            const rowsMember = snap.docs.map((d) => d.data() as AdvancedWorkoutPlan);
+            setAllPlans((prev) => {
+              const map = new Map<string, AdvancedWorkoutPlan>();
+              [...rowsMember, ...prev].forEach((p) => map.set(p.planId, p));
+              const merged = Array.from(map.values());
+              try {
+                localStorage.setItem(WORKOUT_PLANS_STORAGE_KEY, JSON.stringify(merged));
+              } catch {}
+              return merged;
+            });
+          },
+          () => {}
+        );
+        unsubs.push(unsubMember);
+      }
     } catch {
-      // ignore
+      // Fall back to local cache or sample plans
     }
+
     return () => {
-      if (unsub) unsub();
+      unsubs.forEach((u) => u());
     };
-  }, []);
+  }, [effectiveUid]);
 
   // 2. Subscribe to Firestore memberWorkoutProgress for this user
   useEffect(() => {
@@ -237,6 +260,10 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
       completedExerciseIds: nextCompleted,
       status: isFullyCompleted ? 'completed' : 'in_progress',
       completedAtIso: isFullyCompleted ? new Date().toISOString() : undefined,
+      exerciseWeights,
+      exerciseNotes,
+      completedSets,
+      skippedExercises,
     });
   };
 
@@ -257,7 +284,7 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
     setFinishModalOpen(true);
   };
 
-  // Submit complete session
+  // Submit complete session with all persisted execution details
   const handleSubmitSessionCompleted = async () => {
     if (!activePlan) return;
     setSubmittingSession(true);
@@ -266,6 +293,27 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
       const currentProg = getPlanProgress(activePlan.planId);
       const completedIds = currentProg?.completedExerciseIds || [];
 
+      // Save full progress state first
+      await saveMemberWorkoutProgress({
+        progressId: currentProg?.progressId || `prog_${effectiveUid}_${activePlan.planId}`,
+        uid: effectiveUid,
+        memberName: effectiveName,
+        planId: activePlan.planId,
+        planTitle: activePlan.title,
+        trainerId: activePlan.trainerId,
+        completedExerciseIds: completedIds.length > 0 ? completedIds : activePlan.exercises.map((e) => e.exerciseId),
+        status: 'completed',
+        completedAtIso: new Date().toISOString(),
+        sessionNotes: sessionNotes.trim() || undefined,
+        difficultyFeedback,
+        exerciseWeights,
+        exerciseNotes,
+        completedSets,
+        skippedExercises,
+        durationSeconds: sessionTimerSeconds,
+      });
+
+      // Log session history entry
       await logCompletedWorkoutSession(
         effectiveUid,
         activePlan.planId,
@@ -280,7 +328,7 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
         }
       );
 
-      setCelebrationMsg(`Workout session logged! Staff notified of your completion.`);
+      setCelebrationMsg(`Workout session logged! Progress and stats safely persisted to Firestore.`);
       setTimeout(() => {
         setFinishModalOpen(false);
         setActivePlan(null);

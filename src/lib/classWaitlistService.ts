@@ -32,10 +32,12 @@ export interface ClassEngineStateResponse {
   userWaitlistEntries: ClassWaitlistEntry[];
   userNotifications: ClassNotificationRecord[];
   promotionHistory: ClassPromotionHistoryRecord[];
+  persistedInFirestore?: boolean;
 }
 
 export interface ClassActionResult {
   success: boolean;
+  persistedInFirestore?: boolean;
   error?: string;
   errorCode?: string;
   networkError?: boolean;

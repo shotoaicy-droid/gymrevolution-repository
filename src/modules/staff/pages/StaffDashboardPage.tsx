@@ -2239,19 +2239,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         (snap) => {
           if (!snap.exists()) return;
           const d = snap.data();
-          const tz = d.timezone ? String(d.timezone) : DEFAULT_GYM_TIMEZONE;
           const soonDays = typeof d.expiringSoonDays === 'number' ? d.expiringSoonDays : 7;
-          const intervals = Array.isArray(d.reminderIntervalsDays)
-            ? d.reminderIntervalsDays.map((n: unknown) => Number(n)).filter((n: number) => !Number.isNaN(n))
-            : [7, 3, 0];
           expiringSoonWindowDays = soonDays;
           rebuildDirectory();
-          void saveMembershipLifecycleConfigApi({
-            timezone: tz,
-            expiringSoonDays: soonDays,
-            reminderIntervalsDays: intervals,
-            updatedBy: String(d.updatedBy || user.uid),
-          });
         },
         safeOnSnapError
       )
@@ -2345,7 +2335,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
         if (active && res) {
           setLifecycleState(res);
-          if (hasLiveBackendStaff && user && (staffPermissions.manageMemberships || staffRole === 'owner')) {
+          const alreadyPersisted = Boolean((res as any).syncOutcome?.sweepResult?.persistedInFirestore);
+          if (!alreadyPersisted && hasLiveBackendStaff && user && (staffPermissions.manageMemberships || staffRole === 'owner')) {
             const serverMap = new Map(res.memberships.map((m) => [String(m.uid), m]));
             for (const row of members) {
               const srv = serverMap.get(row.uid);
@@ -2892,7 +2883,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       }
       return [dutyRecord, ...prev];
     });
-    await commitStaffDutyFirestore(dutyRecord, action);
+    if (!punchRes.persistedInFirestore) {
+      await commitStaffDutyFirestore(dutyRecord, action);
+    }
 
     showStatus(
       action === 'in'
@@ -3016,12 +3009,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return false;
     }
 
-    const fsRes = await commitAttendanceRecordFirestore(res.record);
-    if (fsRes.duplicateBlocked) {
-      showError(
-        `Duplicate check-in blocked: ${memberName} already checked in within the last 12 hours.`
-      );
-      return false;
+    if (!res.persistedInFirestore) {
+      const fsRes = await commitAttendanceRecordFirestore(res.record);
+      if (fsRes.duplicateBlocked) {
+        showError(
+          `Duplicate check-in blocked: ${memberName} already checked in within the last 12 hours.`
+        );
+        return false;
+      }
     }
 
     upsertLocalAttendanceRecord(res.record);
@@ -3082,7 +3077,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     const updatedRec = res.record;
     upsertLocalAttendanceRecord(updatedRec);
 
-    if (hasLiveBackendStaff && user) {
+    if (!res.persistedInFirestore && hasLiveBackendStaff && user) {
       try {
         await updateDoc(
           doc(db, 'attendanceRecords', updatedRec.recordId),
@@ -3216,7 +3211,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return [auditDoc, ...filtered].sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
     });
 
-    if (hasLiveBackendStaff && user) {
+    if (!serverRes.persistedInFirestore && hasLiveBackendStaff && user) {
       try {
         const batch = writeBatch(db);
         const patch: Record<string, unknown> = {
@@ -3335,40 +3330,51 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     let verifiedReceiptNo =
       order.receiptNumber || `REC-${verifiedPaymentId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`;
 
-    if (decision === 'verified') {
-      const isOnlineOrder =
-        order.paymentMethod === 'card_gateway' ||
-        (order.paymentMethod === 'upi' && Boolean(order.razorpayOrderId));
-      const backendCheck = await verifyOnlineOrderWithBackendApi({
-        orderId: order.orderId,
-        razorpayOrderId: order.razorpayOrderId,
-        referenceNumber: order.referenceNumber,
-        actorUid: staffUid,
-        actorRole: staffRole,
-        actorName: staffDisplayName,
-      });
+    const isOnlineOrder =
+      order.paymentMethod === 'card_gateway' ||
+      (order.paymentMethod === 'upi' && Boolean(order.razorpayOrderId));
 
-      if (!backendCheck.success && isOnlineOrder) {
-        showError(
-          backendCheck.error ||
-            'Online payment could not be verified with the payment gateway.'
-        );
-        return;
-      }
-      if (backendCheck.payment?.paymentId) {
-        verifiedPaymentId = String(backendCheck.payment.paymentId);
-      } else if (backendCheck.paymentId) {
-        verifiedPaymentId = String(backendCheck.paymentId);
-      }
-      if (backendCheck.receiptNumber) {
-        verifiedReceiptNo = String(backendCheck.receiptNumber);
-      }
+    const backendCheck = await verifyOnlineOrderWithBackendApi({
+      orderId: order.orderId,
+      decision,
+      razorpayOrderId: order.razorpayOrderId,
+      referenceNumber: order.referenceNumber,
+      planId: order.planId,
+      planName: order.planName,
+      durationLabel: order.durationLabel,
+      priceDisplay: order.priceDisplay,
+      amountInr: order.amountInr,
+      memberName: order.memberName,
+      paymentMethod: order.paymentMethod,
+      paymentDateIso: order.paymentDateIso,
+      actorUid: staffUid,
+      actorRole: staffRole,
+      actorName: staffDisplayName,
+    });
+
+    if (!backendCheck.success && (hasLiveBackendStaff || (decision === 'verified' && isOnlineOrder))) {
+      showError(
+        backendCheck.error ||
+          (decision === 'verified'
+            ? 'Payment could not be verified on the server.'
+            : 'Order cancellation could not be persisted on the server.')
+      );
+      return;
+    }
+
+    if (backendCheck.payment?.paymentId) {
+      verifiedPaymentId = String(backendCheck.payment.paymentId);
+    } else if (backendCheck.paymentId) {
+      verifiedPaymentId = String(backendCheck.paymentId);
+    }
+    if (backendCheck.receiptNumber) {
+      verifiedReceiptNo = String(backendCheck.receiptNumber);
     }
 
     const nowIso = new Date().toISOString();
-    const auditId = `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const auditId = backendCheck.audit?.auditId || `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
-    if (!hasLiveBackendStaff || !user) {
+    if (!hasLiveBackendStaff || !user || backendCheck.persistedInFirestore) {
       setOrders((prev) =>
         prev.map((o) =>
           o.orderId === order.orderId
@@ -3383,16 +3389,27 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       );
       if (decision === 'verified') {
         const matchedPlan = managedPlans.find((p) => p.planId === order.planId);
-        const windowDates = calculateRenewalWindowClient({
-          currentStatus: existingMember?.membershipStatus,
-          currentStartDateIso: existingMember?.startDateIso,
-          currentExpiryDateIso: existingMember?.expiryDateIso,
-          currentExpiryAtMs: existingMember?.expiryAtMs,
-          planId: order.planId,
-          durationLabel: order.durationLabel,
-          durationDays: matchedPlan?.durationDays,
-          timezone: existingMember?.timezone || DEFAULT_GYM_TIMEZONE,
-        });
+        const windowDates = backendCheck.startDateIso && backendCheck.expiryDateIso
+          ? {
+              startDateIso: backendCheck.startDateIso,
+              expiryDateIso: backendCheck.expiryDateIso,
+              expiryAtMs:
+                backendCheck.expiryAtMs ||
+                parseIsoDateToEndOfDayMsClient(
+                  backendCheck.expiryDateIso,
+                  existingMember?.timezone || DEFAULT_GYM_TIMEZONE
+                ),
+            }
+          : calculateRenewalWindowClient({
+              currentStatus: existingMember?.membershipStatus,
+              currentStartDateIso: existingMember?.startDateIso,
+              currentExpiryDateIso: existingMember?.expiryDateIso,
+              currentExpiryAtMs: existingMember?.expiryAtMs,
+              planId: order.planId,
+              durationLabel: order.durationLabel,
+              durationDays: matchedPlan?.durationDays,
+              timezone: existingMember?.timezone || DEFAULT_GYM_TIMEZONE,
+            });
         setMembers((prev) =>
           prev.map((m) =>
             m.uid === order.uid
@@ -3410,7 +3427,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           )
         );
         setPaymentTransactions((prev) => [
-          {
+          backendCheck.payment || {
             paymentId: verifiedPaymentId,
             orderId: order.orderId,
             uid: order.uid,
@@ -3426,33 +3443,35 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             recordedByUid: staffUid,
             recordedByName: staffDisplayName,
             recordedByRole: staffRole,
-            source: 'staff_offline',
+            source: order.source || 'staff_offline',
             signatureVerified: true,
             createdAtIso: nowIso,
           },
           ...prev.filter((p) => p.orderId !== order.orderId || p.status !== 'captured'),
         ]);
-        void syncMembershipsWithServer([
-          {
-            uid: order.uid,
-            memberName: order.memberName,
-            planId: order.planId,
-            planName: order.planName,
-            durationLabel: order.durationLabel,
-            priceDisplay: order.priceDisplay,
-            status: 'active',
-            startDateIso: windowDates.startDateIso,
-            expiryDateIso: windowDates.expiryDateIso,
-            expiryAtMs: windowDates.expiryAtMs,
-            timezone: DEFAULT_GYM_TIMEZONE,
-            lastVerifiedOrderId: order.orderId,
-          },
-        ]).then((res) => {
-          if (res) setLifecycleState(res);
-        });
+        if (!backendCheck.persistedInFirestore) {
+          void syncMembershipsWithServer([
+            {
+              uid: order.uid,
+              memberName: order.memberName,
+              planId: order.planId,
+              planName: order.planName,
+              durationLabel: order.durationLabel,
+              priceDisplay: order.priceDisplay,
+              status: 'active',
+              startDateIso: windowDates.startDateIso,
+              expiryDateIso: windowDates.expiryDateIso,
+              expiryAtMs: windowDates.expiryAtMs,
+              timezone: DEFAULT_GYM_TIMEZONE,
+              lastVerifiedOrderId: order.orderId,
+            },
+          ]).then((res) => {
+            if (res) setLifecycleState(res);
+          });
+        }
       }
       setPaymentAuditLogs((prev) => [
-        {
+        backendCheck.audit || {
           auditId,
           action: decision === 'verified' ? 'pending_order_verified' : 'order_cancelled',
           orderId: order.orderId,
@@ -3473,8 +3492,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       ]);
       showStatus(
         decision === 'verified'
-          ? `Verified payment & activated ${order.memberName} (Preview).`
-          : `Cancelled order ${order.orderId} (Preview).`
+          ? `Payment confirmed & membership activated for ${order.memberName}${hasLiveBackendStaff ? '.' : ' (Preview).'}`
+          : `Order ${order.orderId} marked as cancelled${hasLiveBackendStaff ? '.' : ' (Preview).'}`
       );
       return;
     }
@@ -3673,7 +3692,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
     try {
       const existingFs = classBookings.find((b) => b.bookingId === bookingId);
-      if (existingFs) {
+      if (!serverRes.persistedInFirestore && existingFs) {
         await updateDoc(doc(db, 'classBookings', bookingId), {
           status: 'cancelled',
           updatedAt: serverTimestamp(),
@@ -3682,7 +3701,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       const promotedCount = serverRes.promotedEntries?.length || 0;
       showStatus(
         promotedCount > 0
-          ? `Class booking cancelled. Seat automatically offered to ${serverRes.promotedEntries![0].memberName} from waitlist.`
+          ? `Class booking cancelled and seat confirmed for ${serverRes.promotedEntries![0].memberName} from waitlist.`
           : 'Class booking cancelled.'
       );
     } catch {
@@ -3698,9 +3717,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     const updated = [session, ...scheduleSessions];
     setScheduleSessions(updated);
     saveStoredScheduleSessions(updated);
-    void staffUpsertClassApi(session, { actorUid: resolvedStaffUid, actorRole: staffRole });
+    const serverSaved = await staffUpsertClassApi(session, { actorUid: resolvedStaffUid, actorRole: staffRole });
     if (!hasLiveBackendStaff || !user) {
       showStatus(`Added "${session.className}" to the ${session.day} schedule.`);
+      return;
+    }
+    if (serverSaved) {
+      showStatus(`Added "${session.className}" to the live ${session.day} schedule.`);
       return;
     }
     try {
@@ -3726,9 +3749,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     const updated = scheduleSessions.filter((s) => s.id !== session.id);
     setScheduleSessions(updated);
     saveStoredScheduleSessions(updated);
-    void staffDeleteClassApi(session.id, { actorUid: resolvedStaffUid, actorRole: staffRole });
+    const serverDeleted = await staffDeleteClassApi(session.id, { actorUid: resolvedStaffUid, actorRole: staffRole });
     if (!hasLiveBackendStaff || !user) {
       showStatus(`Removed "${session.className}" from the ${session.day} schedule.`);
+      return;
+    }
+    if (serverDeleted) {
+      showStatus(`Removed "${session.className}" from the live ${session.day} schedule.`);
       return;
     }
     try {
@@ -3780,8 +3807,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     const updated = scheduleSessions.map((s) => (s.id === session.id ? session : s));
     setScheduleSessions(updated);
     saveStoredScheduleSessions(updated);
-    void staffUpsertClassApi(session, { actorUid: resolvedStaffUid, actorRole: staffRole });
-    if (!hasLiveBackendStaff || !user) return;
+    const serverSaved = await staffUpsertClassApi(session, { actorUid: resolvedStaffUid, actorRole: staffRole });
+    if (!hasLiveBackendStaff || !user || serverSaved) return;
     try {
       await setDoc(
         doc(db, 'classSchedule', session.id),
@@ -3819,37 +3846,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       );
       return;
     }
-    try {
-      const batch = writeBatch(db);
-      if (targetSession) {
-        batch.set(
-          doc(db, 'classSchedule', classId),
-          stripUndefined({
-            ...targetSession,
-            status: 'cancelled',
-            updatedBy: user.uid,
-            updatedAt: serverTimestamp(),
-          }),
-          { merge: true }
-        );
-      }
-      classBookings.forEach((b) => {
-        const matchesClass =
-          b.classId === classId ||
-          (targetSession &&
-            b.classTitle === targetSession.className &&
-            b.dayLabel === targetSession.day);
-        if (matchesClass && b.status === 'booked') {
-          batch.update(doc(db, 'classBookings', b.bookingId), {
-            status: 'cancelled',
-            updatedAt: serverTimestamp(),
-          });
-        }
-      });
-      await batch.commit();
-    } catch {
-      // Server engine already cancelled all active bookings & waitlists
-    }
+    // Live backend staff cancellation is already persisted atomically by /api/classes/staff/cancel-class.
   };
 
   const handleSavePlan = async (plan: ManagedMembershipPlan) => {
@@ -5190,7 +5187,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       )
     );
 
-    if (hasLiveBackendStaff && user) {
+    if (!res.persistedInFirestore && hasLiveBackendStaff && user) {
       try {
         const memRef = doc(db, 'memberships', input.uid);
         const memSnap = await getDoc(memRef);
@@ -5252,7 +5249,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     if (refreshed) {
       setLifecycleState(refreshed);
       const serverMap = new Map(refreshed.memberships.map((m) => [String(m.uid), m]));
-      if (hasLiveBackendStaff && user && (staffPermissions.manageMemberships || staffRole === 'owner')) {
+      if (!res.persistedInFirestore && hasLiveBackendStaff && user && (staffPermissions.manageMemberships || staffRole === 'owner')) {
         for (const m of members) {
           const srv = serverMap.get(m.uid);
           if (!srv) continue;
@@ -5312,7 +5309,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       showError('Invalid timezone or lifecycle configuration.');
       return;
     }
-    if (hasLiveBackendStaff && user) {
+    if (!res.persistedInFirestore && hasLiveBackendStaff && user) {
       try {
         await setDoc(doc(db, 'gymSettings', 'membershipConfig'), {
           settingId: 'membershipConfig',
@@ -6588,7 +6585,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       createdAtIso: nowIso,
     };
 
-    if (hasLiveBackendStaff && user) {
+    if (hasLiveBackendStaff && user && !backendRes.persistedInFirestore) {
       try {
         await runTransaction(db, async (tx) => {
           if (trimmedRef) {
@@ -6714,24 +6711,26 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             : m
         )
       );
-      void syncMembershipsWithServer([
-        {
-          uid: input.uid,
-          memberName: input.memberName,
-          planId: input.planId,
-          planName: input.planName,
-          durationLabel: input.durationLabel,
-          priceDisplay: input.priceDisplay,
-          status: 'active',
-          startDateIso: startIso,
-          expiryDateIso: expiryIso,
-          expiryAtMs,
-          timezone: existingMember?.timezone || DEFAULT_GYM_TIMEZONE,
-          lastVerifiedOrderId: orderId,
-        },
-      ]).then((res) => {
-        if (res) setLifecycleState(res);
-      });
+      if (!backendRes.persistedInFirestore) {
+        void syncMembershipsWithServer([
+          {
+            uid: input.uid,
+            memberName: input.memberName,
+            planId: input.planId,
+            planName: input.planName,
+            durationLabel: input.durationLabel,
+            priceDisplay: input.priceDisplay,
+            status: 'active',
+            startDateIso: startIso,
+            expiryDateIso: expiryIso,
+            expiryAtMs,
+            timezone: existingMember?.timezone || DEFAULT_GYM_TIMEZONE,
+            lastVerifiedOrderId: orderId,
+          },
+        ]).then((res) => {
+          if (res) setLifecycleState(res);
+        });
+      }
     }
 
     showStatus(
@@ -6840,7 +6839,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       createdAtIso: nowIso,
     };
 
-    if (hasLiveBackendStaff && user) {
+    if (hasLiveBackendStaff && user && !backendRes.persistedInFirestore) {
       try {
         const batch = writeBatch(db);
         batch.set(

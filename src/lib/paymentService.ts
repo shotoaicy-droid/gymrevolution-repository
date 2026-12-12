@@ -83,6 +83,7 @@ export interface BackendOrderResponse {
   currency: string;
   keyId: string;
   isLiveMerchant?: boolean;
+  persistedInFirestore?: boolean;
   planName: string;
   durationLabel: string;
 }
@@ -100,6 +101,8 @@ export interface BackendVerifyResponse {
   verificationToken: string;
   receiptUrl?: string;
   alreadyVerified?: boolean;
+  awaitingStaffVerification?: boolean;
+  persistedInFirestore?: boolean;
   error?: string;
 }
 
@@ -245,9 +248,18 @@ export async function fetchServerPaymentsLedgerApi(actor?: {
 
 export async function verifyOnlineOrderWithBackendApi(input: {
   orderId: string;
+  decision?: 'verified' | 'cancelled';
   razorpayOrderId?: string;
   referenceNumber?: string;
   notes?: string;
+  planId?: string;
+  planName?: string;
+  durationLabel?: string;
+  priceDisplay?: string;
+  amountInr?: number;
+  memberName?: string;
+  paymentMethod?: PaymentMethodType;
+  paymentDateIso?: string;
   actorUid?: string;
   actorRole?: StaffPortalRole;
   actorName?: string;
@@ -255,10 +267,15 @@ export async function verifyOnlineOrderWithBackendApi(input: {
   success: boolean;
   verified?: boolean;
   alreadyVerified?: boolean;
+  persistedInFirestore?: boolean;
   paymentId?: string;
   receiptNumber?: string;
+  startDateIso?: string;
+  expiryDateIso?: string;
+  expiryAtMs?: number;
   order?: any;
   payment?: any;
+  audit?: PaymentAuditRecord;
   error?: string;
   errorCode?: string;
 }> {
@@ -302,6 +319,7 @@ export async function recordOfflinePaymentOnBackendApi(input: {
   branchId?: string;
 }): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   order?: any;
   payment?: any;
   audit?: PaymentAuditRecord;
@@ -350,6 +368,7 @@ export async function recordRefundOrAdjustmentOnBackendApi(input: {
   branchId?: string;
 }): Promise<{
   success: boolean;
+  persistedInFirestore?: boolean;
   order?: any;
   adjustmentPayment?: PaymentTransactionRecord;
   audit?: PaymentAuditRecord;
@@ -493,6 +512,30 @@ export async function submitMembershipOrder(input: {
 
   const orderRef = doc(db, 'membershipOrders', orderId);
 
+  // If the backend already persisted the order to Firestore atomically, return immediately without duplicate writes
+  if (rzpDetails?.persistedInFirestore) {
+    return {
+      deduplicated: false,
+      razorpayDetails: rzpDetails,
+      order: {
+        orderId,
+        uid: input.uid,
+        memberName: safeName,
+        memberContact: safeContact,
+        planId: input.plan.id,
+        planName: input.plan.tierName,
+        durationLabel: input.plan.durationLabel,
+        priceDisplay: input.plan.priceDisplay,
+        amountInr: safeAmount,
+        paymentMethod: input.paymentMethod,
+        autoPayConsent: Boolean(input.autoPayConsent),
+        status: 'pending_verification',
+        razorpayOrderId: razorpayOrderId || undefined,
+        createdAtIso: new Date().toISOString(),
+      },
+    };
+  }
+
   try {
     const batch = writeBatch(db);
 
@@ -563,6 +606,7 @@ export async function submitMembershipOrder(input: {
         paymentMethod: input.paymentMethod,
         autoPayConsent: Boolean(input.autoPayConsent),
         status: 'pending_verification',
+        razorpayOrderId: razorpayOrderId || undefined,
         createdAtIso: new Date().toISOString(),
       },
     };

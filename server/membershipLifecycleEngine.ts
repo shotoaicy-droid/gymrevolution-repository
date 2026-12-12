@@ -4,68 +4,48 @@
  */
 
 import crypto from 'crypto';
-import fs from 'fs';
+import {
+  FirestoreCommitWrite,
+  FirestoreDocResult,
+  FirestoreRestError,
+  SERVER_TIMESTAMP,
+  assertValidDocId,
+  buildSetWrite,
+  buildUpdateWrite,
+  fsCommit,
+  fsGetDoc,
+  fsListCollection,
+  fsRunQuery,
+  isValidFirestoreDocId,
+} from './firestoreRest.ts';
+import {
+  DEFAULT_GYM_TIMEZONE,
+  MEMBERSHIP_PLAN_CATALOG,
+  MembershipLifecycleStatus,
+  PlanCatalogEntry,
+  addDaysToIsoDate,
+  daysRemainingUntilExpiry,
+  formatIsoDateInTimezone,
+  getTimezoneOffsetMs,
+  inferPlanDurationDays,
+  isValidIsoDate,
+  isValidTimezone,
+  parseIsoDateToEndOfDayMs,
+} from './membershipUtils.ts';
 
-export type MembershipLifecycleStatus =
-  | 'inactive'
-  | 'pending_verification'
-  | 'active'
-  | 'expiring_soon'
-  | 'expired'
-  | 'suspended'
-  | 'cancelled';
-
-export interface PlanCatalogEntry {
-  planId: string;
-  tierName: string;
-  durationLabel: string;
-  priceDisplay: string;
-  amountInr: number;
-  durationDays: number;
-}
-
-export const MEMBERSHIP_PLAN_CATALOG: Record<string, PlanCatalogEntry> = {
-  'plan-monthly': {
-    planId: 'plan-monthly',
-    tierName: 'Monthly Membership',
-    durationLabel: '1 Month Term',
-    priceDisplay: '₹2,000',
-    amountInr: 2000,
-    durationDays: 30,
-  },
-  'plan-annual': {
-    planId: 'plan-annual',
-    tierName: 'Annual Membership',
-    durationLabel: '365-Day Access',
-    priceDisplay: '₹5,999',
-    amountInr: 5999,
-    durationDays: 365,
-  },
-  'plan-female-annual': {
-    planId: 'plan-female-annual',
-    tierName: 'Female Annual Offer',
-    durationLabel: '12 Months',
-    priceDisplay: '₹4,999',
-    amountInr: 4999,
-    durationDays: 365,
-  },
-  'plan-couple': {
-    planId: 'plan-couple',
-    tierName: 'Couple Membership',
-    durationLabel: '12 Months · 2 Persons',
-    priceDisplay: '₹10,999',
-    amountInr: 10999,
-    durationDays: 365,
-  },
-  'plan-group': {
-    planId: 'plan-group',
-    tierName: 'Group Membership',
-    durationLabel: '12 Months · 4 Persons',
-    priceDisplay: '₹19,999',
-    amountInr: 19999,
-    durationDays: 365,
-  },
+export {
+  DEFAULT_GYM_TIMEZONE,
+  MEMBERSHIP_PLAN_CATALOG,
+  addDaysToIsoDate,
+  daysRemainingUntilExpiry,
+  formatIsoDateInTimezone,
+  getTimezoneOffsetMs,
+  inferPlanDurationDays,
+  isValidIsoDate,
+  isValidTimezone,
+  parseIsoDateToEndOfDayMs,
 };
+export type { MembershipLifecycleStatus, PlanCatalogEntry };
 
 export interface EngineMembershipRecord {
   uid: string;
@@ -90,6 +70,7 @@ export interface EngineMembershipRecord {
   lastVerifiedOrderId?: string;
   autoPayConsent?: boolean;
   assignedTrainerId?: string;
+  branchId?: string;
   createdAtIso: string;
   updatedAtIso: string;
   updatedAtMs: number;
@@ -188,6 +169,7 @@ export interface EngineAttendanceRecord {
   correctedBy?: string;
   correctionReason?: string;
   notes?: string;
+  branchId?: string;
   idempotencyKey?: string;
   createdAtMs: number;
   createdAtIso: string;
@@ -244,194 +226,656 @@ export interface EngineStaffDutyRecord {
   notes?: string;
   verifiedMethod: 'staff_qr_scan' | 'manual_terminal';
   terminalLocation?: string;
+  branchId?: string;
   updatedAtMs: number;
-}
-
-interface PersistedLifecycleSnapshot {
-  config: MembershipLifecycleConfig;
-  memberships: EngineMembershipRecord[];
-  history: MembershipHistoryRecord[];
-  notifications: MembershipNotificationRecord[];
-  attendanceRecords?: EngineAttendanceRecord[];
-  attendanceAuditLogs?: EngineAttendanceAuditRecord[];
-  expectedAttendancePlans?: EngineExpectedAttendancePlan[];
-  staffDutyRecords?: EngineStaffDutyRecord[];
-  managerManualAttendanceCorrection?: boolean;
-  idempotencyEntries?: Array<[string, { statusCode: number; body: Record<string, any>; createdAtMs: number }]>;
-  lastSweepAtMs?: number;
-  lastSweepAtIso?: string;
-}
-
-const SNAPSHOT_FILE = '/tmp/gymrev-membership-lifecycle-state.json';
-
-export function isValidTimezone(tz: string): boolean {
-  try {
-    Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function formatIsoDateInTimezone(ms: number, timezone: string): string {
-  const safeTz = isValidTimezone(timezone) ? timezone : 'Asia/Kolkata';
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: safeTz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(ms));
-
-  const y = parts.find((p) => p.type === 'year')?.value || '1970';
-  const m = parts.find((p) => p.type === 'month')?.value || '01';
-  const d = parts.find((p) => p.type === 'day')?.value || '01';
-  return `${y}-${m}-${d}`;
-}
-
-export function getTimezoneOffsetMs(utcRefMs: number, timezone: string): number {
-  const safeTz = isValidTimezone(timezone) ? timezone : 'Asia/Kolkata';
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: safeTz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(utcRefMs));
-
-  const getNum = (type: string) => Number(parts.find((p) => p.type === type)?.value || '0');
-  const wallAsUtcMs = Date.UTC(
-    getNum('year'),
-    getNum('month') - 1,
-    getNum('day'),
-    getNum('hour'),
-    getNum('minute'),
-    getNum('second')
-  );
-  // Align to whole seconds
-  const roundedRefMs = Math.floor(utcRefMs / 1000) * 1000;
-  return wallAsUtcMs - roundedRefMs;
-}
-
-export function isValidIsoDate(dateStr: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
-
-export function parseIsoDateToEndOfDayMs(dateIso: string, timezone: string): number {
-  if (!isValidIsoDate(dateIso)) return 0;
-  const [y, m, d] = dateIso.split('-').map(Number);
-  const utcNoon = Date.UTC(y, m - 1, d, 12, 0, 0, 0);
-  const offsetMs = getTimezoneOffsetMs(utcNoon, timezone);
-  const wallEndOfDayMs = Date.UTC(y, m - 1, d, 23, 59, 59, 999);
-  return wallEndOfDayMs - offsetMs;
-}
-
-export function addDaysToIsoDate(dateIso: string, days: number): string {
-  const safeBase = isValidIsoDate(dateIso) ? dateIso : formatIsoDateInTimezone(Date.now(), 'Asia/Kolkata');
-  const [y, m, d] = safeBase.split('-').map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + days));
-  const ny = next.getUTCFullYear();
-  const nm = String(next.getUTCMonth() + 1).padStart(2, '0');
-  const nd = String(next.getUTCDate()).padStart(2, '0');
-  return `${ny}-${nm}-${nd}`;
-}
-
-export function daysRemainingUntilExpiry(
-  expiryDateIso: string,
-  nowMs: number,
-  timezone: string
-): number {
-  if (!isValidIsoDate(expiryDateIso)) return -1;
-  const todayIso = formatIsoDateInTimezone(nowMs, timezone);
-  const [ty, tm, td] = todayIso.split('-').map(Number);
-  const [ey, em, ed] = expiryDateIso.split('-').map(Number);
-  const todayUtc = Date.UTC(ty, tm - 1, td);
-  const expiryUtc = Date.UTC(ey, em - 1, ed);
-  return Math.round((expiryUtc - todayUtc) / 86400000);
-}
-
-export function inferPlanDurationDays(
-  planId: string,
-  durationLabel?: string,
-  explicitDurationDays?: number
-): number {
-  if (typeof explicitDurationDays === 'number' && Number.isFinite(explicitDurationDays) && explicitDurationDays > 0) {
-    return Math.min(3650, Math.floor(explicitDurationDays));
-  }
-  if (MEMBERSHIP_PLAN_CATALOG[planId]) {
-    return MEMBERSHIP_PLAN_CATALOG[planId].durationDays;
-  }
-  const lower = (durationLabel || '').toLowerCase();
-  if (lower.includes('quarter')) {
-    return 90;
-  }
-  if (lower.includes('half-year') || lower.includes('half year') || lower.includes('semi-annual')) {
-    return 180;
-  }
-  if (lower.includes('week')) {
-    const numMatch = lower.match(/(\d+)/);
-    const weeks = numMatch ? Number(numMatch[1]) : 1;
-    return Math.max(1, weeks) * 7;
-  }
-  if (lower.includes('day')) {
-    const numMatch = lower.match(/(\d+)/);
-    if (numMatch) {
-      const n = Number(numMatch[1]);
-      if (n > 0) return n;
-    }
-  }
-  if (lower.includes('month')) {
-    const numMatch = lower.match(/(\d+)/);
-    const months = numMatch ? Number(numMatch[1]) : 1;
-    if (months >= 12) return Math.round((months / 12) * 365);
-    return Math.max(1, months) * 30;
-  }
-  if (lower.includes('year') || lower.includes('annual')) {
-    const numMatch = lower.match(/(\d+)/);
-    const years = numMatch ? Number(numMatch[1]) : 1;
-    return Math.max(1, years) * 365;
-  }
-  return 365;
 }
 
 const DUPLICATE_CHECKIN_WINDOW_MS = 12 * 60 * 60 * 1000;
 
+const DEFAULT_LIFECYCLE_CONFIG: MembershipLifecycleConfig = {
+  timezone: DEFAULT_GYM_TIMEZONE,
+  expiringSoonDays: 7,
+  reminderIntervalsDays: [7, 3, 0],
+  sweepIntervalSeconds: 60,
+  updatedAtIso: '',
+};
+
+function stripUndefinedFields(obj: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function sanitizeShortText(val: unknown, maxLen: number): string {
+  if (typeof val !== 'string') return '';
+  return val.trim().slice(0, maxLen);
+}
+
+function shortHash(val: string): string {
+  return crypto.createHash('sha256').update(val).digest('hex').slice(0, 20);
+}
+
+function sanitizeDocIdToken(raw: string, fallbackPrefix: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 120);
+  if (isValidFirestoreDocId(cleaned)) return cleaned;
+  return `${fallbackPrefix}_${shortHash(raw)}`;
+}
+
+function createId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+}
+
+function toTimestampMs(val: unknown, fallback = 0): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim()) {
+    const parsed = Date.parse(val);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+function mapFirestoreMembership(
+  doc: FirestoreDocResult<Record<string, any>>,
+  defaultTz: string,
+  userNameMap?: Map<string, { displayName?: string; email?: string }>
+): EngineMembershipRecord {
+  const d = doc.data || {};
+  const uid = String(d.uid || doc.id);
+  const userMeta = userNameMap?.get(uid);
+  const tz = typeof d.timezone === 'string' && isValidTimezone(d.timezone) ? d.timezone : defaultTz;
+  const createdAtIso =
+    typeof doc.createTime === 'string' && doc.createTime
+      ? doc.createTime
+      : typeof d.createdAt === 'string'
+      ? d.createdAt
+      : new Date().toISOString();
+  const updatedAtIso =
+    typeof doc.updateTime === 'string' && doc.updateTime
+      ? doc.updateTime
+      : typeof d.updatedAt === 'string'
+      ? d.updatedAt
+      : createdAtIso;
+  return {
+    uid,
+    memberName:
+      sanitizeShortText(d.memberName, 80) ||
+      sanitizeShortText(userMeta?.displayName, 80) ||
+      'Gym Member',
+    memberEmail:
+      typeof d.memberEmail === 'string'
+        ? d.memberEmail
+        : userMeta?.email,
+    planId: String(d.planId || 'none'),
+    planName: String(d.planName || MEMBERSHIP_PLAN_CATALOG[String(d.planId || '')]?.tierName || 'No Active Plan'),
+    durationLabel: String(d.durationLabel || '—'),
+    priceDisplay: String(d.priceDisplay || '—'),
+    status: (d.status as MembershipLifecycleStatus) || 'inactive',
+    startDateIso: typeof d.startDateIso === 'string' ? d.startDateIso : undefined,
+    expiryDateIso: typeof d.expiryDateIso === 'string' ? d.expiryDateIso : undefined,
+    expiryAtMs:
+      typeof d.expiryAtMs === 'number' && d.expiryAtMs > 0
+        ? d.expiryAtMs
+        : typeof d.expiryDateIso === 'string' && isValidIsoDate(d.expiryDateIso)
+        ? parseIsoDateToEndOfDayMs(d.expiryDateIso, tz)
+        : undefined,
+    expiredAtIso: typeof d.expiredAtIso === 'string' ? d.expiredAtIso : undefined,
+    expiredAtMs: typeof d.expiredAtMs === 'number' ? d.expiredAtMs : undefined,
+    suspendedAtIso: typeof d.suspendedAtIso === 'string' ? d.suspendedAtIso : undefined,
+    cancelledAtIso: typeof d.cancelledAtIso === 'string' ? d.cancelledAtIso : undefined,
+    suspensionReason: typeof d.suspensionReason === 'string' ? d.suspensionReason : undefined,
+    manualCorrectionReason:
+      typeof d.manualCorrectionReason === 'string' ? d.manualCorrectionReason : undefined,
+    correctedBy: typeof d.correctedBy === 'string' ? d.correctedBy : undefined,
+    timezone: tz,
+    lastVerifiedOrderId: typeof d.lastVerifiedOrderId === 'string' ? d.lastVerifiedOrderId : undefined,
+    autoPayConsent: typeof d.autoPayConsent === 'boolean' ? d.autoPayConsent : undefined,
+    assignedTrainerId: typeof d.assignedTrainerId === 'string' ? d.assignedTrainerId : undefined,
+    branchId: typeof d.branchId === 'string' ? d.branchId : undefined,
+    createdAtIso,
+    updatedAtIso,
+    updatedAtMs: toTimestampMs(updatedAtIso, Date.now()),
+  };
+}
+
+function mapFirestoreAttendanceRecord(doc: FirestoreDocResult<Record<string, any>>): EngineAttendanceRecord {
+  const d = doc.data || {};
+  const createdAtIso =
+    typeof d.createdAtIso === 'string' && d.createdAtIso
+      ? d.createdAtIso
+      : typeof d.createdAt === 'string' && d.createdAt
+      ? d.createdAt
+      : typeof doc.createTime === 'string'
+      ? doc.createTime
+      : new Date().toISOString();
+  const checkInAtMs =
+    typeof d.checkInAtMs === 'number' && Number.isFinite(d.checkInAtMs)
+      ? d.checkInAtMs
+      : toTimestampMs(d.checkInAtIso || createdAtIso, Date.now());
+  const checkInAtIso =
+    typeof d.checkInAtIso === 'string' && d.checkInAtIso ? d.checkInAtIso : createdAtIso;
+  const resolvedStatus: 'checked_in' | 'checked_out' =
+    d.departureAtIso || d.status === 'checked_out'
+      ? 'checked_out'
+      : d.status === 'checked_in'
+      ? 'checked_in'
+      : 'checked_out';
+
+  return {
+    recordId: String(d.recordId || doc.id),
+    uid: String(d.uid || ''),
+    memberName: String(d.memberName || 'Gym Member'),
+    checkInMethod: (d.checkInMethod as AttendanceCheckInMethod) || 'front_desk',
+    recordedBy: String(d.recordedBy || ''),
+    recordedByRole: String(d.recordedByRole || 'staff'),
+    status: resolvedStatus,
+    checkInAtMs,
+    checkInAtIso,
+    departureAtMs:
+      typeof d.departureAtMs === 'number' && Number.isFinite(d.departureAtMs)
+        ? d.departureAtMs
+        : typeof d.departureAtIso === 'string' && d.departureAtIso
+        ? toTimestampMs(d.departureAtIso)
+        : undefined,
+    departureAtIso: typeof d.departureAtIso === 'string' ? d.departureAtIso : undefined,
+    departureMethod: d.departureMethod as AttendanceDepartureMethod | undefined,
+    durationMinutes:
+      typeof d.durationMinutes === 'number' ? d.durationMinutes : undefined,
+    expectedArrivalTime:
+      typeof d.expectedArrivalTime === 'string' ? d.expectedArrivalTime : undefined,
+    expectedDepartureTime:
+      typeof d.expectedDepartureTime === 'string' ? d.expectedDepartureTime : undefined,
+    locationGranted:
+      typeof d.locationGranted === 'boolean' ? d.locationGranted : undefined,
+    locationStatus: typeof d.locationStatus === 'string' ? d.locationStatus : undefined,
+    correctedBy: typeof d.correctedBy === 'string' ? d.correctedBy : undefined,
+    correctionReason: typeof d.correctionReason === 'string' ? d.correctionReason : undefined,
+    notes: typeof d.notes === 'string' ? d.notes : undefined,
+    branchId: typeof d.branchId === 'string' ? d.branchId : undefined,
+    createdAtMs: toTimestampMs(createdAtIso, checkInAtMs),
+    createdAtIso,
+    updatedAtIso:
+      typeof d.updatedAtIso === 'string'
+        ? d.updatedAtIso
+        : typeof doc.updateTime === 'string'
+        ? doc.updateTime
+        : undefined,
+  };
+}
+
+function mapFirestoreExpectedPlan(doc: FirestoreDocResult<Record<string, any>>): EngineExpectedAttendancePlan {
+  const d = doc.data || {};
+  const createdAtIso =
+    typeof d.createdAtIso === 'string' && d.createdAtIso
+      ? d.createdAtIso
+      : typeof d.createdAt === 'string'
+      ? d.createdAt
+      : doc.createTime || new Date().toISOString();
+  const updatedAtIso =
+    typeof d.updatedAtIso === 'string' && d.updatedAtIso
+      ? d.updatedAtIso
+      : typeof d.updatedAt === 'string'
+      ? d.updatedAt
+      : doc.updateTime || createdAtIso;
+  return {
+    planId: String(d.planId || doc.id),
+    uid: String(d.uid || ''),
+    memberName: String(d.memberName || 'Gym Member'),
+    dateIso: String(d.dateIso || ''),
+    expectedArrivalTime: String(d.expectedArrivalTime || ''),
+    expectedDepartureTime:
+      typeof d.expectedDepartureTime === 'string' ? d.expectedDepartureTime : undefined,
+    status: (d.status as EngineExpectedAttendancePlan['status']) || 'expected',
+    notes: typeof d.notes === 'string' ? d.notes : undefined,
+    createdAtMs: toTimestampMs(createdAtIso, Date.now()),
+    createdAtIso,
+    updatedAtMs: toTimestampMs(updatedAtIso, Date.now()),
+    updatedAtIso,
+  };
+}
+
+function mapFirestoreAuditLog(doc: FirestoreDocResult<Record<string, any>>): EngineAttendanceAuditRecord {
+  const d = doc.data || {};
+  return {
+    auditId: String(d.auditId || doc.id),
+    recordId: String(d.recordId || ''),
+    uid: String(d.uid || ''),
+    memberName: String(d.memberName || 'Member'),
+    action: 'attendance_corrected',
+    previousStatus: d.previousStatus as 'checked_in' | 'checked_out' | undefined,
+    nextStatus: (d.nextStatus as 'checked_in' | 'checked_out') || 'checked_out',
+    previousMethod: d.previousMethod as AttendanceCheckInMethod | undefined,
+    nextMethod: (d.nextMethod as AttendanceCheckInMethod) || 'front_desk',
+    previousCheckInAtIso:
+      typeof d.previousCheckInAtIso === 'string' ? d.previousCheckInAtIso : undefined,
+    nextCheckInAtIso: typeof d.nextCheckInAtIso === 'string' ? d.nextCheckInAtIso : undefined,
+    previousDepartureAtIso:
+      typeof d.previousDepartureAtIso === 'string' ? d.previousDepartureAtIso : undefined,
+    nextDepartureAtIso:
+      typeof d.nextDepartureAtIso === 'string' ? d.nextDepartureAtIso : undefined,
+    performedByUid: String(d.performedByUid || ''),
+    performedByName: String(d.performedByName || ''),
+    performedByRole: String(d.performedByRole || ''),
+    reason: String(d.reason || ''),
+    notes: typeof d.notes === 'string' ? d.notes : undefined,
+    createdAtIso:
+      typeof d.createdAtIso === 'string' && d.createdAtIso
+        ? d.createdAtIso
+        : doc.createTime || new Date().toISOString(),
+  };
+}
+
+function mapFirestoreStaffDuty(doc: FirestoreDocResult<Record<string, any>>): EngineStaffDutyRecord {
+  const d = doc.data || {};
+  const clockInIso = String(d.clockInIso || doc.createTime || new Date().toISOString());
+  const clockInMs = toTimestampMs(clockInIso, Date.now());
+  const updatedAtMs = toTimestampMs(doc.updateTime || d.updatedAt, clockInMs);
+  return {
+    recordId: String(d.recordId || doc.id),
+    staffId: String(d.staffId || ''),
+    staffName: String(d.staffName || 'Staff Member'),
+    role: (d.role as EngineStaffDutyRecord['role']) || 'receptionist',
+    clockInIso,
+    clockInMs,
+    clockOutIso: typeof d.clockOutIso === 'string' ? d.clockOutIso : undefined,
+    shiftType: String(d.shiftType || 'Morning Shift (06:00 - 14:00)'),
+    status: d.status === 'completed' ? 'completed' : 'on_duty',
+    notes: typeof d.notes === 'string' ? d.notes : undefined,
+    verifiedMethod: d.verifiedMethod === 'staff_qr_scan' ? 'staff_qr_scan' : 'manual_terminal',
+    terminalLocation: typeof d.terminalLocation === 'string' ? d.terminalLocation : undefined,
+    branchId: typeof d.branchId === 'string' ? d.branchId : undefined,
+    updatedAtMs,
+  };
+}
+
+function mapFirestoreHistory(doc: FirestoreDocResult<Record<string, any>>): MembershipHistoryRecord {
+  const d = doc.data || {};
+  const timestampIso =
+    typeof d.timestampIso === 'string' && d.timestampIso
+      ? d.timestampIso
+      : doc.createTime || new Date().toISOString();
+  return {
+    historyId: String(d.historyId || doc.id),
+    uid: String(d.uid || ''),
+    memberName: String(d.memberName || 'Member'),
+    event: (d.event as MembershipHistoryRecord['event']) || 'activated',
+    planId: String(d.planId || ''),
+    planName: String(d.planName || ''),
+    previousStatus: d.previousStatus as MembershipLifecycleStatus | undefined,
+    nextStatus: (d.nextStatus as MembershipLifecycleStatus) || 'active',
+    previousExpiryIso: typeof d.previousExpiryIso === 'string' ? d.previousExpiryIso : undefined,
+    nextExpiryIso: typeof d.nextExpiryIso === 'string' ? d.nextExpiryIso : undefined,
+    orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
+    paymentId: typeof d.paymentId === 'string' ? d.paymentId : undefined,
+    performedByUid: typeof d.performedByUid === 'string' ? d.performedByUid : undefined,
+    performedByName: typeof d.performedByName === 'string' ? d.performedByName : undefined,
+    performedByRole: typeof d.performedByRole === 'string' ? d.performedByRole : undefined,
+    reason: typeof d.reason === 'string' ? d.reason : undefined,
+    timestampMs: typeof d.timestampMs === 'number' ? d.timestampMs : toTimestampMs(timestampIso, Date.now()),
+    timestampIso,
+  };
+}
+
+function mapFirestoreNotification(doc: FirestoreDocResult<Record<string, any>>): MembershipNotificationRecord {
+  const d = doc.data || {};
+  const createdAtIso =
+    typeof d.createdAtIso === 'string' && d.createdAtIso
+      ? d.createdAtIso
+      : doc.createTime || new Date().toISOString();
+  return {
+    notificationId: String(d.notificationId || doc.id),
+    dedupeKey: String(d.dedupeKey || doc.id),
+    uid: String(d.uid || ''),
+    audience: d.audience === 'staff' ? 'staff' : 'member',
+    type: (d.type as MembershipNotificationRecord['type']) || 'expiry_reminder',
+    title: String(d.title || ''),
+    detail: String(d.detail || ''),
+    priority:
+      d.priority === 'urgent' || d.priority === 'important' ? d.priority : 'normal',
+    createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : toTimestampMs(createdAtIso, Date.now()),
+    createdAtIso,
+  };
+}
+
+async function fetchLifecycleConfig(idToken?: string): Promise<MembershipLifecycleConfig> {
+  if (!idToken) return { ...DEFAULT_LIFECYCLE_CONFIG };
+  try {
+    const doc = await fsGetDoc<Record<string, any>>('gymSettings', 'membershipConfig', idToken);
+    if (!doc) return { ...DEFAULT_LIFECYCLE_CONFIG };
+    const d = doc.data;
+    return {
+      timezone: isValidTimezone(String(d.timezone || '')) ? String(d.timezone) : DEFAULT_GYM_TIMEZONE,
+      expiringSoonDays:
+        typeof d.expiringSoonDays === 'number' && Number.isFinite(d.expiringSoonDays)
+          ? Math.min(30, Math.max(1, Math.floor(d.expiringSoonDays)))
+          : 7,
+      reminderIntervalsDays: Array.isArray(d.reminderIntervalsDays)
+        ? Array.from(
+            new Set(
+              d.reminderIntervalsDays
+                .map((n: unknown) => Math.floor(Number(n)))
+                .filter((n: number) => Number.isFinite(n) && n >= 0 && n <= 60)
+            )
+          )
+            .sort((a, b) => b - a)
+            .slice(0, 10)
+        : [7, 3, 0],
+      sweepIntervalSeconds: 60,
+      updatedAtIso:
+        typeof doc.updateTime === 'string'
+          ? doc.updateTime
+          : typeof d.updatedAt === 'string'
+          ? d.updatedAt
+          : '',
+      updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : undefined,
+    };
+  } catch {
+    return { ...DEFAULT_LIFECYCLE_CONFIG };
+  }
+}
+
+async function resolveCanonicalPlan(
+  planId: string,
+  idToken?: string
+): Promise<PlanCatalogEntry | undefined> {
+  if (idToken && isValidFirestoreDocId(planId)) {
+    try {
+      const doc = await fsGetDoc<Record<string, any>>('membershipPlans', planId, idToken);
+      if (doc && doc.data) {
+        return {
+          planId: String(doc.data.planId || doc.id),
+          tierName: String(doc.data.tierName || 'Membership Plan'),
+          durationLabel: String(doc.data.durationLabel || 'Active Term'),
+          priceDisplay: String(doc.data.priceDisplay || '—'),
+          amountInr: Number(doc.data.amountInr || 0),
+          durationDays: inferPlanDurationDays(
+            planId,
+            doc.data.durationLabel,
+            typeof doc.data.durationDays === 'number' ? doc.data.durationDays : undefined
+          ),
+        };
+      }
+    } catch {
+      // Fallback to static catalog
+    }
+  }
+  return MEMBERSHIP_PLAN_CATALOG[planId];
+}
+
+async function isManagerManualCorrectionAllowed(idToken?: string): Promise<boolean> {
+  if (!idToken) return true;
+  try {
+    const doc = await fsGetDoc<Record<string, any>>('gymSettings', 'managerPermissions', idToken);
+    const perms = doc?.data?.permissions;
+    if (perms && typeof perms.manualAttendanceCorrection === 'boolean') {
+      return perms.manualAttendanceCorrection;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+interface PendingNotificationDraft {
+  notificationId: string;
+  dedupeKey: string;
+  uid: string;
+  audience: 'member' | 'staff';
+  type: MembershipNotificationRecord['type'];
+  title: string;
+  detail: string;
+  priority: MembershipNotificationRecord['priority'];
+  createdAtMs: number;
+  createdAtIso: string;
+}
+
+interface EvaluatedMembershipTransition {
+  changed: boolean;
+  transitionedToExpired: boolean;
+  transitionedToExpiringSoon: boolean;
+  updatePayload?: Record<string, unknown>;
+  historyEntry?: MembershipHistoryRecord;
+  notifications: PendingNotificationDraft[];
+}
+
+function evaluateSingleMembershipPure(
+  record: EngineMembershipRecord,
+  config: MembershipLifecycleConfig,
+  nowMs: number
+): EvaluatedMembershipTransition {
+  const tz = record.timezone || config.timezone;
+  const nowIso = new Date(nowMs).toISOString();
+  const notifications: PendingNotificationDraft[] = [];
+  let changed = false;
+  let transitionedToExpired = false;
+  let transitionedToExpiringSoon = false;
+  let historyEntry: MembershipHistoryRecord | undefined;
+  let updatePayload: Record<string, unknown> | undefined;
+
+  if (record.status === 'active' || record.status === 'expiring_soon') {
+    const effectiveExpiryMs =
+      typeof record.expiryAtMs === 'number' && record.expiryAtMs > 0
+        ? record.expiryAtMs
+        : record.expiryDateIso && isValidIsoDate(record.expiryDateIso)
+        ? parseIsoDateToEndOfDayMs(record.expiryDateIso, tz)
+        : undefined;
+
+    if (typeof effectiveExpiryMs === 'number') {
+      if (nowMs > effectiveExpiryMs) {
+        const prevStatus = record.status;
+        record.status = 'expired';
+        record.expiryAtMs = effectiveExpiryMs;
+        record.expiredAtMs = nowMs;
+        record.expiredAtIso = nowIso;
+        record.updatedAtMs = nowMs;
+        record.updatedAtIso = nowIso;
+        changed = true;
+        transitionedToExpired = true;
+
+        updatePayload = {
+          status: 'expired',
+          expiryAtMs: effectiveExpiryMs,
+          expiredAtMs: nowMs,
+          expiredAtIso: nowIso,
+          updatedAt: SERVER_TIMESTAMP,
+        };
+
+        const expTag = sanitizeDocIdToken(`${record.uid}_${record.expiryDateIso || 'na'}`, 'exp');
+        historyEntry = {
+          historyId: `mhist_exp_${shortHash(expTag)}`,
+          uid: record.uid,
+          memberName: record.memberName,
+          event: 'expired',
+          planId: record.planId,
+          planName: record.planName,
+          previousStatus: prevStatus,
+          nextStatus: 'expired',
+          previousExpiryIso: record.expiryDateIso,
+          nextExpiryIso: record.expiryDateIso,
+          reason: `Automatic expiry sweep (${record.expiryDateIso || 'term'} elapsed in ${tz})`,
+          timestampMs: nowMs,
+          timestampIso: nowIso,
+        };
+
+        const memDedupe = `exp_mem_${record.uid}_${record.expiryDateIso || 'unknown'}`;
+        notifications.push({
+          notificationId: `mnotif_${shortHash(memDedupe)}`,
+          dedupeKey: memDedupe,
+          uid: record.uid,
+          audience: 'member',
+          type: 'membership_expired',
+          title: 'Membership Expired',
+          detail: `Your ${record.planName} expired on ${record.expiryDateIso}. Attendance check-ins and class bookings are paused until you renew.`,
+          priority: 'urgent',
+          createdAtMs: nowMs,
+          createdAtIso: nowIso,
+        });
+
+        const staffDedupe = `staff_exp_${record.uid}_${record.expiryDateIso || 'unknown'}`;
+        notifications.push({
+          notificationId: `mnotif_${shortHash(staffDedupe)}`,
+          dedupeKey: staffDedupe,
+          uid: record.uid,
+          audience: 'staff',
+          type: 'membership_expired',
+          title: `Member Pass Expired: ${record.memberName}`,
+          detail: `${record.memberName}'s ${record.planName} expired on ${record.expiryDateIso}. Check-in access is restricted until renewed.`,
+          priority: 'important',
+          createdAtMs: nowMs,
+          createdAtIso: nowIso,
+        });
+      } else if (record.expiryDateIso && isValidIsoDate(record.expiryDateIso)) {
+        const daysLeft = daysRemainingUntilExpiry(record.expiryDateIso, nowMs, tz);
+        const nextStatus: MembershipLifecycleStatus =
+          daysLeft <= config.expiringSoonDays ? 'expiring_soon' : 'active';
+
+        if (record.status !== nextStatus) {
+          const prevStatus = record.status;
+          record.status = nextStatus;
+          record.updatedAtMs = nowMs;
+          record.updatedAtIso = nowIso;
+          changed = true;
+          updatePayload = {
+            status: nextStatus,
+            updatedAt: SERVER_TIMESTAMP,
+          };
+          if (nextStatus === 'expiring_soon') {
+            transitionedToExpiringSoon = true;
+            const soonTag = `${record.uid}_${record.expiryDateIso}`;
+            historyEntry = {
+              historyId: `mhist_soon_${shortHash(soonTag)}`,
+              uid: record.uid,
+              memberName: record.memberName,
+              event: 'expiring_soon',
+              planId: record.planId,
+              planName: record.planName,
+              previousStatus: prevStatus,
+              nextStatus: 'expiring_soon',
+              previousExpiryIso: record.expiryDateIso,
+              nextExpiryIso: record.expiryDateIso,
+              reason: `Within ${config.expiringSoonDays}-day renewal window (${daysLeft} day(s) left)`,
+              timestampMs: nowMs,
+              timestampIso: nowIso,
+            };
+          }
+        }
+
+        const sortedDesc = [...config.reminderIntervalsDays].sort((a, b) => b - a);
+        for (let i = 0; i < sortedDesc.length; i += 1) {
+          const interval = sortedDesc[i];
+          const nextSmaller = i + 1 < sortedDesc.length ? sortedDesc[i + 1] : -1;
+          const matchesWindow =
+            interval === 0
+              ? daysLeft === 0
+              : daysLeft <= interval && daysLeft > Math.max(0, nextSmaller);
+
+          if (matchesWindow) {
+            const dedupeKey = `rem_${record.uid}_${record.expiryDateIso}_${interval}d`;
+            const title =
+              daysLeft === 0
+                ? 'Membership Expires Today'
+                : `Membership Expiring in ${daysLeft} Day${daysLeft === 1 ? '' : 's'}`;
+            const detail =
+              daysLeft === 0
+                ? `Your ${record.planName} expires tonight at 11:59 PM (${tz}). Renew now to keep uninterrupted gym & class access.`
+                : `Your ${record.planName} expires on ${record.expiryDateIso} (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining). Renew early to extend directly from your current expiry date.`;
+
+            notifications.push({
+              notificationId: `mnotif_${shortHash(dedupeKey)}`,
+              dedupeKey,
+              uid: record.uid,
+              audience: 'member',
+              type: 'expiry_reminder',
+              title,
+              detail,
+              priority: daysLeft <= 3 ? 'urgent' : 'important',
+              createdAtMs: nowMs,
+              createdAtIso: nowIso,
+            });
+
+            const staffDedupe = `staff_${dedupeKey}`;
+            notifications.push({
+              notificationId: `mnotif_${shortHash(staffDedupe)}`,
+              dedupeKey: staffDedupe,
+              uid: record.uid,
+              audience: 'staff',
+              type: 'expiry_reminder',
+              title: `Renewal Due (${daysLeft}d): ${record.memberName}`,
+              detail: `${record.memberName}'s ${record.planName} expires on ${record.expiryDateIso}.`,
+              priority: daysLeft <= 3 ? 'important' : 'normal',
+              createdAtMs: nowMs,
+              createdAtIso: nowIso,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    changed,
+    transitionedToExpired,
+    transitionedToExpiringSoon,
+    updatePayload,
+    historyEntry,
+    notifications,
+  };
+}
+
+async function appendUniqueHistoryAndNotifications(params: {
+  idToken: string;
+  writes: FirestoreCommitWrite[];
+  historyEntries: MembershipHistoryRecord[];
+  notifications: PendingNotificationDraft[];
+}): Promise<{ emittedNotifications: number }> {
+  let emittedNotifications = 0;
+
+  for (const h of params.historyEntries) {
+    const exists = await fsGetDoc('membershipHistory', h.historyId, params.idToken).catch(() => null);
+    if (!exists) {
+      params.writes.push(
+        buildSetWrite(
+          'membershipHistory',
+          h.historyId,
+          stripUndefinedFields({
+            ...h,
+            createdAt: SERVER_TIMESTAMP,
+          }),
+          { exists: false }
+        )
+      );
+    }
+  }
+
+  for (const n of params.notifications) {
+    const exists = await fsGetDoc('membershipNotifications', n.notificationId, params.idToken).catch(() => null);
+    if (!exists) {
+      params.writes.push(
+        buildSetWrite(
+          'membershipNotifications',
+          n.notificationId,
+          stripUndefinedFields({
+            ...n,
+            createdAt: SERVER_TIMESTAMP,
+          }),
+          { exists: false }
+        )
+      );
+      if (n.audience === 'member') {
+        emittedNotifications += 1;
+      }
+    }
+  }
+
+  return { emittedNotifications };
+}
+
 class MembershipLifecycleEngine {
-  private memberships = new Map<string, EngineMembershipRecord>();
-  private history: MembershipHistoryRecord[] = [];
-  private notifications = new Map<string, MembershipNotificationRecord>(); // dedupeKey -> record
-  private attendanceRecords: EngineAttendanceRecord[] = [];
-  private attendanceAuditLogs: EngineAttendanceAuditRecord[] = [];
-  private expectedAttendancePlans: EngineExpectedAttendancePlan[] = [];
-  private staffDutyRecords: EngineStaffDutyRecord[] = [];
-  private managerManualAttendanceCorrection = true;
-  private idempotencyStore = new Map<
-    string,
-    { statusCode: number; body: Record<string, any>; createdAtMs: number }
-  >();
   private memberLocks = new Map<string, Promise<void>>();
   private staffLocks = new Map<string, Promise<void>>();
-  private config: MembershipLifecycleConfig = {
-    timezone: 'Asia/Kolkata',
-    expiringSoonDays: 7,
-    reminderIntervalsDays: [7, 3, 0],
-    sweepIntervalSeconds: 60,
-    updatedAtIso: new Date().toISOString(),
-  };
-  private lastSweepAtMs = 0;
-  private lastSweepAtIso = '';
-  private sweepTimer: ReturnType<typeof setInterval> | null = null;
-  private sweepRunning = false;
-
-  constructor() {
-    this.loadSnapshot();
-    this.startScheduledSweeper();
-  }
 
   private withMemberLock<T>(uid: string, fn: () => Promise<T> | T): Promise<T> {
     const prev = this.memberLocks.get(uid) || Promise.resolve();
@@ -465,361 +909,12 @@ class MembershipLifecycleEngine {
     });
   }
 
-  private createId(prefix: string): string {
-    return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  }
-
-  private loadSnapshot(): void {
-    try {
-      if (!fs.existsSync(SNAPSHOT_FILE)) return;
-      const raw = fs.readFileSync(SNAPSHOT_FILE, 'utf-8');
-      if (!raw) return;
-      const data = JSON.parse(raw) as Partial<PersistedLifecycleSnapshot>;
-      if (data.config) {
-        this.config = {
-          timezone: isValidTimezone(data.config.timezone) ? data.config.timezone : 'Asia/Kolkata',
-          expiringSoonDays:
-            typeof data.config.expiringSoonDays === 'number' && data.config.expiringSoonDays >= 1
-              ? Math.min(60, Math.floor(data.config.expiringSoonDays))
-              : 7,
-          reminderIntervalsDays: Array.isArray(data.config.reminderIntervalsDays)
-            ? Array.from(
-                new Set(
-                  data.config.reminderIntervalsDays
-                    .map((n) => Math.floor(Number(n)))
-                    .filter((n) => Number.isFinite(n) && n >= 0 && n <= 60)
-                )
-              ).sort((a, b) => b - a)
-            : [7, 3, 0],
-          sweepIntervalSeconds:
-            typeof data.config.sweepIntervalSeconds === 'number' && data.config.sweepIntervalSeconds >= 10
-              ? Math.floor(data.config.sweepIntervalSeconds)
-              : 60,
-          updatedAtIso: data.config.updatedAtIso || new Date().toISOString(),
-          updatedBy: data.config.updatedBy,
-        };
-      }
-      if (Array.isArray(data.memberships)) {
-        for (const m of data.memberships) {
-          if (m && m.uid) {
-            this.memberships.set(m.uid, m);
-          }
-        }
-      }
-      if (Array.isArray(data.history)) {
-        this.history = data.history.slice(0, 1000);
-      }
-      if (Array.isArray(data.notifications)) {
-        for (const n of data.notifications) {
-          if (n && n.dedupeKey) {
-            this.notifications.set(n.dedupeKey, n);
-          }
-        }
-      }
-      if (Array.isArray(data.attendanceRecords)) {
-        this.attendanceRecords = data.attendanceRecords.slice(0, 2000).map((r) => ({
-          ...r,
-          status: r.status === 'checked_in' || r.status === 'checked_out' ? r.status : 'checked_out',
-          checkInAtMs: typeof r.checkInAtMs === 'number' ? r.checkInAtMs : r.createdAtMs,
-          checkInAtIso: r.checkInAtIso || r.createdAtIso,
-        }));
-      }
-      if (Array.isArray(data.attendanceAuditLogs)) {
-        this.attendanceAuditLogs = data.attendanceAuditLogs.slice(0, 1000);
-      }
-      if (Array.isArray(data.expectedAttendancePlans)) {
-        this.expectedAttendancePlans = data.expectedAttendancePlans.slice(0, 1000);
-      }
-      if (Array.isArray(data.staffDutyRecords)) {
-        this.staffDutyRecords = data.staffDutyRecords.slice(0, 1000);
-      }
-      if (typeof data.managerManualAttendanceCorrection === 'boolean') {
-        this.managerManualAttendanceCorrection = data.managerManualAttendanceCorrection;
-      }
-      if (Array.isArray(data.idempotencyEntries)) {
-        const cutoff = Date.now() - 24 * 3600 * 1000;
-        for (const [k, v] of data.idempotencyEntries) {
-          if (k && v && typeof v.createdAtMs === 'number' && v.createdAtMs > cutoff) {
-            this.idempotencyStore.set(k, v);
-          }
-        }
-      }
-      if (typeof data.lastSweepAtMs === 'number') {
-        this.lastSweepAtMs = data.lastSweepAtMs;
-      }
-      if (typeof data.lastSweepAtIso === 'string') {
-        this.lastSweepAtIso = data.lastSweepAtIso;
-      }
-    } catch (err) {
-      console.warn('[MembershipLifecycleEngine] Snapshot load skipped:', err);
-    }
-  }
-
-  private saveSnapshot(): void {
-    try {
-      const now = Date.now();
-      const cutoff = now - 24 * 3600 * 1000;
-      for (const [k, v] of this.idempotencyStore.entries()) {
-        if (v.createdAtMs < cutoff) this.idempotencyStore.delete(k);
-      }
-      const payload: PersistedLifecycleSnapshot = {
-        config: this.config,
-        memberships: Array.from(this.memberships.values()),
-        history: this.history.slice(0, 1000),
-        notifications: Array.from(this.notifications.values()).slice(-1500),
-        attendanceRecords: this.attendanceRecords.slice(0, 2000),
-        attendanceAuditLogs: this.attendanceAuditLogs.slice(0, 1000),
-        expectedAttendancePlans: this.expectedAttendancePlans.slice(0, 1000),
-        staffDutyRecords: this.staffDutyRecords.slice(0, 1000),
-        managerManualAttendanceCorrection: this.managerManualAttendanceCorrection,
-        idempotencyEntries: Array.from(this.idempotencyStore.entries()).slice(-1000),
-        lastSweepAtMs: this.lastSweepAtMs,
-        lastSweepAtIso: this.lastSweepAtIso,
-      };
-      fs.writeFileSync(SNAPSHOT_FILE, JSON.stringify(payload), 'utf-8');
-    } catch {
-      // Ignore snapshot write failures in restricted environments
-    }
-  }
-
-  private startScheduledSweeper(): void {
-    if (this.sweepTimer) {
-      clearInterval(this.sweepTimer);
-      this.sweepTimer = null;
-    }
-    const intervalMs = Math.max(10, this.config.sweepIntervalSeconds) * 1000;
-    this.sweepTimer = setInterval(() => {
-      try {
-        this.runExpirySweep(Date.now());
-      } catch (err) {
-        console.error('[MembershipLifecycleEngine] Scheduled sweep error:', err);
-      }
-    }, intervalMs);
-    if (typeof this.sweepTimer.unref === 'function') {
-      this.sweepTimer.unref();
-    }
-  }
-
-  private emitNotification(params: {
-    dedupeKey: string;
-    uid: string;
-    audience: 'member' | 'staff';
-    type: MembershipNotificationRecord['type'];
-    title: string;
-    detail: string;
-    priority: MembershipNotificationRecord['priority'];
-    nowMs: number;
-  }): boolean {
-    if (this.notifications.has(params.dedupeKey)) {
-      return false;
-    }
-    const record: MembershipNotificationRecord = {
-      notificationId: this.createId('mnotif'),
-      dedupeKey: params.dedupeKey,
-      uid: params.uid,
-      audience: params.audience,
-      type: params.type,
-      title: params.title,
-      detail: params.detail,
-      priority: params.priority,
-      createdAtMs: params.nowMs,
-      createdAtIso: new Date(params.nowMs).toISOString(),
-    };
-    this.notifications.set(params.dedupeKey, record);
-    return true;
-  }
-
-  private recordHistory(entry: Omit<MembershipHistoryRecord, 'historyId'>): MembershipHistoryRecord {
-    const full: MembershipHistoryRecord = {
-      historyId: this.createId('mhist'),
-      ...entry,
-    };
-    this.history.unshift(full);
-    if (this.history.length > 1000) {
-      this.history.length = 1000;
-    }
-    return full;
-  }
-
-  private evaluateSingleMembershipLocked(record: EngineMembershipRecord, nowMs: number): {
-    changed: boolean;
-    transitionedToExpired: boolean;
-    transitionedToExpiringSoon: boolean;
-    remindersEmitted: number;
-  } {
-    let changed = false;
-    let transitionedToExpired = false;
-    let transitionedToExpiringSoon = false;
-    let remindersEmitted = 0;
-
-    const tz = record.timezone || this.config.timezone;
-    if (!record.timezone) {
-      record.timezone = tz;
-      changed = true;
-    }
-
-    // Backfill expiryAtMs when expiryDateIso is present
-    if (record.expiryDateIso && isValidIsoDate(record.expiryDateIso) && !record.expiryAtMs) {
-      record.expiryAtMs = parseIsoDateToEndOfDayMs(record.expiryDateIso, tz);
-      changed = true;
-    }
-
-    // Only active / expiring_soon passes undergo automatic time-based evaluation
-    if (record.status === 'active' || record.status === 'expiring_soon') {
-      const effectiveExpiryMs =
-        typeof record.expiryAtMs === 'number' && record.expiryAtMs > 0
-          ? record.expiryAtMs
-          : record.expiryDateIso && isValidIsoDate(record.expiryDateIso)
-          ? parseIsoDateToEndOfDayMs(record.expiryDateIso, tz)
-          : undefined;
-
-      if (typeof effectiveExpiryMs === 'number') {
-        if (nowMs > effectiveExpiryMs) {
-          const prevStatus = record.status;
-          const nowIso = new Date(nowMs).toISOString();
-          record.status = 'expired';
-          record.expiryAtMs = effectiveExpiryMs;
-          record.expiredAtMs = nowMs;
-          record.expiredAtIso = nowIso;
-          record.updatedAtMs = nowMs;
-          record.updatedAtIso = nowIso;
-          changed = true;
-          transitionedToExpired = true;
-
-          this.recordHistory({
-            uid: record.uid,
-            memberName: record.memberName,
-            event: 'expired',
-            planId: record.planId,
-            planName: record.planName,
-            previousStatus: prevStatus,
-            nextStatus: 'expired',
-            previousExpiryIso: record.expiryDateIso,
-            nextExpiryIso: record.expiryDateIso,
-            reason: `Automatic expiry sweep (${record.expiryDateIso} elapsed in ${tz})`,
-            timestampMs: nowMs,
-            timestampIso: nowIso,
-          });
-
-          const expKey = `exp_mem_${record.uid}_${record.expiryDateIso || 'unknown'}`;
-          if (
-            this.emitNotification({
-              dedupeKey: expKey,
-              uid: record.uid,
-              audience: 'member',
-              type: 'membership_expired',
-              title: 'Membership Expired',
-              detail: `Your ${record.planName} expired on ${record.expiryDateIso}. Attendance check-ins and class bookings are paused until you renew.`,
-              priority: 'urgent',
-              nowMs,
-            })
-          ) {
-            remindersEmitted += 1;
-          }
-
-          this.emitNotification({
-            dedupeKey: `staff_exp_${record.uid}_${record.expiryDateIso || 'unknown'}`,
-            uid: record.uid,
-            audience: 'staff',
-            type: 'membership_expired',
-            title: `Member Pass Expired: ${record.memberName}`,
-            detail: `${record.memberName}'s ${record.planName} expired on ${record.expiryDateIso}. Check-in access is restricted until renewed.`,
-            priority: 'important',
-            nowMs,
-          });
-        } else if (record.expiryDateIso) {
-          const daysLeft = daysRemainingUntilExpiry(record.expiryDateIso, nowMs, tz);
-          const nextStatus: MembershipLifecycleStatus =
-            daysLeft <= this.config.expiringSoonDays ? 'expiring_soon' : 'active';
-
-          if (record.status !== nextStatus) {
-            const prevStatus = record.status;
-            const nowIso = new Date(nowMs).toISOString();
-            record.status = nextStatus;
-            record.updatedAtMs = nowMs;
-            record.updatedAtIso = nowIso;
-            changed = true;
-            if (nextStatus === 'expiring_soon') {
-              transitionedToExpiringSoon = true;
-              this.recordHistory({
-                uid: record.uid,
-                memberName: record.memberName,
-                event: 'expiring_soon',
-                planId: record.planId,
-                planName: record.planName,
-                previousStatus: prevStatus,
-                nextStatus: 'expiring_soon',
-                previousExpiryIso: record.expiryDateIso,
-                nextExpiryIso: record.expiryDateIso,
-                reason: `Within ${this.config.expiringSoonDays}-day renewal window (${daysLeft} day(s) left)`,
-                timestampMs: nowMs,
-                timestampIso: nowIso,
-              });
-            }
-          }
-
-          // Deduplicated pre-expiry & on-expiry reminder intervals (e.g. [7, 3, 0])
-          const sortedDesc = [...this.config.reminderIntervalsDays].sort((a, b) => b - a);
-          for (let i = 0; i < sortedDesc.length; i++) {
-            const interval = sortedDesc[i];
-            const nextSmaller = i + 1 < sortedDesc.length ? sortedDesc[i + 1] : -1;
-            const matchesWindow =
-              interval === 0
-                ? daysLeft === 0
-                : daysLeft <= interval && daysLeft > Math.max(0, nextSmaller);
-
-            if (matchesWindow) {
-              const dedupeKey = `rem_${record.uid}_${record.expiryDateIso}_${interval}d`;
-              const title =
-                daysLeft === 0
-                  ? 'Membership Expires Today'
-                  : `Membership Expiring in ${daysLeft} Day${daysLeft === 1 ? '' : 's'}`;
-              const detail =
-                daysLeft === 0
-                  ? `Your ${record.planName} expires tonight at 11:59 PM (${tz}). Renew now to keep uninterrupted gym & class access.`
-                  : `Your ${record.planName} expires on ${record.expiryDateIso} (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining). Renew early to extend directly from your current expiry date.`;
-
-              if (
-                this.emitNotification({
-                  dedupeKey,
-                  uid: record.uid,
-                  audience: 'member',
-                  type: 'expiry_reminder',
-                  title,
-                  detail,
-                  priority: daysLeft <= 3 ? 'urgent' : 'important',
-                  nowMs,
-                })
-              ) {
-                remindersEmitted += 1;
-                changed = true;
-              }
-
-              this.emitNotification({
-                dedupeKey: `staff_${dedupeKey}`,
-                uid: record.uid,
-                audience: 'staff',
-                type: 'expiry_reminder',
-                title: `Renewal Due (${daysLeft}d): ${record.memberName}`,
-                detail: `${record.memberName}'s ${record.planName} expires on ${record.expiryDateIso}.`,
-                priority: daysLeft <= 3 ? 'important' : 'normal',
-                nowMs,
-              });
-            }
-          }
-        }
-      }
-    }
-
-    return {
-      changed,
-      transitionedToExpired,
-      transitionedToExpiringSoon,
-      remindersEmitted,
-    };
-  }
-
-  public runExpirySweep(referenceNowMs?: number): {
+  public async runExpirySweep(params: {
+    referenceNowMs?: number;
+    idToken?: string;
+    actorUid?: string;
+    isStaff?: boolean;
+  } = {}): Promise<{
     nowMs: number;
     nowIso: string;
     timezone: string;
@@ -828,359 +923,128 @@ class MembershipLifecycleEngine {
     expiringSoonTransitionCount: number;
     remindersEmitted: number;
     idempotentNoOp: boolean;
-  } {
-    if (this.sweepRunning) {
-      const nowMs = typeof referenceNowMs === 'number' ? referenceNowMs : Date.now();
+    persistedInFirestore: boolean;
+  }> {
+    const nowMs =
+      typeof params.referenceNowMs === 'number' && Number.isFinite(params.referenceNowMs)
+        ? params.referenceNowMs
+        : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const config = await fetchLifecycleConfig(params.idToken);
+
+    if (!params.idToken) {
       return {
         nowMs,
-        nowIso: new Date(nowMs).toISOString(),
-        timezone: this.config.timezone,
+        nowIso,
+        timezone: config.timezone,
         evaluatedCount: 0,
         expiredTransitionCount: 0,
         expiringSoonTransitionCount: 0,
         remindersEmitted: 0,
         idempotentNoOp: true,
+        persistedInFirestore: false,
       };
     }
 
-    this.sweepRunning = true;
-    try {
-      const nowMs =
-        typeof referenceNowMs === 'number' && Number.isFinite(referenceNowMs)
-          ? referenceNowMs
-          : Date.now();
-      let evaluatedCount = 0;
-      let expiredTransitionCount = 0;
-      let expiringSoonTransitionCount = 0;
-      let remindersEmitted = 0;
-      let anyChanged = false;
-
-      for (const record of this.memberships.values()) {
-        evaluatedCount += 1;
-        const outcome = this.evaluateSingleMembershipLocked(record, nowMs);
-        if (outcome.changed) anyChanged = true;
-        if (outcome.transitionedToExpired) expiredTransitionCount += 1;
-        if (outcome.transitionedToExpiringSoon) expiringSoonTransitionCount += 1;
-        remindersEmitted += outcome.remindersEmitted;
-      }
-
-      this.lastSweepAtMs = nowMs;
-      this.lastSweepAtIso = new Date(nowMs).toISOString();
-      if (anyChanged || expiredTransitionCount > 0 || remindersEmitted > 0) {
-        this.saveSnapshot();
-      }
-
-      return {
-        nowMs,
-        nowIso: this.lastSweepAtIso,
-        timezone: this.config.timezone,
-        evaluatedCount,
-        expiredTransitionCount,
-        expiringSoonTransitionCount,
-        remindersEmitted,
-        idempotentNoOp: !anyChanged && expiredTransitionCount === 0 && remindersEmitted === 0,
-      };
-    } finally {
-      this.sweepRunning = false;
-    }
-  }
-
-  public syncMemberships(
-    records: Array<{
-      uid: string;
-      memberName?: string;
-      memberEmail?: string;
-      planId?: string;
-      planName?: string;
-      durationLabel?: string;
-      priceDisplay?: string;
-      status?: MembershipLifecycleStatus;
-      startDateIso?: string;
-      expiryDateIso?: string;
-      expiryAtMs?: number;
-      expiredAtIso?: string;
-      expiredAtMs?: number;
-      suspendedAtIso?: string;
-      cancelledAtIso?: string;
-      suspensionReason?: string;
-      manualCorrectionReason?: string;
-      correctedBy?: string;
-      timezone?: string;
-      lastVerifiedOrderId?: string;
-      autoPayConsent?: boolean;
-      assignedTrainerId?: string;
-      updatedAtIso?: string;
-    }>
-  ): { syncedCount: number; sweepResult: ReturnType<MembershipLifecycleEngine['runExpirySweep']> } {
-    let syncedCount = 0;
-    const nowMs = Date.now();
-
-    for (const incoming of records) {
-      if (!incoming || !incoming.uid) continue;
-      const existing = this.memberships.get(incoming.uid);
-      const tz = incoming.timezone && isValidTimezone(incoming.timezone)
-        ? incoming.timezone
-        : existing?.timezone || this.config.timezone;
-
-      const incomingUpdatedMs = incoming.updatedAtIso ? Date.parse(incoming.updatedAtIso) || 0 : 0;
-
-      // Avoid clobbering newer authoritative server transitions with stale client snapshots
-      if (existing && existing.updatedAtMs > 0 && incomingUpdatedMs > 0 && incomingUpdatedMs < existing.updatedAtMs) {
-        continue;
-      }
-      // If server already marked expired/suspended/cancelled/verified-renewed and incoming lacks newer timestamp, prefer server status unless incoming explicitly provides newer updatedAt
-      if (
-        existing &&
-        incomingUpdatedMs === 0 &&
-        existing.updatedAtMs > 0 &&
-        (existing.status === 'expired' ||
-          existing.status === 'suspended' ||
-          existing.status === 'cancelled' ||
-          (existing.lastVerifiedOrderId && existing.lastVerifiedOrderId !== incoming.lastVerifiedOrderId))
-      ) {
-        continue;
-      }
-
-      const planId = incoming.planId || existing?.planId || 'none';
-      const catalogPlan = MEMBERSHIP_PLAN_CATALOG[planId];
-      const expiryDateIso = incoming.expiryDateIso || existing?.expiryDateIso;
-      const expiryAtMs =
-        typeof incoming.expiryAtMs === 'number' && incoming.expiryAtMs > 0
-          ? incoming.expiryAtMs
-          : expiryDateIso && isValidIsoDate(expiryDateIso)
-          ? parseIsoDateToEndOfDayMs(expiryDateIso, tz)
-          : existing?.expiryAtMs;
-
-      const merged: EngineMembershipRecord = {
-        uid: incoming.uid,
-        memberName: incoming.memberName || existing?.memberName || 'Gym Member',
-        memberEmail: incoming.memberEmail ?? existing?.memberEmail,
-        planId,
-        planName: incoming.planName || catalogPlan?.tierName || existing?.planName || 'No Active Plan',
-        durationLabel: incoming.durationLabel || catalogPlan?.durationLabel || existing?.durationLabel || '—',
-        priceDisplay: incoming.priceDisplay || catalogPlan?.priceDisplay || existing?.priceDisplay || '—',
-        status: incoming.status || existing?.status || 'inactive',
-        startDateIso: incoming.startDateIso ?? existing?.startDateIso,
-        expiryDateIso,
-        expiryAtMs,
-        expiredAtIso: incoming.expiredAtIso ?? existing?.expiredAtIso,
-        expiredAtMs: incoming.expiredAtMs ?? existing?.expiredAtMs,
-        suspendedAtIso: incoming.suspendedAtIso ?? existing?.suspendedAtIso,
-        cancelledAtIso: incoming.cancelledAtIso ?? existing?.cancelledAtIso,
-        suspensionReason: incoming.suspensionReason ?? existing?.suspensionReason,
-        manualCorrectionReason: incoming.manualCorrectionReason ?? existing?.manualCorrectionReason,
-        correctedBy: incoming.correctedBy ?? existing?.correctedBy,
-        timezone: tz,
-        lastVerifiedOrderId: incoming.lastVerifiedOrderId ?? existing?.lastVerifiedOrderId,
-        autoPayConsent: incoming.autoPayConsent ?? existing?.autoPayConsent,
-        assignedTrainerId: incoming.assignedTrainerId ?? existing?.assignedTrainerId,
-        createdAtIso: existing?.createdAtIso || new Date(nowMs).toISOString(),
-        updatedAtIso: incoming.updatedAtIso || new Date(nowMs).toISOString(),
-        updatedAtMs: Math.max(nowMs, incomingUpdatedMs || 0),
-      };
-
-      this.memberships.set(incoming.uid, merged);
-      syncedCount += 1;
+    let rawMemDocs: FirestoreDocResult<Record<string, any>>[] = [];
+    if (params.isStaff) {
+      rawMemDocs = await fsListCollection<Record<string, any>>('memberships', params.idToken, {
+        pageSize: 300,
+        maxPages: 4,
+      }).catch(() => []);
+    } else if (params.actorUid && isValidFirestoreDocId(params.actorUid)) {
+      const one = await fsGetDoc<Record<string, any>>('memberships', params.actorUid, params.idToken).catch(
+        () => null
+      );
+      if (one) rawMemDocs = [one];
     }
 
-    const sweepResult = this.runExpirySweep(nowMs);
-    this.saveSnapshot();
-    return { syncedCount, sweepResult };
-  }
+    let evaluatedCount = 0;
+    let expiredTransitionCount = 0;
+    let expiringSoonTransitionCount = 0;
+    const writes: FirestoreCommitWrite[] = [];
+    const historyToEmit: MembershipHistoryRecord[] = [];
+    const notificationsToEmit: PendingNotificationDraft[] = [];
 
-  public previewRenewalWindow(params: {
-    uid: string;
-    planId: string;
-    durationLabel?: string;
-    currentStatus?: MembershipLifecycleStatus;
-    currentStartDateIso?: string;
-    currentExpiryDateIso?: string;
-    nowMs?: number;
-  }): {
-    startDateIso: string;
-    expiryDateIso: string;
-    expiryAtMs: number;
-    durationDays: number;
-    preservedRemainingDays: boolean;
-    timezone: string;
-  } {
-    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
-    const tz = this.config.timezone;
-    const todayIso = formatIsoDateInTimezone(nowMs, tz);
-    const durationDays = inferPlanDurationDays(params.planId, params.durationLabel);
-
-    const existing = this.memberships.get(params.uid);
-    if (existing) {
-      this.evaluateSingleMembershipLocked(existing, nowMs);
+    for (const doc of rawMemDocs) {
+      const record = mapFirestoreMembership(doc, config.timezone);
+      evaluatedCount += 1;
+      const evalOutcome = evaluateSingleMembershipPure(record, config, nowMs);
+      if (evalOutcome.updatePayload && params.isStaff) {
+        writes.push(
+          buildUpdateWrite(
+            'memberships',
+            record.uid,
+            evalOutcome.updatePayload,
+            doc.updateTime ? { updateTime: doc.updateTime } : undefined
+          )
+        );
+      }
+      if (evalOutcome.transitionedToExpired) expiredTransitionCount += 1;
+      if (evalOutcome.transitionedToExpiringSoon) expiringSoonTransitionCount += 1;
+      if (evalOutcome.historyEntry && params.isStaff) {
+        historyToEmit.push(evalOutcome.historyEntry);
+      }
+      if (params.isStaff && evalOutcome.notifications.length > 0) {
+        notificationsToEmit.push(...evalOutcome.notifications);
+      }
     }
 
-    const refStatus = existing?.status || params.currentStatus;
-    const refExpiryIso = existing?.expiryDateIso || params.currentExpiryDateIso;
-    const refStartIso = existing?.startDateIso || params.currentStartDateIso;
-    const refExpiryMs =
-      existing?.expiryAtMs ||
-      (refExpiryIso && isValidIsoDate(refExpiryIso) ? parseIsoDateToEndOfDayMs(refExpiryIso, tz) : 0);
-
-    const hasUnexpiredActivePass =
-      (refStatus === 'active' || refStatus === 'expiring_soon') &&
-      Boolean(refExpiryIso && isValidIsoDate(refExpiryIso)) &&
-      refExpiryMs > nowMs;
-
-    if (hasUnexpiredActivePass && refExpiryIso) {
-      const extendedExpiryIso = addDaysToIsoDate(refExpiryIso, durationDays);
-      return {
-        startDateIso: refStartIso && isValidIsoDate(refStartIso) ? refStartIso : todayIso,
-        expiryDateIso: extendedExpiryIso,
-        expiryAtMs: parseIsoDateToEndOfDayMs(extendedExpiryIso, tz),
-        durationDays,
-        preservedRemainingDays: true,
-        timezone: tz,
-      };
+    let remindersEmitted = 0;
+    if (params.isStaff && (historyToEmit.length > 0 || notificationsToEmit.length > 0)) {
+      const uniqueRes = await appendUniqueHistoryAndNotifications({
+        idToken: params.idToken,
+        writes,
+        historyEntries: historyToEmit,
+        notifications: notificationsToEmit,
+      });
+      remindersEmitted = uniqueRes.emittedNotifications;
     }
 
-    const freshExpiryIso = addDaysToIsoDate(todayIso, durationDays);
+    let persistedInFirestore = false;
+    if (writes.length > 0 && params.isStaff) {
+      try {
+        // Batch commits in chunks of 400 to respect Firestore commit limits
+        for (let i = 0; i < writes.length; i += 400) {
+          await fsCommit(writes.slice(i, i + 400), params.idToken);
+        }
+        persistedInFirestore = true;
+      } catch (err) {
+        console.warn('[Expiry Sweep Firestore Write Warning]', err);
+      }
+    }
+
     return {
-      startDateIso: todayIso,
-      expiryDateIso: freshExpiryIso,
-      expiryAtMs: parseIsoDateToEndOfDayMs(freshExpiryIso, tz),
-      durationDays,
-      preservedRemainingDays: false,
-      timezone: tz,
+      nowMs,
+      nowIso,
+      timezone: config.timezone,
+      evaluatedCount,
+      expiredTransitionCount,
+      expiringSoonTransitionCount,
+      remindersEmitted,
+      idempotentNoOp:
+        writes.length === 0 && expiredTransitionCount === 0 && remindersEmitted === 0,
+      persistedInFirestore,
     };
   }
 
-  public applyVerifiedPaymentRenewal(params: {
-    uid: string;
-    memberName: string;
-    planId: string;
-    planName?: string;
-    durationLabel?: string;
-    priceDisplay?: string;
-    orderId: string;
-    paymentId?: string;
-    autoPayConsent?: boolean;
-    currentStatus?: MembershipLifecycleStatus;
-    currentStartDateIso?: string;
-    currentExpiryDateIso?: string;
-    nowMs?: number;
-  }): {
-    record: EngineMembershipRecord;
-    preservedRemainingDays: boolean;
-    startDateIso: string;
-    expiryDateIso: string;
-    expiryAtMs: number;
-    timezone: string;
-  } {
-    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-    const existing = this.memberships.get(params.uid);
-    const prevStatus = existing?.status || params.currentStatus;
-    const prevExpiryIso = existing?.expiryDateIso || params.currentExpiryDateIso;
-
-    // Idempotent check if same verified order already applied
-    if (existing && existing.lastVerifiedOrderId === params.orderId && existing.expiryDateIso) {
-      return {
-        record: existing,
-        preservedRemainingDays: false,
-        startDateIso: existing.startDateIso || formatIsoDateInTimezone(nowMs, this.config.timezone),
-        expiryDateIso: existing.expiryDateIso,
-        expiryAtMs: existing.expiryAtMs || parseIsoDateToEndOfDayMs(existing.expiryDateIso, this.config.timezone),
-        timezone: existing.timezone || this.config.timezone,
-      };
-    }
-
-    const window = this.previewRenewalWindow({
-      uid: params.uid,
-      planId: params.planId,
-      durationLabel: params.durationLabel,
-      currentStatus: params.currentStatus,
-      currentStartDateIso: params.currentStartDateIso,
-      currentExpiryDateIso: params.currentExpiryDateIso,
-      nowMs,
+  public async syncMemberships(params: {
+    idToken?: string;
+    uid?: string;
+    isStaff?: boolean;
+  }): Promise<{ syncedCount: number; sweepResult: Awaited<ReturnType<MembershipLifecycleEngine['runExpirySweep']>> }> {
+    const sweepResult = await this.runExpirySweep({
+      idToken: params.idToken,
+      actorUid: params.uid,
+      isStaff: params.isStaff,
     });
-
-    const catalog = MEMBERSHIP_PLAN_CATALOG[params.planId];
-    const planName = params.planName || catalog?.tierName || existing?.planName || 'Membership Plan';
-    const durationLabel = params.durationLabel || catalog?.durationLabel || existing?.durationLabel || `${window.durationDays} Days`;
-    const priceDisplay = params.priceDisplay || catalog?.priceDisplay || existing?.priceDisplay || '—';
-
-    const daysLeft = daysRemainingUntilExpiry(window.expiryDateIso, nowMs, window.timezone);
-    const nextStatus: MembershipLifecycleStatus =
-      daysLeft <= this.config.expiringSoonDays ? 'expiring_soon' : 'active';
-
-    const updated: EngineMembershipRecord = {
-      uid: params.uid,
-      memberName: params.memberName || existing?.memberName || 'Gym Member',
-      memberEmail: existing?.memberEmail,
-      planId: params.planId,
-      planName,
-      durationLabel,
-      priceDisplay,
-      status: nextStatus,
-      startDateIso: window.startDateIso,
-      expiryDateIso: window.expiryDateIso,
-      expiryAtMs: window.expiryAtMs,
-      expiredAtIso: undefined,
-      expiredAtMs: undefined,
-      suspendedAtIso: undefined,
-      cancelledAtIso: undefined,
-      suspensionReason: undefined,
-      timezone: window.timezone,
-      lastVerifiedOrderId: params.orderId,
-      autoPayConsent: params.autoPayConsent ?? existing?.autoPayConsent,
-      assignedTrainerId: existing?.assignedTrainerId,
-      createdAtIso: existing?.createdAtIso || nowIso,
-      updatedAtIso: nowIso,
-      updatedAtMs: nowMs,
-    };
-
-    this.memberships.set(params.uid, updated);
-
-    const isRenewal = Boolean(existing && prevStatus && prevStatus !== 'inactive' && prevStatus !== 'pending_verification');
-    this.recordHistory({
-      uid: params.uid,
-      memberName: updated.memberName,
-      event: isRenewal ? 'renewed' : 'activated',
-      planId: params.planId,
-      planName,
-      previousStatus: prevStatus,
-      nextStatus,
-      previousExpiryIso: prevExpiryIso,
-      nextExpiryIso: window.expiryDateIso,
-      orderId: params.orderId,
-      paymentId: params.paymentId,
-      reason: window.preservedRemainingDays
-        ? `Renewed before expiry — remaining active days preserved (${prevExpiryIso} → ${window.expiryDateIso})`
-        : `Activated via verified payment (${window.startDateIso} → ${window.expiryDateIso})`,
-      timestampMs: nowMs,
-      timestampIso: nowIso,
-    });
-
-    this.emitNotification({
-      dedupeKey: `ren_${params.uid}_${params.orderId}`,
-      uid: params.uid,
-      audience: 'member',
-      type: 'membership_renewed',
-      title: isRenewal ? 'Membership Renewed' : 'Membership Activated',
-      detail: window.preservedRemainingDays
-        ? `${planName} renewed successfully! Your remaining active days were preserved and validity now runs until ${window.expiryDateIso}.`
-        : `${planName} is now active from ${window.startDateIso} through ${window.expiryDateIso}. Attendance & class bookings are enabled.`,
-      priority: 'important',
-      nowMs,
-    });
-
-    this.saveSnapshot();
     return {
-      record: updated,
-      preservedRemainingDays: window.preservedRemainingDays,
-      startDateIso: window.startDateIso,
-      expiryDateIso: window.expiryDateIso,
-      expiryAtMs: window.expiryAtMs,
-      timezone: window.timezone,
+      syncedCount: sweepResult.evaluatedCount,
+      sweepResult,
     };
   }
 
-  public recordFailedRenewalPayment(params: {
+  public async recordFailedRenewalPayment(params: {
     uid: string;
     memberName?: string;
     planId: string;
@@ -1188,54 +1052,91 @@ class MembershipLifecycleEngine {
     paymentId?: string;
     reason?: string;
     nowMs?: number;
-  }): { preservedRecord: EngineMembershipRecord | null } {
+    idToken?: string;
+  }): Promise<{ preservedRecord: EngineMembershipRecord | null; persistedInFirestore: boolean }> {
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const existing = this.memberships.get(params.uid) || null;
-    if (existing) {
-      this.evaluateSingleMembershipLocked(existing, nowMs);
+    const config = await fetchLifecycleConfig(params.idToken);
+
+    if (!params.idToken) {
+      return { preservedRecord: null, persistedInFirestore: false };
     }
 
-    const catalog = MEMBERSHIP_PLAN_CATALOG[params.planId];
+    const uid = assertValidDocId(params.uid, 'member uid');
+    const existingDoc = await fsGetDoc<Record<string, any>>('memberships', uid, params.idToken).catch(
+      () => null
+    );
+    const existing = existingDoc ? mapFirestoreMembership(existingDoc, config.timezone) : null;
+    if (existing) {
+      evaluateSingleMembershipPure(existing, config, nowMs);
+    }
+
+    const catalog = await resolveCanonicalPlan(params.planId, params.idToken);
     const planName = catalog?.tierName || existing?.planName || 'Membership Plan';
     const currentStatus: MembershipLifecycleStatus = existing?.status || 'inactive';
 
-    this.recordHistory({
-      uid: params.uid,
-      memberName: params.memberName || existing?.memberName || 'Gym Member',
-      event: 'payment_failed',
-      planId: params.planId,
-      planName,
-      previousStatus: currentStatus,
-      nextStatus: currentStatus,
-      previousExpiryIso: existing?.expiryDateIso,
-      nextExpiryIso: existing?.expiryDateIso,
-      orderId: params.orderId,
-      paymentId: params.paymentId,
-      reason: params.reason || 'Renewal payment failed — existing membership status preserved without changes',
-      timestampMs: nowMs,
-      timestampIso: nowIso,
+    const histId = `mhist_fail_${shortHash(`${uid}_${params.orderId}`)}`;
+    const dedupeKey = `fail_${uid}_${params.orderId}`;
+    const notifId = `mnotif_${shortHash(dedupeKey)}`;
+
+    const writes: FirestoreCommitWrite[] = [];
+    const { emittedNotifications: _ } = await appendUniqueHistoryAndNotifications({
+      idToken: params.idToken,
+      writes,
+      historyEntries: [
+        {
+          historyId: histId,
+          uid,
+          memberName: sanitizeShortText(params.memberName, 80) || existing?.memberName || 'Gym Member',
+          event: 'payment_failed',
+          planId: sanitizeShortText(params.planId, 64) || 'plan-monthly',
+          planName: sanitizeShortText(planName, 120),
+          previousStatus: currentStatus,
+          nextStatus: currentStatus,
+          previousExpiryIso: existing?.expiryDateIso,
+          nextExpiryIso: existing?.expiryDateIso,
+          orderId: sanitizeShortText(params.orderId, 128),
+          paymentId: params.paymentId ? sanitizeShortText(params.paymentId, 128) : undefined,
+          reason:
+            sanitizeShortText(params.reason, 240) ||
+            'Renewal payment failed — existing membership status preserved without changes',
+          timestampMs: nowMs,
+          timestampIso: nowIso,
+        },
+      ],
+      notifications: [
+        {
+          notificationId: notifId,
+          dedupeKey,
+          uid,
+          audience: 'member',
+          type: 'renewal_payment_failed',
+          title: 'Renewal Payment Failed',
+          detail:
+            existing && (existing.status === 'active' || existing.status === 'expiring_soon')
+              ? `Your renewal payment for ${planName} did not go through (${params.reason || 'payment declined'}). Your existing pass remains active until ${existing.expiryDateIso}.`
+              : `Your payment for ${planName} did not complete (${params.reason || 'payment declined'}). Membership was not activated.`,
+          priority: 'urgent',
+          createdAtMs: nowMs,
+          createdAtIso: nowIso,
+        },
+      ],
     });
 
-    this.emitNotification({
-      dedupeKey: `fail_${params.uid}_${params.orderId}`,
-      uid: params.uid,
-      audience: 'member',
-      type: 'renewal_payment_failed',
-      title: 'Renewal Payment Failed',
-      detail:
-        existing && (existing.status === 'active' || existing.status === 'expiring_soon')
-          ? `Your renewal payment for ${planName} did not go through (${params.reason || 'payment declined'}). Your existing pass remains active until ${existing.expiryDateIso}.`
-          : `Your payment for ${planName} did not complete (${params.reason || 'payment declined'}). Membership was not activated.`,
-      priority: 'urgent',
-      nowMs,
-    });
+    let persistedInFirestore = false;
+    if (writes.length > 0) {
+      try {
+        await fsCommit(writes, params.idToken);
+        persistedInFirestore = true;
+      } catch (err) {
+        console.warn('[Record Failed Payment Lifecycle Warning]', err);
+      }
+    }
 
-    this.saveSnapshot();
-    return { preservedRecord: existing };
+    return { preservedRecord: existing, persistedInFirestore };
   }
 
-  public adjustMembershipByStaff(params: {
+  public async adjustMembershipByStaff(params: {
     uid: string;
     memberName?: string;
     action: 'suspend' | 'cancel' | 'reinstate' | 'extend' | 'manual_correct' | 'activate';
@@ -1251,49 +1152,35 @@ class MembershipLifecycleEngine {
     startDateIso?: string;
     expiryDateIso?: string;
     extendDays?: number;
+    branchId?: string;
     nowMs?: number;
-  }): { statusCode: number; body: Record<string, any> } {
+    idToken?: string;
+  }): Promise<{ statusCode: number; body: Record<string, any> }> {
     const normalizedRole = String(params.staffRole || '').toLowerCase();
-    if (!['owner', 'admin', 'manager'].includes(normalizedRole)) {
+    if (!['owner', 'admin', 'manager', 'receptionist'].includes(normalizedRole)) {
       return {
         statusCode: 403,
         body: {
           success: false,
           errorCode: 'UNAUTHORIZED_ROLE',
-          error: 'Only authorized Owners or Managers can modify membership lifecycle states or expiry dates.',
+          error: 'Only authorized Club Staff can modify membership lifecycle states.',
         },
       };
     }
 
-    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-    const tz = this.config.timezone;
-    const todayIso = formatIsoDateInTimezone(nowMs, tz);
-
-    let record = this.memberships.get(params.uid);
-    if (!record) {
-      const plan = MEMBERSHIP_PLAN_CATALOG[params.planId || 'plan-monthly'] || MEMBERSHIP_PLAN_CATALOG['plan-monthly'];
-      record = {
-        uid: params.uid,
-        memberName: params.memberName || 'Gym Member',
-        planId: plan.planId,
-        planName: params.planName || plan.tierName,
-        durationLabel: plan.durationLabel,
-        priceDisplay: plan.priceDisplay,
-        status: 'inactive',
-        timezone: tz,
-        createdAtIso: nowIso,
-        updatedAtIso: nowIso,
-        updatedAtMs: nowMs,
+    if ((params.action === 'suspend' || params.action === 'cancel' || params.action === 'manual_correct') &&
+        !['owner', 'admin', 'manager'].includes(normalizedRole)) {
+      return {
+        statusCode: 403,
+        body: {
+          success: false,
+          errorCode: 'UNAUTHORIZED_ROLE',
+          error: 'Only authorized Owners or Managers can suspend, cancel, or manually correct memberships.',
+        },
       };
-      this.memberships.set(params.uid, record);
     }
 
-    this.evaluateSingleMembershipLocked(record, nowMs);
-    const prevStatus = record.status;
-    const prevExpiryIso = record.expiryDateIso;
-    const reasonText = (params.reason || '').trim();
-
+    const reasonText = sanitizeShortText(params.reason, 240);
     if ((params.action === 'suspend' || params.action === 'cancel' || params.action === 'manual_correct') && !reasonText) {
       return {
         statusCode: 400,
@@ -1304,6 +1191,67 @@ class MembershipLifecycleEngine {
         },
       };
     }
+
+    if (!params.idToken) {
+      return {
+        statusCode: 401,
+        body: {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Authenticated Firebase session is required to modify memberships.',
+        },
+      };
+    }
+
+    const uid = assertValidDocId(params.uid, 'member uid');
+    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const config = await fetchLifecycleConfig(params.idToken);
+    const tz = config.timezone;
+    const todayIso = formatIsoDateInTimezone(nowMs, tz);
+
+    const [existingDoc, userDoc] = await Promise.all([
+      fsGetDoc<Record<string, any>>('memberships', uid, params.idToken),
+      fsGetDoc<Record<string, any>>('users', uid, params.idToken).catch(() => null),
+    ]);
+
+    const defaultPlan = await resolveCanonicalPlan(params.planId || 'plan-monthly', params.idToken);
+    const resolvedMemberName =
+      sanitizeShortText(params.memberName, 80) ||
+      sanitizeShortText(userDoc?.data?.displayName, 80) ||
+      'Gym Member';
+
+    let record: EngineMembershipRecord = existingDoc
+      ? mapFirestoreMembership(
+          existingDoc,
+          tz,
+          new Map([[uid, { displayName: resolvedMemberName, email: userDoc?.data?.email }]])
+        )
+      : {
+          uid,
+          memberName: resolvedMemberName,
+          planId: defaultPlan?.planId || 'plan-monthly',
+          planName: sanitizeShortText(params.planName, 120) || defaultPlan?.tierName || 'Membership Plan',
+          durationLabel: sanitizeShortText(params.durationLabel, 64) || defaultPlan?.durationLabel || '30 Days',
+          priceDisplay: sanitizeShortText(params.priceDisplay, 64) || defaultPlan?.priceDisplay || '₹2,000',
+          status: 'inactive',
+          timezone: tz,
+          createdAtIso: nowIso,
+          updatedAtIso: nowIso,
+          updatedAtMs: nowMs,
+        };
+
+    evaluateSingleMembershipPure(record, config, nowMs);
+    const prevStatus = record.status;
+    const prevExpiryIso = record.expiryDateIso;
+
+    let histEvent: MembershipHistoryRecord['event'] = 'manual_correction';
+    let histReason = reasonText || `Updated by ${params.staffName}`;
+    let notifType: MembershipNotificationRecord['type'] = 'membership_corrected';
+    let notifTitle = 'Membership Updated';
+    let notifDetail = '';
+    let notifPriority: MembershipNotificationRecord['priority'] = 'important';
+    const fieldsToDelete: string[] = [];
 
     if (params.action === 'suspend') {
       if (record.status === 'cancelled') {
@@ -1319,91 +1267,51 @@ class MembershipLifecycleEngine {
       record.status = 'suspended';
       record.suspendedAtIso = nowIso;
       record.suspensionReason = reasonText;
-      record.correctedBy = `${params.staffName} (${normalizedRole})`;
+      record.correctedBy = params.staffUid;
+      record.manualCorrectionReason = reasonText;
       record.updatedAtIso = nowIso;
       record.updatedAtMs = nowMs;
 
-      const hist = this.recordHistory({
-        uid: record.uid,
-        memberName: record.memberName,
-        event: 'suspended',
-        planId: record.planId,
-        planName: record.planName,
-        previousStatus: prevStatus,
-        nextStatus: 'suspended',
-        previousExpiryIso: prevExpiryIso,
-        nextExpiryIso: record.expiryDateIso,
-        performedByUid: params.staffUid,
-        performedByName: params.staffName,
-        performedByRole: normalizedRole,
-        reason: reasonText,
-        timestampMs: nowMs,
-        timestampIso: nowIso,
-      });
-
-      this.emitNotification({
-        dedupeKey: `adj_${record.uid}_${hist.historyId}`,
-        uid: record.uid,
-        audience: 'member',
-        type: 'membership_suspended',
-        title: 'Membership Suspended',
-        detail: `Your ${record.planName} has been temporarily suspended by ${params.staffName}. Reason: ${reasonText}. Check-in and class access are paused.`,
-        priority: 'urgent',
-        nowMs,
-      });
+      histEvent = 'suspended';
+      histReason = reasonText;
+      notifType = 'membership_suspended';
+      notifTitle = 'Membership Suspended';
+      notifDetail = `Your ${record.planName} has been temporarily suspended by ${params.staffName}. Reason: ${reasonText}. Check-in and class access are paused.`;
+      notifPriority = 'urgent';
     } else if (params.action === 'cancel') {
       record.status = 'cancelled';
       record.cancelledAtIso = nowIso;
       record.suspensionReason = reasonText;
-      record.correctedBy = `${params.staffName} (${normalizedRole})`;
+      record.correctedBy = params.staffUid;
+      record.manualCorrectionReason = reasonText;
       record.updatedAtIso = nowIso;
       record.updatedAtMs = nowMs;
 
-      const hist = this.recordHistory({
-        uid: record.uid,
-        memberName: record.memberName,
-        event: 'cancelled',
-        planId: record.planId,
-        planName: record.planName,
-        previousStatus: prevStatus,
-        nextStatus: 'cancelled',
-        previousExpiryIso: prevExpiryIso,
-        nextExpiryIso: record.expiryDateIso,
-        performedByUid: params.staffUid,
-        performedByName: params.staffName,
-        performedByRole: normalizedRole,
-        reason: reasonText,
-        timestampMs: nowMs,
-        timestampIso: nowIso,
-      });
-
-      this.emitNotification({
-        dedupeKey: `adj_${record.uid}_${hist.historyId}`,
-        uid: record.uid,
-        audience: 'member',
-        type: 'membership_cancelled',
-        title: 'Membership Cancelled',
-        detail: `Your ${record.planName} has been cancelled (${reasonText}). You can still view billing history or purchase a new pass anytime.`,
-        priority: 'urgent',
-        nowMs,
-      });
+      histEvent = 'cancelled';
+      histReason = reasonText;
+      notifType = 'membership_cancelled';
+      notifTitle = 'Membership Cancelled';
+      notifDetail = `Your ${record.planName} has been cancelled (${reasonText}). You can still view billing history or purchase a new pass anytime.`;
+      notifPriority = 'urgent';
     } else if (params.action === 'reinstate' || params.action === 'activate') {
       if (params.planId) {
-        const cat = MEMBERSHIP_PLAN_CATALOG[params.planId];
-        record.planId = params.planId;
-        record.planName = params.planName || cat?.tierName || record.planName;
-        record.durationLabel = params.durationLabel || cat?.durationLabel || record.durationLabel;
-        record.priceDisplay = params.priceDisplay || cat?.priceDisplay || record.priceDisplay;
+        const cat = await resolveCanonicalPlan(params.planId, params.idToken);
+        record.planId = sanitizeShortText(params.planId, 64);
+        record.planName = sanitizeShortText(params.planName, 120) || cat?.tierName || record.planName;
+        record.durationLabel = sanitizeShortText(params.durationLabel, 64) || cat?.durationLabel || record.durationLabel;
+        record.priceDisplay = sanitizeShortText(params.priceDisplay, 64) || cat?.priceDisplay || record.priceDisplay;
       }
 
-      let nextExpiryIso = params.expiryDateIso && isValidIsoDate(params.expiryDateIso)
-        ? params.expiryDateIso
-        : record.expiryDateIso;
+      let nextExpiryIso =
+        params.expiryDateIso && isValidIsoDate(params.expiryDateIso)
+          ? params.expiryDateIso
+          : record.expiryDateIso;
 
       if (!nextExpiryIso || parseIsoDateToEndOfDayMs(nextExpiryIso, tz) <= nowMs) {
-        const days = typeof params.extendDays === 'number' && params.extendDays > 0
-          ? Math.floor(params.extendDays)
-          : inferPlanDurationDays(record.planId, record.durationLabel, params.durationDays);
+        const days =
+          typeof params.extendDays === 'number' && params.extendDays > 0
+            ? Math.floor(params.extendDays)
+            : inferPlanDurationDays(record.planId, record.durationLabel, params.durationDays);
         nextExpiryIso = addDaysToIsoDate(todayIso, days);
       }
 
@@ -1419,48 +1327,26 @@ class MembershipLifecycleEngine {
       record.cancelledAtIso = undefined;
       record.suspensionReason = undefined;
       record.manualCorrectionReason = reasonText || 'Reinstated by management';
-      record.correctedBy = `${params.staffName} (${normalizedRole})`;
+      record.correctedBy = params.staffUid;
       record.updatedAtIso = nowIso;
       record.updatedAtMs = nowMs;
+      fieldsToDelete.push('expiredAtIso', 'expiredAtMs', 'suspendedAtIso', 'cancelledAtIso', 'suspensionReason');
 
       const daysLeft = daysRemainingUntilExpiry(nextExpiryIso, nowMs, tz);
-      record.status = daysLeft <= this.config.expiringSoonDays ? 'expiring_soon' : 'active';
+      record.status = daysLeft <= config.expiringSoonDays ? 'expiring_soon' : 'active';
 
-      const hist = this.recordHistory({
-        uid: record.uid,
-        memberName: record.memberName,
-        event: params.action === 'reinstate' ? 'reinstated' : 'activated',
-        planId: record.planId,
-        planName: record.planName,
-        previousStatus: prevStatus,
-        nextStatus: record.status,
-        previousExpiryIso: prevExpiryIso,
-        nextExpiryIso,
-        performedByUid: params.staffUid,
-        performedByName: params.staffName,
-        performedByRole: normalizedRole,
-        reason: reasonText || `Reinstated by ${params.staffName}`,
-        timestampMs: nowMs,
-        timestampIso: nowIso,
-      });
-
-      this.emitNotification({
-        dedupeKey: `adj_${record.uid}_${hist.historyId}`,
-        uid: record.uid,
-        audience: 'member',
-        type: 'membership_reinstated',
-        title: 'Membership Reinstated',
-        detail: `Your ${record.planName} has been reinstated by ${params.staffName} and is valid until ${nextExpiryIso}.`,
-        priority: 'important',
-        nowMs,
-      });
+      histEvent = params.action === 'reinstate' ? 'reinstated' : 'activated';
+      histReason = reasonText || `Reinstated by ${params.staffName}`;
+      notifType = 'membership_reinstated';
+      notifTitle = 'Membership Reinstated';
+      notifDetail = `Your ${record.planName} has been reinstated by ${params.staffName} and is valid until ${nextExpiryIso}.`;
     } else if (params.action === 'extend' || params.action === 'manual_correct') {
       if (params.planId) {
-        const cat = MEMBERSHIP_PLAN_CATALOG[params.planId];
-        record.planId = params.planId;
-        record.planName = params.planName || cat?.tierName || record.planName;
-        record.durationLabel = params.durationLabel || cat?.durationLabel || record.durationLabel;
-        record.priceDisplay = params.priceDisplay || cat?.priceDisplay || record.priceDisplay;
+        const cat = await resolveCanonicalPlan(params.planId, params.idToken);
+        record.planId = sanitizeShortText(params.planId, 64);
+        record.planName = sanitizeShortText(params.planName, 120) || cat?.tierName || record.planName;
+        record.durationLabel = sanitizeShortText(params.durationLabel, 64) || cat?.durationLabel || record.durationLabel;
+        record.priceDisplay = sanitizeShortText(params.priceDisplay, 64) || cat?.priceDisplay || record.priceDisplay;
       }
 
       let nextExpiryIso: string;
@@ -1502,7 +1388,7 @@ class MembershipLifecycleEngine {
       record.expiryDateIso = nextExpiryIso;
       record.expiryAtMs = parseIsoDateToEndOfDayMs(nextExpiryIso, tz);
       record.manualCorrectionReason = reasonText || `Extended by ${params.staffName}`;
-      record.correctedBy = `${params.staffName} (${normalizedRole})`;
+      record.correctedBy = params.staffUid;
       record.updatedAtIso = nowIso;
       record.updatedAtMs = nowMs;
 
@@ -1516,96 +1402,136 @@ class MembershipLifecycleEngine {
         record.suspendedAtIso = undefined;
         record.cancelledAtIso = undefined;
         record.suspensionReason = undefined;
+        fieldsToDelete.push('expiredAtIso', 'expiredAtMs', 'suspendedAtIso', 'cancelledAtIso', 'suspensionReason');
         const daysLeft = daysRemainingUntilExpiry(nextExpiryIso, nowMs, tz);
-        record.status = daysLeft <= this.config.expiringSoonDays ? 'expiring_soon' : 'active';
+        record.status = daysLeft <= config.expiringSoonDays ? 'expiring_soon' : 'active';
       }
 
-      const hist = this.recordHistory({
-        uid: record.uid,
-        memberName: record.memberName,
-        event: params.action === 'extend' ? 'renewed' : 'manual_correction',
-        planId: record.planId,
-        planName: record.planName,
-        previousStatus: prevStatus,
-        nextStatus: record.status,
-        previousExpiryIso: prevExpiryIso,
-        nextExpiryIso,
-        performedByUid: params.staffUid,
-        performedByName: params.staffName,
-        performedByRole: normalizedRole,
-        reason: reasonText || `Validity updated to ${nextExpiryIso}`,
-        timestampMs: nowMs,
-        timestampIso: nowIso,
-      });
-
-      this.emitNotification({
-        dedupeKey: `adj_${record.uid}_${hist.historyId}`,
-        uid: record.uid,
-        audience: 'member',
-        type: 'membership_corrected',
-        title: 'Membership Validity Updated',
-        detail: `Your ${record.planName} validity has been updated by ${params.staffName} (${prevExpiryIso || 'unset'} → ${nextExpiryIso}).`,
-        priority: 'important',
-        nowMs,
-      });
+      histEvent = params.action === 'extend' ? 'renewed' : 'manual_correction';
+      histReason = reasonText || `Validity updated to ${nextExpiryIso}`;
+      notifType = 'membership_corrected';
+      notifTitle = 'Membership Validity Updated';
+      notifDetail = `Your ${record.planName} validity has been updated by ${params.staffName} (${prevExpiryIso || 'unset'} → ${nextExpiryIso}).`;
     }
 
-    this.saveSnapshot();
+    const memFirestoreFields = stripUndefinedFields({
+      uid: record.uid,
+      planId: record.planId,
+      planName: record.planName,
+      durationLabel: record.durationLabel,
+      priceDisplay: record.priceDisplay,
+      status: record.status,
+      startDateIso: record.startDateIso,
+      expiryDateIso: record.expiryDateIso,
+      expiryAtMs: record.expiryAtMs,
+      expiredAtIso: record.expiredAtIso,
+      expiredAtMs: record.expiredAtMs,
+      suspendedAtIso: record.suspendedAtIso,
+      cancelledAtIso: record.cancelledAtIso,
+      suspensionReason: record.suspensionReason,
+      manualCorrectionReason: record.manualCorrectionReason,
+      correctedBy: params.staffUid,
+      timezone: record.timezone || tz,
+      branchId: params.branchId ? sanitizeShortText(params.branchId, 128) : record.branchId,
+      updatedAt: SERVER_TIMESTAMP,
+    });
+
+    const histId = createId('mhist');
+    const dedupeKey = `adj_${record.uid}_${histId}`;
+    const notifId = `mnotif_${shortHash(dedupeKey)}`;
+
+    const writes: FirestoreCommitWrite[] = [
+      existingDoc
+        ? buildUpdateWrite(
+            'memberships',
+            uid,
+            memFirestoreFields,
+            existingDoc.updateTime ? { updateTime: existingDoc.updateTime } : undefined,
+            fieldsToDelete
+          )
+        : buildSetWrite(
+            'memberships',
+            uid,
+            {
+              ...memFirestoreFields,
+              autoPayConsent: false,
+              createdAt: SERVER_TIMESTAMP,
+            },
+            { exists: false }
+          ),
+      buildSetWrite(
+        'membershipHistory',
+        histId,
+        stripUndefinedFields({
+          historyId: histId,
+          uid: record.uid,
+          memberName: record.memberName,
+          event: histEvent,
+          planId: record.planId,
+          planName: record.planName,
+          previousStatus: prevStatus,
+          nextStatus: record.status,
+          previousExpiryIso: prevExpiryIso,
+          nextExpiryIso: record.expiryDateIso,
+          performedByUid: params.staffUid,
+          performedByName: sanitizeShortText(params.staffName, 80) || normalizedRole,
+          performedByRole: normalizedRole,
+          reason: histReason,
+          timestampMs: nowMs,
+          timestampIso: nowIso,
+          createdAt: SERVER_TIMESTAMP,
+        }),
+        { exists: false }
+      ),
+      buildSetWrite(
+        'membershipNotifications',
+        notifId,
+        {
+          notificationId: notifId,
+          dedupeKey,
+          uid: record.uid,
+          audience: 'member',
+          type: notifType,
+          title: notifTitle,
+          detail: notifDetail,
+          priority: notifPriority,
+          createdAtMs: nowMs,
+          createdAtIso: nowIso,
+          createdAt: SERVER_TIMESTAMP,
+        },
+        { exists: false }
+      ),
+    ];
+
+    await fsCommit(writes, params.idToken);
+
     return {
       statusCode: 200,
       body: {
         success: true,
+        persistedInFirestore: true,
         membership: record,
       },
     };
   }
 
-  public validateAccessOrCheckIn(params: {
+  public async validateAccessOrCheckIn(params: {
     uid: string;
     method?: string;
-    fallbackStatus?: MembershipLifecycleStatus;
-    fallbackExpiryDateIso?: string;
-    fallbackPlanId?: string;
-    fallbackMemberName?: string;
     nowMs?: number;
-  }): {
+    idToken?: string;
+  }): Promise<{
     allowed: boolean;
     status: MembershipLifecycleStatus;
     errorCode?: string;
     reason?: string;
     membership: EngineMembershipRecord | null;
     daysRemaining: number | null;
-  } {
+  }> {
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
-    let record = this.memberships.get(params.uid) || null;
+    const config = await fetchLifecycleConfig(params.idToken);
 
-    if (!record && params.fallbackStatus) {
-      const tz = this.config.timezone;
-      const expiryIso = params.fallbackExpiryDateIso;
-      const expiryMs =
-        expiryIso && isValidIsoDate(expiryIso) ? parseIsoDateToEndOfDayMs(expiryIso, tz) : undefined;
-      record = {
-        uid: params.uid,
-        memberName: params.fallbackMemberName || 'Member',
-        planId: params.fallbackPlanId || 'none',
-        planName:
-          MEMBERSHIP_PLAN_CATALOG[params.fallbackPlanId || '']?.tierName || 'Gym Membership',
-        durationLabel:
-          MEMBERSHIP_PLAN_CATALOG[params.fallbackPlanId || '']?.durationLabel || '—',
-        priceDisplay:
-          MEMBERSHIP_PLAN_CATALOG[params.fallbackPlanId || '']?.priceDisplay || '—',
-        status: params.fallbackStatus,
-        expiryDateIso: expiryIso,
-        expiryAtMs: expiryMs,
-        timezone: tz,
-        createdAtIso: new Date(nowMs).toISOString(),
-        updatedAtIso: new Date(nowMs).toISOString(),
-        updatedAtMs: nowMs,
-      };
-      this.memberships.set(params.uid, record);
-    }
-
-    if (!record) {
+    if (!params.idToken || !isValidFirestoreDocId(params.uid)) {
       return {
         allowed: false,
         status: 'inactive',
@@ -1616,12 +1542,34 @@ class MembershipLifecycleEngine {
       };
     }
 
-    const evalRes = this.evaluateSingleMembershipLocked(record, nowMs);
-    if (evalRes.changed) {
-      this.saveSnapshot();
+    const [memDoc, userDoc] = await Promise.all([
+      fsGetDoc<Record<string, any>>('memberships', params.uid, params.idToken).catch(() => null),
+      fsGetDoc<Record<string, any>>('users', params.uid, params.idToken).catch(() => null),
+    ]);
+
+    if (!memDoc) {
+      return {
+        allowed: false,
+        status: 'inactive',
+        errorCode: 'NO_MEMBERSHIP',
+        reason: 'No active membership pass found for this member.',
+        membership: null,
+        daysRemaining: null,
+      };
     }
 
-    const tz = record.timezone || this.config.timezone;
+    const userMap = new Map<string, { displayName?: string; email?: string }>();
+    if (userDoc?.data) {
+      userMap.set(params.uid, {
+        displayName: userDoc.data.displayName,
+        email: userDoc.data.email,
+      });
+    }
+
+    const record = mapFirestoreMembership(memDoc, config.timezone, userMap);
+    evaluateSingleMembershipPure(record, config, nowMs);
+
+    const tz = record.timezone || config.timezone;
     const daysRemaining =
       record.expiryDateIso && isValidIsoDate(record.expiryDateIso)
         ? daysRemainingUntilExpiry(record.expiryDateIso, nowMs, tz)
@@ -1661,7 +1609,7 @@ class MembershipLifecycleEngine {
       expiring_soon: { code: 'OK', msg: '' },
     };
 
-    const mapped = reasonMap[record.status];
+    const mapped = reasonMap[record.status] || reasonMap.inactive;
     return {
       allowed: false,
       status: record.status,
@@ -1672,59 +1620,92 @@ class MembershipLifecycleEngine {
     };
   }
 
-  public isMembershipActiveForUid(uid: string): boolean | null {
-    const existing = this.memberships.get(uid);
-    if (!existing) return null;
-    const res = this.validateAccessOrCheckIn({ uid });
+  public async isMembershipActiveForUid(uid: string, idToken?: string): Promise<boolean | null> {
+    if (!idToken || !isValidFirestoreDocId(uid)) return null;
+    const res = await this.validateAccessOrCheckIn({ uid, idToken });
+    if (!res.membership) return null;
     return res.allowed;
   }
 
-  public getMembership(uid: string): EngineMembershipRecord | null {
-    const existing = this.memberships.get(uid);
-    if (!existing) return null;
-    if (this.evaluateSingleMembershipLocked(existing, Date.now()).changed) {
-      this.saveSnapshot();
-    }
-    return existing;
+  public async getMembership(uid: string, idToken?: string): Promise<EngineMembershipRecord | null> {
+    if (!idToken || !isValidFirestoreDocId(uid)) return null;
+    const res = await this.validateAccessOrCheckIn({ uid, idToken });
+    return res.membership;
   }
 
-  public updateConfig(params: {
+  public async updateConfig(params: {
     timezone?: string;
     expiringSoonDays?: number;
     reminderIntervalsDays?: number[];
     sweepIntervalSeconds?: number;
     updatedBy?: string;
-  }): MembershipLifecycleConfig {
-    if (params.timezone && isValidTimezone(params.timezone)) {
-      this.config.timezone = params.timezone;
-    }
-    if (typeof params.expiringSoonDays === 'number' && Number.isFinite(params.expiringSoonDays)) {
-      this.config.expiringSoonDays = Math.min(60, Math.max(1, Math.floor(params.expiringSoonDays)));
-    }
-    if (Array.isArray(params.reminderIntervalsDays)) {
-      this.config.reminderIntervalsDays = Array.from(
-        new Set(
-          params.reminderIntervalsDays
-            .map((n) => Math.floor(Number(n)))
-            .filter((n) => Number.isFinite(n) && n >= 0 && n <= 60)
+    idToken?: string;
+    isStaff?: boolean;
+  }): Promise<MembershipLifecycleConfig & { persistedInFirestore?: boolean }> {
+    const current = await fetchLifecycleConfig(params.idToken);
+    const nextTimezone =
+      params.timezone && isValidTimezone(params.timezone) ? params.timezone : current.timezone;
+    const nextExpiringSoonDays =
+      typeof params.expiringSoonDays === 'number' && Number.isFinite(params.expiringSoonDays)
+        ? Math.min(30, Math.max(1, Math.floor(params.expiringSoonDays)))
+        : current.expiringSoonDays;
+    const nextIntervals = Array.isArray(params.reminderIntervalsDays)
+      ? Array.from(
+          new Set(
+            params.reminderIntervalsDays
+              .map((n) => Math.floor(Number(n)))
+              .filter((n) => Number.isFinite(n) && n >= 0 && n <= 60)
+          )
         )
-      ).sort((a, b) => b - a);
-    }
-    if (typeof params.sweepIntervalSeconds === 'number' && Number.isFinite(params.sweepIntervalSeconds)) {
-      this.config.sweepIntervalSeconds = Math.min(3600, Math.max(10, Math.floor(params.sweepIntervalSeconds)));
-      this.startScheduledSweeper();
-    }
-    this.config.updatedAtIso = new Date().toISOString();
-    if (params.updatedBy) {
-      this.config.updatedBy = params.updatedBy;
+          .sort((a, b) => b - a)
+          .slice(0, 10)
+      : current.reminderIntervalsDays;
+
+    const nowIso = new Date().toISOString();
+    const updatedBy = sanitizeShortText(params.updatedBy, 128) || 'system';
+    const nextConfig: MembershipLifecycleConfig = {
+      timezone: nextTimezone,
+      expiringSoonDays: nextExpiringSoonDays,
+      reminderIntervalsDays: nextIntervals,
+      sweepIntervalSeconds: 60,
+      updatedAtIso: nowIso,
+      updatedBy,
+    };
+
+    let persistedInFirestore = false;
+    if (params.idToken) {
+      await fsCommit(
+        [
+          buildSetWrite('gymSettings', 'membershipConfig', {
+            settingId: 'membershipConfig',
+            timezone: nextTimezone,
+            expiringSoonDays: nextExpiringSoonDays,
+            reminderIntervalsDays: nextIntervals,
+            updatedBy,
+            updatedAt: SERVER_TIMESTAMP,
+          }),
+        ],
+        params.idToken
+      );
+      persistedInFirestore = true;
+      await this.runExpirySweep({
+        idToken: params.idToken,
+        actorUid: updatedBy,
+        isStaff: params.isStaff,
+      }).catch(() => undefined);
     }
 
-    this.runExpirySweep(Date.now());
-    this.saveSnapshot();
-    return this.config;
+    return {
+      ...nextConfig,
+      persistedInFirestore,
+    };
   }
 
-  public getState(uid?: string): {
+  public async getState(params: {
+    uid?: string;
+    idToken?: string;
+    isStaff?: boolean;
+  } = {}): Promise<{
     serverNowMs: number;
     serverNowIso: string;
     config: MembershipLifecycleConfig;
@@ -1736,11 +1717,11 @@ class MembershipLifecycleEngine {
     history: MembershipHistoryRecord[];
     memberNotifications: MembershipNotificationRecord[];
     staffNotifications: MembershipNotificationRecord[];
-  } {
+  }> {
     const nowMs = Date.now();
-    this.runExpirySweep(nowMs);
+    const nowIso = new Date(nowMs).toISOString();
+    const config = await fetchLifecycleConfig(params.idToken);
 
-    const all = Array.from(this.memberships.values());
     const counts: Record<MembershipLifecycleStatus, number> = {
       inactive: 0,
       pending_verification: 0,
@@ -1750,159 +1731,197 @@ class MembershipLifecycleEngine {
       suspended: 0,
       cancelled: 0,
     };
-    for (const m of all) {
+
+    if (!params.idToken) {
+      return {
+        serverNowMs: nowMs,
+        serverNowIso: nowIso,
+        config,
+        lastSweepAtMs: nowMs,
+        lastSweepAtIso: nowIso,
+        counts,
+        memberships: [],
+        memberRecord: null,
+        history: [],
+        memberNotifications: [],
+        staffNotifications: [],
+      };
+    }
+
+    const uid = params.uid && isValidFirestoreDocId(params.uid) ? params.uid : undefined;
+    const userNameMap = new Map<string, { displayName?: string; email?: string }>();
+
+    if (params.isStaff) {
+      const userDocs = await fsListCollection<Record<string, any>>('users', params.idToken, {
+        pageSize: 300,
+        maxPages: 4,
+      }).catch(() => []);
+      for (const u of userDocs) {
+        userNameMap.set(u.id, {
+          displayName: u.data?.displayName,
+          email: u.data?.email,
+        });
+      }
+    } else if (uid) {
+      const u = await fsGetDoc<Record<string, any>>('users', uid, params.idToken).catch(() => null);
+      if (u) {
+        userNameMap.set(u.id, {
+          displayName: u.data?.displayName,
+          email: u.data?.email,
+        });
+      }
+    }
+
+    // Run evaluation / expiry transitions first if staff
+    if (params.isStaff) {
+      await this.runExpirySweep({
+        referenceNowMs: nowMs,
+        idToken: params.idToken,
+        actorUid: uid,
+        isStaff: true,
+      }).catch(() => undefined);
+    }
+
+    let memberships: EngineMembershipRecord[] = [];
+    if (params.isStaff) {
+      const memDocs = await fsListCollection<Record<string, any>>('memberships', params.idToken, {
+        pageSize: 300,
+        maxPages: 4,
+      }).catch(() => []);
+      memberships = memDocs.map((d) => {
+        const rec = mapFirestoreMembership(d, config.timezone, userNameMap);
+        evaluateSingleMembershipPure(rec, config, nowMs);
+        return rec;
+      });
+    } else if (uid) {
+      const one = await fsGetDoc<Record<string, any>>('memberships', uid, params.idToken).catch(() => null);
+      if (one) {
+        const rec = mapFirestoreMembership(one, config.timezone, userNameMap);
+        evaluateSingleMembershipPure(rec, config, nowMs);
+        memberships = [rec];
+      }
+    }
+
+    for (const m of memberships) {
       counts[m.status] = (counts[m.status] || 0) + 1;
     }
 
-    const memberRecord = uid ? all.find((m) => m.uid === uid) || null : null;
-    const filteredHistory = uid
-      ? this.history.filter((h) => h.uid === uid).slice(0, 100)
-      : this.history.slice(0, 200);
+    const memberRecord = uid ? memberships.find((m) => m.uid === uid) || null : null;
 
-    const allNotifs = Array.from(this.notifications.values()).sort(
-      (a, b) => b.createdAtMs - a.createdAtMs
-    );
+    // Fetch history & notifications
+    let historyDocs: FirestoreDocResult<Record<string, any>>[] = [];
+    let notifDocs: FirestoreDocResult<Record<string, any>>[] = [];
+
+    if (params.isStaff) {
+      [historyDocs, notifDocs] = await Promise.all([
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'membershipHistory' }],
+            orderBy: [{ field: { fieldPath: 'timestampMs' }, direction: 'DESCENDING' }],
+            limit: 200,
+          },
+          params.idToken
+        ).catch(() => []),
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'membershipNotifications' }],
+            orderBy: [{ field: { fieldPath: 'createdAtMs' }, direction: 'DESCENDING' }],
+            limit: 200,
+          },
+          params.idToken
+        ).catch(() => []),
+      ]);
+    } else if (uid) {
+      [historyDocs, notifDocs] = await Promise.all([
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'membershipHistory' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'uid' },
+                op: 'EQUAL',
+                value: { stringValue: uid },
+              },
+            },
+            limit: 100,
+          },
+          params.idToken
+        ).catch(() => []),
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'membershipNotifications' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'uid' },
+                op: 'EQUAL',
+                value: { stringValue: uid },
+              },
+            },
+            limit: 80,
+          },
+          params.idToken
+        ).catch(() => []),
+      ]);
+    }
+
+    const history = historyDocs
+      .map(mapFirestoreHistory)
+      .filter((h) => (uid && !params.isStaff ? h.uid === uid : true))
+      .sort((a, b) => b.timestampMs - a.timestampMs)
+      .slice(0, 200);
+
+    const allNotifs = notifDocs
+      .map(mapFirestoreNotification)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+
     const memberNotifications = uid
       ? allNotifs.filter((n) => n.audience === 'member' && n.uid === uid).slice(0, 50)
       : [];
-    const staffNotifications = allNotifs.filter((n) => n.audience === 'staff').slice(0, 60);
+    const staffNotifications = params.isStaff
+      ? allNotifs.filter((n) => n.audience === 'staff').slice(0, 60)
+      : [];
 
     return {
       serverNowMs: nowMs,
-      serverNowIso: new Date(nowMs).toISOString(),
-      config: this.config,
-      lastSweepAtMs: this.lastSweepAtMs,
-      lastSweepAtIso: this.lastSweepAtIso,
+      serverNowIso: nowIso,
+      config,
+      lastSweepAtMs: nowMs,
+      lastSweepAtIso: nowIso,
       counts,
-      memberships: all,
+      memberships,
       memberRecord,
-      history: filteredHistory,
+      history,
       memberNotifications,
       staffNotifications,
     };
   }
 
-  /**
-   * Synchronizes recent attendance records (including departures & corrections) into the backend ledger.
-   */
-  public syncAttendanceRecords(
-    records: Array<{
-      recordId: string;
-      uid: string;
-      memberName: string;
-      checkInMethod: AttendanceCheckInMethod;
-      recordedBy: string;
-      status?: 'checked_in' | 'checked_out';
-      checkInAtMs?: number;
-      checkInAtIso?: string;
-      departureAtMs?: number;
-      departureAtIso?: string;
-      departureMethod?: AttendanceDepartureMethod;
-      durationMinutes?: number;
-      expectedArrivalTime?: string;
-      expectedDepartureTime?: string;
-      locationGranted?: boolean;
-      locationStatus?: string;
-      correctedBy?: string;
-      correctionReason?: string;
-      notes?: string;
-      createdAtIso?: string;
-      updatedAtIso?: string;
-    }>
-  ): void {
-    const byId = new Map(this.attendanceRecords.map((r) => [r.recordId, r]));
-    let changed = false;
-    for (const rec of records) {
-      if (!rec.recordId || !rec.uid) continue;
-      const ms = rec.checkInAtMs || (rec.createdAtIso ? Date.parse(rec.createdAtIso) : NaN);
-      if (!Number.isFinite(ms)) continue;
-
-      const resolvedStatus: 'checked_in' | 'checked_out' =
-        rec.departureAtIso || rec.status === 'checked_out'
-          ? 'checked_out'
-          : rec.status === 'checked_in'
-          ? 'checked_in'
-          : 'checked_out';
-
-      const existing = byId.get(rec.recordId);
-      if (existing) {
-        // Sync departure or staff correction updates from Firestore
-        if (
-          existing.status !== resolvedStatus ||
-          existing.departureAtIso !== rec.departureAtIso ||
-          existing.checkInMethod !== rec.checkInMethod ||
-          existing.notes !== rec.notes
-        ) {
-          existing.status = resolvedStatus;
-          existing.checkInMethod = rec.checkInMethod || existing.checkInMethod;
-          existing.checkInAtMs = rec.checkInAtMs ?? existing.checkInAtMs;
-          existing.checkInAtIso = rec.checkInAtIso || existing.checkInAtIso;
-          existing.departureAtMs = rec.departureAtMs ?? existing.departureAtMs;
-          existing.departureAtIso = rec.departureAtIso ?? existing.departureAtIso;
-          existing.departureMethod = rec.departureMethod ?? existing.departureMethod;
-          existing.durationMinutes = rec.durationMinutes ?? existing.durationMinutes;
-          existing.expectedArrivalTime = rec.expectedArrivalTime ?? existing.expectedArrivalTime;
-          existing.expectedDepartureTime = rec.expectedDepartureTime ?? existing.expectedDepartureTime;
-          existing.locationGranted = rec.locationGranted ?? existing.locationGranted;
-          existing.locationStatus = rec.locationStatus ?? existing.locationStatus;
-          existing.correctedBy = rec.correctedBy ?? existing.correctedBy;
-          existing.correctionReason = rec.correctionReason ?? existing.correctionReason;
-          existing.notes = rec.notes ?? existing.notes;
-          existing.updatedAtIso = rec.updatedAtIso ?? existing.updatedAtIso;
-          changed = true;
-        }
-        continue;
-      }
-
-      const createdItem: EngineAttendanceRecord = {
-        recordId: rec.recordId,
-        uid: rec.uid,
-        memberName: rec.memberName || 'Member',
-        checkInMethod: rec.checkInMethod || 'front_desk',
-        recordedBy: rec.recordedBy || 'staff',
-        recordedByRole: 'staff',
-        status: resolvedStatus,
-        checkInAtMs: ms,
-        checkInAtIso: rec.checkInAtIso || new Date(ms).toISOString(),
-        departureAtMs: rec.departureAtMs,
-        departureAtIso: rec.departureAtIso,
-        departureMethod: rec.departureMethod,
-        durationMinutes: rec.durationMinutes,
-        expectedArrivalTime: rec.expectedArrivalTime,
-        expectedDepartureTime: rec.expectedDepartureTime,
-        locationGranted: rec.locationGranted,
-        locationStatus: rec.locationStatus,
-        correctedBy: rec.correctedBy,
-        correctionReason: rec.correctionReason,
-        notes: rec.notes,
-        createdAtMs: ms,
-        createdAtIso: rec.createdAtIso || new Date(ms).toISOString(),
-        updatedAtIso: rec.updatedAtIso,
-      };
-      this.attendanceRecords.push(createdItem);
-      byId.set(rec.recordId, createdItem);
-      changed = true;
-    }
-    if (changed) {
-      this.attendanceRecords.sort((a, b) => b.createdAtMs - a.createdAtMs);
-      this.saveSnapshot();
-    }
+  public async getAttendanceAuditLogs(idToken?: string): Promise<EngineAttendanceAuditRecord[]> {
+    if (!idToken) return [];
+    const docs = await fsRunQuery<Record<string, any>>(
+      {
+        from: [{ collectionId: 'attendanceAuditLogs' }],
+        orderBy: [{ field: { fieldPath: 'createdAtIso' }, direction: 'DESCENDING' }],
+        limit: 250,
+      },
+      idToken
+    ).catch(async () =>
+      fsListCollection<Record<string, any>>('attendanceAuditLogs', idToken, {
+        pageSize: 250,
+        maxPages: 1,
+      }).catch(() => [])
+    );
+    return docs
+      .map(mapFirestoreAuditLog)
+      .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso))
+      .slice(0, 250);
   }
 
-  public getRecentAttendanceForMember(uid: string): EngineAttendanceRecord[] {
-    return this.attendanceRecords.filter((r) => r.uid === uid).slice(0, 30);
-  }
-
-  public setManagerManualAttendanceCorrection(allowed: boolean): void {
-    this.managerManualAttendanceCorrection = Boolean(allowed);
-    this.saveSnapshot();
-  }
-
-  public getAttendanceAuditLogs(): EngineAttendanceAuditRecord[] {
-    return this.attendanceAuditLogs.slice(0, 500);
-  }
-
-  public getAttendanceOverviewState(params: { uid?: string; isStaff: boolean }): {
+  public async getAttendanceOverviewState(params: {
+    uid?: string;
+    isStaff: boolean;
+    idToken?: string;
+  }): Promise<{
     serverNowMs: number;
     serverNowIso: string;
     timezone: string;
@@ -1911,32 +1930,112 @@ class MembershipLifecycleEngine {
     recentRecords: EngineAttendanceRecord[];
     expectedPlans: EngineExpectedAttendancePlan[];
     auditLogs: EngineAttendanceAuditRecord[];
-  } {
+    occupancyCount: number;
+  }> {
     const nowMs = Date.now();
-    const todayIso = formatIsoDateInTimezone(nowMs, this.config.timezone);
-    const uid = params.uid || '';
-    const memberRecords = uid ? this.attendanceRecords.filter((r) => r.uid === uid) : [];
+    const nowIso = new Date(nowMs).toISOString();
+    const config = await fetchLifecycleConfig(params.idToken);
+    const todayIso = formatIsoDateInTimezone(nowMs, config.timezone);
+
+    if (!params.idToken) {
+      return {
+        serverNowMs: nowMs,
+        serverNowIso: nowIso,
+        timezone: config.timezone,
+        activeSession: null,
+        expectedPlan: null,
+        recentRecords: [],
+        expectedPlans: [],
+        auditLogs: [],
+        occupancyCount: 0,
+      };
+    }
+
+    const uid = params.uid && isValidFirestoreDocId(params.uid) ? params.uid : '';
+
+    let attDocs: FirestoreDocResult<Record<string, any>>[] = [];
+    let expDocs: FirestoreDocResult<Record<string, any>>[] = [];
+    let auditLogs: EngineAttendanceAuditRecord[] = [];
+
+    if (params.isStaff) {
+      [attDocs, expDocs, auditLogs] = await Promise.all([
+        fsListCollection<Record<string, any>>('attendanceRecords', params.idToken, {
+          pageSize: 300,
+          maxPages: 2,
+        }).catch(() => []),
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'expectedAttendancePlans' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'dateIso' },
+                op: 'EQUAL',
+                value: { stringValue: todayIso },
+              },
+            },
+            limit: 200,
+          },
+          params.idToken
+        ).catch(() => []),
+        this.getAttendanceAuditLogs(params.idToken),
+      ]);
+    } else if (uid) {
+      const todayPlanId = `exp_${uid.slice(0, 24)}_${todayIso.replace(/-/g, '')}`;
+      const [memberAttDocs, onePlan] = await Promise.all([
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'attendanceRecords' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'uid' },
+                op: 'EQUAL',
+                value: { stringValue: uid },
+              },
+            },
+            limit: 120,
+          },
+          params.idToken
+        ).catch(() => []),
+        fsGetDoc<Record<string, any>>('expectedAttendancePlans', todayPlanId, params.idToken).catch(
+          () => null
+        ),
+      ]);
+      attDocs = memberAttDocs;
+      if (onePlan) expDocs = [onePlan];
+    }
+
+    const mappedAtt = attDocs
+      .map(mapFirestoreAttendanceRecord)
+      .sort((a, b) => b.checkInAtMs - a.checkInAtMs);
+
+    const memberRecords = uid ? mappedAtt.filter((r) => r.uid === uid) : [];
     const activeSession = memberRecords.find((r) => r.status === 'checked_in') || null;
+    const mappedPlans = expDocs.map(mapFirestoreExpectedPlan);
     const expectedPlan =
       uid
-        ? this.expectedAttendancePlans.find(
+        ? mappedPlans.find(
             (p) => p.uid === uid && p.dateIso === todayIso && p.status !== 'cancelled'
           ) || null
         : null;
 
+    const activeFloorUids = new Set(
+      mappedAtt.filter((r) => r.status === 'checked_in').map((r) => r.uid)
+    );
+
     return {
       serverNowMs: nowMs,
-      serverNowIso: new Date(nowMs).toISOString(),
-      timezone: this.config.timezone,
+      serverNowIso: nowIso,
+      timezone: config.timezone,
       activeSession,
       expectedPlan,
-      recentRecords: (params.isStaff ? this.attendanceRecords : memberRecords).slice(0, 500),
+      recentRecords: (params.isStaff ? mappedAtt : memberRecords).slice(0, 500),
       expectedPlans: params.isStaff
-        ? this.expectedAttendancePlans.filter((p) => p.dateIso === todayIso).slice(0, 200)
+        ? mappedPlans.filter((p) => p.dateIso === todayIso).slice(0, 200)
         : expectedPlan
         ? [expectedPlan]
         : [],
-      auditLogs: params.isStaff ? this.attendanceAuditLogs.slice(0, 250) : [],
+      auditLogs: params.isStaff ? auditLogs.slice(0, 250) : [],
+      occupancyCount: activeFloorUids.size,
     };
   }
 
@@ -1948,70 +2047,111 @@ class MembershipLifecycleEngine {
     status?: 'expected' | 'cancelled';
     notes?: string;
     nowMs?: number;
+    idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
-    const uid = params.uid.trim();
-    return this.withMemberLock(uid, () => {
+    const uid = assertValidDocId(params.uid, 'user id');
+    const arrival = (params.expectedArrivalTime || '').trim().slice(0, 16);
+    const departure = (params.expectedDepartureTime || '').trim().slice(0, 16) || undefined;
+
+    if (params.status !== 'cancelled' && !arrival) {
+      return {
+        statusCode: 400,
+        body: {
+          success: false,
+          errorCode: 'MISSING_EXPECTED_ARRIVAL',
+          error: 'Please choose an expected arrival time.',
+        },
+      };
+    }
+
+    if (!params.idToken) {
+      return {
+        statusCode: 401,
+        body: {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Authenticated Firebase session required to save expected visit schedule.',
+        },
+      };
+    }
+
+    return this.withMemberLock(uid, async () => {
       const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      const dateIso = formatIsoDateInTimezone(nowMs, this.config.timezone);
-      const arrival = (params.expectedArrivalTime || '').trim().slice(0, 16);
-      const departure = (params.expectedDepartureTime || '').trim().slice(0, 16) || undefined;
+      const config = await fetchLifecycleConfig(params.idToken);
+      const dateIso = formatIsoDateInTimezone(nowMs, config.timezone);
+      const planId = `exp_${uid.slice(0, 24)}_${dateIso.replace(/-/g, '')}`;
+      const existingDoc = await fsGetDoc<Record<string, any>>(
+        'expectedAttendancePlans',
+        planId,
+        params.idToken
+      ).catch(() => null);
 
-      if (params.status !== 'cancelled' && !arrival) {
-        return {
-          statusCode: 400,
-          body: {
-            success: false,
-            errorCode: 'MISSING_EXPECTED_ARRIVAL',
-            error: 'Please choose an expected arrival time.',
-          },
-        };
-      }
+      const safeName = sanitizeShortText(params.memberName, 80) || 'Gym Member';
+      const nextStatus: EngineExpectedAttendancePlan['status'] =
+        params.status === 'cancelled' ? 'cancelled' : 'expected';
+      const safeArrival = arrival || String(existingDoc?.data?.expectedArrivalTime || '06:00');
+      const safeNotes = sanitizeShortText(params.notes, 240) || undefined;
 
-      const existing = this.expectedAttendancePlans.find(
-        (p) => p.uid === uid && p.dateIso === dateIso
-      );
-
-      if (existing) {
-        existing.memberName = params.memberName.trim().slice(0, 80) || existing.memberName;
-        if (arrival) existing.expectedArrivalTime = arrival;
-        existing.expectedDepartureTime = departure;
-        existing.status = params.status || 'expected';
-        existing.notes = params.notes?.trim().slice(0, 240) || undefined;
-        existing.updatedAtMs = nowMs;
-        existing.updatedAtIso = nowIso;
-        this.saveSnapshot();
-        return { statusCode: 200, body: { success: true, plan: existing } };
-      }
-
-      const plan: EngineExpectedAttendancePlan = {
-        planId: `exp_${uid.slice(0, 24)}_${dateIso.replace(/-/g, '')}`,
+      const payload: Record<string, unknown> = stripUndefinedFields({
+        planId,
         uid,
-        memberName: params.memberName.trim().slice(0, 80) || 'Gym Member',
+        memberName: safeName,
         dateIso,
-        expectedArrivalTime: arrival,
+        expectedArrivalTime: safeArrival,
         expectedDepartureTime: departure,
-        status: params.status || 'expected',
-        notes: params.notes?.trim().slice(0, 240) || undefined,
-        createdAtMs: nowMs,
-        createdAtIso: nowIso,
+        status: nextStatus,
+        notes: safeNotes,
+        updatedAtIso: nowIso,
+        updatedAt: SERVER_TIMESTAMP,
+      });
+
+      const write = existingDoc
+        ? buildUpdateWrite(
+            'expectedAttendancePlans',
+            planId,
+            payload,
+            existingDoc.updateTime ? { updateTime: existingDoc.updateTime } : undefined
+          )
+        : buildSetWrite(
+            'expectedAttendancePlans',
+            planId,
+            {
+              ...payload,
+              createdAtIso: nowIso,
+              createdAt: SERVER_TIMESTAMP,
+            },
+            { exists: false }
+          );
+
+      await fsCommit([write], params.idToken!);
+
+      const resultPlan: EngineExpectedAttendancePlan = {
+        planId,
+        uid,
+        memberName: safeName,
+        dateIso,
+        expectedArrivalTime: safeArrival,
+        expectedDepartureTime: departure,
+        status: nextStatus,
+        notes: safeNotes,
+        createdAtMs: existingDoc ? toTimestampMs(existingDoc.createTime, nowMs) : nowMs,
+        createdAtIso: existingDoc?.data?.createdAtIso || existingDoc?.createTime || nowIso,
         updatedAtMs: nowMs,
         updatedAtIso: nowIso,
       };
-      this.expectedAttendancePlans.unshift(plan);
-      if (this.expectedAttendancePlans.length > 1000) {
-        this.expectedAttendancePlans = this.expectedAttendancePlans.slice(0, 1000);
-      }
-      this.saveSnapshot();
-      return { statusCode: 200, body: { success: true, plan } };
+
+      return {
+        statusCode: 200,
+        body: {
+          success: true,
+          persistedInFirestore: true,
+          plan: resultPlan,
+        },
+      };
     });
   }
 
-  /**
-   * Concurrency-safe, idempotent member attendance check-in.
-   * Supports Permanent Reception QR, Member Online Check-In (with optional location/expected times),
-   * Front Desk check-in, and Trainer Session check-in.
-   */
   public async performMemberAttendanceCheckIn(params: {
     targetUid: string;
     memberName?: string;
@@ -2024,52 +2164,79 @@ class MembershipLifecycleEngine {
     locationStatus?: string;
     notes?: string;
     idempotencyKey?: string;
-    fallbackStatus?: MembershipLifecycleStatus;
-    fallbackExpiryDateIso?: string;
-    fallbackPlanId?: string;
+    branchId?: string;
     nowMs?: number;
+    idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
-    const uid = params.targetUid.trim();
-    return this.withMemberLock(uid, () => {
+    const uid = assertValidDocId(params.targetUid, 'member uid');
+    const normalizedActorRole = (params.actorRole || '').toLowerCase();
+    const allowedStaffRoles = ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff'];
+    const isStaffCaller = allowedStaffRoles.includes(normalizedActorRole);
+    const isMemberSelfAction =
+      params.actorUid === uid &&
+      (params.checkInMethod === 'reception_qr' || params.checkInMethod === 'online');
+
+    if (!isStaffCaller && !isMemberSelfAction) {
+      return {
+        statusCode: 403,
+        body: {
+          success: false,
+          allowed: false,
+          errorCode: 'UNAUTHORIZED_CHECKIN',
+          error:
+            'Unauthorized check-in request. Members may only check themselves in via Reception QR or Online Attendance.',
+        },
+      };
+    }
+
+    if (!params.idToken) {
+      return {
+        statusCode: 401,
+        body: {
+          success: false,
+          allowed: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Authenticated Firebase session is required for check-in.',
+        },
+      };
+    }
+
+    return this.withMemberLock(uid, async () => {
+      const idToken = params.idToken!;
       const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      const idemStoreKey = params.idempotencyKey ? `att:${params.idempotencyKey}` : '';
 
-      if (idemStoreKey && this.idempotencyStore.has(idemStoreKey)) {
-        const cached = this.idempotencyStore.get(idemStoreKey)!;
-        return {
-          statusCode: cached.statusCode,
-          body: { ...cached.body, idempotentReplay: true },
-        };
+      // 1. Deterministic idempotency check in Firestore via deterministic recordId
+      const deterministicRecordId = params.idempotencyKey
+        ? `att_k_${shortHash(`${uid}:${params.idempotencyKey}`)}`
+        : createId('att');
+
+      if (params.idempotencyKey) {
+        const existingIdemDoc = await fsGetDoc<Record<string, any>>(
+          'attendanceRecords',
+          deterministicRecordId,
+          idToken
+        ).catch(() => null);
+        if (existingIdemDoc) {
+          return {
+            statusCode: 200,
+            body: {
+              success: true,
+              allowed: true,
+              persistedInFirestore: true,
+              idempotentReplay: true,
+              record: mapFirestoreAttendanceRecord(existingIdemDoc),
+            },
+          };
+        }
       }
 
-      const normalizedActorRole = (params.actorRole || '').toLowerCase();
-      const allowedStaffRoles = ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff'];
-      const isStaffCaller = allowedStaffRoles.includes(normalizedActorRole);
-      const isMemberSelfAction =
-        params.actorUid === uid &&
-        (params.checkInMethod === 'reception_qr' || params.checkInMethod === 'online');
-
-      if (!isStaffCaller && !isMemberSelfAction) {
-        return {
-          statusCode: 403,
-          body: {
-            success: false,
-            allowed: false,
-            errorCode: 'UNAUTHORIZED_CHECKIN',
-            error: 'Unauthorized check-in request. Members may only check themselves in via Reception QR or Online Attendance.',
-          },
-        };
-      }
-
-      const validation = this.validateAccessOrCheckIn({
+      // 2. Validate membership eligibility against persisted Firestore membership document
+      const validation = await this.validateAccessOrCheckIn({
         uid,
         method: params.checkInMethod,
-        fallbackStatus: params.fallbackStatus,
-        fallbackExpiryDateIso: params.fallbackExpiryDateIso,
-        fallbackPlanId: params.fallbackPlanId,
-        fallbackMemberName: params.memberName,
         nowMs,
+        idToken,
       });
 
       if (!validation.allowed) {
@@ -2086,10 +2253,35 @@ class MembershipLifecycleEngine {
         };
       }
 
-      // Prevent duplicate active check-in if member is already inside (status === 'checked_in')
-      const activeVisit = this.attendanceRecords.find(
-        (r) => r.uid === uid && r.status === 'checked_in'
-      );
+      // 3. Query existing attendance records for member + 12h lock doc in Firestore
+      const config = await fetchLifecycleConfig(idToken);
+      const todayIso = formatIsoDateInTimezone(nowMs, config.timezone);
+      const todayPlanId = `exp_${uid.slice(0, 24)}_${todayIso.replace(/-/g, '')}`;
+
+      const [memberAttDocs, lockDoc, todayPlanDoc] = await Promise.all([
+        fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'attendanceRecords' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'uid' },
+                op: 'EQUAL',
+                value: { stringValue: uid },
+              },
+            },
+            limit: 40,
+          },
+          idToken
+        ).catch(() => []),
+        fsGetDoc<Record<string, any>>('attendanceCheckInLocks', uid, idToken).catch(() => null),
+        fsGetDoc<Record<string, any>>('expectedAttendancePlans', todayPlanId, idToken).catch(() => null),
+      ]);
+
+      const memberVisits = memberAttDocs
+        .map(mapFirestoreAttendanceRecord)
+        .sort((a, b) => b.checkInAtMs - a.checkInAtMs);
+
+      const activeVisit = memberVisits.find((r) => r.status === 'checked_in');
       if (activeVisit) {
         return {
           statusCode: 409,
@@ -2106,16 +2298,16 @@ class MembershipLifecycleEngine {
         };
       }
 
-      // Enforce 12-hour duplicate check-in window atomically under member lock
-      const recentDuplicate = this.attendanceRecords.find(
-        (r) =>
-          r.uid === uid &&
-          nowMs - r.createdAtMs >= 0 &&
-          nowMs - r.createdAtMs < DUPLICATE_CHECKIN_WINDOW_MS
+      const lockCheckInMs = lockDoc?.data?.lastCheckInAt
+        ? toTimestampMs(lockDoc.data.lastCheckInAt, 0)
+        : 0;
+      const recentVisit = memberVisits.find(
+        (r) => nowMs - r.createdAtMs >= 0 && nowMs - r.createdAtMs < DUPLICATE_CHECKIN_WINDOW_MS
       );
+      const lastGuardMs = Math.max(lockCheckInMs, recentVisit?.createdAtMs || 0);
 
-      if (recentDuplicate) {
-        const nextAllowedMs = recentDuplicate.createdAtMs + DUPLICATE_CHECKIN_WINDOW_MS;
+      if (lastGuardMs > 0 && nowMs - lastGuardMs < DUPLICATE_CHECKIN_WINDOW_MS) {
+        const nextAllowedMs = lastGuardMs + DUPLICATE_CHECKIN_WINDOW_MS;
         const hoursRemaining = Math.max(
           0.1,
           Math.round(((nextAllowedMs - nowMs) / 3600000) * 10) / 10
@@ -2127,27 +2319,18 @@ class MembershipLifecycleEngine {
             allowed: false,
             errorCode: 'DUPLICATE_CHECKIN_12H',
             error: `Duplicate check-in blocked: Already checked in at ${new Date(
-              recentDuplicate.createdAtMs
+              lastGuardMs
             ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Next check-in allowed in ~${hoursRemaining}h (12-hour guard).`,
-            existingRecordId: recentDuplicate.recordId,
+            existingRecordId: recentVisit?.recordId || lockDoc?.data?.lastRecordId,
             nextAllowedAtIso: new Date(nextAllowedMs).toISOString(),
           },
         };
       }
 
-      // Carry over & mark any today expected plan as arrived
-      const todayIso = formatIsoDateInTimezone(nowMs, this.config.timezone);
-      const todayPlan = this.expectedAttendancePlans.find(
-        (p) => p.uid === uid && p.dateIso === todayIso && p.status === 'expected'
-      );
-      if (todayPlan) {
-        todayPlan.status = 'arrived';
-        todayPlan.updatedAtMs = nowMs;
-        todayPlan.updatedAtIso = nowIso;
-      }
-
       const resolvedName =
-        (params.memberName || '').trim() || validation.membership?.memberName || 'Gym Member';
+        sanitizeShortText(params.memberName, 80) ||
+        validation.membership?.memberName ||
+        'Gym Member';
       const defaultMethodLabel =
         params.checkInMethod === 'reception_qr'
           ? 'Reception Desk QR Check-In'
@@ -2157,60 +2340,156 @@ class MembershipLifecycleEngine {
           ? 'Trainer Session Check-In'
           : 'Front Desk Check-In';
 
-      const record: EngineAttendanceRecord = {
-        recordId: this.createId('att'),
+      const safeNotes = sanitizeShortText(params.notes, 240) || defaultMethodLabel;
+      const expArrival =
+        sanitizeShortText(params.expectedArrivalTime, 16) ||
+        (todayPlanDoc?.data?.expectedArrivalTime
+          ? String(todayPlanDoc.data.expectedArrivalTime)
+          : undefined);
+      const expDeparture =
+        sanitizeShortText(params.expectedDepartureTime, 16) ||
+        (todayPlanDoc?.data?.expectedDepartureTime
+          ? String(todayPlanDoc.data.expectedDepartureTime)
+          : undefined);
+
+      // Strictly adheres to firestore.rules isValidAttendanceRecord hasOnly
+      const recordFirestorePayload = stripUndefinedFields({
+        recordId: deterministicRecordId,
         uid,
-        memberName: resolvedName.slice(0, 80),
+        memberName: resolvedName,
+        checkInMethod: params.checkInMethod,
+        recordedBy: params.actorUid,
+        status: 'checked_in',
+        checkInAtMs: nowMs,
+        checkInAtIso: nowIso,
+        expectedArrivalTime: expArrival,
+        expectedDepartureTime: expDeparture,
+        locationGranted:
+          typeof params.locationGranted === 'boolean' ? params.locationGranted : undefined,
+        locationStatus: params.locationStatus
+          ? sanitizeShortText(params.locationStatus, 160)
+          : undefined,
+        notes: safeNotes,
+        branchId: params.branchId ? sanitizeShortText(params.branchId, 128) : undefined,
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+        createdAt: SERVER_TIMESTAMP,
+        updatedAt: SERVER_TIMESTAMP,
+      });
+
+      const lockPayload = {
+        uid,
+        lastRecordId: deterministicRecordId,
+        recordedBy: params.actorUid,
+        lastCheckInAt: SERVER_TIMESTAMP,
+        updatedAt: SERVER_TIMESTAMP,
+      };
+
+      const writes: FirestoreCommitWrite[] = [
+        buildSetWrite('attendanceRecords', deterministicRecordId, recordFirestorePayload, {
+          exists: false,
+        }),
+        lockDoc
+          ? buildUpdateWrite(
+              'attendanceCheckInLocks',
+              uid,
+              lockPayload,
+              lockDoc.updateTime ? { updateTime: lockDoc.updateTime } : { exists: true }
+            )
+          : buildSetWrite('attendanceCheckInLocks', uid, lockPayload, { exists: false }),
+      ];
+
+      if (todayPlanDoc && todayPlanDoc.data?.status === 'expected') {
+        writes.push(
+          buildUpdateWrite(
+            'expectedAttendancePlans',
+            todayPlanDoc.id,
+            {
+              status: 'arrived',
+              updatedAtIso: nowIso,
+              updatedAt: SERVER_TIMESTAMP,
+            },
+            todayPlanDoc.updateTime ? { updateTime: todayPlanDoc.updateTime } : undefined
+          )
+        );
+      }
+
+      try {
+        await fsCommit(writes, idToken);
+      } catch (err) {
+        if (err instanceof FirestoreRestError) {
+          if (
+            err.firestoreStatus === 'ALREADY_EXISTS' ||
+            err.firestoreStatus === 'ABORTED' ||
+            err.firestoreStatus === 'FAILED_PRECONDITION' ||
+            err.httpStatus === 409
+          ) {
+            return {
+              statusCode: 409,
+              body: {
+                success: false,
+                allowed: false,
+                errorCode: 'DUPLICATE_CHECKIN_12H',
+                error:
+                  'Simultaneous or duplicate check-in blocked atomically by Firestore attendance lock.',
+              },
+            };
+          }
+          if (err.firestoreStatus === 'PERMISSION_DENIED') {
+            return {
+              statusCode: 409,
+              body: {
+                success: false,
+                allowed: false,
+                errorCode: 'DUPLICATE_CHECKIN_12H',
+                error:
+                  'Check-in rejected by Firestore 12-hour duplicate guard or membership status rule.',
+              },
+            };
+          }
+        }
+        throw err;
+      }
+
+      const record: EngineAttendanceRecord = {
+        recordId: deterministicRecordId,
+        uid,
+        memberName: resolvedName,
         checkInMethod: params.checkInMethod,
         recordedBy: params.actorUid,
         recordedByRole: params.actorRole,
         status: 'checked_in',
         checkInAtMs: nowMs,
         checkInAtIso: nowIso,
-        expectedArrivalTime:
-          params.expectedArrivalTime?.trim().slice(0, 16) || todayPlan?.expectedArrivalTime || undefined,
-        expectedDepartureTime:
-          params.expectedDepartureTime?.trim().slice(0, 16) || todayPlan?.expectedDepartureTime || undefined,
-        locationGranted: typeof params.locationGranted === 'boolean' ? params.locationGranted : undefined,
-        locationStatus: params.locationStatus?.trim().slice(0, 160) || undefined,
-        notes: (params.notes || '').trim().slice(0, 240) || defaultMethodLabel,
-        idempotencyKey: params.idempotencyKey,
+        expectedArrivalTime: expArrival,
+        expectedDepartureTime: expDeparture,
+        locationGranted:
+          typeof params.locationGranted === 'boolean' ? params.locationGranted : undefined,
+        locationStatus: params.locationStatus
+          ? sanitizeShortText(params.locationStatus, 160)
+          : undefined,
+        notes: safeNotes,
+        branchId: params.branchId ? sanitizeShortText(params.branchId, 128) : undefined,
         createdAtMs: nowMs,
         createdAtIso: nowIso,
         updatedAtIso: nowIso,
       };
 
-      this.attendanceRecords.unshift(record);
-      if (this.attendanceRecords.length > 2000) {
-        this.attendanceRecords = this.attendanceRecords.slice(0, 2000);
-      }
-
-      const responseBody = {
-        success: true,
-        allowed: true,
-        status: validation.status,
-        record,
-        membership: validation.membership,
-        daysRemaining: validation.daysRemaining,
+      return {
+        statusCode: 200,
+        body: {
+          success: true,
+          allowed: true,
+          persistedInFirestore: true,
+          status: validation.status,
+          record,
+          membership: validation.membership,
+          daysRemaining: validation.daysRemaining,
+        },
       };
-
-      if (idemStoreKey) {
-        this.idempotencyStore.set(idemStoreKey, {
-          statusCode: 200,
-          body: responseBody,
-          createdAtMs: nowMs,
-        });
-      }
-
-      this.saveSnapshot();
-      return { statusCode: 200, body: responseBody };
     });
   }
 
-  /**
-   * Concurrency-safe, idempotent member departure logging.
-   * Decrements floor occupancy ONLY on actual departure (never based on expected departure time).
-   */
   public async performMemberDeparture(params: {
     targetUid: string;
     recordId?: string;
@@ -2220,65 +2499,87 @@ class MembershipLifecycleEngine {
     notes?: string;
     idempotencyKey?: string;
     nowMs?: number;
+    idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
-    const uid = params.targetUid.trim();
-    return this.withMemberLock(uid, () => {
+    const uid = assertValidDocId(params.targetUid, 'member uid');
+    const normalizedActorRole = (params.actorRole || '').toLowerCase();
+    const allowedStaffRoles = ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff'];
+    const isStaffCaller = allowedStaffRoles.includes(normalizedActorRole);
+    const isMemberSelf =
+      params.actorUid === uid &&
+      (params.departureMethod === 'member_dashboard' || params.departureMethod === 'reception_qr');
+
+    if (!isStaffCaller && !isMemberSelf) {
+      return {
+        statusCode: 403,
+        body: {
+          success: false,
+          errorCode: 'UNAUTHORIZED_DEPARTURE',
+          error: 'Unauthorized departure request.',
+        },
+      };
+    }
+
+    if (!params.idToken) {
+      return {
+        statusCode: 401,
+        body: {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Authenticated Firebase session is required to record departure.',
+        },
+      };
+    }
+
+    return this.withMemberLock(uid, async () => {
+      const idToken = params.idToken!;
       const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      const idemStoreKey = params.idempotencyKey ? `dep:${params.idempotencyKey}` : '';
 
-      if (idemStoreKey && this.idempotencyStore.has(idemStoreKey)) {
-        const cached = this.idempotencyStore.get(idemStoreKey)!;
-        return {
-          statusCode: cached.statusCode,
-          body: { ...cached.body, idempotentReplay: true },
-        };
-      }
-
-      const normalizedActorRole = (params.actorRole || '').toLowerCase();
-      const allowedStaffRoles = ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff'];
-      const isStaffCaller = allowedStaffRoles.includes(normalizedActorRole);
-      const isMemberSelf =
-        params.actorUid === uid &&
-        (params.departureMethod === 'member_dashboard' || params.departureMethod === 'reception_qr');
-
-      if (!isStaffCaller && !isMemberSelf) {
-        return {
-          statusCode: 403,
-          body: {
-            success: false,
-            errorCode: 'UNAUTHORIZED_DEPARTURE',
-            error: 'Unauthorized departure request.',
-          },
-        };
-      }
-
-      const targetRecord = params.recordId
-        ? this.attendanceRecords.find((r) => r.recordId === params.recordId && r.uid === uid)
-        : this.attendanceRecords.find((r) => r.uid === uid && r.status === 'checked_in');
-
-      if (!targetRecord) {
-        // Check if requested recordId exists and is already checked_out
-        if (params.recordId) {
-          const alreadyOut = this.attendanceRecords.find((r) => r.recordId === params.recordId);
-          if (alreadyOut && alreadyOut.status === 'checked_out') {
-            return {
-              statusCode: 409,
-              body: {
-                success: false,
-                errorCode: 'ALREADY_DEPARTED',
-                error: 'Departure has already been recorded for this visit.',
-                record: alreadyOut,
+      let targetDoc: FirestoreDocResult<Record<string, any>> | null = null;
+      if (params.recordId && isValidFirestoreDocId(params.recordId)) {
+        targetDoc = await fsGetDoc<Record<string, any>>(
+          'attendanceRecords',
+          params.recordId,
+          idToken
+        ).catch(() => null);
+      } else {
+        const openDocs = await fsRunQuery<Record<string, any>>(
+          {
+            from: [{ collectionId: 'attendanceRecords' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'uid' },
+                op: 'EQUAL',
+                value: { stringValue: uid },
               },
-            };
-          }
-        }
+            },
+            limit: 30,
+          },
+          idToken
+        ).catch(() => []);
+        targetDoc = openDocs.find((d) => d.data?.status === 'checked_in') || null;
+      }
+
+      if (!targetDoc) {
         return {
           statusCode: 404,
           body: {
             success: false,
             errorCode: 'NO_ACTIVE_CHECKIN',
             error: 'No active check-in session found to mark departure.',
+          },
+        };
+      }
+
+      const targetRecord = mapFirestoreAttendanceRecord(targetDoc);
+      if (targetRecord.uid !== uid) {
+        return {
+          statusCode: 403,
+          body: {
+            success: false,
+            errorCode: 'UNAUTHORIZED_DEPARTURE',
+            error: 'Attendance record belongs to a different member.',
           },
         };
       }
@@ -2296,7 +2597,36 @@ class MembershipLifecycleEngine {
       }
 
       const checkInStartMs = targetRecord.checkInAtMs || targetRecord.createdAtMs;
-      const durationMinutes = Math.max(1, Math.round(Math.max(60000, nowMs - checkInStartMs) / 60000));
+      const durationMinutes = Math.max(
+        1,
+        Math.round(Math.max(60000, nowMs - checkInStartMs) / 60000)
+      );
+
+      // Members' update rule does not allow modifying `notes` on departure; staff rules allow `notes`.
+      const updatePayload: Record<string, unknown> = {
+        status: 'checked_out',
+        departureAtMs: nowMs,
+        departureAtIso: nowIso,
+        departureMethod: params.departureMethod,
+        durationMinutes,
+        updatedAtIso: nowIso,
+        updatedAt: SERVER_TIMESTAMP,
+      };
+      if (isStaffCaller && params.notes?.trim()) {
+        updatePayload.notes = sanitizeShortText(params.notes, 240);
+      }
+
+      await fsCommit(
+        [
+          buildUpdateWrite(
+            'attendanceRecords',
+            targetRecord.recordId,
+            updatePayload,
+            targetDoc.updateTime ? { updateTime: targetDoc.updateTime } : undefined
+          ),
+        ],
+        idToken
+      );
 
       targetRecord.status = 'checked_out';
       targetRecord.departureAtMs = nowMs;
@@ -2304,31 +2634,21 @@ class MembershipLifecycleEngine {
       targetRecord.departureMethod = params.departureMethod;
       targetRecord.durationMinutes = durationMinutes;
       targetRecord.updatedAtIso = nowIso;
-      if (params.notes?.trim()) {
-        targetRecord.notes = params.notes.trim().slice(0, 240);
+      if (typeof updatePayload.notes === 'string') {
+        targetRecord.notes = updatePayload.notes;
       }
 
-      const responseBody = {
-        success: true,
-        record: targetRecord,
+      return {
+        statusCode: 200,
+        body: {
+          success: true,
+          persistedInFirestore: true,
+          record: targetRecord,
+        },
       };
-
-      if (idemStoreKey) {
-        this.idempotencyStore.set(idemStoreKey, {
-          statusCode: 200,
-          body: responseBody,
-          createdAtMs: nowMs,
-        });
-      }
-
-      this.saveSnapshot();
-      return { statusCode: 200, body: responseBody };
     });
   }
 
-  /**
-   * Owner / authorized Manager manual attendance correction (times, status, method, mandatory audit trail).
-   */
   public async correctMemberAttendanceRecord(params: {
     recordId: string;
     actorUid: string;
@@ -2340,46 +2660,68 @@ class MembershipLifecycleEngine {
     departureAtIso?: string;
     notes?: string;
     correctionReason?: string;
+    idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
     const normalizedRole = (params.actorRole || '').toLowerCase();
     const isOwner = normalizedRole === 'owner' || normalizedRole === 'admin';
-    const isPermittedManager = normalizedRole === 'manager' && this.managerManualAttendanceCorrection;
+    const managerAllowed =
+      normalizedRole === 'manager' && (await isManagerManualCorrectionAllowed(params.idToken));
 
-    if (!isOwner && !isPermittedManager) {
+    if (!isOwner && !managerAllowed) {
       return {
         statusCode: 403,
         body: {
           success: false,
           errorCode: 'UNAUTHORIZED_CORRECTION',
-          error: 'Only Owners or Managers with manual attendance correction permission can correct attendance records.',
+          error:
+            'Only Owners or Managers with manual attendance correction permission can correct attendance records.',
         },
       };
     }
 
-    const reasonText = (params.correctionReason || '').trim().slice(0, 240);
+    const reasonText = sanitizeShortText(params.correctionReason, 240);
     if (reasonText.length < 3) {
       return {
         statusCode: 400,
         body: {
           success: false,
           errorCode: 'REASON_REQUIRED',
-          error: 'A mandatory correction reason (at least 3 characters) is required for the attendance audit log.',
+          error:
+            'A mandatory correction reason (at least 3 characters) is required for the attendance audit log.',
         },
       };
     }
 
-    const existing = this.attendanceRecords.find((r) => r.recordId === params.recordId);
-    if (!existing) {
+    if (!params.idToken) {
+      return {
+        statusCode: 401,
+        body: {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Authenticated Firebase session is required to correct attendance records.',
+        },
+      };
+    }
+
+    const recordId = assertValidDocId(params.recordId, 'attendance recordId');
+    const existingDoc = await fsGetDoc<Record<string, any>>(
+      'attendanceRecords',
+      recordId,
+      params.idToken
+    );
+
+    if (!existingDoc) {
       return {
         statusCode: 404,
         body: {
           success: false,
           errorCode: 'RECORD_NOT_FOUND',
-          error: 'Attendance record not found in server ledger.',
+          error: 'Attendance record not found in Firestore.',
         },
       };
     }
 
+    const existing = mapFirestoreAttendanceRecord(existingDoc);
     const previousStatus = existing.status;
     const previousMethod = existing.checkInMethod;
     const previousCheckInAtIso = existing.checkInAtIso || existing.createdAtIso;
@@ -2387,8 +2729,13 @@ class MembershipLifecycleEngine {
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    const patch: Record<string, unknown> = {};
+    const deleteFields: string[] = [];
 
-    if (params.checkInMethod) existing.checkInMethod = params.checkInMethod;
+    if (params.checkInMethod) {
+      existing.checkInMethod = params.checkInMethod;
+      patch.checkInMethod = params.checkInMethod;
+    }
     if (params.checkInAtIso) {
       const parsedIn = Date.parse(params.checkInAtIso);
       if (!Number.isFinite(parsedIn)) {
@@ -2403,6 +2750,8 @@ class MembershipLifecycleEngine {
       }
       existing.checkInAtMs = parsedIn;
       existing.checkInAtIso = new Date(parsedIn).toISOString();
+      patch.checkInAtMs = parsedIn;
+      patch.checkInAtIso = existing.checkInAtIso;
     }
 
     if (params.status === 'checked_in') {
@@ -2411,6 +2760,8 @@ class MembershipLifecycleEngine {
       existing.departureAtIso = undefined;
       existing.departureMethod = undefined;
       existing.durationMinutes = undefined;
+      patch.status = 'checked_in';
+      deleteFields.push('departureAtMs', 'departureAtIso', 'departureMethod', 'durationMinutes');
     } else if (params.status === 'checked_out' || params.departureAtIso) {
       const parsedOut = params.departureAtIso ? Date.parse(params.departureAtIso) : nowMs;
       if (!Number.isFinite(parsedOut)) {
@@ -2442,17 +2793,29 @@ class MembershipLifecycleEngine {
         1,
         Math.round(Math.max(60000, parsedOut - inMs) / 60000)
       );
+      patch.status = 'checked_out';
+      patch.departureAtMs = parsedOut;
+      patch.departureAtIso = existing.departureAtIso;
+      patch.departureMethod = existing.departureMethod;
+      patch.durationMinutes = existing.durationMinutes;
     }
 
     if (typeof params.notes === 'string') {
-      existing.notes = params.notes.trim().slice(0, 240);
+      existing.notes = sanitizeShortText(params.notes, 240);
+      patch.notes = existing.notes;
     }
     existing.correctedBy = params.actorUid;
     existing.correctionReason = reasonText;
     existing.updatedAtIso = nowIso;
 
+    patch.correctedBy = params.actorUid;
+    patch.correctionReason = reasonText;
+    patch.updatedAtIso = nowIso;
+    patch.updatedAt = SERVER_TIMESTAMP;
+
+    const auditId = createId('attaud');
     const auditLog: EngineAttendanceAuditRecord = {
-      auditId: this.createId('attaud'),
+      auditId,
       recordId: existing.recordId,
       uid: existing.uid,
       memberName: existing.memberName,
@@ -2466,25 +2829,46 @@ class MembershipLifecycleEngine {
       previousDepartureAtIso,
       nextDepartureAtIso: existing.departureAtIso,
       performedByUid: params.actorUid,
-      performedByName: (params.actorName || '').trim().slice(0, 80) || params.actorUid,
+      performedByName: sanitizeShortText(params.actorName, 80) || params.actorUid,
       performedByRole: normalizedRole,
       reason: reasonText,
       notes: existing.notes,
       createdAtIso: nowIso,
     };
 
-    this.attendanceAuditLogs.unshift(auditLog);
-    if (this.attendanceAuditLogs.length > 1000) {
-      this.attendanceAuditLogs.length = 1000;
-    }
+    await fsCommit(
+      [
+        buildUpdateWrite(
+          'attendanceRecords',
+          recordId,
+          patch,
+          existingDoc.updateTime ? { updateTime: existingDoc.updateTime } : undefined,
+          deleteFields
+        ),
+        buildSetWrite(
+          'attendanceAuditLogs',
+          auditId,
+          stripUndefinedFields({
+            ...auditLog,
+            createdAt: SERVER_TIMESTAMP,
+          }),
+          { exists: false }
+        ),
+      ],
+      params.idToken
+    );
 
-    this.saveSnapshot();
-    return { statusCode: 200, body: { success: true, record: existing, auditLog } };
+    return {
+      statusCode: 200,
+      body: {
+        success: true,
+        persistedInFirestore: true,
+        record: existing,
+        auditLog,
+      },
+    };
   }
 
-  /**
-   * Concurrency-safe Staff Shift check-in / check-out (simplified non-QR staff attendance).
-   */
   public async toggleStaffDutyShift(params: {
     staffUid: string;
     staffName: string;
@@ -2492,79 +2876,173 @@ class MembershipLifecycleEngine {
     shiftType: string;
     notes?: string;
     idempotencyKey?: string;
+    branchId?: string;
     nowMs?: number;
+    idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
-    const staffId = params.staffUid.trim();
-    return this.withStaffLock(staffId, () => {
-      const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
-      const idemStoreKey = params.idempotencyKey ? `stfduty:${params.idempotencyKey}` : '';
+    const staffId = assertValidDocId(params.staffUid, 'staff uid');
 
-      if (idemStoreKey && this.idempotencyStore.has(idemStoreKey)) {
-        const cached = this.idempotencyStore.get(idemStoreKey)!;
-        return {
-          statusCode: cached.statusCode,
-          body: { ...cached.body, idempotentReplay: true },
-        };
+    if (!params.idToken) {
+      return {
+        statusCode: 401,
+        body: {
+          success: false,
+          errorCode: 'AUTH_REQUIRED',
+          error: 'Authenticated Firebase session is required to record staff duty shift.',
+        },
+      };
+    }
+
+    return this.withStaffLock(staffId, async () => {
+      const idToken = params.idToken!;
+      const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const config = await fetchLifecycleConfig(idToken);
+      const todayIso = formatIsoDateInTimezone(nowMs, config.timezone);
+
+      const deterministicId = params.idempotencyKey
+        ? `sduty_k_${shortHash(`${staffId}:${params.idempotencyKey}`)}`
+        : createId('sduty');
+
+      if (params.idempotencyKey) {
+        const existingIdem = await fsGetDoc<Record<string, any>>(
+          'staffDutyAttendance',
+          deterministicId,
+          idToken
+        ).catch(() => null);
+        if (existingIdem) {
+          const mapped = mapFirestoreStaffDuty(existingIdem);
+          return {
+            statusCode: 200,
+            body: {
+              success: true,
+              persistedInFirestore: true,
+              idempotentReplay: true,
+              action: mapped.status === 'completed' ? 'out' : 'in',
+              record: mapped,
+            },
+          };
+        }
       }
 
-      const todayIso = formatIsoDateInTimezone(nowMs, this.config.timezone);
-      const activeShift = this.staffDutyRecords.find(
-        (r) =>
-          r.staffId === staffId &&
-          r.status === 'on_duty' &&
-          formatIsoDateInTimezone(r.clockInMs, this.config.timezone) === todayIso
-      );
+      const staffDocs = await fsRunQuery<Record<string, any>>(
+        {
+          from: [{ collectionId: 'staffDutyAttendance' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'staffId' },
+              op: 'EQUAL',
+              value: { stringValue: staffId },
+            },
+          },
+          limit: 30,
+        },
+        idToken
+      ).catch(() => []);
 
-      const nowIso = new Date(nowMs).toISOString();
+      const activeDoc = staffDocs.find((d) => {
+        if (d.data?.status !== 'on_duty') return false;
+        const cMs = toTimestampMs(d.data?.clockInIso, 0);
+        return cMs > 0 && formatIsoDateInTimezone(cMs, config.timezone) === todayIso;
+      });
+
       let action: 'in' | 'out';
       let record: EngineStaffDutyRecord;
 
-      if (activeShift) {
+      if (activeDoc) {
         action = 'out';
-        activeShift.status = 'completed';
-        activeShift.clockOutIso = nowIso;
-        if (params.notes?.trim()) {
-          activeShift.notes = activeShift.notes
-            ? `${activeShift.notes} · ${params.notes.trim()}`
-            : params.notes.trim();
-        }
-        activeShift.updatedAtMs = nowMs;
-        record = activeShift;
+        const existingShift = mapFirestoreStaffDuty(activeDoc);
+        const mergedNotes = params.notes?.trim()
+          ? sanitizeShortText(
+              existingShift.notes
+                ? `${existingShift.notes} · ${params.notes.trim()}`
+                : params.notes.trim(),
+              240
+            )
+          : undefined;
+
+        await fsCommit(
+          [
+            buildUpdateWrite(
+              'staffDutyAttendance',
+              existingShift.recordId,
+              stripUndefinedFields({
+                status: 'completed',
+                clockOutIso: nowIso,
+                notes: mergedNotes,
+                updatedAt: SERVER_TIMESTAMP,
+              }),
+              activeDoc.updateTime ? { updateTime: activeDoc.updateTime } : undefined
+            ),
+          ],
+          idToken
+        );
+
+        record = {
+          ...existingShift,
+          status: 'completed',
+          clockOutIso: nowIso,
+          notes: mergedNotes ?? existingShift.notes,
+          updatedAtMs: nowMs,
+        };
       } else {
         action = 'in';
-        record = {
-          recordId: this.createId('sduty'),
+        const safeName = sanitizeShortText(params.staffName, 80) || 'Staff Member';
+        const safeShift =
+          sanitizeShortText(params.shiftType, 80) || 'Morning Shift (06:00 - 14:00)';
+        const safeNotes = params.notes?.trim()
+          ? sanitizeShortText(params.notes, 240)
+          : undefined;
+        const safeBranch = params.branchId ? sanitizeShortText(params.branchId, 128) : undefined;
+
+        // Strictly adheres to firestore.rules isValidStaffDutyAttendance hasOnly
+        const createPayload = stripUndefinedFields({
+          recordId: deterministicId,
           staffId,
-          staffName: params.staffName.slice(0, 80),
+          staffName: safeName,
+          role: params.staffRole,
+          clockInIso: nowIso,
+          shiftType: safeShift,
+          status: 'on_duty',
+          notes: safeNotes,
+          verifiedMethod: 'manual_terminal',
+          terminalLocation: 'SP Ring Road Staff Portal',
+          branchId: safeBranch,
+          createdAt: SERVER_TIMESTAMP,
+          updatedAt: SERVER_TIMESTAMP,
+        });
+
+        await fsCommit(
+          [buildSetWrite('staffDutyAttendance', deterministicId, createPayload, { exists: false })],
+          idToken
+        );
+
+        record = {
+          recordId: deterministicId,
+          staffId,
+          staffName: safeName,
           role: params.staffRole,
           clockInIso: nowIso,
           clockInMs: nowMs,
-          shiftType: params.shiftType.slice(0, 80),
+          shiftType: safeShift,
           status: 'on_duty',
+          notes: safeNotes,
           verifiedMethod: 'manual_terminal',
           terminalLocation: 'SP Ring Road Staff Portal',
-          notes: params.notes?.trim().slice(0, 240) || undefined,
+          branchId: safeBranch,
           updatedAtMs: nowMs,
         };
-        this.staffDutyRecords.unshift(record);
       }
 
-      const responseBody = {
-        success: true,
-        action,
-        record,
+      return {
+        statusCode: 200,
+        body: {
+          success: true,
+          persistedInFirestore: true,
+          action,
+          record,
+        },
       };
-
-      if (idemStoreKey) {
-        this.idempotencyStore.set(idemStoreKey, {
-          statusCode: 200,
-          body: responseBody,
-          createdAtMs: nowMs,
-        });
-      }
-
-      this.saveSnapshot();
-      return { statusCode: 200, body: responseBody };
     });
   }
 }

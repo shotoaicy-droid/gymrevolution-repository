@@ -742,7 +742,7 @@
     },
     "GymSettingsDoc": {
       "title": "GymSettingsDoc",
-      "description": "Owner/staff-editable legal, facility policies, managerPermissions, crowdConfig, and membershipConfig documents.",
+      "description": "Owner/staff-editable legal, facility policies, managerPermissions, crowdConfig, membershipConfig, and classConfig documents.",
       "type": "object",
       "properties": {
         "settingId": { "type": "string", "minLength": 1, "maxLength": 64 },
@@ -952,6 +952,64 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["branchId", "name", "address", "phone", "status", "createdAtIso", "updatedAtIso", "updatedAt"]
+    },
+    "MembershipHistoryRecord": {
+      "title": "MembershipHistoryRecord",
+      "description": "Immutable membership lifecycle event log covering activations, renewals, expiring-soon transitions, expirations, suspensions, cancellations, reinstatements, manual corrections, and failed renewal attempts.",
+      "type": "object",
+      "properties": {
+        "historyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "event": { "type": "string", "enum": ["activated", "renewed", "expiring_soon", "expired", "suspended", "cancelled", "reinstated", "manual_correction", "payment_failed"] },
+        "planId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "previousStatus": { "type": "string", "enum": ["inactive", "pending_verification", "active", "expiring_soon", "expired", "suspended", "cancelled"] },
+        "nextStatus": { "type": "string", "enum": ["inactive", "pending_verification", "active", "expiring_soon", "expired", "suspended", "cancelled"] },
+        "previousExpiryIso": { "type": "string", "maxLength": 32 },
+        "nextExpiryIso": { "type": "string", "maxLength": 32 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "performedByUid": { "type": "string", "maxLength": 128 },
+        "performedByName": { "type": "string", "maxLength": 80 },
+        "performedByRole": { "type": "string", "maxLength": 32 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "timestampMs": { "type": "number" },
+        "timestampIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["historyId", "uid", "memberName", "event", "planId", "planName", "nextStatus", "timestampMs", "timestampIso", "createdAt"]
+    },
+    "MembershipNotificationRecord": {
+      "title": "MembershipNotificationRecord",
+      "description": "Deduplicated membership expiry reminder, status transition, and renewal alert notifications for members and staff.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dedupeKey": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audience": { "type": "string", "enum": ["member", "staff"] },
+        "type": { "type": "string", "enum": ["expiry_reminder", "membership_expired", "membership_renewed", "membership_suspended", "membership_cancelled", "membership_reinstated", "membership_corrected", "renewal_payment_failed"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "priority": { "type": "string", "enum": ["normal", "important", "urgent"] },
+        "createdAtMs": { "type": "number" },
+        "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "dedupeKey", "uid", "audience", "type", "title", "detail", "priority", "createdAtMs", "createdAtIso", "createdAt"]
+    },
+    "ClassAvailabilityRecord": {
+      "title": "ClassAvailabilityRecord",
+      "description": "Persistent confirmed booking and waitlist counts per group class session.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "confirmedCount": { "type": "integer" },
+        "waitlistCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "confirmedCount", "waitlistCount", "updatedAt"]
     }
   },
   "firestore": {
@@ -1094,6 +1152,18 @@
     "/staffScheduleRequests/{requestId}": {
       "schema": { "$ref": "#/entities/StaffScheduleChangeRequest" },
       "description": "Staff schedule change requests reviewed by Owner or authorized Manager."
+    },
+    "/membershipHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/MembershipHistoryRecord" },
+      "description": "Append-only membership lifecycle history events."
+    },
+    "/membershipNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/MembershipNotificationRecord" },
+      "description": "Deduplicated membership expiry and status transition notifications."
+    },
+    "/classAvailability/{classId}": {
+      "schema": { "$ref": "#/entities/ClassAvailabilityRecord" },
+      "description": "Persistent group class confirmed and waitlist occupancy counters."
     }
   }
 }

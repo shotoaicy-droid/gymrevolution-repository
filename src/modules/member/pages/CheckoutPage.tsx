@@ -318,19 +318,26 @@ export const CheckoutPage: React.FC = () => {
               });
 
               if (verifyResult.success) {
-                await activateMembershipAfterVerification({
-                  uid: user.uid,
-                  orderId: order.orderId,
-                  paymentId: verifyResult.paymentId,
-                  planId: selectedPlan.id,
-                  planName: selectedPlan.tierName,
-                  durationLabel: selectedPlan.durationLabel,
-                  priceDisplay: selectedPlan.priceDisplay,
-                  amountInr: selectedPlan.amountInr,
-                  autoPayConsent,
-                  startDateIso: verifyResult.startDateIso,
-                  expiryDateIso: verifyResult.expiryDateIso,
-                });
+                if (verifyResult.awaitingStaffVerification || verifyResult.status !== 'verified') {
+                  clearSelectedPlan();
+                  navigate('/checkout/pending');
+                  return;
+                }
+                if (!verifyResult.persistedInFirestore) {
+                  await activateMembershipAfterVerification({
+                    uid: user.uid,
+                    orderId: order.orderId,
+                    paymentId: verifyResult.paymentId,
+                    planId: selectedPlan.id,
+                    planName: selectedPlan.tierName,
+                    durationLabel: selectedPlan.durationLabel,
+                    priceDisplay: selectedPlan.priceDisplay,
+                    amountInr: selectedPlan.amountInr,
+                    autoPayConsent,
+                    startDateIso: verifyResult.startDateIso,
+                    expiryDateIso: verifyResult.expiryDateIso,
+                  });
+                }
                 clearSelectedPlan();
                 navigate('/checkout/success');
               } else {

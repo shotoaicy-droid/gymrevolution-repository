@@ -1229,6 +1229,11 @@ export interface MemberWorkoutProgressRecord {
   lastActivityIso?: string;
   sessionNotes?: string;
   difficultyFeedback?: 'easy' | 'moderate' | 'challenging' | 'too_hard';
+  exerciseWeights?: Record<string, string>;
+  exerciseNotes?: Record<string, string>;
+  completedSets?: Record<string, number>;
+  skippedExercises?: string[];
+  durationSeconds?: number;
   history?: WorkoutHistoryEntry[];
   completedAtIso?: string;
   updatedAtIso: string;

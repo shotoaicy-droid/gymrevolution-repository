@@ -47,19 +47,6 @@ export const CheckoutPendingPage: React.FC = () => {
       if (backend.exists && backend.order) {
         const bStatus = String(backend.order.status || '');
         if (bStatus === 'verified') {
-          await activateMembershipAfterVerification({
-            uid: user.uid,
-            orderId: targetOrder.orderId,
-            paymentId: String(backend.order.razorpayPaymentId || `pay_wh_${Date.now()}`),
-            planId: targetOrder.planId,
-            planName: targetOrder.planName,
-            durationLabel: targetOrder.durationLabel,
-            priceDisplay: targetOrder.priceDisplay,
-            amountInr: targetOrder.amountInr,
-            autoPayConsent: targetOrder.autoPayConsent,
-            startDateIso: backend.order.startDateIso,
-            expiryDateIso: backend.order.expiryDateIso,
-          });
           clearSelectedPlan();
           navigate('/checkout/success');
           return true;
@@ -209,19 +196,27 @@ export const CheckoutPendingPage: React.FC = () => {
       });
 
       if (verifyResult.success) {
-        await activateMembershipAfterVerification({
-          uid: user.uid,
-          orderId: order.orderId,
-          paymentId: verifyResult.paymentId,
-          planId: order.planId,
-          planName: order.planName,
-          durationLabel: order.durationLabel,
-          priceDisplay: order.priceDisplay,
-          amountInr: order.amountInr,
-          autoPayConsent: order.autoPayConsent,
-          startDateIso: verifyResult.startDateIso,
-          expiryDateIso: verifyResult.expiryDateIso,
-        });
+        if (verifyResult.awaitingStaffVerification || verifyResult.status !== 'verified') {
+          setStatusNote(
+            `Gateway HMAC proof verified (${verifyResult.paymentId}). Order is saved in Firestore and awaiting staff confirmation to activate your membership.`
+          );
+          return;
+        }
+        if (!verifyResult.persistedInFirestore) {
+          await activateMembershipAfterVerification({
+            uid: user.uid,
+            orderId: order.orderId,
+            paymentId: verifyResult.paymentId,
+            planId: order.planId,
+            planName: order.planName,
+            durationLabel: order.durationLabel,
+            priceDisplay: order.priceDisplay,
+            amountInr: order.amountInr,
+            autoPayConsent: order.autoPayConsent,
+            startDateIso: verifyResult.startDateIso,
+            expiryDateIso: verifyResult.expiryDateIso,
+          });
+        }
         clearSelectedPlan();
         navigate('/checkout/success');
       } else {

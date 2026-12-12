@@ -1404,6 +1404,200 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidClassConfigDoc(data, settingId) {
+      return data.keys().hasAll(['settingId', 'globalPromotionWindowSeconds', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['settingId', 'globalPromotionWindowSeconds', 'updatedBy', 'updatedAt'])
+        && data.settingId is string && data.settingId == 'classConfig' && data.settingId == settingId
+        && data.globalPromotionWindowSeconds is int
+        && data.globalPromotionWindowSeconds >= 1
+        && data.globalPromotionWindowSeconds <= 86400
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceAuditLog(data, auditId) {
+      return data.keys().hasAll([
+          'auditId',
+          'recordId',
+          'uid',
+          'memberName',
+          'action',
+          'nextStatus',
+          'nextMethod',
+          'performedByUid',
+          'performedByName',
+          'performedByRole',
+          'reason',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'auditId',
+          'recordId',
+          'uid',
+          'memberName',
+          'action',
+          'previousStatus',
+          'nextStatus',
+          'previousMethod',
+          'nextMethod',
+          'previousCheckInAtIso',
+          'nextCheckInAtIso',
+          'previousDepartureAtIso',
+          'nextDepartureAtIso',
+          'performedByUid',
+          'performedByName',
+          'performedByRole',
+          'reason',
+          'notes',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
+        && data.recordId is string && isValidId(data.recordId)
+        && data.uid is string && isValidId(data.uid)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
+        && data.action == 'attendance_corrected'
+        && (!('previousStatus' in data) || data.previousStatus in ['checked_in', 'checked_out'])
+        && data.nextStatus in ['checked_in', 'checked_out']
+        && (!('previousMethod' in data) || data.previousMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan'])
+        && data.nextMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan']
+        && (!('previousCheckInAtIso' in data) || (data.previousCheckInAtIso is string && data.previousCheckInAtIso.size() <= 40))
+        && (!('nextCheckInAtIso' in data) || (data.nextCheckInAtIso is string && data.nextCheckInAtIso.size() <= 40))
+        && (!('previousDepartureAtIso' in data) || (data.previousDepartureAtIso is string && data.previousDepartureAtIso.size() <= 40))
+        && (!('nextDepartureAtIso' in data) || (data.nextDepartureAtIso is string && data.nextDepartureAtIso.size() <= 40))
+        && data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128
+        && data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 80
+        && data.performedByRole is string && data.performedByRole.size() >= 1 && data.performedByRole.size() <= 32
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 240
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMembershipHistory(data, historyId) {
+      return data.keys().hasAll([
+          'historyId',
+          'uid',
+          'memberName',
+          'event',
+          'planId',
+          'planName',
+          'nextStatus',
+          'timestampMs',
+          'timestampIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'historyId',
+          'uid',
+          'memberName',
+          'event',
+          'planId',
+          'planName',
+          'previousStatus',
+          'nextStatus',
+          'previousExpiryIso',
+          'nextExpiryIso',
+          'orderId',
+          'paymentId',
+          'performedByUid',
+          'performedByName',
+          'performedByRole',
+          'reason',
+          'timestampMs',
+          'timestampIso',
+          'createdAt'
+        ])
+        && data.historyId is string && isValidId(data.historyId) && data.historyId == historyId
+        && data.uid is string && isValidId(data.uid)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
+        && data.event in [
+          'activated',
+          'renewed',
+          'expiring_soon',
+          'expired',
+          'suspended',
+          'cancelled',
+          'reinstated',
+          'manual_correction',
+          'payment_failed'
+        ]
+        && data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64
+        && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
+        && (!('previousStatus' in data) || data.previousStatus in ['inactive', 'pending_verification', 'active', 'expiring_soon', 'expired', 'suspended', 'cancelled'])
+        && data.nextStatus in ['inactive', 'pending_verification', 'active', 'expiring_soon', 'expired', 'suspended', 'cancelled']
+        && (!('previousExpiryIso' in data) || (data.previousExpiryIso is string && data.previousExpiryIso.size() <= 32))
+        && (!('nextExpiryIso' in data) || (data.nextExpiryIso is string && data.nextExpiryIso.size() <= 32))
+        && (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128))
+        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
+        && (!('performedByUid' in data) || (data.performedByUid is string && data.performedByUid.size() <= 128))
+        && (!('performedByName' in data) || (data.performedByName is string && data.performedByName.size() <= 80))
+        && (!('performedByRole' in data) || (data.performedByRole is string && data.performedByRole.size() <= 32))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 240))
+        && data.timestampMs is number && data.timestampMs >= 0
+        && data.timestampIso is string && data.timestampIso.size() >= 4 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMembershipNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'notificationId',
+          'dedupeKey',
+          'uid',
+          'audience',
+          'type',
+          'title',
+          'detail',
+          'priority',
+          'createdAtMs',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'notificationId',
+          'dedupeKey',
+          'uid',
+          'audience',
+          'type',
+          'title',
+          'detail',
+          'priority',
+          'createdAtMs',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.notificationId is string && isValidId(data.notificationId) && data.notificationId == notificationId
+        && data.dedupeKey is string && data.dedupeKey.size() >= 1 && data.dedupeKey.size() <= 160
+        && data.uid is string && isValidId(data.uid)
+        && data.audience in ['member', 'staff']
+        && data.type in [
+          'expiry_reminder',
+          'membership_expired',
+          'membership_renewed',
+          'membership_suspended',
+          'membership_cancelled',
+          'membership_reinstated',
+          'membership_corrected',
+          'renewal_payment_failed'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 400
+        && data.priority in ['normal', 'important', 'urgent']
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClassAvailability(data, classId) {
+      return data.keys().hasAll(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])
+        && data.keys().hasOnly(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])
+        && data.classId is string && isValidId(data.classId) && data.classId == classId
+        && data.confirmedCount is int && data.confirmedCount >= 0 && data.confirmedCount <= 500
+        && data.waitlistCount is int && data.waitlistCount >= 0 && data.waitlistCount <= 500
+        && data.updatedAt is timestamp;
+    }
+
     function isValidOperatingHours(hours) {
       return hours is map
         && hours.keys().hasAll(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
@@ -2088,14 +2282,7 @@ service cloud.firestore {
           || isReceptionist()
           || (
             isOwner(userId)
-            && (
-              incoming().status in ['inactive', 'pending_verification']
-              || (
-                incoming().status == 'active'
-                && 'lastVerifiedOrderId' in incoming()
-                && hasVerifiedMembershipOrder(incoming().lastVerifiedOrderId, userId)
-              )
-            )
+            && incoming().status in ['inactive', 'pending_verification']
           )
         );
 
@@ -2152,6 +2339,8 @@ service cloud.firestore {
               'suspendedAtIso',
               'cancelledAtIso',
               'suspensionReason',
+              'manualCorrectionReason',
+              'correctedBy',
               'timezone',
               'lastVerifiedOrderId',
               'updatedAt'
@@ -2164,17 +2353,8 @@ service cloud.firestore {
           || (
             isOwner(userId)
             && !(existing().status in ['suspended', 'cancelled'])
-            && (
-              (
-                incoming().status in ['inactive', 'pending_verification']
-                && !(existing().status in ['active', 'expiring_soon'])
-              )
-              || (
-                incoming().status == 'active'
-                && 'lastVerifiedOrderId' in incoming()
-                && hasVerifiedMembershipOrder(incoming().lastVerifiedOrderId, userId)
-              )
-            )
+            && incoming().status in ['inactive', 'pending_verification']
+            && !(existing().status in ['active', 'expiring_soon'])
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'planId',
               'planName',
@@ -2249,17 +2429,23 @@ service cloud.firestore {
               || (
                 isVerified()
                 && existing().uid == request.auth.uid
-                && (
-                  incoming().status in ['failed', 'cancelled']
-                  || (
-                    incoming().status == 'verified'
-                    && ('razorpayPaymentId' in incoming())
-                    && incoming().razorpayPaymentId is string
-                    && incoming().razorpayPaymentId.size() >= 4
-                  )
-                )
+                && incoming().status in ['failed', 'cancelled']
               )
             )
+          )
+          || (
+            existing().status == 'pending_verification'
+            && incoming().status == 'pending_verification'
+            && isVerified()
+            && existing().uid == request.auth.uid
+            && ('razorpayPaymentId' in incoming())
+            && incoming().razorpayPaymentId is string
+            && incoming().razorpayPaymentId.size() >= 4
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'razorpayPaymentId',
+              'notes',
+              'updatedAt'
+            ])
           )
           || (
             existing().status == 'verified'
@@ -2299,12 +2485,6 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && (
           (
-            incoming().uid == request.auth.uid
-            && incoming().status == 'captured'
-            && !('recordedByUid' in incoming())
-            && !('parentPaymentId' in incoming())
-          )
-          || (
             (isOwnerRole() || isManagerWith('verifyPayments', true) || isReceptionist())
             && incoming().status in ['captured', 'failed', 'pending']
             && (!('recordedByUid' in incoming()) || incoming().recordedByUid == request.auth.uid)
@@ -2666,6 +2846,7 @@ service cloud.firestore {
         && (
           isOwnerRole()
           || isManagerWith('manageClasses', true)
+          || isReceptionist()
           || existing().uid == request.auth.uid
         )
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitlistPosition', 'offerExpiresAtIso', 'promotedAtIso', 'updatedAt']);
@@ -2996,7 +3177,7 @@ service cloud.firestore {
 
     // 21. Gym Settings (Owner-only Legal & Manager Permissions; Staff/Manager Policies, Business Profile, System Config, Crowd & Membership Lifecycle Config)
     match /gymSettings/{settingId} {
-      allow get: if (isValidId(settingId) && settingId in ['legal', 'policies', 'businessProfile'])
+      allow get: if (isValidId(settingId) && settingId in ['legal', 'policies', 'businessProfile', 'classConfig'])
         || (isSignedIn() && isValidId(settingId) && settingId in ['crowdConfig', 'managerPermissions'])
         || ((isOwnerRole() || isActiveStaffRole()) && isValidId(settingId) && settingId in ['systemConfig', 'membershipConfig']);
       allow list: if isActiveStaffRole();
@@ -3013,6 +3194,7 @@ service cloud.firestore {
           || ((isOwnerRole() || isManagerWith('manageSettings', true)) && settingId == 'systemConfig' && isValidSystemPreferencesDoc(incoming(), settingId))
           || ((isOwnerRole() || isManagerWith('manageCrowdSettings', true)) && settingId == 'crowdConfig' && isValidCrowdConfigDoc(incoming(), settingId))
           || ((isOwnerRole() || isManagerWith('manageMemberships', true) || isManagerWith('manageSettings', true)) && settingId == 'membershipConfig' && isValidMembershipConfigDoc(incoming(), settingId))
+          || ((isOwnerRole() || isManagerWith('manageClasses', true)) && settingId == 'classConfig' && isValidClassConfigDoc(incoming(), settingId))
         );
 
       allow delete: if isOwnerRole() && isValidId(settingId);
@@ -3186,6 +3368,124 @@ service cloud.firestore {
         && isValidId(branchId)
         && isOwnerRole()
         && existing().isPrimary != true;
+    }
+
+    // 29. Immutable Member Attendance Correction Audit Logs
+    match /attendanceAuditLogs/{auditId} {
+      allow get, list: if isOwnerRole()
+        || isManagerWith('viewAttendance', true)
+        || isManagerWith('manualAttendanceCorrection', true)
+        || isReceptionist();
+
+      allow create: if isVerified()
+        && isValidId(auditId)
+        && (isOwnerRole() || isManagerWith('manualAttendanceCorrection', true))
+        && isValidAttendanceAuditLog(incoming(), auditId)
+        && incoming().performedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 30. Immutable Membership Lifecycle History Log
+    match /membershipHistory/{historyId} {
+      allow get: if isValidId(historyId)
+        && (isActiveStaffRole() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isActiveStaffRole()
+        || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(historyId)
+        && isValidMembershipHistory(incoming(), historyId)
+        && incoming().createdAt == request.time
+        && (
+          (
+            (isOwnerRole() || isManagerWith('manageMemberships', true) || isManagerWith('verifyPayments', true) || isReceptionist())
+            && (!('performedByUid' in incoming()) || incoming().performedByUid == request.auth.uid)
+          )
+          || (
+            isOwner(incoming().uid)
+            && incoming().event == 'payment_failed'
+            && !('performedByUid' in incoming())
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    // 31. Membership Expiry & Renewal Notifications
+    match /membershipNotifications/{notificationId} {
+      allow get: if isValidId(notificationId)
+        && (
+          isActiveStaffRole()
+          || (isSignedIn() && existing().uid == request.auth.uid && existing().audience == 'member')
+        );
+      allow list: if isActiveStaffRole()
+        || (isSignedIn() && resource.data.uid == request.auth.uid && resource.data.audience == 'member');
+
+      allow create: if isVerified()
+        && isValidId(notificationId)
+        && isValidMembershipNotification(incoming(), notificationId)
+        && incoming().createdAt == request.time
+        && (
+          isOwnerRole()
+          || isManagerWith('manageMemberships', true)
+          || isManagerWith('verifyPayments', true)
+          || isReceptionist()
+          || (
+            isOwner(incoming().uid)
+            && incoming().audience == 'member'
+            && incoming().type == 'renewal_payment_failed'
+          )
+        );
+
+      allow update: if false;
+      allow delete: if isOwnerRole() && isValidId(notificationId);
+    }
+
+    // 32. Persistent Group Class Availability Counters
+    match /classAvailability/{classId} {
+      allow get: if isValidId(classId);
+      allow list: if resource.data.classId is string;
+
+      allow create: if isVerified()
+        && isValidId(classId)
+        && isValidClassAvailability(incoming(), classId)
+        && incoming().updatedAt == request.time
+        && (
+          isOwnerRole()
+          || isManagerWith('manageClasses', true)
+          || isReceptionist()
+          || (
+            hasEligibleMembership(request.auth.uid)
+            && incoming().confirmedCount <= 1
+            && incoming().waitlistCount <= 1
+            && (incoming().confirmedCount + incoming().waitlistCount) == 1
+          )
+        );
+
+      allow update: if isVerified()
+        && isValidId(classId)
+        && isValidClassAvailability(incoming(), classId)
+        && incoming().classId == existing().classId
+        && incoming().updatedAt == request.time
+        && (
+          isOwnerRole()
+          || isManagerWith('manageClasses', true)
+          || isReceptionist()
+          || (
+            (incoming().confirmedCount - existing().confirmedCount) >= -1
+            && (incoming().confirmedCount - existing().confirmedCount) <= 1
+            && (incoming().waitlistCount - existing().waitlistCount) >= -1
+            && (incoming().waitlistCount - existing().waitlistCount) <= 1
+            && (
+              (incoming().confirmedCount <= existing().confirmedCount && incoming().waitlistCount <= existing().waitlistCount)
+              || hasEligibleMembership(request.auth.uid)
+            )
+          )
+        );
+
+      allow delete: if isValidId(classId) && (isOwnerRole() || isManagerWith('manageClasses', true));
     }
   }
 }

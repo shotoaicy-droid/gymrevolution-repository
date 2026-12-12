@@ -1429,18 +1429,20 @@ export const MemberAccountPage: React.FC = () => {
         return;
       }
       setServerExpectedPlan(res.plan);
-      try {
-        await setDoc(
-          doc(db, 'expectedAttendancePlans', res.plan.planId),
-          {
-            ...res.plan,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
-      } catch (fsErr) {
-        console.warn('[Firestore Expected Plan Mirror Warning]', fsErr);
+      if (!res.persistedInFirestore) {
+        try {
+          await setDoc(
+            doc(db, 'expectedAttendancePlans', res.plan.planId),
+            {
+              ...res.plan,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        } catch (fsErr) {
+          console.warn('[Firestore Expected Plan Mirror Warning]', fsErr);
+        }
       }
       setStatusMessage(
         `Saved expected visit forecast (${res.plan.expectedArrivalTime}${
@@ -1469,18 +1471,20 @@ export const MemberAccountPage: React.FC = () => {
       });
       if (res.success && res.plan) {
         setServerExpectedPlan(null);
-        try {
-          await setDoc(
-            doc(db, 'expectedAttendancePlans', res.plan.planId),
-            {
-              ...res.plan,
-              status: 'cancelled',
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          );
-        } catch {
-          // Non-blocking
+        if (!res.persistedInFirestore) {
+          try {
+            await setDoc(
+              doc(db, 'expectedAttendancePlans', res.plan.planId),
+              {
+                ...res.plan,
+                status: 'cancelled',
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          } catch {
+            // Non-blocking
+          }
         }
         setExpectedArrivalInput('');
         setExpectedDepartureInput('');
@@ -1564,53 +1568,55 @@ export const MemberAccountPage: React.FC = () => {
       delete pendingOpKeysRef.current[opKeyId];
       const rec = serverRes.record;
 
-      try {
-        await runTransaction(db, async (tx) => {
-          const lockRef = doc(db, 'attendanceCheckInLocks', user.uid);
-          const lockSnap = await tx.get(lockRef);
-          if (lockSnap.exists()) {
-            const lockData = lockSnap.data();
-            const lastAtMs =
-              lockData.lastCheckInAt && typeof lockData.lastCheckInAt.toMillis === 'function'
-                ? lockData.lastCheckInAt.toMillis()
-                : 0;
-            if (lastAtMs > 0 && Date.now() - lastAtMs < 12 * 60 * 60 * 1000) {
-              throw new Error('DUPLICATE_CHECKIN_12H');
+      if (!serverRes.persistedInFirestore) {
+        try {
+          await runTransaction(db, async (tx) => {
+            const lockRef = doc(db, 'attendanceCheckInLocks', user.uid);
+            const lockSnap = await tx.get(lockRef);
+            if (lockSnap.exists()) {
+              const lockData = lockSnap.data();
+              const lastAtMs =
+                lockData.lastCheckInAt && typeof lockData.lastCheckInAt.toMillis === 'function'
+                  ? lockData.lastCheckInAt.toMillis()
+                  : 0;
+              if (lastAtMs > 0 && Date.now() - lastAtMs < 12 * 60 * 60 * 1000) {
+                throw new Error('DUPLICATE_CHECKIN_12H');
+              }
             }
+
+            tx.set(doc(db, 'attendanceRecords', rec.recordId), {
+              recordId: rec.recordId,
+              uid: user.uid,
+              memberName: rec.memberName.slice(0, 80),
+              checkInMethod: rec.checkInMethod,
+              recordedBy: user.uid,
+              status: 'checked_in',
+              checkInAtMs: rec.checkInAtMs || Date.now(),
+              checkInAtIso: rec.checkInAtIso || rec.createdAtIso,
+              ...(rec.expectedArrivalTime ? { expectedArrivalTime: rec.expectedArrivalTime } : {}),
+              ...(rec.expectedDepartureTime ? { expectedDepartureTime: rec.expectedDepartureTime } : {}),
+              ...(typeof rec.locationGranted === 'boolean' ? { locationGranted: rec.locationGranted } : {}),
+              ...(rec.locationStatus ? { locationStatus: rec.locationStatus } : {}),
+              ...(rec.notes ? { notes: rec.notes.slice(0, 240) } : {}),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+
+            tx.set(lockRef, {
+              uid: user.uid,
+              lastRecordId: rec.recordId,
+              recordedBy: user.uid,
+              lastCheckInAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          });
+        } catch (fsErr: any) {
+          if (fsErr?.message === 'DUPLICATE_CHECKIN_12H') {
+            setErrorMessage('Duplicate check-in blocked by the 12-hour attendance guard.');
+            return;
           }
-
-          tx.set(doc(db, 'attendanceRecords', rec.recordId), {
-            recordId: rec.recordId,
-            uid: user.uid,
-            memberName: rec.memberName.slice(0, 80),
-            checkInMethod: rec.checkInMethod,
-            recordedBy: user.uid,
-            status: 'checked_in',
-            checkInAtMs: rec.checkInAtMs || Date.now(),
-            checkInAtIso: rec.checkInAtIso || rec.createdAtIso,
-            ...(rec.expectedArrivalTime ? { expectedArrivalTime: rec.expectedArrivalTime } : {}),
-            ...(rec.expectedDepartureTime ? { expectedDepartureTime: rec.expectedDepartureTime } : {}),
-            ...(typeof rec.locationGranted === 'boolean' ? { locationGranted: rec.locationGranted } : {}),
-            ...(rec.locationStatus ? { locationStatus: rec.locationStatus } : {}),
-            ...(rec.notes ? { notes: rec.notes.slice(0, 240) } : {}),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-
-          tx.set(lockRef, {
-            uid: user.uid,
-            lastRecordId: rec.recordId,
-            recordedBy: user.uid,
-            lastCheckInAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        });
-      } catch (fsErr: any) {
-        if (fsErr?.message === 'DUPLICATE_CHECKIN_12H') {
-          setErrorMessage('Duplicate check-in blocked by the 12-hour attendance guard.');
-          return;
+          console.warn('[Firestore Check-In Mirror Warning]', fsErr);
         }
-        console.warn('[Firestore Check-In Mirror Warning]', fsErr);
       }
 
       setServerActiveCheckIn(rec);
@@ -1660,18 +1666,20 @@ export const MemberAccountPage: React.FC = () => {
 
       delete pendingOpKeysRef.current[opKeyId];
       const updated = serverRes.record;
-      try {
-        await updateDoc(doc(db, 'attendanceRecords', updated.recordId), {
-          status: 'checked_out',
-          departureAtMs: updated.departureAtMs || Date.now(),
-          departureAtIso: updated.departureAtIso || new Date().toISOString(),
-          departureMethod: updated.departureMethod || departureMethod,
-          durationMinutes: updated.durationMinutes ?? 1,
-          updatedAtIso: updated.updatedAtIso || new Date().toISOString(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (fsErr) {
-        console.warn('[Firestore Departure Mirror Warning]', fsErr);
+      if (!serverRes.persistedInFirestore) {
+        try {
+          await updateDoc(doc(db, 'attendanceRecords', updated.recordId), {
+            status: 'checked_out',
+            departureAtMs: updated.departureAtMs || Date.now(),
+            departureAtIso: updated.departureAtIso || new Date().toISOString(),
+            departureMethod: updated.departureMethod || departureMethod,
+            durationMinutes: updated.durationMinutes ?? 1,
+            updatedAtIso: updated.updatedAtIso || new Date().toISOString(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (fsErr) {
+          console.warn('[Firestore Departure Mirror Warning]', fsErr);
+        }
       }
 
       setServerActiveCheckIn(null);
@@ -1807,21 +1815,23 @@ export const MemberAccountPage: React.FC = () => {
 
       delete pendingOpKeysRef.current[opKeyId];
       const finalBookingId = result.booking?.bookingId || bookingId;
-      try {
-        await setDoc(doc(db, 'classBookings', finalBookingId), {
-          bookingId: finalBookingId,
-          classId: session.id,
-          uid: user.uid,
-          memberName: profile.displayName,
-          classTitle: session.className,
-          dayLabel: session.day,
-          slotLabel: session.slotLabel,
-          status: 'booked',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (fsErr) {
-        console.warn('[Firestore Booking Mirror Warning]', fsErr);
+      if (!result.persistedInFirestore) {
+        try {
+          await setDoc(doc(db, 'classBookings', finalBookingId), {
+            bookingId: finalBookingId,
+            classId: session.id,
+            uid: user.uid,
+            memberName: profile.displayName,
+            classTitle: session.className,
+            dayLabel: session.day,
+            slotLabel: session.slotLabel,
+            status: 'booked',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (fsErr) {
+          console.warn('[Firestore Booking Mirror Warning]', fsErr);
+        }
       }
 
       setStatusMessage(
@@ -1978,7 +1988,7 @@ export const MemberAccountPage: React.FC = () => {
         return;
       }
       delete pendingOpKeysRef.current[opKeyId];
-      if (result.booking) {
+      if (!result.persistedInFirestore && result.booking) {
         try {
           await setDoc(doc(db, 'classBookings', result.booking.bookingId), {
             bookingId: result.booking.bookingId,
@@ -2085,7 +2095,7 @@ export const MemberAccountPage: React.FC = () => {
 
       delete pendingOpKeysRef.current[opKeyId];
       const existingFs = classBookings.find((b) => b.bookingId === bookingId);
-      if (existingFs) {
+      if (!serverRes.persistedInFirestore && existingFs) {
         try {
           await updateDoc(doc(db, 'classBookings', bookingId), {
             status: 'cancelled',
@@ -4232,6 +4242,18 @@ export const MemberAccountPage: React.FC = () => {
                             <span className="rounded-xl border border-[#4B3714] bg-[#1B1306] px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] tabular-nums">
                               Waitlisted (#{memberWaitlist.waitlistPosition ?? '—'})
                             </span>
+                            {!isFull &&
+                              availableSeats > 0 &&
+                              (memberWaitlist.waitlistPosition || 1) <= availableSeats && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || !isVerifiedUser || !membershipAccessAllowed}
+                                  onClick={() => void handleAcceptPromotion(s.id, memberWaitlist.entryId)}
+                                  className="rounded-xl bg-[#10B981] px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                                >
+                                  Claim Seat
+                                </button>
+                              )}
                             <button
                               type="button"
                               disabled={isBusy}

@@ -5,11 +5,13 @@
 
 import crypto from 'crypto';
 import type { Request } from 'express';
+import { fsGetDoc } from './firestoreRest.ts';
 
 const FIREBASE_PROJECT_ID = 'encouraging-dolphin-rw1xt';
 const FIREBASE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 const OWNER_EMAIL = 'vikramakhade10@gmail.com';
+const ROLE_CACHE_TTL_MS = 60_000;
 
 export type ServerActorRole = 'member' | 'trainer' | 'receptionist' | 'manager' | 'owner';
 
@@ -19,6 +21,7 @@ export interface VerifiedActorContext {
   emailVerified: boolean;
   role: ServerActorRole;
   authSource: 'firebase_id_token' | 'session_context';
+  idToken?: string;
   primaryBranchId?: string;
   assignedBranchIds?: string[];
 }
@@ -30,6 +33,8 @@ interface CertCache {
 
 let certCache: CertCache | null = null;
 let multiBranchModeEnabled = false;
+let multiBranchSyncedAtMs = 0;
+
 const staffRoleRegistry = new Map<
   string,
   {
@@ -38,11 +43,13 @@ const staffRoleRegistry = new Map<
     email?: string;
     primaryBranchId?: string;
     assignedBranchIds?: string[];
+    cachedAtMs: number;
   }
 >();
 
 export function setMultiBranchModeEnabled(enabled: boolean): void {
   multiBranchModeEnabled = Boolean(enabled);
+  multiBranchSyncedAtMs = Date.now();
 }
 
 export function isMultiBranchModeEnabled(): boolean {
@@ -59,6 +66,7 @@ export function syncStaffRolesRegistry(
     assignedBranchIds?: string[];
   }>
 ): void {
+  const now = Date.now();
   for (const r of roles) {
     if (!r || !r.uid) continue;
     const normalized = normalizeRole(r.role);
@@ -76,6 +84,7 @@ export function syncStaffRolesRegistry(
           ? r.primaryBranchId.trim()
           : undefined,
       assignedBranchIds: cleanedAssigned && cleanedAssigned.length > 0 ? cleanedAssigned : undefined,
+      cachedAtMs: now,
     });
   }
 }
@@ -177,11 +186,84 @@ export async function verifyFirebaseIdToken(
   };
 }
 
+async function resolveStaffRoleFromFirestore(
+  uid: string,
+  idToken: string
+): Promise<{
+  role: ServerActorRole;
+  active: boolean;
+  email?: string;
+  primaryBranchId?: string;
+  assignedBranchIds?: string[];
+} | null> {
+  const cached = staffRoleRegistry.get(uid);
+  const now = Date.now();
+  if (cached && now - cached.cachedAtMs < ROLE_CACHE_TTL_MS) {
+    return cached;
+  }
+
+  try {
+    const doc = await fsGetDoc<{
+      uid?: string;
+      email?: string;
+      role?: string;
+      active?: boolean;
+      primaryBranchId?: string;
+      assignedBranchIds?: string[];
+    }>('staffRoles', uid, idToken);
+
+    if (!doc) {
+      staffRoleRegistry.delete(uid);
+      return null;
+    }
+
+    const entry = {
+      role: normalizeRole(doc.data.role),
+      active: Boolean(doc.data.active),
+      email: typeof doc.data.email === 'string' ? doc.data.email.toLowerCase() : undefined,
+      primaryBranchId:
+        typeof doc.data.primaryBranchId === 'string' && doc.data.primaryBranchId.trim()
+          ? doc.data.primaryBranchId.trim()
+          : undefined,
+      assignedBranchIds: Array.isArray(doc.data.assignedBranchIds)
+        ? doc.data.assignedBranchIds
+            .filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
+            .map((b) => b.trim())
+        : undefined,
+      cachedAtMs: now,
+    };
+    staffRoleRegistry.set(uid, entry);
+    return entry;
+  } catch {
+    return cached || null;
+  }
+}
+
+async function refreshMultiBranchSettingFromFirestore(idToken: string): Promise<void> {
+  const now = Date.now();
+  if (now - multiBranchSyncedAtMs < ROLE_CACHE_TTL_MS) {
+    return;
+  }
+  try {
+    const doc = await fsGetDoc<{ multiBranchEnabled?: boolean }>(
+      'gymSettings',
+      'systemConfig',
+      idToken
+    );
+    if (doc && typeof doc.data?.multiBranchEnabled === 'boolean') {
+      multiBranchModeEnabled = doc.data.multiBranchEnabled;
+    }
+    multiBranchSyncedAtMs = now;
+  } catch {
+    // Keep existing value if caller is a non-staff user without read access to systemConfig
+  }
+}
+
 /**
  * Resolves caller identity and authority.
- * - If Authorization: Bearer <idToken> is provided, verifies RS256 cryptographic signature strictly.
- * - Falls back to session context headers/body when no Firebase token is attached (preview/dev/test mode),
- *   while validating actorRole against synced staff registry if present.
+ * - If Authorization: Bearer <idToken> is provided, verifies RS256 cryptographic signature strictly
+ *   and hydrates role & branch assignments directly from Firestore REST (`staffRoles/{uid}`).
+ * - Falls back to isolated session context ONLY for unauthenticated preview demo sessions (`demo_*`).
  */
 export async function resolveRequestActor(
   req: Request,
@@ -201,24 +283,19 @@ export async function resolveRequestActor(
 
       if (verified.email === OWNER_EMAIL && verified.emailVerified) {
         resolvedRole = 'owner';
-      } else if (staffRoleRegistry.has(verified.uid)) {
-        const reg = staffRoleRegistry.get(verified.uid)!;
-        if (reg.active) {
-          resolvedRole = reg.role;
-          resolvedPrimaryBranchId = reg.primaryBranchId;
-          resolvedAssignedBranchIds = reg.assignedBranchIds;
-        }
-      } else if (fallback?.actorRole) {
-        // When Firestore staffRoles hasn't synced to Express yet during boot, only accept explicit staff role if verified email matches known staff
-        for (const reg of staffRoleRegistry.values()) {
-          if (reg.active && reg.email && verified.email && reg.email === verified.email && verified.emailVerified) {
-            resolvedRole = reg.role;
-            resolvedPrimaryBranchId = reg.primaryBranchId;
-            resolvedAssignedBranchIds = reg.assignedBranchIds;
-            break;
-          }
+      } else {
+        const firestoreRole = await resolveStaffRoleFromFirestore(verified.uid, token);
+        if (firestoreRole && firestoreRole.active && verified.emailVerified) {
+          resolvedRole = firestoreRole.role;
+          resolvedPrimaryBranchId = firestoreRole.primaryBranchId;
+          resolvedAssignedBranchIds = firestoreRole.assignedBranchIds;
         }
       }
+
+      if (resolvedRole !== 'member') {
+        await refreshMultiBranchSettingFromFirestore(token);
+      }
+
       return {
         ok: true,
         actor: {
@@ -227,6 +304,7 @@ export async function resolveRequestActor(
           emailVerified: verified.emailVerified,
           role: resolvedRole,
           authSource: 'firebase_id_token',
+          idToken: token,
           primaryBranchId: resolvedPrimaryBranchId,
           assignedBranchIds: resolvedAssignedBranchIds,
         },
@@ -253,15 +331,22 @@ export async function resolveRequestActor(
     };
   }
 
-  const reg = staffRoleRegistry.get(actorUid);
   const isPreviewDemoUid = actorUid.startsWith('demo_') || actorUid === 'staff_system';
+  if (!isPreviewDemoUid) {
+    return {
+      ok: false,
+      statusCode: 401,
+      errorCode: 'AUTH_REQUIRED',
+      error: 'Firebase Authorization Bearer token is required for persisted operations.',
+    };
+  }
+
+  const reg = staffRoleRegistry.get(actorUid);
   const role: ServerActorRole = reg
     ? reg.active
       ? reg.role
       : 'member'
-    : isPreviewDemoUid
-    ? normalizeRole(headerRole || fallback?.actorRole)
-    : 'member';
+    : normalizeRole(headerRole || fallback?.actorRole);
 
   return {
     ok: true,
