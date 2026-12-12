@@ -1044,6 +1044,7 @@ export interface ScheduleSession {
   status?: 'active' | 'cancelled';
   description: string;
   isSample: boolean;
+  branchId?: string;
 }
 
 export type GalleryCategory =
