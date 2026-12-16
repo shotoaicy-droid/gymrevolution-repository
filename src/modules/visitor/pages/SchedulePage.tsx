@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { Clock, Users } from 'lucide-react';
 import { PageHero } from '../../../components/layout/PageHero';
-import { SampleNotice } from '../../../components/ui/SampleNotice';
 import { useRouter } from '../../../context/RouterContext';
 import {
   SCHEDULE_CHANGE_EVENT,
@@ -59,6 +58,7 @@ export const SchedulePage: React.FC = () => {
             promotionWindowSeconds:
               typeof d.promotionWindowSeconds === 'number' ? d.promotionWindowSeconds : undefined,
             status: d.status === 'cancelled' ? 'cancelled' : 'active',
+            publicVisible: d.publicVisible !== false,
             description: String(d.description || ''),
             isSample: Boolean(d.isSample),
           };
@@ -79,7 +79,9 @@ export const SchedulePage: React.FC = () => {
     };
   }, []);
 
-  const filteredSessions = sessions.filter((session) => {
+  const publicSessions = sessions.filter((session) => session.publicVisible !== false);
+
+  const filteredSessions = publicSessions.filter((session) => {
     const matchesCategory =
       selectedCategory === 'All' || session.category === selectedCategory;
     const matchesDay = selectedDay === 'All' || session.day === selectedDay;
@@ -90,18 +92,12 @@ export const SchedulePage: React.FC = () => {
     <div>
       <PageHero
         title="Class Schedule"
-        subtitle="Sample weekly timetable layout showing class descriptions, coach slots, durations, and trial booking flow."
+        subtitle="Weekly timetable showing active studio sessions, coach assignments, durations, and trial booking."
         breadcrumbCurrent="Schedule"
       />
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SampleNotice
-            title="Sample Timetable & Availability"
-            message="Class timings, coach names, durations, and spot counts shown here are proposal placeholders—not real-time availability or confirmed hours."
-            className="mb-10"
-          />
-
           {/* Controls */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 border-b border-[#303030] pb-6 mb-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by training category">
@@ -203,7 +199,7 @@ export const SchedulePage: React.FC = () => {
                                   onClick={() =>
                                     openInquiryModal({
                                       mode: 'trial',
-                                      subjectLabel: `${item.className} (${item.day} Sample)`,
+                                      subjectLabel: `${item.className} (${item.day})`,
                                     })
                                   }
                                   className="mt-3 w-full rounded bg-[#171717] border border-[#303030] py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#E32636] hover:border-[#E32636] transition-colors cursor-pointer"
@@ -231,7 +227,7 @@ export const SchedulePage: React.FC = () => {
             {filteredSessions.length === 0 ? (
               <div className="rounded-xl border border-[#303030] bg-[#171717] p-8 text-center">
                 <p className="text-sm text-[#B8B8B8]">
-                  No sample sessions match the selected filters.
+                  No sessions match the selected filters.
                 </p>
                 <button
                   type="button"
@@ -257,55 +253,55 @@ export const SchedulePage: React.FC = () => {
                       : `${live.availableSeats} of ${live.maxCapacity} spots left`
                     : session.sampleCapacityLabel;
                   return (
-                  <article
-                    key={session.id}
-                    className="rounded-xl border border-[#303030] bg-[#171717] p-6 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#B8B8B8]">
-                        <span className="font-semibold uppercase text-[#FFFFFF]">
-                          {session.day} · {session.category}
-                        </span>
-                        <span className="font-mono text-[#E32636] tabular-nums">
-                          {session.slotLabel}
-                        </span>
+                    <article
+                      key={session.id}
+                      className="rounded-xl border border-[#303030] bg-[#171717] p-6 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#B8B8B8]">
+                          <span className="font-semibold uppercase text-[#FFFFFF]">
+                            {session.day} · {session.category}
+                          </span>
+                          <span className="font-mono text-[#E32636] tabular-nums">
+                            {session.slotLabel}
+                          </span>
+                        </div>
+
+                        <h3 className="mt-2 font-display text-2xl font-bold uppercase text-[#FFFFFF]">
+                          {session.className}
+                        </h3>
+                        <p className="mt-2 text-sm text-[#B8B8B8] leading-relaxed">
+                          {session.description}
+                        </p>
+
+                        <div className="mt-4 pt-4 border-t border-[#303030] grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#B8B8B8]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#E32636]" aria-hidden="true" />
+                            {session.durationLabel} · {session.trainerLabel}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <Users className="w-3.5 h-3.5 text-[#E32636]" aria-hidden="true" />
+                            {capacityLabel}
+                          </span>
+                        </div>
                       </div>
 
-                      <h3 className="mt-2 font-display text-2xl font-bold uppercase text-[#FFFFFF]">
-                        {session.className}
-                      </h3>
-                      <p className="mt-2 text-sm text-[#B8B8B8] leading-relaxed">
-                        {session.description}
-                      </p>
-
-                      <div className="mt-4 pt-4 border-t border-[#303030] grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#B8B8B8]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#E32636]" aria-hidden="true" />
-                          {session.durationLabel} · {session.trainerLabel}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <Users className="w-3.5 h-3.5 text-[#E32636]" aria-hidden="true" />
-                          {capacityLabel}
-                        </span>
+                      <div className="mt-5">
+                        <button
+                          type="button"
+                          disabled={isCancelled}
+                          onClick={() =>
+                            openInquiryModal({
+                              mode: 'trial',
+                              subjectLabel: `${session.className} (${session.day})`,
+                            })
+                          }
+                          className="rounded-md bg-[#E32636] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {isCancelled ? 'Session Cancelled' : 'Book Trial Visit'}
+                        </button>
                       </div>
-                    </div>
-
-                    <div className="mt-5">
-                      <button
-                        type="button"
-                        disabled={isCancelled}
-                        onClick={() =>
-                          openInquiryModal({
-                            mode: 'trial',
-                            subjectLabel: `${session.className} (${session.day} Sample Slot)`,
-                          })
-                        }
-                        className="rounded-md bg-[#E32636] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        {isCancelled ? 'Session Cancelled' : 'Book Sample Trial Visit'}
-                      </button>
-                    </div>
-                  </article>
+                    </article>
                   );
                 })}
               </div>

@@ -8,10 +8,10 @@ import {
   Clock,
   CreditCard,
   Edit3,
-  Landmark,
   Lock,
   Mail,
   Phone,
+  QrCode,
   RefreshCw,
   ShieldCheck,
   Smartphone,
@@ -29,15 +29,15 @@ import { useRouter } from '../../../context/RouterContext';
 import { OperationType, db, handleFirestoreError } from '../../../lib/firebase';
 import {
   CheckoutPaymentMethod,
-  activateMembershipAfterVerification,
+  DEFAULT_UPI_PAYMENT_SETTINGS,
   fetchOrderStatusFromServer,
+  fetchOwnerUpiConfig,
   findExistingPendingOrder,
-  getGatewayCapabilities,
-  markOrderFailedInFirestore,
+  getUpiCapabilities,
+  isValidUpiId,
   submitMembershipOrder,
-  verifyPaymentOnBackend,
 } from '../../../lib/paymentService';
-import { MembershipOrder } from '../../../types/platform';
+import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
 
 type CheckoutPolicyModal = 'refund' | 'privacy' | null;
 
@@ -48,15 +48,11 @@ export const CheckoutPage: React.FC = () => {
   const { policies, businessProfile } = useGymPolicies();
   const { effectivePlans } = useManagedMembershipPlans();
 
-  const gateway = useMemo(() => getGatewayCapabilities(), []);
-
-  // Default to the first configured active payment method
-  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>(
-    gateway.onlineGatewayConfigured ? 'upi' : 'front_desk'
-  );
-  const [upiId, setUpiId] = useState('');
-  const [selectedBank, setSelectedBank] = useState(gateway.supportedBanks[0] || '');
-  const [autoPayConsent, setAutoPayConsent] = useState(false);
+  const upiCapabilities = useMemo(() => getUpiCapabilities(), []);
+  const [upiConfig, setUpiConfig] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
+  const [loadingUpiConfig, setLoadingUpiConfig] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>('front_desk');
+  const [paymentMethodTouched, setPaymentMethodTouched] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [rulesAcknowledged, setRulesAcknowledged] = useState(false);
 
@@ -92,6 +88,27 @@ export const CheckoutPage: React.FC = () => {
     setContactPhone(profile.phone || '');
     setContactEmail(profile.email || '');
   }, [profile]);
+
+  const upiEnabled = upiConfig.enabled && isValidUpiId(upiConfig.upiId);
+
+  // Load Owner UPI payment settings from Firestore/backend
+  useEffect(() => {
+    let mounted = true;
+    fetchOwnerUpiConfig()
+      .then((cfg) => {
+        if (!mounted) return;
+        setUpiConfig(cfg);
+        if (!paymentMethodTouched) {
+          setPaymentMethod(cfg.enabled && isValidUpiId(cfg.upiId) ? 'upi' : 'front_desk');
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingUpiConfig(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [paymentMethodTouched]);
 
   // Load owner-published gym rules from Firestore when available
   useEffect(() => {
@@ -252,27 +269,22 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    if (paymentMethod !== 'front_desk' && !gateway.onlineGatewayConfigured) {
+    if (paymentMethod === 'upi' && !upiEnabled) {
       setErrorMsg(
-        'Selected online payment method requires gateway configuration. Please select Pay at Front Desk / Reception Verification.'
+        'Online Direct UPI payments are currently disabled by club management. Please choose Front-Desk Verification.'
       );
-      return;
-    }
-
-    if (paymentMethod === 'upi' && gateway.upiSupported && upiId.trim() && !upiId.includes('@')) {
-      setErrorMsg('Please enter a valid UPI ID (e.g. name@bank) or leave blank for app intent.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const { order, razorpayDetails } = await submitMembershipOrder({
+      const { order, directUpiDetails } = await submitMembershipOrder({
         uid: user.uid,
         memberName: effectiveName,
         memberContact: effectivePhone || effectiveEmail,
         plan: selectedPlan,
         paymentMethod,
-        autoPayConsent: gateway.recurringSupported ? autoPayConsent : false,
+        autoPayConsent: false,
         allowNewAttempt: allowRetryAttempt,
       });
 
@@ -280,112 +292,13 @@ export const CheckoutPage: React.FC = () => {
       setActiveOrder(order);
       try {
         sessionStorage.setItem('gymrev_last_order_id', order.orderId);
+        if (directUpiDetails?.upiUri) {
+          sessionStorage.setItem('gymrev_last_upi_uri', directUpiDetails.upiUri);
+        } else {
+          sessionStorage.removeItem('gymrev_last_upi_uri');
+        }
       } catch {
         // Ignore storage failure
-      }
-
-      // Only launch Razorpay Standard Checkout widget when live merchant keys are configured;
-      // otherwise navigate to /checkout/pending for Sandbox HMAC verification or front-desk confirmation.
-      const RazorpayConstructor = (window as any).Razorpay;
-      if (
-        paymentMethod !== 'front_desk' &&
-        razorpayDetails?.isLiveMerchant &&
-        typeof RazorpayConstructor === 'function'
-      ) {
-        const options = {
-          key: razorpayDetails.keyId,
-          amount: razorpayDetails.amount || selectedPlan.amountInr * 100,
-          currency: 'INR',
-          name: 'GYM REVOLUTION',
-          description: `${selectedPlan.tierName} Enrollment`,
-          order_id: razorpayDetails.razorpayOrderId,
-          prefill: {
-            name: effectiveName,
-            contact: effectivePhone,
-            email: effectiveEmail,
-          },
-          theme: {
-            color: '#DC2626',
-          },
-          handler: async (response: any) => {
-            setSubmitting(true);
-            try {
-              const verifyResult = await verifyPaymentOnBackend({
-                orderId: order.orderId,
-                razorpayOrderId: response.razorpay_order_id || razorpayDetails.razorpayOrderId,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-                uid: user.uid,
-              });
-
-              if (verifyResult.success) {
-                if (verifyResult.awaitingStaffVerification || verifyResult.status !== 'verified') {
-                  clearSelectedPlan();
-                  navigate('/checkout/pending');
-                  return;
-                }
-                if (!verifyResult.persistedInFirestore) {
-                  await activateMembershipAfterVerification({
-                    uid: user.uid,
-                    orderId: order.orderId,
-                    paymentId: verifyResult.paymentId,
-                    planId: selectedPlan.id,
-                    planName: selectedPlan.tierName,
-                    durationLabel: selectedPlan.durationLabel,
-                    priceDisplay: selectedPlan.priceDisplay,
-                    amountInr: selectedPlan.amountInr,
-                    autoPayConsent,
-                    startDateIso: verifyResult.startDateIso,
-                    expiryDateIso: verifyResult.expiryDateIso,
-                  });
-                }
-                clearSelectedPlan();
-                navigate('/checkout/success');
-              } else {
-                await markOrderFailedInFirestore(
-                  order.orderId,
-                  response.razorpay_payment_id,
-                  user.uid,
-                  selectedPlan.id,
-                  'Signature verification failed'
-                );
-                navigate('/checkout/failed');
-              }
-            } catch (vErr: any) {
-              setErrorMsg(vErr.message || 'Payment signature verification failed.');
-              navigate('/checkout/pending');
-            } finally {
-              setSubmitting(false);
-            }
-          },
-          modal: {
-            ondismiss: () => {
-              navigate('/checkout/pending');
-            },
-          },
-        };
-        const rzp = new RazorpayConstructor(options);
-        if (typeof rzp.on === 'function') {
-          rzp.on('payment.failed', async (failResp: any) => {
-            const failPaymentId = failResp?.error?.metadata?.payment_id;
-            const failDesc = String(failResp?.error?.description || 'Transaction declined by payment gateway.');
-            await markOrderFailedInFirestore(
-              order.orderId,
-              failPaymentId,
-              user.uid,
-              selectedPlan.id,
-              failDesc
-            );
-            try {
-              sessionStorage.setItem('gymrev_last_failure_reason', failDesc);
-            } catch {
-              // Ignore storage failure
-            }
-            navigate('/checkout/failed');
-          });
-        }
-        rzp.open();
-        return;
       }
 
       navigate('/checkout/pending');
@@ -705,15 +618,15 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF4444]">
-                    Awaiting Backend Verification
+                    Awaiting Payment Verification
                   </p>
                   <h1 className="mt-1 font-display text-3xl font-bold uppercase text-[#FFFFFF]">
                     PAYMENT PENDING
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
-                    Payment confirmation is currently pending. Your membership will remain inactive
-                    until payment is verified by the payment gateway or confirmed at the GYM
-                    REVOLUTION reception desk.
+                    {activeOrder.paymentMethod === 'upi'
+                      ? 'Complete the Direct UPI transfer using the dynamic QR code or UPI ID and submit your UTR / transaction reference. Your membership activates after staff verification.'
+                      : 'Payment confirmation is currently pending at the GYM REVOLUTION reception desk. Your membership remains inactive until verified.'}
                   </p>
                 </div>
               </div>
@@ -721,9 +634,11 @@ export const CheckoutPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-[#242428] bg-[#0B0B0B] p-4 text-xs">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                    Order Reference
+                    Order / Transaction Reference
                   </p>
-                  <p className="mt-1 font-mono text-[#FFFFFF]">{activeOrder.orderId}</p>
+                  <p className="mt-1 font-mono text-[#FFFFFF]">
+                    {activeOrder.transactionRef || activeOrder.orderId}
+                  </p>
                 </div>
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
@@ -748,7 +663,7 @@ export const CheckoutPage: React.FC = () => {
                   <p className="mt-1 font-semibold uppercase text-[#D4D4D8]">
                     {activeOrder.paymentMethod === 'front_desk'
                       ? 'Front-Desk Reception'
-                      : activeOrder.paymentMethod.replace('_', ' ')}
+                      : 'Direct UPI Transfer'}
                   </p>
                 </div>
               </div>
@@ -760,11 +675,28 @@ export const CheckoutPage: React.FC = () => {
               )}
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
+                {activeOrder.paymentMethod === 'upi' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('gymrev_last_order_id', activeOrder.orderId);
+                      } catch {
+                        // Ignore
+                      }
+                      navigate('/checkout/pending');
+                    }}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded bg-[#DC2626] hover:bg-[#EF4444] px-6 font-display text-sm font-bold uppercase tracking-wider text-[#FFFFFF] transition-colors cursor-pointer"
+                  >
+                    <QrCode className="h-4 w-4" />
+                    <span>Open UPI QR &amp; Submit UTR</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={checkingStatus}
                   onClick={() => void handleCheckPaymentStatus()}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded bg-[#DC2626] hover:bg-[#EF4444] px-6 font-display text-sm font-bold uppercase tracking-wider text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded border border-[#2E2E34] bg-[#18181C] hover:border-[#FFFFFF] px-5 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`h-4 w-4 ${checkingStatus ? 'animate-spin' : ''}`} />
                   <span>{checkingStatus ? 'CHECKING STATUS...' : 'Check Payment Status'}</span>
@@ -980,17 +912,89 @@ export const CheckoutPage: React.FC = () => {
                   Payment Method
                 </h2>
                 <p className="mt-1 text-xs text-[#8E8E93]">
-                  Only payment methods backed by active verification or a configured gateway are
-                  enabled. Raw card numbers and UPI PINs are never collected on this website.
+                  Pay directly to {businessProfile.gymName}&apos;s verified business UPI account or
+                  pay in person at the reception desk. No card numbers or UPI PINs are ever collected
+                  on this website.
                 </p>
               </div>
 
               <div className="space-y-3">
-                {/* Active Configured Method: Front-Desk / Reception Verification */}
-                {gateway.frontDeskSupported && (
+                {/* Direct UPI Payment (Configured by Gym Owner) */}
+                {loadingUpiConfig ? (
+                  <div className="rounded-lg border border-[#27272A] bg-[#0E0E10] p-4 text-xs text-[#8E8E93]">
+                    Checking Direct UPI availability...
+                  </div>
+                ) : upiEnabled ? (
+                  <div
+                    className={`rounded-lg border transition-colors ${
+                      paymentMethod === 'upi'
+                        ? 'border-[#DC2626] bg-[#19090A]'
+                        : 'border-[#27272A] bg-[#0E0E10] hover:border-[#3F3F46]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethodTouched(true);
+                        setPaymentMethod('upi');
+                      }}
+                      className="w-full p-4 text-left flex items-start justify-between gap-4 cursor-pointer"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <Smartphone className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" />
+                        <div>
+                          <p className="font-display text-sm font-bold uppercase tracking-wide text-[#FFFFFF]">
+                            Direct UPI Payment (QR &amp; UPI App)
+                          </p>
+                          <p className="mt-1 text-xs text-[#A1A1AA] leading-relaxed">
+                            Scan a dynamic UPI QR code or open Google Pay, PhonePe, Paytm, or BHIM
+                            to pay <span className="font-semibold text-[#FFFFFF]">{upiConfig.beneficiaryName}</span> directly.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#6EE7B7]">
+                        Direct UPI
+                      </span>
+                    </button>
+                    {paymentMethod === 'upi' && (
+                      <div className="border-t border-[#2C1618] px-4 pb-4 pt-3 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#27272A] bg-[#0B0B0B] px-3 py-2">
+                          <span className="text-[#8E8E93]">Business UPI ID</span>
+                          <span className="font-mono font-semibold text-[#FFFFFF]">{upiConfig.upiId}</span>
+                        </div>
+                        <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
+                          Supported apps: {upiCapabilities.upiApps.join(' · ')}. Next step generates
+                          your unique QR code and lets you submit your 12-digit UTR for instant staff verification.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-[#222226] bg-[#0B0B0B] p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
+                        Direct Online UPI Payment
+                      </p>
+                      <span className="rounded border border-[#2E2E34] bg-[#141416] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#8E8E93]">
+                        Disabled
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#71717A]">
+                      Online Direct UPI checkout is currently disabled by club management. Please
+                      choose Club Reception / Front-Desk Verification below to reserve your plan and
+                      pay at the gym desk.
+                    </p>
+                  </div>
+                )}
+
+                {/* Front-Desk / Reception Verification */}
+                {upiCapabilities.frontDeskSupported && (
                   <button
                     type="button"
-                    onClick={() => setPaymentMethod('front_desk')}
+                    onClick={() => {
+                      setPaymentMethodTouched(true);
+                      setPaymentMethod('front_desk');
+                    }}
                     className={`w-full rounded-lg border p-4 text-left transition-colors cursor-pointer flex items-start justify-between gap-4 ${
                       paymentMethod === 'front_desk'
                         ? 'border-[#DC2626] bg-[#19090A]'
@@ -1015,151 +1019,8 @@ export const CheckoutPage: React.FC = () => {
                     </span>
                   </button>
                 )}
-
-                {/* Gateway-Dependent Methods (Enabled only when onlineGatewayConfigured is true) */}
-                {gateway.onlineGatewayConfigured ? (
-                  <>
-                    {/* UPI */}
-                    {gateway.upiSupported && (
-                      <div
-                        className={`rounded-lg border transition-colors ${
-                          paymentMethod === 'upi'
-                            ? 'border-[#DC2626] bg-[#19090A]'
-                            : 'border-[#27272A] bg-[#0E0E10]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod('upi')}
-                          className="w-full p-4 text-left flex items-start justify-between gap-4 cursor-pointer"
-                        >
-                          <div className="flex items-start gap-3.5">
-                            <Smartphone className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" />
-                            <div>
-                              <p className="font-display text-sm font-bold uppercase tracking-wide text-[#FFFFFF]">
-                                UPI (Google Pay, PhonePe, Paytm, BHIM)
-                              </p>
-                              <p className="mt-1 text-xs text-[#A1A1AA]">
-                                Pay via UPI ID, supported UPI apps
-                                {gateway.dynamicQrSupported ? ', or dynamic gateway QR.' : '.'}
-                              </p>
-                            </div>
-                          </div>
-                        </button>
-                        {paymentMethod === 'upi' && (
-                          <div className="border-t border-[#2C1618] px-4 pb-4 pt-3 space-y-2">
-                            <label
-                              htmlFor="upi-id-input"
-                              className="block text-[10px] font-bold uppercase tracking-wider text-[#A1A1AA]"
-                            >
-                              UPI ID (OPTIONAL FOR GATEWAY APP INTENT)
-                            </label>
-                            <input
-                              id="upi-id-input"
-                              type="text"
-                              value={upiId}
-                              onChange={(e) => setUpiId(e.target.value)}
-                              placeholder="name@okaxis"
-                              className="h-10 w-full rounded border border-[#2E2E34] bg-[#0B0B0B] px-3 text-xs text-[#FFFFFF] focus:border-[#DC2626] focus:outline-none"
-                            />
-                            <p className="text-[11px] text-[#8E8E93]">
-                              Supported apps: {gateway.upiApps.join(' · ')}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Debit & Credit Cards */}
-                    {gateway.cardsSupported && (
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('card_gateway')}
-                        className={`w-full rounded-lg border p-4 text-left transition-colors cursor-pointer flex items-start gap-3.5 ${
-                          paymentMethod === 'card_gateway'
-                            ? 'border-[#DC2626] bg-[#19090A]'
-                            : 'border-[#27272A] bg-[#0E0E10] hover:border-[#3F3F46]'
-                        }`}
-                      >
-                        <CreditCard className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" />
-                        <div>
-                          <p className="font-display text-sm font-bold uppercase tracking-wide text-[#FFFFFF]">
-                            Debit &amp; Credit Cards
-                          </p>
-                          <p className="mt-1 text-xs text-[#A1A1AA]">
-                            Handled securely inside the hosted payment gateway window. No card
-                            numbers are entered or saved here.
-                          </p>
-                        </div>
-                      </button>
-                    )}
-
-                    {/* Net Banking */}
-                    {gateway.netBankingSupported && (
-                      <div className="rounded-lg border border-[#27272A] bg-[#0E0E10] p-4 space-y-2">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-[#FFFFFF]">
-                          <Landmark className="h-4 w-4 text-[#DC2626]" />
-                          <span>Net Banking</span>
-                        </div>
-                        <select
-                          value={selectedBank}
-                          onChange={(e) => setSelectedBank(e.target.value)}
-                          className="h-10 w-full rounded border border-[#2E2E34] bg-[#0B0B0B] px-3 text-xs text-[#FFFFFF]"
-                        >
-                          {gateway.supportedBanks.map((bank) => (
-                            <option key={bank} value={bank}>
-                              {bank}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="rounded-lg border border-[#222226] bg-[#0B0B0B] p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                        Online Payment Gateway (UPI, Cards, Net Banking)
-                      </p>
-                      <span className="rounded border border-[#2E2E34] bg-[#141416] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                        Not Configured
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-[#71717A]">
-                      Online UPI, debit/credit card, and net-banking checkout options will activate
-                      once a merchant payment gateway is connected by club management. Use Front-Desk
-                      Verification above to submit your enrollment order now.
-                    </p>
-                  </div>
-                )}
               </div>
             </section>
-
-            {/* SECTION 7: OPTIONAL AUTO-RENEWAL (Strictly hidden if recurring payments not supported) */}
-            {gateway.recurringSupported && (
-              <section className="rounded-xl border border-[#242428] bg-[#121212] p-6 space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#DC2626]">
-                  Optional Auto-Renewal
-                </p>
-                <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                  Renewal amount: {formattedTotal} ({selectedPlan?.durationLabel}). You can cancel
-                  automatic renewal anytime from your Member Dashboard under My Membership before
-                  the next billing cycle.
-                </p>
-                <label className="flex items-start gap-3 cursor-pointer select-none pt-1">
-                  <input
-                    type="checkbox"
-                    checked={autoPayConsent}
-                    onChange={(e) => setAutoPayConsent(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-[#333333] accent-[#DC2626] cursor-pointer shrink-0"
-                  />
-                  <span className="text-xs text-[#D4D4D8]">
-                    I explicitly opt in to authorize automatic membership renewal via the payment
-                    gateway.
-                  </span>
-                </label>
-              </section>
-            )}
 
             {/* SECTION 9: MEMBERSHIP CONDITIONS, GYM RULES & TERMS */}
             <section className="rounded-xl border border-[#242428] bg-[#121212] p-6 space-y-4">
@@ -1349,7 +1210,13 @@ export const CheckoutPage: React.FC = () => {
                   disabled={submitting}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] font-display text-sm font-bold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <span>{submitting ? 'PROCESSING...' : 'PAY NOW'}</span>
+                  <span>
+                    {submitting
+                      ? 'PROCESSING...'
+                      : paymentMethod === 'upi'
+                      ? 'PAY NOW VIA UPI'
+                      : 'RESERVE & PAY AT RECEPTION'}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
 

@@ -678,8 +678,11 @@ export const MemberAccountPage: React.FC = () => {
                 d.status === 'refunded'
                   ? d.status
                   : 'pending_verification',
-              razorpayOrderId: d.razorpayOrderId ? String(d.razorpayOrderId) : undefined,
-              razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
+              paymentId: d.paymentId ? String(d.paymentId) : undefined,
+              transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+              upiId: d.upiId ? String(d.upiId) : undefined,
+              beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
+              upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
               paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
               receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
               referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
@@ -3682,8 +3685,9 @@ export const MemberAccountPage: React.FC = () => {
                               <p className="text-xs text-[#A1A1A1] tabular-nums">
                                 {ord.priceDisplay} &middot; Method: {ord.paymentMethod.replace('_', ' ')}
                                 {ord.receiptNumber ? ` · Receipt: ${ord.receiptNumber}` : ''}
-                                {ord.razorpayPaymentId ? ` · Pay ID: ${ord.razorpayPaymentId}` : ''}
-                                {ord.referenceNumber ? ` · Ref: ${ord.referenceNumber}` : ''}
+                                {ord.paymentId ? ` · Pay ID: ${ord.paymentId}` : ''}
+                                {ord.transactionRef ? ` · Txn Ref: ${ord.transactionRef}` : ''}
+                                {ord.referenceNumber ? ` · UTR/Ref: ${ord.referenceNumber}` : ''}
                               </p>
                               {(ord.paymentDateIso || ord.createdAtIso) && (
                                 <p className="text-[11px] text-[#7A7A7A] tabular-nums">

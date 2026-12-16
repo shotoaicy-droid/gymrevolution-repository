@@ -20,12 +20,15 @@ import {
   toFirestoreValue,
 } from './firestoreRest.ts';
 import {
-  createOrderPersistent,
+  buildUpiPaymentUri,
+  createDirectUpiOrderPersistent,
   deterministicShortHash,
+  isValidUpiId,
+  isValidUpiUtr,
   makeReceiptNumber,
   normalizePaymentReferenceKey,
   recordOfflinePaymentPersistent,
-  verifyGatewayPaymentPersistent,
+  submitUpiPaymentProofPersistent,
 } from './paymentStore.ts';
 import { membershipLifecycleEngine } from './membershipLifecycleEngine.ts';
 import { classWaitlistEngine } from './classWaitlistEngine.ts';
@@ -85,6 +88,19 @@ async function runTest() {
   assert.match(makeReceiptNumber('ord_12345'), /^REC-/);
   assert.equal(isValidFirestoreDocId('ord_12345-ABC'), true);
   assert.equal(isValidFirestoreDocId('bad/doc'), false);
+  assert.equal(isValidUpiId('gymrevolution@icici'), true);
+  assert.equal(isValidUpiId('invalid-upi'), false);
+  assert.equal(isValidUpiUtr('412345678901'), true);
+  assert.equal(isValidUpiUtr('12'), false);
+  const sampleUpiUri = buildUpiPaymentUri({
+    upiId: 'gymrevolution@icici',
+    beneficiaryName: 'GYM REVOLUTION',
+    amountInr: 2000,
+    transactionRef: 'GRTEST123456',
+    description: 'Monthly Pass',
+  });
+  assert.ok(sampleUpiUri.startsWith('upi://pay?pa=gymrevolution%40icici'));
+  assert.ok(sampleUpiUri.includes('am=2000.00&cu=INR'));
 
   const roundtrip = fromFirestoreValue(
     toFirestoreValue({
@@ -107,7 +123,7 @@ async function runTest() {
   assert.ok(setWrite.update?.name.endsWith('/documents/membershipOrders/ord_test_1'));
 
   // 4. Fail-closed verification: all persistent engines require verified Firebase ID token
-  const createOrderNoToken = await createOrderPersistent({
+  const createOrderNoToken = await createDirectUpiOrderPersistent({
     actor: {
       uid: 'member_1',
       emailVerified: true,
@@ -121,13 +137,10 @@ async function runTest() {
     memberContact: 'member1@example.com',
     planId: 'plan-monthly',
     paymentMethod: 'upi',
-    isLiveMerchant: false,
-    rzpKeyId: '',
-    rzpKeySecret: '',
   });
   assert.equal(createOrderNoToken.statusCode, 401);
 
-  const verifyNoToken = await verifyGatewayPaymentPersistent({
+  const submitUtrNoToken = await submitUpiPaymentProofPersistent({
     actor: {
       uid: 'member_1',
       emailVerified: true,
@@ -137,15 +150,9 @@ async function runTest() {
       idToken: '',
     },
     orderId: 'ord_1',
-    razorpayOrderId: 'order_123456',
-    razorpayPaymentId: 'pay_123456',
-    razorpaySignature: 'sig_123456',
-    isLiveMerchant: false,
-    rzpKeyId: '',
-    rzpKeySecret: '',
-    fallbackTestSecret: 'test_secret',
+    referenceNumber: '412345678901',
   });
-  assert.equal(verifyNoToken.statusCode, 401);
+  assert.equal(submitUtrNoToken.statusCode, 401);
 
   const offlineNoToken = await recordOfflinePaymentPersistent({
     actor: {

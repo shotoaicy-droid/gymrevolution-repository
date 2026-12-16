@@ -9,6 +9,9 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
+  Globe,
   History,
   Plus,
   RotateCcw,
@@ -102,6 +105,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
   const [newCapacity, setNewCapacity] = useState('20');
   const [newPromoWindowSeconds, setNewPromoWindowSeconds] = useState('900');
   const [newDescription, setNewDescription] = useState('');
+  const [newPublicVisible, setNewPublicVisible] = useState(true);
 
   useEffect(() => {
     if (scheduleSessions.length > 0) {
@@ -223,6 +227,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
       status: 'active',
       description: newDescription.trim() || 'High-energy studio fitness session at Gym Revolution.',
       isSample: false,
+      publicVisible: newPublicVisible,
     };
 
     if (onAddScheduleClass) {
@@ -236,7 +241,25 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
     setCreateOpen(false);
     setNewTitle('');
     setNewDescription('');
+    setNewPublicVisible(true);
     await refreshEngineNow();
+  };
+
+  const handleTogglePublicVisible = async (cls: ScheduleSession) => {
+    if (!staffPermissions.manageClasses) return;
+    const nextVisible = cls.publicVisible === false;
+    const updatedSession: ScheduleSession = { ...cls, publicVisible: nextVisible };
+    const nextClasses = classes.map((c) => (c.id === cls.id ? updatedSession : c));
+    setClasses(nextClasses);
+    saveStoredScheduleSessions(nextClasses);
+    if (onUpdateScheduleClass) {
+      await onUpdateScheduleClass(updatedSession);
+    }
+    onSetStatus(
+      nextVisible
+        ? `"${cls.className}" (${cls.day}) is now visible on the public website schedule.`
+        : `"${cls.className}" (${cls.day}) hidden from the public website schedule.`
+    );
   };
 
   const handleConfirmRemoveClass = async () => {
@@ -656,6 +679,18 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   <p className="text-[11px] text-[#7A7A7A]">
                     Lead: {cls.trainerLabel} &middot; {cls.durationLabel}
                   </p>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                        cls.publicVisible === false
+                          ? 'border-[#333333] bg-[#161616] text-[#9E9E9E]'
+                          : 'border-[#1E3A5F] bg-[#0B1726] text-[#93C5FD]'
+                      }`}
+                    >
+                      <Globe className="h-3 w-3" />
+                      <span>{cls.publicVisible === false ? 'Hidden on Website' : 'On Public Schedule'}</span>
+                    </span>
+                  </div>
                   {activePromo && (
                     <div className="rounded-lg border border-[#4B3714] bg-[#1A1205] px-2.5 py-1.5 text-[11px] text-[#FDE68A] flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 truncate">
@@ -692,6 +727,18 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
                     {staffPermissions.manageClasses && (
                       <>
+                        <button
+                          type="button"
+                          onClick={() => void handleTogglePublicVisible(cls)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
+                        >
+                          {cls.publicVisible === false ? (
+                            <Eye className="h-3 w-3 text-[#93C5FD]" />
+                          ) : (
+                            <EyeOff className="h-3 w-3 text-[#9E9E9E]" />
+                          )}
+                          <span>{cls.publicVisible === false ? 'Show Live' : 'Hide Live'}</span>
+                        </button>
                         {isCancelled ? (
                           <button
                             type="button"
@@ -1210,6 +1257,16 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
                 />
               </div>
+
+              <label className="flex items-center gap-2.5 rounded-lg border border-[#202020] bg-[#0B0B0B] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newPublicVisible}
+                  onChange={(e) => setNewPublicVisible(e.target.checked)}
+                  className="accent-[#E11D2E]"
+                />
+                <span>Show this class slot on public website schedule (/schedule)</span>
+              </label>
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-[#202020]">
                 <button

@@ -1,11 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, Play, Video, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Image as ImageIcon, Maximize2, Play, Video, X } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { PageHero } from '../../../components/layout/PageHero';
-import { SafeImage } from '../../../components/ui/SafeImage';
-import { SampleNotice } from '../../../components/ui/SampleNotice';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../components/ui/SmartVideoPlayer';
-import { GALLERY_ITEMS } from '../../../data/galleryData';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { db } from '../../../lib/firebase';
 import { GalleryCategory, GymContentRecord } from '../../../types/platform';
 
@@ -18,11 +16,22 @@ const GALLERY_CATEGORIES: GalleryCategory[] = [
   'Events',
 ];
 
+interface NormalizedGalleryCard {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  mediaType: 'image' | 'video';
+  mediaUrl: string;
+  thumbnailUrl?: string;
+  featuredWide?: boolean;
+}
+
 export const GalleryPage: React.FC = () => {
+  const { publishedContent } = useWebsiteContent();
   const [activeCategory, setActiveCategory] = useState<GalleryCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [studioMedia, setStudioMedia] = useState<GymContentRecord[]>([]);
-  const [activeStudioItem, setActiveStudioItem] = useState<GymContentRecord | null>(null);
 
   useEffect(() => {
     try {
@@ -51,24 +60,47 @@ export const GalleryPage: React.FC = () => {
     }
   }, []);
 
-  const filteredItems =
-    activeCategory === 'All'
-      ? GALLERY_ITEMS
-      : GALLERY_ITEMS.filter((item) => item.category === activeCategory);
+  const combinedItems = useMemo<NormalizedGalleryCard[]>(() => {
+    const cmsItems: NormalizedGalleryCard[] = publishedContent.galleryItems
+      .filter((item) => item.visible !== false && Boolean(item.mediaUrl))
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        description: item.description,
+        category: item.category,
+        mediaType: item.mediaType,
+        mediaUrl: item.mediaUrl,
+        thumbnailUrl: item.thumbnailUrl,
+        featuredWide: item.featuredWide,
+      }));
+
+    const studioItems: NormalizedGalleryCard[] = studioMedia.map((media) => ({
+      id: `studio_${media.contentId}`,
+      title: media.title,
+      description: media.description || '',
+      category: media.category || 'Training Sessions',
+      mediaType: media.type === 'video' || Boolean(media.videoUrl) ? 'video' : 'image',
+      mediaUrl: media.videoUrl || media.imageUrl || media.coverImage || '',
+      thumbnailUrl: media.coverImage || media.imageUrl,
+    }));
+
+    return [...cmsItems, ...studioItems];
+  }, [publishedContent.galleryItems, studioMedia]);
+
+  const filteredItems = useMemo(() => {
+    if (activeCategory === 'All') return combinedItems;
+    return combinedItems.filter(
+      (item) => item.category.toLowerCase() === activeCategory.toLowerCase()
+    );
+  }, [activeCategory, combinedItems]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (activeStudioItem) {
-          setActiveStudioItem(null);
-          return;
-        }
-        if (lightboxIndex !== null) {
-          setLightboxIndex(null);
-          return;
-        }
+      if (e.key === 'Escape' && lightboxIndex !== null) {
+        setLightboxIndex(null);
+        return;
       }
-      if (lightboxIndex === null) return;
+      if (lightboxIndex === null || filteredItems.length === 0) return;
       if (e.key === 'ArrowRight') {
         setLightboxIndex((prev) =>
           prev === null ? null : (prev + 1) % filteredItems.length
@@ -83,94 +115,23 @@ export const GalleryPage: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex, filteredItems.length, activeStudioItem]);
+  }, [lightboxIndex, filteredItems.length]);
 
   const activeLightboxItem =
-    lightboxIndex !== null ? filteredItems[lightboxIndex] : null;
+    lightboxIndex !== null && filteredItems[lightboxIndex]
+      ? filteredItems[lightboxIndex]
+      : null;
 
   return (
     <div>
       <PageHero
         title="Facility Gallery"
-        subtitle="Visual showcase organized by gym interior, equipment, training sessions, group classes, and club events."
+        subtitle="Real photographs and training media from our gym interior, equipment floor, studio classes, and community events."
         breadcrumbCurrent="Gallery"
       />
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SampleNotice
-            title="Placeholder Photography"
-            message="These editorial gym photos demonstrate the gallery layout and category filtering. They will be replaced with verified on-site photography of GYM REVOLUTION."
-            className="mb-8"
-          />
-
-          {studioMedia.length > 0 && (
-            <div className="mb-14 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#E32636]">
-                    Live Studio Showcase
-                  </span>
-                  <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold uppercase text-[#FFFFFF]">
-                    Training Videos &amp; Studio Uploads
-                  </h2>
-                </div>
-                <span className="rounded-md border border-[#303030] bg-[#171717] px-3 py-1.5 text-xs font-semibold text-[#B8B8B8]">
-                  {studioMedia.length} Published {studioMedia.length === 1 ? 'Item' : 'Items'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {studioMedia.map((media) => {
-                  const isVideo = media.type === 'video' || Boolean(media.videoUrl);
-                  return (
-                    <button
-                      key={media.contentId}
-                      type="button"
-                      onClick={() => setActiveStudioItem(media)}
-                      className="group relative overflow-hidden rounded-xl border border-[#303030] bg-[#171717] text-left cursor-pointer hover:border-[#E32636] transition-colors"
-                    >
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#090909]">
-                        <SmartMediaImage
-                          src={media.coverImage || media.imageUrl}
-                          fallbackVideoUrl={media.videoUrl}
-                          alt={media.title}
-                        />
-                        {isVideo && (
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/35 group-hover:bg-black/20 transition-colors">
-                            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#E32636] text-white shadow-lg">
-                              <Play className="h-5 w-5 fill-current ml-0.5" />
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-5 flex items-start justify-between gap-4">
-                        <div>
-                          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#E32636]">
-                            {isVideo && <Video className="h-3.5 w-3.5" />}
-                            <span>{media.category}</span>
-                          </p>
-                          <h3 className="mt-1 font-display text-xl font-bold uppercase text-[#FFFFFF]">
-                            {media.title}
-                          </h3>
-                          {media.description && (
-                            <p className="mt-1 text-xs text-[#B8B8B8] leading-relaxed line-clamp-2">
-                              {media.description}
-                            </p>
-                          )}
-                        </div>
-                        <Maximize2
-                          className="w-4 h-4 text-[#B8B8B8] group-hover:text-[#FFFFFF] shrink-0 mt-1"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           <div
             className="flex flex-wrap gap-2 mb-10"
             role="group"
@@ -198,102 +159,86 @@ export const GalleryPage: React.FC = () => {
             })}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredItems.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setLightboxIndex(idx)}
-                className={`group relative overflow-hidden rounded-xl border border-[#303030] bg-[#171717] text-left cursor-pointer hover:border-[#E32636] transition-colors focus-visible:outline-2 focus-visible:outline-[#E32636] ${
-                  item.featuredWide && activeCategory === 'All' ? 'lg:col-span-2' : ''
-                }`}
-              >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-[#090909]">
-                  <SafeImage
-                    src={item.image}
-                    alt={item.imageAlt}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                </div>
-                <div className="p-5 flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#E32636]">
-                      {item.category}
-                    </p>
-                    <h2 className="mt-1 font-display text-xl font-bold uppercase text-[#FFFFFF]">
-                      {item.title}
-                    </h2>
-                    <p className="mt-1 text-xs text-[#B8B8B8] leading-relaxed">{item.caption}</p>
-                  </div>
-                  <Maximize2
-                    className="w-4 h-4 text-[#B8B8B8] group-hover:text-[#FFFFFF] shrink-0 mt-1"
-                    aria-hidden="true"
-                  />
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Studio Video / Photo Lightbox */}
-      {activeStudioItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeStudioItem.title}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090909]/92 p-4"
-          onClick={() => setActiveStudioItem(null)}
-        >
-          <div
-            className="relative w-full max-w-4xl rounded-xl border border-[#303030] bg-[#171717] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[#303030] px-5 py-3.5">
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#E32636]">
-                  {activeStudioItem.category}
-                </span>
-                <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF]">
-                  {activeStudioItem.title}
-                </h3>
+          {filteredItems.length === 0 ? (
+            <div className="rounded-xl border border-[#303030] bg-[#171717] p-12 text-center space-y-3">
+              <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#303030] bg-[#090909] text-[#E32636]">
+                <ImageIcon className="h-5 w-5" />
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveStudioItem(null)}
-                aria-label="Close media viewer"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#303030] text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="bg-[#090909] p-4">
-              {activeStudioItem.videoUrl ? (
-                <SmartVideoPlayer
-                  src={activeStudioItem.videoUrl}
-                  poster={activeStudioItem.coverImage || activeStudioItem.imageUrl}
-                  title={activeStudioItem.title}
-                  className="aspect-video w-full max-h-[70vh]"
-                />
-              ) : (
-                <div className="max-h-[68vh] w-full overflow-hidden flex items-center justify-center">
-                  <SmartMediaImage
-                    src={activeStudioItem.imageUrl || activeStudioItem.coverImage}
-                    alt={activeStudioItem.title}
-                  />
-                </div>
+              <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
+                {combinedItems.length === 0
+                  ? 'Gallery Media Updating Soon'
+                  : 'No Media In This Category'}
+              </h2>
+              <p className="mx-auto max-w-md text-sm text-[#B8B8B8]">
+                {combinedItems.length === 0
+                  ? 'Photos and studio highlights will appear here as soon as they are published by GYM REVOLUTION.'
+                  : 'Try another gallery category to view available facility photos and videos.'}
+              </p>
+              {activeCategory !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory('All')}
+                  className="mt-2 rounded-md border border-[#303030] bg-[#090909] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] cursor-pointer"
+                >
+                  Show All Categories
+                </button>
               )}
             </div>
-
-            {activeStudioItem.description && (
-              <div className="px-5 py-3.5 text-xs text-[#B8B8B8] border-t border-[#303030]">
-                {activeStudioItem.description}
-              </div>
-            )}
-          </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredItems.map((item, idx) => {
+                const isVideo = item.mediaType === 'video';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    className={`group relative overflow-hidden rounded-xl border border-[#303030] bg-[#171717] text-left cursor-pointer hover:border-[#E32636] transition-colors focus-visible:outline-2 focus-visible:outline-[#E32636] ${
+                      item.featuredWide && activeCategory === 'All' ? 'lg:col-span-2' : ''
+                    }`}
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#090909]">
+                      <SmartMediaImage
+                        src={isVideo ? item.thumbnailUrl : item.mediaUrl}
+                        fallbackVideoUrl={isVideo ? item.mediaUrl : undefined}
+                        alt={item.title}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                      {isVideo && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/35 group-hover:bg-black/20 transition-colors">
+                          <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#E32636] text-white shadow-lg">
+                            <Play className="h-5 w-5 fill-current ml-0.5" />
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-5 flex items-start justify-between gap-4">
+                      <div>
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#E32636]">
+                          {isVideo && <Video className="h-3.5 w-3.5" />}
+                          <span>{item.category}</span>
+                        </p>
+                        <h2 className="mt-1 font-display text-xl font-bold uppercase text-[#FFFFFF]">
+                          {item.title}
+                        </h2>
+                        {item.description && (
+                          <p className="mt-1 text-xs text-[#B8B8B8] leading-relaxed line-clamp-2">
+                            {item.description}
+                          </p>
+                        )}
+                      </div>
+                      <Maximize2
+                        className="w-4 h-4 text-[#B8B8B8] group-hover:text-[#FFFFFF] shrink-0 mt-1"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+      </section>
 
       {/* Lightbox Modal */}
       {activeLightboxItem && (
@@ -327,17 +272,29 @@ export const GalleryPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="relative bg-[#090909]">
-              <SafeImage
-                src={activeLightboxItem.image}
-                alt={activeLightboxItem.imageAlt}
-                className="max-h-[68vh] w-full object-contain mx-auto"
-              />
+            <div className="relative bg-[#090909] p-4">
+              {activeLightboxItem.mediaType === 'video' ? (
+                <SmartVideoPlayer
+                  src={activeLightboxItem.mediaUrl}
+                  poster={activeLightboxItem.thumbnailUrl}
+                  title={activeLightboxItem.title}
+                  className="aspect-video w-full max-h-[70vh]"
+                />
+              ) : (
+                <div className="max-h-[68vh] w-full overflow-hidden flex items-center justify-center">
+                  <SmartMediaImage
+                    src={activeLightboxItem.mediaUrl}
+                    alt={activeLightboxItem.title}
+                    className="max-h-[68vh] w-auto object-contain mx-auto"
+                  />
+                </div>
+              )}
+
               {filteredItems.length > 1 && (
                 <>
                   <button
                     type="button"
-                    aria-label="Previous image"
+                    aria-label="Previous item"
                     onClick={() =>
                       setLightboxIndex((prev) =>
                         prev === null
@@ -351,7 +308,7 @@ export const GalleryPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    aria-label="Next image"
+                    aria-label="Next item"
                     onClick={() =>
                       setLightboxIndex((prev) =>
                         prev === null ? 0 : (prev + 1) % filteredItems.length
@@ -365,9 +322,11 @@ export const GalleryPage: React.FC = () => {
               )}
             </div>
 
-            <div className="px-5 py-3.5 text-xs text-[#B8B8B8] border-t border-[#303030]">
-              {activeLightboxItem.caption}
-            </div>
+            {activeLightboxItem.description && (
+              <div className="px-5 py-3.5 text-xs text-[#B8B8B8] border-t border-[#303030]">
+                {activeLightboxItem.description}
+              </div>
+            )}
           </div>
         </div>
       )}

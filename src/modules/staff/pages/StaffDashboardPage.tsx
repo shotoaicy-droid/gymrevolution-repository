@@ -171,6 +171,7 @@ import {
 } from '../components/sections/StaffSettingsAndTeamSection';
 import { StaffTrainersSection } from '../components/sections/StaffTrainersSection';
 import { StaffInventorySection } from '../components/sections/StaffInventorySection';
+import { StaffWebsiteManagementSection } from '../components/sections/StaffWebsiteManagementSection';
 import {
   AddStaffAccountInput,
   StaffManagementSection,
@@ -335,11 +336,13 @@ const PREVIEW_ORDERS: MembershipOrder[] = [
     paymentMethod: 'upi',
     autoPayConsent: false,
     status: 'verified',
-    razorpayPaymentId: 'pay_preview_101',
+    paymentId: 'pay_preview_101',
+    transactionRef: 'GRPREVIEW101',
+    upiId: 'gymrevolution@icici',
     paymentDateIso: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10),
-    referenceNumber: 'UPI-40928174101',
+    referenceNumber: '409281741011',
     receiptNumber: 'REC-PRE101',
-    recordedByName: 'Razorpay Gateway',
+    recordedByName: 'Direct UPI Verified',
     recordedByRole: 'system',
     source: 'online_checkout',
     createdAtIso: new Date(Date.now() - 10 * 86400000).toISOString(),
@@ -397,8 +400,9 @@ const PREVIEW_PAYMENTS: PaymentTransactionRecord[] = [
     status: 'captured',
     method: 'upi',
     paymentDateIso: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10),
-    referenceNumber: 'UPI-40928174101',
-    razorpayPaymentId: 'pay_preview_101',
+    referenceNumber: '409281741011',
+    transactionRef: 'GRPREVIEW101',
+    upiId: 'gymrevolution@icici',
     receiptNumber: 'REC-PRE101',
     source: 'online_checkout',
     signatureVerified: true,
@@ -919,6 +923,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const [settingsSubTab, setSettingsSubTab] = useState<
     'reports' | 'plans' | 'communication' | 'club'
   >('reports');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTabKey | undefined>(
+    undefined
+  );
   const preserveSubTabForSectionRef = useRef<StaffPortalSection | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [focusedMemberUid, setFocusedMemberUid] = useState<string | null>(null);
@@ -1030,6 +1037,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     if (res.section !== rawSec) {
       preserveSubTabForSectionRef.current = res.section;
     }
+    if (res.section !== 'settings') {
+      setSettingsInitialTab(undefined);
+    }
     if (updateUrl) {
       const targetRoute =
         res.section === 'dashboard'
@@ -1037,6 +1047,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           : (`/staff/${res.section}` as Parameters<typeof navigate>[0]);
       navigate(targetRoute);
     }
+  };
+
+  const openOwnerUpiSettings = () => {
+    preserveSubTabForSectionRef.current = 'settings';
+    setSettingsSubTab('club');
+    setSettingsInitialTab('upi_settings');
+    navigateConsolidatedSection('settings', false);
   };
 
   useEffect(() => {
@@ -1494,7 +1511,6 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             const rows: MembershipOrder[] = [];
             const validMethods: PaymentMethodType[] = [
               'upi',
-              'card_gateway',
               'front_desk',
               'cash',
               'card',
@@ -1502,7 +1518,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             ];
             snap.forEach((docSnap) => {
               const d = docSnap.data();
-              const rawMethod = String(d.paymentMethod || 'upi') as PaymentMethodType;
+              const rawStr = String(d.paymentMethod || 'upi');
+              const rawMethod = (rawStr === 'card_gateway' ? 'card' : rawStr) as PaymentMethodType;
               rows.push({
                 orderId: String(d.orderId || docSnap.id),
                 uid: String(d.uid || ''),
@@ -1522,8 +1539,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                   d.status === 'refunded'
                     ? d.status
                     : 'pending_verification',
-                razorpayOrderId: d.razorpayOrderId ? String(d.razorpayOrderId) : undefined,
-                razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
+                paymentId: d.paymentId ? String(d.paymentId) : undefined,
+                transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+                upiId: d.upiId ? String(d.upiId) : undefined,
+                beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
+                upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
                 paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
                 referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
                 receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
@@ -1591,8 +1611,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                   ? String(d.paymentDateIso)
                   : createdIso.slice(0, 10),
                 referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
-                razorpayOrderId: d.razorpayOrderId ? String(d.razorpayOrderId) : undefined,
-                razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
+                transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+                upiId: d.upiId ? String(d.upiId) : undefined,
                 receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
                 recordedByUid: d.recordedByUid ? String(d.recordedByUid) : undefined,
                 recordedByName: d.recordedByName ? String(d.recordedByName) : undefined,
@@ -2274,6 +2294,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               status: d.status === 'cancelled' ? 'cancelled' : 'active',
               description: String(d.description || ''),
               isSample: Boolean(d.isSample),
+              publicVisible: d.publicVisible !== false,
               branchId: d.branchId ? String(d.branchId) : undefined,
             };
           });
@@ -3572,7 +3593,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   const handleOrderDecision = async (
     order: MembershipOrder,
-    decision: 'verified' | 'cancelled'
+    decision: 'verified' | 'cancelled',
+    verifiedUtr?: string
   ) => {
     if (!staffPermissions.verifyPayments && staffRole !== 'owner') {
       showError('Your role does not currently have payment verification permission.');
@@ -3590,19 +3612,17 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return;
     }
 
-    let verifiedPaymentId = order.razorpayPaymentId || `pay_desk_${Date.now().toString(36)}`;
+    let verifiedPaymentId = order.paymentId || `pay_desk_${Date.now().toString(36)}`;
     let verifiedReceiptNo =
       order.receiptNumber || `REC-${verifiedPaymentId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`;
+    const resolvedReference = (verifiedUtr || order.referenceNumber || '').trim() || undefined;
 
-    const isOnlineOrder =
-      order.paymentMethod === 'card_gateway' ||
-      (order.paymentMethod === 'upi' && Boolean(order.razorpayOrderId));
+    const isOnlineUpiOrder = order.paymentMethod === 'upi' && order.source === 'online_checkout';
 
     const backendCheck = await verifyOnlineOrderWithBackendApi({
       orderId: order.orderId,
       decision,
-      razorpayOrderId: order.razorpayOrderId,
-      referenceNumber: order.referenceNumber,
+      referenceNumber: resolvedReference,
       planId: order.planId,
       planName: order.planName,
       durationLabel: order.durationLabel,
@@ -3616,7 +3636,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       actorName: staffDisplayName,
     });
 
-    if (!backendCheck.success && (hasLiveBackendStaff || (decision === 'verified' && isOnlineOrder))) {
+    if (!backendCheck.success && (hasLiveBackendStaff || (decision === 'verified' && isOnlineUpiOrder))) {
       showError(
         backendCheck.error ||
           (decision === 'verified'
@@ -3645,7 +3665,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             ? {
                 ...o,
                 status: decision,
-                razorpayPaymentId: decision === 'verified' ? verifiedPaymentId : o.razorpayPaymentId,
+                paymentId: decision === 'verified' ? verifiedPaymentId : o.paymentId,
+                referenceNumber: resolvedReference || o.referenceNumber,
                 receiptNumber: decision === 'verified' ? verifiedReceiptNo : o.receiptNumber,
               }
             : o
@@ -3780,8 +3801,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         updatedAt: serverTimestamp(),
       };
       if (decision === 'verified') {
-        orderPatch.razorpayPaymentId = verifiedPaymentId;
+        orderPatch.paymentId = verifiedPaymentId;
         orderPatch.receiptNumber = verifiedReceiptNo;
+        if (resolvedReference) {
+          orderPatch.referenceNumber = resolvedReference;
+        }
       }
       batch.update(doc(db, 'membershipOrders', order.orderId), orderPatch);
 
@@ -3800,9 +3824,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               status: 'captured',
               method: order.paymentMethod,
               paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
-              referenceNumber: order.referenceNumber || verifiedPaymentId,
-              razorpayOrderId: order.razorpayOrderId,
-              razorpayPaymentId: verifiedPaymentId,
+              referenceNumber: resolvedReference || verifiedPaymentId,
+              transactionRef: order.transactionRef,
+              upiId: order.upiId,
               receiptNumber: verifiedReceiptNo,
               recordedByUid: user.uid,
               recordedByName: staffDisplayName.slice(0, 80),
@@ -4147,6 +4171,33 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Database write rejected';
       showError(`Unable to save membership plan: ${msg}`);
+    }
+  };
+
+  const handleDeletePlan = async (plan: ManagedMembershipPlan) => {
+    if (staffRole !== 'owner') {
+      showError('Only authorized Owner accounts can delete membership plans.');
+      return;
+    }
+    const nextPlans = managedPlans.filter((p) => p.planId !== plan.planId);
+    setManagedPlans(nextPlans);
+    try {
+      localStorage.setItem(PLANS_STORAGE_KEY, JSON.stringify(nextPlans));
+      window.dispatchEvent(new CustomEvent(PLANS_CHANGE_EVENT, { detail: nextPlans }));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!hasLiveBackendStaff) {
+      showStatus(`Deleted membership plan "${plan.tierName}" in preview.`);
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'membershipPlans', plan.planId));
+      showStatus(`Deleted membership plan "${plan.tierName}".`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Database delete rejected';
+      showError(`Unable to delete membership plan: ${msg}`);
     }
   };
 
@@ -6683,7 +6734,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     durationLabel: string;
     priceDisplay: string;
     amountInr: number;
-    paymentMethod: 'upi' | 'card_gateway' | 'front_desk';
+    paymentMethod: 'upi' | 'card' | 'front_desk';
     status: 'verified' | 'pending_verification';
     renewMembership?: boolean;
     startDateIso?: string;
@@ -6936,7 +6987,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         (o) =>
           o.status !== 'cancelled' &&
           o.status !== 'failed' &&
-          (o.referenceNumber || o.razorpayPaymentId || '')
+          (o.referenceNumber || o.paymentId || '')
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '') === normIncoming
       );
@@ -7020,7 +7071,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       paymentMethod: input.paymentMethod,
       autoPayConsent: false,
       status: 'verified',
-      razorpayPaymentId: paymentId,
+      paymentId,
       paymentDateIso: input.paymentDateIso,
       referenceNumber: trimmedRef || receiptNumber,
       receiptNumber,
@@ -7044,7 +7095,6 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       method: input.paymentMethod,
       paymentDateIso: input.paymentDateIso,
       referenceNumber: trimmedRef || receiptNumber,
-      razorpayPaymentId: paymentId,
       receiptNumber,
       recordedByUid: staffUid,
       recordedByName: staffName.slice(0, 80),
@@ -7250,14 +7300,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     const staffName = profile?.displayName || getStaffRoleLabel(staffRole);
     const backendRes = await recordRefundOrAdjustmentOnBackendApi({
       orderId: input.order.orderId,
-      parentPaymentId: input.parentPaymentId || input.order.razorpayPaymentId || input.order.orderId,
+      parentPaymentId: input.parentPaymentId || input.order.paymentId || input.order.orderId,
       uid: input.order.uid,
       memberName: input.order.memberName,
       planId: input.order.planId,
       planName: input.order.planName,
       originalAmountInr: input.order.amountInr,
       paymentMethod: input.order.paymentMethod,
-      razorpayPaymentId: input.order.razorpayPaymentId,
       adjustmentType: input.adjustmentType,
       amountInr: input.amountInr,
       reason: input.reason,
@@ -7301,7 +7350,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       recordedByName: staffName.slice(0, 80),
       recordedByRole: staffRole,
       source: 'refund_adjustment',
-      parentPaymentId: input.parentPaymentId || input.order.razorpayPaymentId || input.order.orderId,
+      parentPaymentId: input.parentPaymentId || input.order.paymentId || input.order.orderId,
       adjustmentType: input.adjustmentType,
       reason: input.reason.trim().slice(0, 240),
       notes: input.notes?.trim().slice(0, 240) || undefined,
@@ -7418,8 +7467,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             paymentMethod: (raw.paymentMethod as PaymentMethodType) || 'upi',
             autoPayConsent: false,
             status: raw.status || 'pending_verification',
-            razorpayOrderId: raw.razorpayOrderId,
-            razorpayPaymentId: raw.razorpayPaymentId,
+            paymentId: raw.paymentId,
+            transactionRef: raw.transactionRef,
+            upiId: raw.upiId,
+            beneficiaryName: raw.beneficiaryName,
+            upiSubmittedAtIso: raw.upiSubmittedAtIso,
             paymentDateIso: raw.paymentDateIso,
             referenceNumber: raw.referenceNumber,
             receiptNumber: raw.receiptNumber,
@@ -7457,8 +7509,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             method: (raw.method as PaymentMethodType) || 'upi',
             paymentDateIso: String(raw.paymentDateIso || String(raw.createdAt || '').slice(0, 10)),
             referenceNumber: raw.referenceNumber,
-            razorpayOrderId: raw.razorpayOrderId,
-            razorpayPaymentId: raw.razorpayPaymentId || raw.paymentId,
+            transactionRef: raw.transactionRef,
+            upiId: raw.upiId,
             receiptNumber: raw.receiptNumber,
             recordedByUid: raw.recordedByUid,
             recordedByName: raw.recordedByName,
@@ -7497,6 +7549,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       {...sharedProps}
       viewMode={viewMode}
       onSavePlan={handleSavePlan}
+      onDeletePlan={staffRole === 'owner' ? handleDeletePlan : undefined}
       lifecycleState={lifecycleState}
       onRunExpirySweep={handleRunExpirySweep}
       onSaveLifecycleConfig={handleSaveLifecycleConfig}
@@ -7636,7 +7689,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     switch (activeSection) {
       case 'dashboard':
         if (staffRole === 'owner') {
-          return <OwnerDashboardView {...sharedProps} />;
+          return (
+            <OwnerDashboardView
+              {...sharedProps}
+              onOpenUpiSettings={openOwnerUpiSettings}
+            />
+          );
         }
         if (staffRole === 'manager') {
           return <ManagerDashboardView {...sharedProps} />;
@@ -7808,6 +7866,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 onRecordOfflinePayment={handleRecordOfflinePayment}
                 onRecordRefundOrAdjustment={handleRecordRefundOrAdjustment}
                 onSyncGatewayLedger={handleSyncPaymentsLedger}
+                onOpenUpiSettings={staffRole === 'owner' ? openOwnerUpiSettings : undefined}
                 onOpenMemberProfile={(memberUid) => {
                   setFocusedMemberUid(memberUid);
                   setMembersSubTab('directory');
@@ -7968,6 +8027,28 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
       }
 
+      case 'website':
+        if (staffRole !== 'owner') {
+          return <ManagerDashboardView {...sharedProps} />;
+        }
+        return (
+          <StaffWebsiteManagementSection
+            {...sharedProps}
+            renderMembershipPlansTab={() => renderMembershipsModule('catalog_rules')}
+            renderScheduleTab={() => (
+              <StaffClassesSection
+                {...sharedProps}
+                onCancelBooking={handleCancelClassBooking}
+                onAddScheduleClass={handleAddScheduleClass}
+                onRemoveScheduleClass={handleRemoveScheduleClass}
+                onResetScheduleClasses={handleResetScheduleClasses}
+                onUpdateScheduleClass={handleUpdateScheduleClass}
+                onCancelEntireClassInDb={handleCancelEntireClassInDb}
+              />
+            )}
+          />
+        );
+
       case 'settings': {
         const ownerSettingsTabs = [
           {
@@ -7999,7 +8080,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div>
-            {renderSubTabBar(ownerSettingsTabs, activeSettingsTab, setSettingsSubTab)}
+            {renderSubTabBar(ownerSettingsTabs, activeSettingsTab, (nextTab) => {
+              setSettingsInitialTab(undefined);
+              setSettingsSubTab(nextTab);
+            })}
             {activeSettingsTab === 'reports' ? (
               renderReportsModule('overview')
             ) : activeSettingsTab === 'communication' ? (
@@ -8009,7 +8093,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 onDeleteAnnouncement={handleDeleteAnnouncement}
               />
             ) : (
-              renderSettingsModule(undefined, settingsSubTab === 'plans' ? 'plans' : undefined)
+              renderSettingsModule(
+                undefined,
+                settingsSubTab === 'plans' ? 'plans' : settingsInitialTab
+              )
             )}
           </div>
         );

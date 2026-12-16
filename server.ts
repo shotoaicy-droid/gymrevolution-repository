@@ -7,19 +7,18 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
-import crypto from 'crypto';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { fsErrorToHttp, fsGetDoc, SERVER_TIMESTAMP, buildUpdateWrite, fsCommit } from './server/firestoreRest.ts';
 import {
-  completeSandboxPaymentPersistent,
-  createOrderPersistent,
+  createDirectUpiOrderPersistent,
   fetchPaymentLedgerPersistent,
   getOrderStatusPersistent,
+  getUpiConfigPersistent,
   recordOfflinePaymentPersistent,
   recordRefundOrAdjustmentPersistent,
-  verifyGatewayPaymentPersistent,
+  submitUpiPaymentProofPersistent,
   verifyOrCancelOrderByStaffPersistent,
   sanitizeShortText,
 } from './server/paymentStore.ts';
@@ -48,196 +47,43 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
-// Razorpay & Gateway Configuration (supports process.env / AI Studio Secrets + secrets/razorpay.env)
-const SECRETS_RAZORPAY_PATH = path.resolve(__dirname, 'secrets', 'razorpay.env');
-let cachedSecretsFileMtime = -1;
-let cachedSecretsParsed: Record<string, string> = {};
-
-function loadRazorpaySecretsFile(): Record<string, string> {
-  try {
-    if (!fs.existsSync(SECRETS_RAZORPAY_PATH)) {
-      cachedSecretsFileMtime = -1;
-      cachedSecretsParsed = {};
-      return cachedSecretsParsed;
-    }
-    const stat = fs.statSync(SECRETS_RAZORPAY_PATH);
-    if (stat.mtimeMs !== cachedSecretsFileMtime) {
-      const raw = fs.readFileSync(SECRETS_RAZORPAY_PATH, 'utf8');
-      cachedSecretsParsed = dotenv.parse(raw);
-      cachedSecretsFileMtime = stat.mtimeMs;
-    }
-    return cachedSecretsParsed;
-  } catch {
-    return {};
-  }
-}
-
-function getRazorpayConfig() {
-  const fileSecrets = loadRazorpaySecretsFile();
-  const keyId = (process.env.RAZORPAY_KEY_ID || fileSecrets.RAZORPAY_KEY_ID || '').trim();
-  const keySecret = (process.env.RAZORPAY_KEY_SECRET || fileSecrets.RAZORPAY_KEY_SECRET || '').trim();
-  const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || fileSecrets.RAZORPAY_WEBHOOK_SECRET || '').trim();
-  return {
-    keyId,
-    keySecret,
-    webhookSecret,
-    isLiveMerchant: Boolean(keyId && keySecret),
-  };
-}
-
-const APP_URL = process.env.APP_URL || `http://localhost:${PORT}`;
-
-// Fallback secret for test/sandbox mode if live keys not provided
-const FALLBACK_TEST_SECRET = 'gymrev_rzp_test_secret_998124';
-
-/**
- * 1. SECURE WEBHOOK ENDPOINT WITH RAW BODY PARSING
- * Razorpay webhook signature verification requires the exact unparsed raw request buffer.
- * Starter Tier Limitation: Unauthenticated external webhooks have no Firebase ID token and cannot
- * write to Firestore without Firebase Admin SDK (Blaze tier). Signature validation still runs strictly.
- */
-app.post(
-  '/api/webhooks/razorpay',
-  express.raw({ type: '*/*' }),
-  async (req: Request, res: Response) => {
-    try {
-      const signatureHeader = req.headers['x-razorpay-signature'] as string | undefined;
-      const rawBody = req.body instanceof Buffer ? req.body : Buffer.from(req.body || '');
-
-      const { webhookSecret, keyId, keySecret, isLiveMerchant } = getRazorpayConfig();
-      const activeWebhookSecret = webhookSecret || FALLBACK_TEST_SECRET;
-
-      if (!signatureHeader) {
-        return res.status(400).json({
-          error: 'Missing X-Razorpay-Signature header',
-          received: false,
-        });
-      }
-
-      const expectedSignature = crypto
-        .createHmac('sha256', activeWebhookSecret)
-        .update(rawBody)
-        .digest('hex');
-
-      const signatureValid =
-        signatureHeader.length === expectedSignature.length &&
-        crypto.timingSafeEqual(Buffer.from(signatureHeader), Buffer.from(expectedSignature));
-
-      if (!signatureValid) {
-        console.warn('[Razorpay Webhook] Invalid signature rejected from IP:', req.ip);
-        return res.status(400).json({
-          error: 'Invalid webhook signature',
-          received: false,
-        });
-      }
-
-      let payload: any;
-      try {
-        payload = JSON.parse(rawBody.toString('utf-8'));
-      } catch {
-        return res.status(400).json({ error: 'Malformed JSON payload' });
-      }
-
-      const eventType = String(payload.event || '');
-      const eventEntity = payload.payload?.payment?.entity || payload.payload?.order?.entity || {};
-      const orderEntity = payload.payload?.order?.entity || {};
-      const notes = eventEntity.notes || orderEntity.notes || {};
-      const customOrderId = typeof notes.orderId === 'string' ? notes.orderId : '';
-
-      // If an authenticated staff token is explicitly attached (e.g. admin verification replay), reconcile into Firestore
-      const hasBearer = Boolean((req.headers.authorization || '').trim().toLowerCase().startsWith('bearer '));
-      if (hasBearer && customOrderId) {
-        const actorRes = await resolveRequestActor(req);
-        if (actorRes.ok && isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist']) && actorRes.actor.idToken) {
-          if (eventType === 'payment.captured' || eventType === 'order.paid') {
-            const paymentId = typeof eventEntity.id === 'string' ? eventEntity.id : '';
-            const rzpOrderId = String(eventEntity.order_id || orderEntity.id || '');
-            if (paymentId && rzpOrderId) {
-              const activeSecret = keySecret || FALLBACK_TEST_SECRET;
-              const sig = crypto.createHmac('sha256', activeSecret).update(`${rzpOrderId}|${paymentId}`).digest('hex');
-              const outcome = await verifyGatewayPaymentPersistent({
-                actor: actorRes.actor,
-                orderId: customOrderId,
-                razorpayOrderId: rzpOrderId,
-                razorpayPaymentId: paymentId,
-                razorpaySignature: sig,
-                isLiveMerchant,
-                rzpKeyId: keyId,
-                rzpKeySecret: keySecret,
-                fallbackTestSecret: FALLBACK_TEST_SECRET,
-              });
-              return res.status(outcome.statusCode).json(outcome.body);
-            }
-          } else if (eventType === 'payment.failed') {
-            const orderDoc = await fsGetDoc('membershipOrders', customOrderId, actorRes.actor.idToken);
-            if (orderDoc && orderDoc.data.status === 'pending_verification') {
-              const failReason = sanitizeShortText(
-                eventEntity.error_description || eventEntity.error_reason || 'Bank declined payment',
-                240
-              );
-              await fsCommit(
-                [
-                  buildUpdateWrite(
-                    'membershipOrders',
-                    customOrderId,
-                    { status: 'failed', failureReason: failReason, updatedAt: SERVER_TIMESTAMP },
-                    orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
-                  ),
-                ],
-                actorRes.actor.idToken
-              );
-              return res.status(200).json({ status: 'ok', event: eventType, reconciled: true, orderId: customOrderId });
-            }
-          }
-        }
-      }
-
-      return res.status(501).json({
-        received: true,
-        signatureVerified: true,
-        event: eventType,
-        orderId: customOrderId || undefined,
-        errorCode: 'STARTER_TIER_ADMIN_SDK_UNAVAILABLE',
-        error:
-          'Unauthenticated gateway webhooks cannot write directly to Firestore on Firebase Starter Tier without Admin SDK. Verify pending orders from Staff Portal or upgrade to Blaze tier.',
-      });
-    } catch (err: any) {
-      const mapped = fsErrorToHttp(err);
-      return res.status(mapped.statusCode).json({ error: mapped.error, errorCode: mapped.errorCode });
-    }
-  }
-);
-
-// Standard JSON parsers for remaining application API routes
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 /**
- * 2. GATEWAY CONFIGURATION & STATUS
+ * 1. OWNER DIRECT UPI CONFIGURATION STATUS
  */
-app.get('/api/razorpay/config', (_req: Request, res: Response) => {
-  const { keyId, isLiveMerchant: isConfigured } = getRazorpayConfig();
-  res.json({
-    onlineGatewayConfigured: true,
-    gatewayLabel: isConfigured
-      ? 'Razorpay Merchant Gateway (Live/Production)'
-      : 'Razorpay Sandbox & Persistent Reconciliation',
-    keyId: keyId || 'rzp_test_simulated_key',
-    isLiveMerchant: isConfigured,
-    upiSupported: true,
-    cardsSupported: true,
-    netBankingSupported: true,
-    recurringSupported: false,
-    frontDeskSupported: true,
-    webhookEndpoint: `${APP_URL}/api/webhooks/razorpay`,
-    testMode: !isConfigured,
-  });
+app.get('/api/upi/config', async (req: Request, res: Response) => {
+  try {
+    if (req.headers.authorization) {
+      const actorRes = await resolveRequestActor(req);
+      if (actorRes.ok && actorRes.actor.idToken) {
+        const upiConfig = await getUpiConfigPersistent(actorRes.actor.idToken);
+        return res.json({
+          success: true,
+          ...upiConfig,
+          frontDeskSupported: true,
+        });
+      }
+    }
+    return res.json({
+      success: true,
+      enabled: false,
+      upiId: '',
+      beneficiaryName: '',
+      description: 'GYM REVOLUTION Membership',
+      frontDeskSupported: true,
+    });
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
 });
 
 /**
- * 3. CREATE PAYMENT ORDER (PERSISTED IN FIRESTORE)
+ * 2. CREATE DIRECT UPI PAYMENT ORDER (SERVER-VALIDATED PLAN PRICING)
  */
-app.post('/api/razorpay/create-order', async (req: Request, res: Response) => {
+app.post('/api/upi/create-payment', async (req: Request, res: Response) => {
   try {
     const { uid, planId, memberName, memberContact, paymentMethod, autoPayConsent, branchId } = req.body || {};
     if (!uid || typeof uid !== 'string') {
@@ -247,8 +93,7 @@ app.post('/api/razorpay/create-order', async (req: Request, res: Response) => {
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ error: actorRes.error, errorCode: actorRes.errorCode });
     }
-    const { keyId, keySecret, isLiveMerchant } = getRazorpayConfig();
-    const outcome = await createOrderPersistent({
+    const outcome = await createDirectUpiOrderPersistent({
       actor: actorRes.actor,
       uid,
       planId: String(planId || ''),
@@ -257,172 +102,62 @@ app.post('/api/razorpay/create-order', async (req: Request, res: Response) => {
       paymentMethod: String(paymentMethod || 'upi'),
       autoPayConsent: Boolean(autoPayConsent),
       branchId: typeof branchId === 'string' ? branchId : undefined,
-      isLiveMerchant,
-      rzpKeyId: keyId,
-      rzpKeySecret: keySecret,
     });
     return res.status(outcome.statusCode).json(outcome.body);
   } catch (err: any) {
-    console.error('[Create Order Error]', err);
+    console.error('[Create Direct UPI Order Error]', err);
     const mapped = fsErrorToHttp(err);
     return res.status(mapped.statusCode).json({ error: mapped.error, errorCode: mapped.errorCode });
   }
 });
 
 /**
- * 4. SERVER-SIDE PAYMENT SIGNATURE VERIFICATION (PERSISTED IN FIRESTORE)
+ * 3. SUBMIT MEMBER UPI UTR / TRANSACTION REFERENCE FOR STAFF VERIFICATION
  */
-app.post('/api/razorpay/verify-payment', async (req: Request, res: Response) => {
+app.post('/api/upi/submit-proof', async (req: Request, res: Response) => {
   try {
-    const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature, uid } = req.body || {};
-    if (!orderId || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    const { orderId, referenceNumber, notes, uid } = req.body || {};
+    if (!orderId || !referenceNumber) {
       return res.status(400).json({
         success: false,
-        error: 'Missing required payment verification parameters',
+        error: 'Missing required orderId or UPI transaction reference (UTR).',
       });
     }
     const actorRes = await resolveRequestActor(req, { actorUid: typeof uid === 'string' ? uid : undefined });
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ success: false, error: actorRes.error, errorCode: actorRes.errorCode });
     }
-    const { keyId, keySecret, isLiveMerchant } = getRazorpayConfig();
-    const result = await verifyGatewayPaymentPersistent({
+    const result = await submitUpiPaymentProofPersistent({
       actor: actorRes.actor,
       orderId: String(orderId),
-      razorpayOrderId: String(razorpayOrderId),
-      razorpayPaymentId: String(razorpayPaymentId),
-      razorpaySignature: String(razorpaySignature),
-      uid: typeof uid === 'string' ? uid : undefined,
-      isLiveMerchant,
-      rzpKeyId: keyId,
-      rzpKeySecret: keySecret,
-      fallbackTestSecret: FALLBACK_TEST_SECRET,
+      referenceNumber: String(referenceNumber),
+      notes: typeof notes === 'string' ? notes : undefined,
     });
     return res.status(result.statusCode).json(result.body);
   } catch (err: any) {
-    console.error('[Verify Payment Error]', err);
+    console.error('[Submit UPI Proof Error]', err);
     const mapped = fsErrorToHttp(err);
     return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
   }
 });
 
 /**
- * 4b. SANDBOX SIGNED PAYMENT COMPLETION
+ * 4. GET ORDER & DIRECT UPI VERIFICATION STATUS (FROM FIRESTORE)
  */
-app.post('/api/razorpay/complete-sandbox-payment', async (req: Request, res: Response) => {
-  if (getRazorpayConfig().isLiveMerchant) {
-    return res.status(403).json({ error: 'Sandbox completion is disabled when live Razorpay keys are configured.' });
-  }
-  try {
-    const { orderId, uid, planId, memberName, memberContact, paymentMethod } = req.body || {};
-    if (!orderId || !uid) {
-      return res.status(400).json({ error: 'Missing orderId or uid' });
-    }
-    const actorRes = await resolveRequestActor(req, { actorUid: String(uid) });
-    if (!actorRes.ok) {
-      return res.status(actorRes.statusCode).json({ success: false, error: actorRes.error, errorCode: actorRes.errorCode });
-    }
-    const result = await completeSandboxPaymentPersistent({
-      actor: actorRes.actor,
-      orderId: String(orderId),
-      uid: String(uid),
-      planId: typeof planId === 'string' ? planId : undefined,
-      memberName: typeof memberName === 'string' ? memberName : undefined,
-      memberContact: typeof memberContact === 'string' ? memberContact : undefined,
-      paymentMethod: typeof paymentMethod === 'string' ? paymentMethod : undefined,
-      fallbackTestSecret: FALLBACK_TEST_SECRET,
-    });
-    return res.status(result.statusCode).json(result.body);
-  } catch (err: any) {
-    console.error('[Sandbox Payment Error]', err);
-    const mapped = fsErrorToHttp(err);
-    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
-  }
-});
-
-/**
- * 5. GET ORDER RECONCILIATION STATUS (FROM FIRESTORE)
- */
-app.get('/api/razorpay/status/:orderId', async (req: Request, res: Response) => {
+app.get('/api/upi/status/:orderId', async (req: Request, res: Response) => {
   try {
     const actorRes = await resolveRequestActor(req);
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ exists: false, isVerified: false, error: actorRes.error });
     }
-    const { isLiveMerchant } = getRazorpayConfig();
     const result = await getOrderStatusPersistent({
       actor: actorRes.actor,
       orderId: req.params.orderId,
-      isLiveMerchant,
     });
     return res.status(result.statusCode).json(result.body);
   } catch (err: any) {
     const mapped = fsErrorToHttp(err);
     return res.status(mapped.statusCode).json({ exists: false, isVerified: false, error: mapped.error });
-  }
-});
-
-/**
- * 6. SIMULATION / WEBHOOK SIGNATURE TEST ENDPOINT
- */
-app.post('/api/razorpay/simulate-webhook', async (req: Request, res: Response) => {
-  try {
-    const { eventType, orderId, uid, sendInvalidSignature, replayEventId } = req.body || {};
-    const targetOrderId = sanitizeShortText(orderId, 128) || `ord_sim_${Date.now().toString(36)}`;
-    const simulatedPayload = {
-      entity: 'event',
-      account_id: 'acc_gymrevolution_test',
-      event: eventType || 'payment.captured',
-      event_id: replayEventId || `evt_sim_${Date.now().toString(36)}`,
-      payload: {
-        payment: {
-          entity: {
-            id: `pay_sim_${Date.now().toString(36)}`,
-            entity: 'payment',
-            amount: 599900,
-            currency: 'INR',
-            status: eventType === 'payment.failed' ? 'failed' : 'captured',
-            order_id: `order_sim_${Date.now().toString(36)}`,
-            error_description: eventType === 'payment.failed' ? 'Payment was declined by issuing bank.' : undefined,
-            notes: { orderId: targetOrderId, uid: uid || '' },
-          },
-        },
-      },
-      created_at: Math.floor(Date.now() / 1000),
-    };
-
-    const rawString = JSON.stringify(simulatedPayload);
-    const { webhookSecret } = getRazorpayConfig();
-    const activeSecret = webhookSecret || FALLBACK_TEST_SECRET;
-    const computedSignature = sendInvalidSignature
-      ? 'invalid_hmac_tampered_signature_hex_000000'
-      : crypto.createHmac('sha256', activeSecret).update(Buffer.from(rawString)).digest('hex');
-
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-Razorpay-Signature': computedSignature,
-    };
-    if (typeof req.headers.authorization === 'string') {
-      headers.Authorization = req.headers.authorization;
-    }
-
-    const webhookRes = await fetch(`http://127.0.0.1:${PORT}/api/webhooks/razorpay`, {
-      method: 'POST',
-      headers,
-      body: rawString,
-    });
-
-    const responseJson = await webhookRes.json();
-    return res.status(webhookRes.status).json({
-      testResult: webhookRes.ok ? 'SUCCESS' : 'REJECTED_AS_EXPECTED',
-      httpStatus: webhookRes.status,
-      response: responseJson,
-      simulatedEvent: simulatedPayload.event,
-      simulatedEventId: simulatedPayload.event_id,
-    });
-  } catch (simErr: any) {
-    console.error('[Simulate Webhook Error]', simErr);
-    return res.status(500).json({ error: 'Simulation failed', message: simErr.message });
   }
 });
 
@@ -1218,7 +953,7 @@ app.post('/api/memberships/record-failed-payment', async (req: Request, res: Res
                 status: 'failed',
                 failureReason: sanitizeShortText(reason, 240) || 'Payment failed or cancelled',
                 ...(typeof paymentId === 'string' && paymentId.trim()
-                  ? { razorpayPaymentId: sanitizeShortText(paymentId, 128) }
+                  ? { paymentId: sanitizeShortText(paymentId, 128) }
                   : {}),
                 updatedAt: SERVER_TIMESTAMP,
               },
@@ -1757,8 +1492,7 @@ app.get('/api/payments/ledger', async (req: Request, res: Response) => {
         error: 'Only Owner, Manager with payment view access, or authorized Receptionist can inspect the payment ledger.',
       });
     }
-    const { isLiveMerchant } = getRazorpayConfig();
-    const result = await fetchPaymentLedgerPersistent({ actor: actorRes.actor, isLiveMerchant });
+    const result = await fetchPaymentLedgerPersistent({ actor: actorRes.actor });
     return res.status(result.statusCode).json(result.body);
   } catch (err: any) {
     const mapped = fsErrorToHttp(err);
@@ -1771,7 +1505,6 @@ app.post('/api/payments/verify-online', async (req: Request, res: Response) => {
     const {
       orderId,
       decision,
-      razorpayOrderId,
       referenceNumber,
       notes,
       actorUid,
@@ -1801,18 +1534,13 @@ app.post('/api/payments/verify-online', async (req: Request, res: Response) => {
     if (!safeOrderId) {
       return res.status(400).json({ success: false, error: 'Missing orderId for verification.' });
     }
-    const { keyId, keySecret, isLiveMerchant } = getRazorpayConfig();
     const result = await verifyOrCancelOrderByStaffPersistent({
       actor: actorRes.actor,
       actorName: sanitizeShortText(actorName, 80) || actorRes.actor.role,
       orderId: safeOrderId,
       decision: decision === 'cancelled' ? 'cancelled' : 'verified',
-      razorpayOrderId: typeof razorpayOrderId === 'string' ? razorpayOrderId : undefined,
       referenceNumber: typeof referenceNumber === 'string' ? referenceNumber : undefined,
       notes: typeof notes === 'string' ? notes : undefined,
-      isLiveMerchant,
-      rzpKeyId: keyId,
-      rzpKeySecret: keySecret,
     });
     return res.status(result.statusCode).json(result.body);
   } catch (err: any) {
@@ -1943,7 +1671,6 @@ app.post('/api/payments/refund-or-adjust', async (req: Request, res: Response) =
       });
     }
 
-    const { keyId, keySecret, isLiveMerchant } = getRazorpayConfig();
     const result = await recordRefundOrAdjustmentPersistent({
       actor: actorRes.actor,
       actorName: sanitizeShortText(actorName, 80) || actorRes.actor.role,
@@ -1954,9 +1681,6 @@ app.post('/api/payments/refund-or-adjust', async (req: Request, res: Response) =
       reason: String(reason || ''),
       notes: typeof notes === 'string' ? notes : undefined,
       idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
-      isLiveMerchant,
-      rzpKeyId: keyId,
-      rzpKeySecret: keySecret,
     });
     return res.status(result.statusCode).json(result.body);
   } catch (err: any) {
@@ -2003,10 +1727,8 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    const { isLiveMerchant } = getRazorpayConfig();
     console.log(`[GYM REVOLUTION Server] Running on http://0.0.0.0:${PORT}`);
-    console.log(`[Razorpay Webhook URL] ${APP_URL}/api/webhooks/razorpay`);
-    console.log(`[Razorpay Status] ${isLiveMerchant ? 'Live Keys Loaded' : 'Test/Sandbox Active'}`);
+    console.log('[Direct UPI Payments] Bank-to-bank UPI checkout & staff UTR verification active');
   });
 }
 

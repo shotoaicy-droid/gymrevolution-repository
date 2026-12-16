@@ -57,8 +57,12 @@ export const CheckoutSuccessPage: React.FC = () => {
                 paymentMethod: d.paymentMethod || 'upi',
                 autoPayConsent: Boolean(d.autoPayConsent),
                 status: 'verified',
-                razorpayOrderId: d.razorpayOrderId ? String(d.razorpayOrderId) : undefined,
-                razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
+                paymentId: d.paymentId ? String(d.paymentId) : undefined,
+                transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+                referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
+                upiId: d.upiId ? String(d.upiId) : undefined,
+                beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
+                receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
                 createdAtIso: d.createdAt?.toDate
                   ? d.createdAt.toDate().toISOString()
                   : d.createdAtIso || new Date().toISOString(),
@@ -158,10 +162,12 @@ export const CheckoutSuccessPage: React.FC = () => {
               <span className="text-[#8E8E8E]">Order Reference</span>
               <p className="font-mono text-white">{activeOrder.orderId}</p>
             </div>
-            {activeOrder.razorpayPaymentId && (
+            {(activeOrder.referenceNumber || activeOrder.transactionRef || activeOrder.paymentId) && (
               <div className="space-y-1 sm:col-span-2">
-                <span className="text-[#8E8E8E]">Gateway Payment ID</span>
-                <p className="font-mono text-[#6EE7B7]">{activeOrder.razorpayPaymentId}</p>
+                <span className="text-[#8E8E8E]">UPI / Payment Reference</span>
+                <p className="font-mono text-[#6EE7B7]">
+                  {activeOrder.referenceNumber || activeOrder.transactionRef || activeOrder.paymentId}
+                </p>
               </div>
             )}
             <div className="space-y-1">

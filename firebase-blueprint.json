@@ -259,6 +259,11 @@
         "autoPayConsent": { "type": "boolean" },
         "status": { "type": "string", "enum": ["pending_verification", "verified", "cancelled", "failed", "refunded"] },
         "isBalanceSettlement": { "type": "boolean" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "transactionRef": { "type": "string", "maxLength": 64 },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "beneficiaryName": { "type": "string", "maxLength": 100 },
+        "upiSubmittedAtIso": { "type": "string", "maxLength": 40 },
         "razorpayOrderId": { "type": "string", "maxLength": 128 },
         "razorpayPaymentId": { "type": "string", "maxLength": 128 },
         "paymentDateIso": { "type": "string", "maxLength": 40 },
@@ -296,6 +301,7 @@
         "method": { "type": "string", "enum": ["upi", "card_gateway", "front_desk", "cash", "card", "bank_transfer"] },
         "paymentDateIso": { "type": "string", "maxLength": 40 },
         "referenceNumber": { "type": "string", "maxLength": 120 },
+        "transactionRef": { "type": "string", "maxLength": 64 },
         "razorpayOrderId": { "type": "string", "maxLength": 128 },
         "razorpayPaymentId": { "type": "string", "maxLength": 128 },
         "receiptNumber": { "type": "string", "maxLength": 64 },
@@ -587,6 +593,7 @@
         "status": { "type": "string", "enum": ["active", "cancelled"] },
         "description": { "type": "string", "maxLength": 600 },
         "isSample": { "type": "boolean" },
+        "publicVisible": { "type": "boolean" },
         "branchId": { "type": "string", "maxLength": 128 },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -709,6 +716,8 @@
         "ladiesRestrictedTiming": { "type": "boolean" },
         "restrictedWindowLabel": { "type": "string", "maxLength": 80 },
         "active": { "type": "boolean" },
+        "publicVisible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
         "updatedAtIso": { "type": "string", "maxLength": 40 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -949,6 +958,23 @@
       },
       "required": ["settingId", "gymName", "contactNumber", "email", "address", "description", "updatedBy", "updatedAt"]
     },
+    "UpiPaymentSettings": {
+      "title": "UpiPaymentSettings",
+      "description": "Owner-configured Direct UPI collection details stored in gymSettings/upiConfig.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["upiConfig"] },
+        "enabled": { "type": "boolean" },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "beneficiaryName": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "enabled", "upiId", "beneficiaryName", "description", "updatedBy", "updatedAt"]
+    },
     "SystemPreferencesConfig": {
       "title": "SystemPreferencesConfig",
       "description": "System-wide preferences for attendance, QR check-ins, reminders, alerts, staff access, multi-branch mode, and audit logs.",
@@ -1070,6 +1096,51 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["classId", "confirmedCount", "waitlistCount", "updatedAt"]
+    },
+    "WebsiteAdminDoc": {
+      "title": "WebsiteAdminDoc",
+      "description": "Owner-only draft website CMS configuration, section copy/media/CTAs, programs, gallery, testimonials, and about page content.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "enum": ["draft"] },
+        "schemaVersion": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "hasUnpublishedChanges": { "type": "boolean" },
+        "sectionVisibility": { "type": "object" },
+        "sections": { "type": "object" },
+        "programs": { "type": "array" },
+        "galleryItems": { "type": "array" },
+        "testimonials": { "type": "array" },
+        "aboutPage": { "type": "object" },
+        "lastUpdatedAtIso": { "type": "string", "maxLength": 40 },
+        "lastUpdatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastUpdatedByName": { "type": "string", "maxLength": 80 },
+        "lastPublishedAtIso": { "type": "string", "maxLength": 40 },
+        "lastPublishedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "schemaVersion", "status", "hasUnpublishedChanges", "sectionVisibility", "sections", "programs", "galleryItems", "testimonials", "aboutPage", "lastUpdatedBy", "updatedAt"]
+    },
+    "WebsitePublicDoc": {
+      "title": "WebsitePublicDoc",
+      "description": "Published live website CMS snapshot readable by public visitors, separate from owner-only drafts.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "enum": ["live"] },
+        "schemaVersion": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published"] },
+        "sectionVisibility": { "type": "object" },
+        "sections": { "type": "object" },
+        "programs": { "type": "array" },
+        "galleryItems": { "type": "array" },
+        "testimonials": { "type": "array" },
+        "aboutPage": { "type": "object" },
+        "lastPublishedAtIso": { "type": "string", "maxLength": 40 },
+        "lastPublishedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastPublishedByName": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "schemaVersion", "status", "sectionVisibility", "sections", "programs", "galleryItems", "testimonials", "aboutPage", "lastPublishedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -1232,6 +1303,14 @@
     "/renewalFollowUps/{followUpId}": {
       "schema": { "$ref": "#/entities/RenewalFollowUpRecord" },
       "description": "Append-only renewal and balance follow-up log records."
+    },
+    "/websiteAdmin/{docId}": {
+      "schema": { "$ref": "#/entities/WebsiteAdminDoc" },
+      "description": "Owner-only draft website CMS content isolated from public visitors and non-owner staff."
+    },
+    "/websitePublic/{docId}": {
+      "schema": { "$ref": "#/entities/WebsitePublicDoc" },
+      "description": "Live published website content snapshot readable by public visitors."
     }
   }
 }

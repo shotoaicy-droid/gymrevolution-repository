@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Dumbbell } from 'lucide-react';
+import { resolveWebsiteAssetUrl } from '../../lib/websiteAssets';
 
 interface SafeImageProps {
   src: string;
@@ -17,8 +18,9 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   priority = false,
 }) => {
   const [hasError, setHasError] = useState(false);
+  const resolvedSrc = resolveWebsiteAssetUrl(src);
 
-  if (hasError) {
+  if (hasError || !resolvedSrc) {
     return (
       <div
         role="img"
@@ -35,7 +37,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       loading={priority ? 'eager' : 'lazy'}

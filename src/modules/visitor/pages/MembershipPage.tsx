@@ -49,7 +49,7 @@ export const MembershipPage: React.FC = () => {
   const { openInquiryModal, setSelectedPlan, navigate } = useRouter();
   const { user, profile, waiverAgreement } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
-  const { effectivePlans } = useManagedMembershipPlans();
+  const { effectivePlans } = useManagedMembershipPlans({ onlyPublicVisible: true });
 
   const [filter, setFilter] = useState<TierFilter>('all');
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);

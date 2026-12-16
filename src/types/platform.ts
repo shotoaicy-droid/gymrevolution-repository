@@ -18,7 +18,8 @@ export type StaffPortalSection =
   | 'reports'
   | 'inventory'
   | 'staff'
-  | 'settings';
+  | 'settings'
+  | 'website';
 
 export interface StaffPermissionSet {
   viewDashboard: boolean;
@@ -98,6 +99,8 @@ export interface ManagedMembershipPlan {
   ladiesRestrictedTiming: boolean;
   restrictedWindowLabel?: string;
   active: boolean;
+  publicVisible?: boolean;
+  sortOrder?: number;
   updatedAtIso?: string;
 }
 
@@ -141,6 +144,7 @@ export type VisitorRoute =
   | '/staff/inventory'
   | '/staff/staff'
   | '/staff/settings'
+  | '/staff/website'
   | '/admin'
   | '/member/support';
 
@@ -301,11 +305,21 @@ export interface MembershipLifecycleConfig {
 
 export type PaymentMethodType =
   | 'upi'
-  | 'card_gateway'
   | 'front_desk'
   | 'cash'
   | 'card'
   | 'bank_transfer';
+
+export interface UpiPaymentSettings {
+  settingId: 'upiConfig';
+  enabled: boolean;
+  upiId: string;
+  beneficiaryName: string;
+  description: string;
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+}
 
 export interface MembershipOrder {
   orderId: string;
@@ -321,8 +335,11 @@ export interface MembershipOrder {
   autoPayConsent: boolean;
   status: 'pending_verification' | 'verified' | 'cancelled' | 'failed' | 'refunded';
   isBalanceSettlement?: boolean;
-  razorpayOrderId?: string;
-  razorpayPaymentId?: string;
+  paymentId?: string;
+  transactionRef?: string;
+  upiId?: string;
+  beneficiaryName?: string;
+  upiSubmittedAtIso?: string;
   paymentDateIso?: string;
   referenceNumber?: string;
   receiptNumber?: string;
@@ -365,8 +382,8 @@ export interface PaymentTransactionRecord {
   method: PaymentMethodType;
   paymentDateIso: string;
   referenceNumber?: string;
-  razorpayOrderId?: string;
-  razorpayPaymentId?: string;
+  transactionRef?: string;
+  upiId?: string;
   receiptNumber?: string;
   recordedByUid?: string;
   recordedByName?: string;
@@ -912,7 +929,7 @@ export interface BusinessProfileSettings {
 
 export interface SettingsAuditEntry {
   id: string;
-  section: 'business_profile' | 'operating_hours' | 'policies' | 'system_preferences' | 'branches' | 'legal' | 'permissions';
+  section: 'business_profile' | 'operating_hours' | 'policies' | 'system_preferences' | 'branches' | 'legal' | 'permissions' | 'upi_settings';
   summary: string;
   updatedByUid: string;
   updatedByName: string;
@@ -1073,6 +1090,7 @@ export interface ScheduleSession {
   status?: 'active' | 'cancelled';
   description: string;
   isSample: boolean;
+  publicVisible?: boolean;
   branchId?: string;
 }
 

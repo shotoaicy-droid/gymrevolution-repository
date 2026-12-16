@@ -28,15 +28,25 @@ import { VerifiedActorContext, canActorAccessBranch, isStaffRole } from './reque
 
 export type BackendPaymentMethod =
   | 'upi'
-  | 'card_gateway'
   | 'front_desk'
   | 'cash'
   | 'card'
   | 'bank_transfer';
 
+export interface BackendUpiConfig {
+  enabled: boolean;
+  upiId: string;
+  beneficiaryName: string;
+  description: string;
+}
+
 export interface BackendOrderRecord {
   orderId: string;
-  razorpayOrderId: string;
+  paymentId: string;
+  transactionRef?: string;
+  upiId?: string;
+  beneficiaryName?: string;
+  upiSubmittedAtIso?: string;
   uid: string;
   memberName: string;
   memberContact: string;
@@ -50,7 +60,6 @@ export interface BackendOrderRecord {
   paymentMethod: BackendPaymentMethod;
   autoPayConsent?: boolean;
   status: 'pending_verification' | 'verified' | 'failed' | 'refunded' | 'cancelled';
-  razorpayPaymentId?: string;
   paymentDateIso?: string;
   referenceNumber?: string;
   receiptNumber?: string;
@@ -74,7 +83,7 @@ export interface BackendOrderRecord {
 export interface BackendPaymentRecord {
   paymentId: string;
   orderId: string;
-  razorpayOrderId: string;
+  transactionRef?: string;
   uid: string;
   memberName: string;
   planId: string;
@@ -130,7 +139,6 @@ export interface BackendPaymentAuditRecord {
 
 const ALLOWED_PAYMENT_METHODS: BackendPaymentMethod[] = [
   'upi',
-  'card_gateway',
   'front_desk',
   'cash',
   'card',
@@ -140,6 +148,29 @@ const ALLOWED_PAYMENT_METHODS: BackendPaymentMethod[] = [
 export function sanitizeShortText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
+}
+
+export function isValidUpiId(upiId: string): boolean {
+  return /^[^@\s]{2,}@[^@\s]{2,}$/.test(upiId.trim());
+}
+
+export function isValidUpiUtr(utr: string): boolean {
+  return /^[a-zA-Z0-9\-/]{6,40}$/.test(utr.trim());
+}
+
+export function buildUpiPaymentUri(params: {
+  upiId: string;
+  beneficiaryName: string;
+  amountInr: number;
+  transactionRef: string;
+  description: string;
+}): string {
+  const pa = encodeURIComponent(params.upiId.trim());
+  const pn = encodeURIComponent(params.beneficiaryName.trim() || 'GYM REVOLUTION');
+  const tr = encodeURIComponent(params.transactionRef.trim());
+  const tn = encodeURIComponent((params.description || 'Membership Payment').trim().slice(0, 80));
+  const am = Number(params.amountInr || 0).toFixed(2);
+  return `upi://pay?pa=${pa}&pn=${pn}&tr=${tr}&tn=${tn}&am=${am}&cu=INR`;
 }
 
 export function normalizePaymentReferenceKey(referenceNumber: string): string {
@@ -164,7 +195,8 @@ function normalizeValidPaymentMethod(raw: unknown, fallback: BackendPaymentMetho
   if (ALLOWED_PAYMENT_METHODS.includes(val as BackendPaymentMethod)) {
     return val as BackendPaymentMethod;
   }
-  if (val === 'netbanking' || val === 'wallet' || val === 'online') return 'card_gateway';
+  if (val === 'card_gateway') return 'card';
+  if (val === 'netbanking' || val === 'wallet' || val === 'online') return 'upi';
   return fallback;
 }
 
@@ -190,7 +222,11 @@ export function mapOrderDocToRecord(doc: FirestoreDocResult<Record<string, any>>
 
   return {
     orderId: String(d.orderId || doc.id),
-    razorpayOrderId: String(d.razorpayOrderId || ''),
+    paymentId: String(d.paymentId || d.orderId || doc.id),
+    transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+    upiId: d.upiId ? String(d.upiId) : undefined,
+    beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
+    upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
     uid: String(d.uid || ''),
     memberName: String(d.memberName || 'Member'),
     memberContact: String(d.memberContact || ''),
@@ -204,7 +240,6 @@ export function mapOrderDocToRecord(doc: FirestoreDocResult<Record<string, any>>
     paymentMethod: normalizeValidPaymentMethod(d.paymentMethod, 'upi'),
     autoPayConsent: Boolean(d.autoPayConsent),
     status: (d.status || 'pending_verification') as BackendOrderRecord['status'],
-    razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
     paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
     referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
     receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
@@ -231,7 +266,7 @@ export function mapPaymentDocToRecord(doc: FirestoreDocResult<Record<string, any
   return {
     paymentId: String(d.paymentId || doc.id),
     orderId: String(d.orderId || ''),
-    razorpayOrderId: String(d.razorpayOrderId || ''),
+    transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
     uid: String(d.uid || ''),
     memberName: String(d.memberName || 'Member'),
     planId: String(d.planId || ''),
@@ -239,7 +274,7 @@ export function mapPaymentDocToRecord(doc: FirestoreDocResult<Record<string, any
     amountInr: Number(d.amountInr || 0),
     currency: 'INR',
     status: (d.status || 'captured') as BackendPaymentRecord['status'],
-    method: String(d.method || 'upi'),
+    method: normalizeValidPaymentMethod(d.method, 'upi'),
     paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
     referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
     receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
@@ -482,7 +517,39 @@ async function buildMembershipActivationWrites(params: {
   };
 }
 
-export async function createOrderPersistent(params: {
+export async function getUpiConfigPersistent(idToken?: string): Promise<BackendUpiConfig> {
+  if (!idToken) {
+    return {
+      enabled: false,
+      upiId: '',
+      beneficiaryName: '',
+      description: 'GYM REVOLUTION Membership',
+    };
+  }
+  try {
+    const doc = await fsGetDoc<Record<string, any>>('gymSettings', 'upiConfig', idToken);
+    const data = doc?.data;
+    const upiId = sanitizeShortText(data?.upiId, 100);
+    const beneficiaryName = sanitizeShortText(data?.beneficiaryName, 100);
+    const description = sanitizeShortText(data?.description, 120) || 'GYM REVOLUTION Membership';
+    const enabled = Boolean(data?.enabled) && isValidUpiId(upiId) && beneficiaryName.length >= 2;
+    return {
+      enabled,
+      upiId,
+      beneficiaryName,
+      description,
+    };
+  } catch {
+    return {
+      enabled: false,
+      upiId: '',
+      beneficiaryName: '',
+      description: 'GYM REVOLUTION Membership',
+    };
+  }
+}
+
+export async function createDirectUpiOrderPersistent(params: {
   actor: VerifiedActorContext;
   uid: string;
   planId: string;
@@ -491,11 +558,8 @@ export async function createOrderPersistent(params: {
   paymentMethod: string;
   autoPayConsent?: boolean;
   branchId?: string;
-  isLiveMerchant: boolean;
-  rzpKeyId: string;
-  rzpKeySecret: string;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
-  const { actor, uid, planId, memberName, memberContact, paymentMethod, autoPayConsent, branchId, isLiveMerchant, rzpKeyId, rzpKeySecret } = params;
+  const { actor, uid, planId, memberName, memberContact, paymentMethod, autoPayConsent, branchId } = params;
 
   if (!actor.idToken) {
     return {
@@ -525,47 +589,52 @@ export async function createOrderPersistent(params: {
     };
   }
 
+  const safeMethod: BackendPaymentMethod = paymentMethod === 'front_desk' ? 'front_desk' : 'upi';
+  const upiConfig = safeMethod === 'upi' ? await getUpiConfigPersistent(actor.idToken) : null;
+  if (safeMethod === 'upi' && (!upiConfig?.enabled || !isValidUpiId(upiConfig.upiId))) {
+    return {
+      statusCode: 400,
+      body: {
+        errorCode: 'UPI_NOT_CONFIGURED',
+        error:
+          'Online Direct UPI payments are not currently enabled by the club owner. Please choose Front-Desk Verification or contact reception.',
+      },
+    };
+  }
+
   const amountInr = plan.amountInr;
   const amountPaise = Math.round(amountInr * 100);
   const nowIso = new Date().toISOString();
   const orderId = `ord_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  let razorpayOrderId = `order_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+  const paymentId = `pay_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  const transactionRef = `GR${Date.now().toString(36).toUpperCase()}${crypto
+    .randomBytes(3)
+    .toString('hex')
+    .toUpperCase()}`;
 
-  if (isLiveMerchant) {
-    try {
-      const authHeader = 'Basic ' + Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString('base64');
-      const rzpResponse = await fetch('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: authHeader },
-        body: JSON.stringify({
-          amount: amountPaise,
-          currency: 'INR',
-          receipt: orderId,
-          notes: { orderId, uid: targetUid, planId: plan.planId, memberName: sanitizeShortText(memberName, 80) },
-        }),
-      });
-      if (rzpResponse.ok) {
-        const rzpData = (await rzpResponse.json()) as { id: string };
-        if (rzpData?.id) razorpayOrderId = rzpData.id;
-      } else {
-        console.error('[Razorpay Order Creation API Failed]', await rzpResponse.text());
-      }
-    } catch (apiErr) {
-      console.error('[Razorpay Order Creation Exception]', apiErr);
-    }
-  }
-
-  const safeMethod: BackendPaymentMethod =
-    paymentMethod === 'front_desk'
-      ? 'front_desk'
-      : paymentMethod === 'card_gateway'
-      ? 'card_gateway'
-      : 'upi';
   const safeName = sanitizeShortText(memberName, 80) || 'Valued Member';
   const safeContact = sanitizeShortText(memberContact, 160);
+  const upiDescription =
+    upiConfig && upiConfig.enabled
+      ? sanitizeShortText(`${upiConfig.description} - ${plan.tierName}`, 80)
+      : '';
+  const upiUri =
+    safeMethod === 'upi' && upiConfig?.enabled
+      ? buildUpiPaymentUri({
+          upiId: upiConfig.upiId,
+          beneficiaryName: upiConfig.beneficiaryName,
+          amountInr,
+          transactionRef,
+          description: upiDescription,
+        })
+      : undefined;
 
   const orderDocPayload = stripUndefinedFields({
     orderId,
+    paymentId,
+    transactionRef,
+    upiId: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.upiId : undefined,
+    beneficiaryName: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.beneficiaryName : undefined,
     uid: targetUid,
     memberName: safeName,
     memberContact: safeContact,
@@ -577,7 +646,6 @@ export async function createOrderPersistent(params: {
     paymentMethod: safeMethod,
     autoPayConsent: Boolean(autoPayConsent),
     status: 'pending_verification',
-    razorpayOrderId: safeMethod === 'front_desk' ? undefined : razorpayOrderId,
     source: safeMethod === 'front_desk' ? 'staff_offline' : 'online_checkout',
     createdAtIso: nowIso,
     branchId: branchId ? sanitizeShortText(branchId, 128) : undefined,
@@ -640,7 +708,10 @@ export async function createOrderPersistent(params: {
 
   const orderRecord: BackendOrderRecord = {
     orderId,
-    razorpayOrderId: safeMethod === 'front_desk' ? '' : razorpayOrderId,
+    paymentId,
+    transactionRef,
+    upiId: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.upiId : undefined,
+    beneficiaryName: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.beneficiaryName : undefined,
     uid: targetUid,
     memberName: safeName,
     memberContact: safeContact,
@@ -654,6 +725,7 @@ export async function createOrderPersistent(params: {
     paymentMethod: safeMethod,
     autoPayConsent: Boolean(autoPayConsent),
     status: 'pending_verification',
+    source: safeMethod === 'front_desk' ? 'staff_offline' : 'online_checkout',
     createdAt: nowIso,
     updatedAt: nowIso,
   };
@@ -664,401 +736,143 @@ export async function createOrderPersistent(params: {
       success: true,
       persistedInFirestore: true,
       orderId,
-      razorpayOrderId: orderRecord.razorpayOrderId,
+      paymentId,
+      transactionRef,
+      upiId: orderRecord.upiId,
+      beneficiaryName: orderRecord.beneficiaryName,
+      description: upiDescription || upiConfig?.description || 'GYM REVOLUTION Membership',
+      upiUri,
       amount: amountPaise,
       amountInr,
       currency: 'INR',
-      keyId: rzpKeyId || 'rzp_test_sandbox',
-      isLiveMerchant,
+      planId: plan.planId,
       planName: plan.tierName,
       durationLabel: plan.durationLabel,
+      createdAtIso: nowIso,
+      verificationStatus: 'pending_verification',
       order: orderRecord,
     },
   };
 }
 
-export async function verifyGatewayPaymentPersistent(params: {
+export async function submitUpiPaymentProofPersistent(params: {
   actor: VerifiedActorContext;
   orderId: string;
-  razorpayOrderId: string;
-  razorpayPaymentId: string;
-  razorpaySignature: string;
-  uid?: string;
-  isLiveMerchant: boolean;
-  rzpKeyId: string;
-  rzpKeySecret: string;
-  fallbackTestSecret: string;
+  referenceNumber: string;
+  notes?: string;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
-  const {
-    actor,
-    orderId,
-    razorpayOrderId,
-    razorpayPaymentId,
-    razorpaySignature,
-    uid,
-    isLiveMerchant,
-    rzpKeyId,
-    rzpKeySecret,
-    fallbackTestSecret,
-  } = params;
-
+  const { actor, orderId, referenceNumber, notes } = params;
   if (!actor.idToken) {
     return { statusCode: 401, body: { success: false, error: 'Firebase session token required.' } };
   }
 
   const safeOrderId = assertValidDocId(orderId, 'orderId');
-  const safePayId = assertValidDocId(razorpayPaymentId, 'razorpayPaymentId');
+  const safeRef = sanitizeShortText(referenceNumber, 120);
+  const safeNotes = sanitizeShortText(notes, 240);
+
+  if (!isValidUpiUtr(safeRef)) {
+    return {
+      statusCode: 400,
+      body: {
+        success: false,
+        errorCode: 'INVALID_UTR',
+        error: 'Enter a valid 6–40 character UPI UTR / transaction reference ID from your UPI app.',
+      },
+    };
+  }
 
   const orderDoc = await fsGetDoc<Record<string, any>>('membershipOrders', safeOrderId, actor.idToken);
   if (!orderDoc) {
-    return { statusCode: 404, body: { success: false, error: 'Order not found in persistent ledger.' } };
+    return { statusCode: 404, body: { success: false, error: 'Payment order not found.' } };
   }
   const order = mapOrderDocToRecord(orderDoc);
   const isStaff = isStaffRole(actor.role, ['owner', 'manager', 'receptionist']);
-
   if (!isStaff && order.uid !== actor.uid) {
     return { statusCode: 403, body: { success: false, error: 'Order does not belong to the authenticated member.' } };
   }
-  if (uid && order.uid !== uid && !isStaff) {
-    return { statusCode: 403, body: { success: false, error: 'Order does not belong to the requested user.' } };
-  }
-  if (order.razorpayOrderId && order.razorpayOrderId !== razorpayOrderId) {
-    return { statusCode: 400, body: { success: false, error: 'Razorpay order_id mismatch against order record.' } };
-  }
-
   if (order.status === 'verified') {
-    const memDoc = await fsGetDoc<Record<string, any>>('memberships', order.uid, actor.idToken).catch(() => null);
     return {
       statusCode: 200,
       body: {
         success: true,
         alreadyVerified: true,
-        persistedInFirestore: true,
         status: 'verified',
         orderId: safeOrderId,
-        paymentId: order.razorpayPaymentId || safePayId,
-        planId: order.planId,
-        planName: order.planName,
-        amountInr: order.amountInr,
-        startDateIso: memDoc?.data?.startDateIso,
-        expiryDateIso: memDoc?.data?.expiryDateIso,
-        message: 'Payment has already been verified and membership activated.',
+        paymentId: order.paymentId,
+        transactionRef: order.transactionRef,
+        referenceNumber: order.referenceNumber,
+        order,
       },
     };
   }
-
-  if (order.status === 'cancelled' || order.status === 'failed' || order.status === 'refunded') {
+  if (order.status !== 'pending_verification') {
     return {
       statusCode: 409,
-      body: { success: false, error: `Cannot verify an order in "${order.status}" status.` },
+      body: { success: false, error: `Cannot submit UPI reference for an order in "${order.status}" status.` },
     };
   }
 
-  const activeSecret = rzpKeySecret || fallbackTestSecret;
-  const expectedSignature = crypto
-    .createHmac('sha256', activeSecret)
-    .update(`${razorpayOrderId}|${safePayId}`)
-    .digest('hex');
-
-  const signatureValid =
-    typeof razorpaySignature === 'string' &&
-    razorpaySignature.length === expectedSignature.length &&
-    crypto.timingSafeEqual(Buffer.from(razorpaySignature), Buffer.from(expectedSignature));
-
-  if (!signatureValid) {
-    return {
-      statusCode: 400,
-      body: { success: false, error: 'Invalid payment signature. Transaction rejected.' },
-    };
-  }
-
-  if (isLiveMerchant) {
-    try {
-      const authHeader = 'Basic ' + Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString('base64');
-      const rzpPayRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(safePayId)}`, {
-        headers: { Authorization: authHeader },
-      });
-      if (!rzpPayRes.ok) {
-        return { statusCode: 400, body: { success: false, error: 'Unable to verify payment with Razorpay API.' } };
-      }
-      const payData = (await rzpPayRes.json()) as {
-        amount?: number;
-        currency?: string;
-        status?: string;
-        order_id?: string;
+  const lockKey = normalizePaymentReferenceKey(safeRef);
+  if (lockKey && isStaff) {
+    const existingLock = await fsGetDoc<Record<string, any>>('paymentReferenceLocks', lockKey, actor.idToken).catch(() => null);
+    if (existingLock && existingLock.data?.orderId !== safeOrderId) {
+      return {
+        statusCode: 409,
+        body: {
+          success: false,
+          errorCode: 'DUPLICATE_REFERENCE',
+          error: `UTR "${safeRef}" is already linked to another payment record.`,
+        },
       };
-      if (payData.order_id && payData.order_id !== razorpayOrderId) {
-        return { statusCode: 400, body: { success: false, error: 'Gateway order_id mismatch.' } };
-      }
-      if (Number(payData.amount) !== order.amountPaise) {
-        return { statusCode: 400, body: { success: false, error: 'Payment amount does not match order total.' } };
-      }
-      if (String(payData.currency).toUpperCase() !== order.currency) {
-        return { statusCode: 400, body: { success: false, error: 'Payment currency mismatch.' } };
-      }
-      if (payData.status !== 'captured' && payData.status !== 'authorized') {
-        return { statusCode: 400, body: { success: false, error: `Unexpected gateway payment status: ${payData.status}` } };
-      }
-    } catch {
-      return { statusCode: 502, body: { success: false, error: 'Gateway verification lookup failed.' } };
     }
   }
 
   const nowIso = new Date().toISOString();
-
-  // Starter Tier security policy: non-staff members cannot finalize `verified` / `payments` / `memberships` directly.
-  // Store gateway HMAC verification proof on the pending order so staff can confirm in one click.
-  if (!isStaff) {
-    await fsCommit(
-      [
-        buildUpdateWrite(
-          'membershipOrders',
-          safeOrderId,
-          {
-            razorpayPaymentId: safePayId,
-            notes: sanitizeShortText(
-              `Gateway HMAC verified (${safePayId}); awaiting staff confirmation`,
-              240
-            ),
-            updatedAt: SERVER_TIMESTAMP,
-          },
-          orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
-        ),
-      ],
-      actor.idToken
-    );
-
-    return {
-      statusCode: 200,
-      body: {
-        success: true,
-        status: 'pending_verification',
-        awaitingStaffVerification: true,
-        persistedInFirestore: true,
-        orderId: safeOrderId,
-        paymentId: safePayId,
-        planId: order.planId,
-        planName: order.planName,
-        amountInr: order.amountInr,
-        message:
-          'Gateway signature verified and recorded. Awaiting staff confirmation to activate membership (Starter Tier policy prevents self-activation).',
-      },
-    };
-  }
-
-  // Authorized staff finalization: atomically update order, payment, audit log, and membership
-  const [existingMemDoc, existingPayDoc, plan] = await Promise.all([
-    fsGetDoc<Record<string, any>>('memberships', order.uid, actor.idToken),
-    fsGetDoc<Record<string, any>>('payments', safePayId, actor.idToken),
-    getCanonicalPlan(order.planId, actor.idToken),
-  ]);
-
-  const receiptNumber = order.receiptNumber || makeReceiptNumber(safePayId);
-  const activation = await buildMembershipActivationWrites({
-    uid: order.uid,
-    memberName: order.memberName,
-    planId: order.planId,
-    planName: order.planName,
-    durationLabel: order.durationLabel,
-    priceDisplay: order.priceDisplay,
-    durationDays: plan?.durationDays,
-    orderId: safeOrderId,
-    paymentId: safePayId,
-    autoPayConsent: Boolean(order.autoPayConsent),
-    actor,
-    actorName: actor.email || actor.role,
-    branchId: order.branchId,
-    nowIso,
-    existingMemDoc,
-  });
-
-  const auditId = `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  const writes: FirestoreCommitWrite[] = [
-    buildUpdateWrite(
-      'membershipOrders',
-      safeOrderId,
-      {
-        status: 'verified',
-        razorpayPaymentId: safePayId,
-        receiptNumber,
-        updatedAt: SERVER_TIMESTAMP,
-      },
-      orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
-    ),
-    ...activation.writes,
-    buildSetWrite(
-      'paymentAuditLogs',
-      auditId,
-      {
-        auditId,
-        action: 'online_payment_verified',
-        orderId: safeOrderId,
-        paymentId: safePayId,
-        uid: order.uid,
-        memberName: sanitizeShortText(order.memberName, 80) || 'Member',
-        amountInr: order.amountInr,
-        paymentMethod: order.paymentMethod,
-        referenceNumber: safePayId,
-        paymentDateIso: nowIso.slice(0, 10),
-        performedByUid: actor.uid,
-        performedByName: sanitizeShortText(actor.email || actor.role, 80),
-        performedByRole: actor.role,
-        reason: 'HMAC payment signature verified and confirmed',
-        createdAtIso: nowIso,
-        createdAt: SERVER_TIMESTAMP,
-      },
-      { exists: false }
-    ),
-  ];
-
-  if (!existingPayDoc) {
-    writes.push(
-      buildSetWrite(
-        'payments',
-        safePayId,
+  await fsCommit(
+    [
+      buildUpdateWrite(
+        'membershipOrders',
+        safeOrderId,
         stripUndefinedFields({
-          paymentId: safePayId,
-          orderId: safeOrderId,
-          uid: order.uid,
-          memberName: sanitizeShortText(order.memberName, 80) || 'Member',
-          planId: order.planId,
-          planName: order.planName,
-          amountInr: order.amountInr,
-          status: 'captured',
-          method: order.paymentMethod,
-          paymentDateIso: nowIso.slice(0, 10),
-          referenceNumber: safePayId,
-          razorpayOrderId: razorpayOrderId || order.razorpayOrderId || undefined,
-          razorpayPaymentId: safePayId,
-          receiptNumber,
-          recordedByUid: actor.uid,
-          recordedByName: sanitizeShortText(actor.email || actor.role, 80),
-          recordedByRole: actor.role,
-          source: 'online_checkout',
-          signatureVerified: true,
-          createdAtIso: nowIso,
-          branchId: order.branchId,
-          createdAt: SERVER_TIMESTAMP,
+          referenceNumber: safeRef,
+          upiSubmittedAtIso: nowIso,
+          notes: safeNotes || 'Member submitted UPI UTR; awaiting staff verification',
+          updatedAt: SERVER_TIMESTAMP,
         }),
-        { exists: false }
-      )
-    );
-  }
-
-  await fsCommit(writes, actor.idToken);
+        orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+      ),
+    ],
+    actor.idToken
+  );
 
   return {
     statusCode: 200,
     body: {
       success: true,
       persistedInFirestore: true,
-      status: 'verified',
+      status: 'pending_verification',
       orderId: safeOrderId,
-      paymentId: safePayId,
-      planId: order.planId,
-      planName: order.planName,
-      amountInr: order.amountInr,
-      startDateIso: activation.startDateIso,
-      expiryDateIso: activation.expiryDateIso,
-      expiryAtMs: activation.expiryAtMs,
-      timezone: activation.timezone,
-      preservedRemainingDays: activation.preservedRemainingDays,
-      membershipStatus: 'active',
-      receiptUrl: `/receipts/${safeOrderId}`,
+      paymentId: order.paymentId,
+      transactionRef: order.transactionRef,
+      referenceNumber: safeRef,
+      upiSubmittedAtIso: nowIso,
+      order: {
+        ...order,
+        referenceNumber: safeRef,
+        upiSubmittedAtIso: nowIso,
+        updatedAt: nowIso,
+      },
+      message:
+        'UPI transaction reference recorded. Staff will verify the credit in the club bank account and activate your membership.',
     },
   };
-}
-
-export async function completeSandboxPaymentPersistent(params: {
-  actor: VerifiedActorContext;
-  orderId: string;
-  uid: string;
-  planId?: string;
-  memberName?: string;
-  memberContact?: string;
-  paymentMethod?: string;
-  fallbackTestSecret: string;
-}): Promise<{ statusCode: number; body: Record<string, any> }> {
-  const { actor, orderId, uid, planId, memberName, memberContact, paymentMethod, fallbackTestSecret } = params;
-  if (!actor.idToken) {
-    return { statusCode: 401, body: { success: false, error: 'Firebase session token required.' } };
-  }
-  const safeOrderId = assertValidDocId(orderId, 'orderId');
-  let orderDoc = await fsGetDoc<Record<string, any>>('membershipOrders', safeOrderId, actor.idToken);
-
-  if (!orderDoc) {
-    const plan = await getCanonicalPlan(planId || 'plan-monthly', actor.idToken);
-    if (!plan) {
-      return { statusCode: 400, body: { success: false, error: 'Invalid planId for sandbox checkout.' } };
-    }
-    const targetUid = assertValidDocId(uid, 'uid');
-    const rzpOrderId = `order_sbx_${Date.now().toString(36)}`;
-    const nowIso = new Date().toISOString();
-    await fsCommit(
-      [
-        buildSetWrite(
-          'membershipOrders',
-          safeOrderId,
-          stripUndefinedFields({
-            orderId: safeOrderId,
-            uid: targetUid,
-            memberName: sanitizeShortText(memberName, 80) || 'Member',
-            memberContact: sanitizeShortText(memberContact, 160),
-            planId: plan.planId,
-            planName: plan.tierName,
-            durationLabel: plan.durationLabel,
-            priceDisplay: plan.priceDisplay,
-            amountInr: plan.amountInr,
-            paymentMethod: paymentMethod === 'front_desk' ? 'front_desk' : paymentMethod === 'card_gateway' ? 'card_gateway' : 'upi',
-            autoPayConsent: false,
-            status: 'pending_verification',
-            razorpayOrderId: rzpOrderId,
-            source: 'online_checkout',
-            createdAtIso: nowIso,
-            createdAt: SERVER_TIMESTAMP,
-            updatedAt: SERVER_TIMESTAMP,
-          }),
-          { exists: false }
-        ),
-      ],
-      actor.idToken
-    );
-    orderDoc = await fsGetDoc<Record<string, any>>('membershipOrders', safeOrderId, actor.idToken);
-  }
-
-  const mappedOrder = orderDoc ? mapOrderDocToRecord(orderDoc) : null;
-  if (!mappedOrder) {
-    return { statusCode: 404, body: { success: false, error: 'Order record unavailable.' } };
-  }
-
-  const effectiveRzpOrderId =
-    mappedOrder.razorpayOrderId || `order_sbx_${deterministicShortHash(safeOrderId)}`;
-  const razorpayPaymentId = `pay_sbx_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  const signature = crypto
-    .createHmac('sha256', fallbackTestSecret)
-    .update(`${effectiveRzpOrderId}|${razorpayPaymentId}`)
-    .digest('hex');
-
-  return verifyGatewayPaymentPersistent({
-    actor,
-    orderId: safeOrderId,
-    razorpayOrderId: effectiveRzpOrderId,
-    razorpayPaymentId,
-    razorpaySignature: signature,
-    uid,
-    isLiveMerchant: false,
-    rzpKeyId: '',
-    rzpKeySecret: '',
-    fallbackTestSecret,
-  });
 }
 
 export async function getOrderStatusPersistent(params: {
   actor: VerifiedActorContext;
   orderId: string;
-  isLiveMerchant: boolean;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
-  const { actor, orderId, isLiveMerchant } = params;
+  const { actor, orderId } = params;
   if (!actor.idToken) {
     return { statusCode: 401, body: { exists: false, isVerified: false, error: 'Firebase session token required.' } };
   }
@@ -1067,15 +881,27 @@ export async function getOrderStatusPersistent(params: {
   if (!orderDoc) {
     return {
       statusCode: 404,
-      body: { exists: false, isLiveMerchant, message: 'Order not found in persistent ledger.' },
+      body: { exists: false, message: 'Order not found in persistent ledger.' },
     };
   }
   const order = mapOrderDocToRecord(orderDoc);
+  const upiConfig = order.paymentMethod === 'upi' ? await getUpiConfigPersistent(actor.idToken) : null;
+  const upiUri =
+    order.paymentMethod === 'upi' && (order.upiId || upiConfig?.upiId) && order.transactionRef
+      ? buildUpiPaymentUri({
+          upiId: order.upiId || upiConfig?.upiId || '',
+          beneficiaryName: order.beneficiaryName || upiConfig?.beneficiaryName || 'GYM REVOLUTION',
+          amountInr: order.amountInr,
+          transactionRef: order.transactionRef,
+          description: upiConfig?.description || `${order.planName} Membership`,
+        })
+      : undefined;
+
   let payment: BackendPaymentRecord | null = null;
-  if (order.razorpayPaymentId && isValidFirestoreDocId(order.razorpayPaymentId)) {
+  if (order.paymentId && isValidFirestoreDocId(order.paymentId)) {
     const payDoc = await fsGetDoc<Record<string, any>>(
       'payments',
-      order.razorpayPaymentId,
+      order.paymentId,
       actor.idToken
     ).catch(() => null);
     if (payDoc) {
@@ -1086,9 +912,9 @@ export async function getOrderStatusPersistent(params: {
     statusCode: 200,
     body: {
       exists: true,
-      isLiveMerchant,
       order,
       payment,
+      upiUri,
       isVerified: order.status === 'verified',
     },
   };
@@ -1096,9 +922,8 @@ export async function getOrderStatusPersistent(params: {
 
 export async function fetchPaymentLedgerPersistent(params: {
   actor: VerifiedActorContext;
-  isLiveMerchant: boolean;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
-  const { actor, isLiveMerchant } = params;
+  const { actor } = params;
   if (!actor.idToken) {
     return { statusCode: 401, body: { success: false, error: 'Firebase session token required.' } };
   }
@@ -1142,7 +967,6 @@ export async function fetchPaymentLedgerPersistent(params: {
     body: {
       success: true,
       persistedInFirestore: true,
-      isLiveMerchant,
       orders,
       payments,
       auditLogs,
@@ -1155,24 +979,16 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
   actorName: string;
   orderId: string;
   decision?: 'verified' | 'cancelled';
-  razorpayOrderId?: string;
   referenceNumber?: string;
   notes?: string;
-  isLiveMerchant: boolean;
-  rzpKeyId: string;
-  rzpKeySecret: string;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
   const {
     actor,
     actorName,
     orderId,
     decision = 'verified',
-    razorpayOrderId,
     referenceNumber,
     notes,
-    isLiveMerchant,
-    rzpKeyId,
-    rzpKeySecret,
   } = params;
 
   if (!actor.idToken) {
@@ -1253,8 +1069,8 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
   // Idempotent return if already verified
   if (order.status === 'verified') {
     let existingPay: BackendPaymentRecord | null = null;
-    if (order.razorpayPaymentId && isValidFirestoreDocId(order.razorpayPaymentId)) {
-      const pDoc = await fsGetDoc('payments', order.razorpayPaymentId, actor.idToken).catch(() => null);
+    if (order.paymentId && isValidFirestoreDocId(order.paymentId)) {
+      const pDoc = await fsGetDoc('payments', order.paymentId, actor.idToken).catch(() => null);
       if (pDoc) existingPay = mapPaymentDocToRecord(pDoc);
     }
     return {
@@ -1276,93 +1092,50 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
     };
   }
 
-  const targetRzpOrderId = order.razorpayOrderId || sanitizeShortText(razorpayOrderId, 128);
-  const isOnlineGatewayOrder =
-    order.paymentMethod === 'card_gateway' ||
-    (order.paymentMethod === 'upi' && Boolean(order.razorpayOrderId) && order.source !== 'staff_offline');
+  const isDirectUpiOnlineOrder = order.paymentMethod === 'upi' && order.source !== 'staff_offline';
+  const source: 'online_checkout' | 'staff_offline' = isDirectUpiOnlineOrder ? 'online_checkout' : 'staff_offline';
+  const paymentId =
+    order.paymentId && order.paymentId !== safeOrderId && isValidFirestoreDocId(order.paymentId)
+      ? order.paymentId
+      : isDirectUpiOnlineOrder
+      ? `pay_upi_${deterministicShortHash(safeOrderId)}`
+      : `pay_desk_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 
-  let paymentId = '';
-  let source: 'online_checkout' | 'staff_offline' = 'staff_offline';
-
-  if (isOnlineGatewayOrder) {
-    source = 'online_checkout';
-    const existingOrderPays = await fsRunQuery<Record<string, any>>(
-      {
-        from: [{ collectionId: 'payments' }],
-        where: {
-          fieldFilter: {
-            field: { fieldPath: 'orderId' },
-            op: 'EQUAL',
-            value: { stringValue: safeOrderId },
-          },
-        },
-        limit: 10,
+  const suppliedRef = sanitizeShortText(referenceNumber, 120);
+  const effectiveRef = suppliedRef || sanitizeShortText(order.referenceNumber, 120) || '';
+  if (isDirectUpiOnlineOrder && effectiveRef.length < 6) {
+    return {
+      statusCode: 400,
+      body: {
+        success: false,
+        errorCode: 'UTR_REQUIRED',
+        error:
+          'Enter the verified UPI UTR / bank reference (minimum 6 characters) before confirming this Direct UPI payment.',
       },
-      actor.idToken
-    );
-    const alreadyCaptured = existingOrderPays
-      .map(mapPaymentDocToRecord)
-      .find((p) => p.status === 'captured' && p.signatureVerified);
-
-    if (alreadyCaptured) {
-      paymentId = alreadyCaptured.paymentId;
-    } else if (isLiveMerchant && targetRzpOrderId) {
-      const authHeader = 'Basic ' + Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString('base64');
-      const rzpRes = await fetch(
-        `https://api.razorpay.com/v1/orders/${encodeURIComponent(targetRzpOrderId)}/payments`,
-        { headers: { Authorization: authHeader } }
-      );
-      if (!rzpRes.ok) {
-        return {
-          statusCode: 400,
-          body: {
-            success: false,
-            errorCode: 'GATEWAY_LOOKUP_FAILED',
-            error: 'Unable to verify order status against Razorpay API.',
-          },
-        };
-      }
-      const payload = (await rzpRes.json()) as {
-        items?: Array<{ id: string; status: string; amount: number }>;
-      };
-      const captured = (payload.items || []).find(
-        (p) => (p.status === 'captured' || p.status === 'authorized') && Number(p.amount) === order.amountPaise
-      );
-      if (!captured) {
-        return {
-          statusCode: 400,
-          body: {
-            success: false,
-            errorCode: 'PAYMENT_NOT_CAPTURED_BY_GATEWAY',
-            error: 'Online gateway has not captured a valid payment for this order yet.',
-          },
-        };
-      }
-      paymentId = assertValidDocId(captured.id, 'captured.id');
-    } else if (
-      !isLiveMerchant &&
-      order.razorpayPaymentId &&
-      order.razorpayPaymentId.startsWith('pay_') &&
-      isValidFirestoreDocId(order.razorpayPaymentId)
-    ) {
-      // Sandbox / Starter Tier: member completed backend HMAC verification earlier, persisting `razorpayPaymentId`
-      paymentId = order.razorpayPaymentId;
-    } else {
-      return {
-        statusCode: 400,
-        body: {
-          success: false,
-          errorCode: 'ONLINE_PAYMENT_UNVERIFIED',
-          error:
-            'This online payment has not been verified by Razorpay gateway signature or webhook yet.',
-        },
-      };
-    }
-  } else {
-    paymentId = `pay_desk_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    };
   }
 
-  const safeRef = sanitizeShortText(referenceNumber, 120) || order.referenceNumber || paymentId;
+  const safeRef = effectiveRef || paymentId;
+  const lockKey = effectiveRef ? normalizePaymentReferenceKey(effectiveRef) : '';
+  let lockExistsForOrder = false;
+  if (lockKey) {
+    const existingLock = await fsGetDoc<Record<string, any>>('paymentReferenceLocks', lockKey, actor.idToken).catch(() => null);
+    if (existingLock) {
+      if (existingLock.data?.orderId === safeOrderId) {
+        lockExistsForOrder = true;
+      } else {
+        return {
+          statusCode: 409,
+          body: {
+            success: false,
+            errorCode: 'DUPLICATE_REFERENCE',
+            error: `Duplicate reference prevented: "${effectiveRef}" is already recorded on another payment.`,
+          },
+        };
+      }
+    }
+  }
+
   const receiptNumber = order.receiptNumber || makeReceiptNumber(paymentId);
 
   const [existingMemDoc, existingPayDoc, plan] = await Promise.all([
@@ -1396,7 +1169,8 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
       safeOrderId,
       stripUndefinedFields({
         status: 'verified',
-        razorpayPaymentId: paymentId,
+        paymentId,
+        referenceNumber: safeRef,
         receiptNumber,
         notes: safeNotes || order.notes || undefined,
         updatedAt: SERVER_TIMESTAMP,
@@ -1421,7 +1195,9 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
         performedByUid: actor.uid,
         performedByName: staffDisplayName,
         performedByRole: actor.role,
-        reason: isOnlineGatewayOrder ? 'Online gateway order verified by staff' : 'Front-desk pending order verified',
+        reason: isDirectUpiOnlineOrder
+          ? 'Direct UPI payment verified by staff'
+          : 'Front-desk pending order verified',
         notes: safeNotes || undefined,
         createdAtIso: nowIso,
         createdAt: SERVER_TIMESTAMP,
@@ -1430,27 +1206,24 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
     ),
   ];
 
-  // Lock reference number atomically if front-desk reference was supplied
-  if (!isOnlineGatewayOrder && sanitizeShortText(referenceNumber, 120)) {
-    const lockKey = normalizePaymentReferenceKey(referenceNumber!);
-    if (lockKey) {
-      writes.push(
-        buildSetWrite(
-          'paymentReferenceLocks',
-          lockKey,
-          {
-            refKey: lockKey,
-            referenceNumber: sanitizeShortText(referenceNumber, 120),
-            orderId: safeOrderId,
-            paymentId,
-            uid: order.uid,
-            recordedByUid: actor.uid,
-            createdAt: SERVER_TIMESTAMP,
-          },
-          { exists: false }
-        )
-      );
-    }
+  // Lock UTR / front-desk reference atomically when supplied
+  if (lockKey && !lockExistsForOrder) {
+    writes.push(
+      buildSetWrite(
+        'paymentReferenceLocks',
+        lockKey,
+        {
+          refKey: lockKey,
+          referenceNumber: effectiveRef,
+          orderId: safeOrderId,
+          paymentId,
+          uid: order.uid,
+          recordedByUid: actor.uid,
+          createdAt: SERVER_TIMESTAMP,
+        },
+        { exists: false }
+      )
+    );
   }
 
   let payRecord: BackendPaymentRecord;
@@ -1458,7 +1231,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
     payRecord = {
       paymentId,
       orderId: safeOrderId,
-      razorpayOrderId: order.razorpayOrderId || '',
+      transactionRef: order.transactionRef,
       uid: order.uid,
       memberName: order.memberName,
       planId: order.planId,
@@ -1496,8 +1269,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
           method: order.paymentMethod,
           paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
           referenceNumber: safeRef,
-          razorpayOrderId: order.razorpayOrderId || undefined,
-          razorpayPaymentId: paymentId,
+          transactionRef: order.transactionRef || undefined,
           receiptNumber,
           recordedByUid: actor.uid,
           recordedByName: staffDisplayName,
@@ -1532,7 +1304,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
       order: {
         ...order,
         status: 'verified',
-        razorpayPaymentId: paymentId,
+        paymentId,
         receiptNumber,
         referenceNumber: safeRef,
         updatedAt: nowIso,
@@ -1793,7 +1565,7 @@ export async function recordOfflinePaymentPersistent(params: {
     paymentMethod: safeMethod,
     autoPayConsent: false,
     status: 'verified',
-    razorpayPaymentId: paymentId,
+    paymentId,
     paymentDateIso: safeDateIso,
     referenceNumber: safeRef || receiptNumber,
     receiptNumber,
@@ -1820,7 +1592,6 @@ export async function recordOfflinePaymentPersistent(params: {
     method: safeMethod,
     paymentDateIso: safeDateIso,
     referenceNumber: safeRef || receiptNumber,
-    razorpayPaymentId: paymentId,
     receiptNumber,
     recordedByUid: actor.uid,
     recordedByName: staffName,
@@ -1863,7 +1634,7 @@ export async function recordOfflinePaymentPersistent(params: {
 
   const orderRecord: BackendOrderRecord = {
     orderId,
-    razorpayOrderId: '',
+    paymentId,
     uid: safeUid,
     memberName: safeMemberName,
     memberContact: sanitizeShortText(memberContact, 160),
@@ -1876,7 +1647,6 @@ export async function recordOfflinePaymentPersistent(params: {
     currency: 'INR',
     paymentMethod: safeMethod,
     status: 'verified',
-    razorpayPaymentId: paymentId,
     paymentDateIso: safeDateIso,
     referenceNumber: safeRef || receiptNumber,
     receiptNumber,
@@ -1896,7 +1666,6 @@ export async function recordOfflinePaymentPersistent(params: {
   const paymentRecord: BackendPaymentRecord = {
     paymentId,
     orderId,
-    razorpayOrderId: '',
     uid: safeUid,
     memberName: safeMemberName,
     planId: safePlanId,
@@ -1962,9 +1731,6 @@ export async function recordRefundOrAdjustmentPersistent(params: {
   reason: string;
   notes?: string;
   idempotencyKey?: string;
-  isLiveMerchant: boolean;
-  rzpKeyId: string;
-  rzpKeySecret: string;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
   const {
     actor,
@@ -1976,9 +1742,6 @@ export async function recordRefundOrAdjustmentPersistent(params: {
     reason,
     notes,
     idempotencyKey,
-    isLiveMerchant,
-    rzpKeyId,
-    rzpKeySecret,
   } = params;
 
   if (!actor.idToken) {
@@ -2085,33 +1848,8 @@ export async function recordRefundOrAdjustmentPersistent(params: {
     }
   }
 
-  const targetGatewayPayId = sanitizeShortText(parentPaymentId, 128) || order.razorpayPaymentId || safeOrderId;
-  let gatewayRefundId = defaultAdjId;
-
-  if (isLiveMerchant && isRefund && order.razorpayPaymentId && order.razorpayPaymentId.startsWith('pay_')) {
-    try {
-      const authHeader = 'Basic ' + Buffer.from(`${rzpKeyId}:${rzpKeySecret}`).toString('base64');
-      const rzpRefRes = await fetch(
-        `https://api.razorpay.com/v1/payments/${encodeURIComponent(order.razorpayPaymentId)}/refund`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: authHeader },
-          body: JSON.stringify({
-            amount: Math.round(numericAmt * 100),
-            notes: { orderId: safeOrderId, reason: safeReason, staffUid: actor.uid },
-          }),
-        }
-      );
-      if (rzpRefRes.ok) {
-        const refJson = (await rzpRefRes.json()) as { id?: string };
-        if (refJson.id && isValidFirestoreDocId(refJson.id)) gatewayRefundId = refJson.id;
-      } else {
-        console.warn('[Razorpay Refund API Warning]', await rzpRefRes.text());
-      }
-    } catch (err) {
-      console.warn('[Razorpay Refund API Exception]', err);
-    }
-  }
+  const targetParentPayId = sanitizeShortText(parentPaymentId, 128) || order.paymentId || safeOrderId;
+  const adjustmentPaymentId = defaultAdjId;
 
   const nowIso = new Date().toISOString();
   const signedAmount =
@@ -2128,9 +1866,9 @@ export async function recordRefundOrAdjustmentPersistent(params: {
   const writes: FirestoreCommitWrite[] = [
     buildSetWrite(
       'payments',
-      gatewayRefundId,
+      adjustmentPaymentId,
       stripUndefinedFields({
-        paymentId: gatewayRefundId,
+        paymentId: adjustmentPaymentId,
         orderId: safeOrderId,
         uid: order.uid,
         memberName: sanitizeShortText(order.memberName, 80) || 'Member',
@@ -2140,15 +1878,14 @@ export async function recordRefundOrAdjustmentPersistent(params: {
         status: adjStatus,
         method: order.paymentMethod,
         paymentDateIso: nowIso.slice(0, 10),
-        referenceNumber: gatewayRefundId,
-        razorpayOrderId: order.razorpayOrderId || undefined,
-        razorpayPaymentId: order.razorpayPaymentId || undefined,
-        receiptNumber: makeReceiptNumber(gatewayRefundId),
+        referenceNumber: adjustmentPaymentId,
+        transactionRef: order.transactionRef || undefined,
+        receiptNumber: makeReceiptNumber(adjustmentPaymentId),
         recordedByUid: actor.uid,
         recordedByName: staffName,
         recordedByRole: actor.role,
         source: 'refund_adjustment',
-        parentPaymentId: isValidFirestoreDocId(targetGatewayPayId) ? targetGatewayPayId : safeOrderId,
+        parentPaymentId: isValidFirestoreDocId(targetParentPayId) ? targetParentPayId : safeOrderId,
         adjustmentType,
         reason: safeReason,
         notes: safeNotes || undefined,
@@ -2166,12 +1903,12 @@ export async function recordRefundOrAdjustmentPersistent(params: {
         auditId,
         action: isRefund ? 'refund_recorded' : 'adjustment_recorded',
         orderId: safeOrderId,
-        paymentId: gatewayRefundId,
+        paymentId: adjustmentPaymentId,
         uid: order.uid,
         memberName: sanitizeShortText(order.memberName, 80) || 'Member',
         amountInr: signedAmount,
         paymentMethod: order.paymentMethod,
-        referenceNumber: gatewayRefundId,
+        referenceNumber: adjustmentPaymentId,
         paymentDateIso: nowIso.slice(0, 10),
         performedByUid: actor.uid,
         performedByName: staffName,
@@ -2207,9 +1944,9 @@ export async function recordRefundOrAdjustmentPersistent(params: {
   await fsCommit(writes, actor.idToken);
 
   const adjustmentPayment: BackendPaymentRecord = {
-    paymentId: gatewayRefundId,
+    paymentId: adjustmentPaymentId,
     orderId: safeOrderId,
-    razorpayOrderId: order.razorpayOrderId || '',
+    transactionRef: order.transactionRef,
     uid: order.uid,
     memberName: order.memberName,
     planId: order.planId,
@@ -2219,13 +1956,13 @@ export async function recordRefundOrAdjustmentPersistent(params: {
     status: adjStatus,
     method: order.paymentMethod,
     paymentDateIso: nowIso.slice(0, 10),
-    referenceNumber: gatewayRefundId,
-    receiptNumber: makeReceiptNumber(gatewayRefundId),
+    referenceNumber: adjustmentPaymentId,
+    receiptNumber: makeReceiptNumber(adjustmentPaymentId),
     recordedByUid: actor.uid,
     recordedByName: staffName,
     recordedByRole: actor.role,
     source: 'refund_adjustment',
-    parentPaymentId: targetGatewayPayId,
+    parentPaymentId: targetParentPayId,
     adjustmentType,
     reason: safeReason,
     notes: safeNotes || undefined,
@@ -2239,12 +1976,12 @@ export async function recordRefundOrAdjustmentPersistent(params: {
     auditId,
     action: isRefund ? 'refund_recorded' : 'adjustment_recorded',
     orderId: safeOrderId,
-    paymentId: gatewayRefundId,
+    paymentId: adjustmentPaymentId,
     uid: order.uid,
     memberName: order.memberName,
     amountInr: signedAmount,
     paymentMethod: order.paymentMethod,
-    referenceNumber: gatewayRefundId,
+    referenceNumber: adjustmentPaymentId,
     paymentDateIso: nowIso.slice(0, 10),
     performedByUid: actor.uid,
     performedByName: staffName,

@@ -15,7 +15,10 @@ import {
   CreditCard,
   Edit3,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileEdit,
+  Globe,
   History,
   PauseCircle,
   PlayCircle,
@@ -86,6 +89,7 @@ interface StaffMembershipsSectionProps extends StaffPortalSharedProps {
     note?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   onSavePlan: (plan: ManagedMembershipPlan) => Promise<void>;
+  onDeletePlan?: (plan: ManagedMembershipPlan) => Promise<void>;
   lifecycleState?: MembershipLifecycleStateResponse | null;
   onRunExpirySweep?: () => Promise<void>;
   onSaveLifecycleConfig?: (input: {
@@ -116,7 +120,7 @@ interface StaffMembershipsSectionProps extends StaffPortalSharedProps {
     durationLabel: string;
     priceDisplay: string;
     amountInr: number;
-    paymentMethod: 'upi' | 'card_gateway' | 'front_desk';
+    paymentMethod: 'upi' | 'card' | 'front_desk';
     status: 'verified' | 'pending_verification';
     renewMembership?: boolean;
     startDateIso?: string;
@@ -170,6 +174,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   orders,
   managedPlans,
   onSavePlan,
+  onDeletePlan,
   onNavigateSection,
   lifecycleState,
   onRunExpirySweep,
@@ -219,6 +224,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
     '12:00 PM – 3:00 PM Afternoon Batch'
   );
   const [activeFlag, setActiveFlag] = useState(true);
+  const [publicVisibleFlag, setPublicVisibleFlag] = useState(true);
+  const [sortOrderInput, setSortOrderInput] = useState('10');
+  const [planToDelete, setPlanToDelete] = useState<ManagedMembershipPlan | null>(null);
+  const [planDeleteBusy, setPlanDeleteBusy] = useState(false);
   const [planError, setPlanError] = useState('');
   const [savingPlan, setSavingPlan] = useState(false);
   const [planFilter, setPlanFilter] = useState<'all' | 'active' | 'archived'>('all');
@@ -264,7 +273,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   const [balanceModalEntry, setBalanceModalEntry] = useState<RenewalQueueEntry | null>(null);
   const [balanceCollectAmount, setBalanceCollectAmount] = useState('');
   const [balancePaymentMethod, setBalancePaymentMethod] = useState<
-    'front_desk' | 'upi' | 'card_gateway'
+    'front_desk' | 'upi' | 'card'
   >('front_desk');
   const [balanceCollectBusy, setBalanceCollectBusy] = useState(false);
   const [balanceCollectError, setBalanceCollectError] = useState('');
@@ -341,7 +350,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   const [opMemberUid, setOpMemberUid] = useState('');
   const [opPlanId, setOpPlanId] = useState('');
   const [opPaymentMode, setOpPaymentMode] = useState<'verified' | 'pending_verification'>('verified');
-  const [opPaymentMethod, setOpPaymentMethod] = useState<'upi' | 'front_desk' | 'card_gateway'>('upi');
+  const [opPaymentMethod, setOpPaymentMethod] = useState<'upi' | 'front_desk' | 'card'>('upi');
   const [opAmountOverride, setOpAmountOverride] = useState<string>('');
   const [opStartDate, setOpStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [opBusy, setOpBusy] = useState(false);
@@ -406,9 +415,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   );
 
   const filteredPlans = useMemo(() => {
-    if (planFilter === 'active') return combinedPlans.filter((p) => p.active !== false);
-    if (planFilter === 'archived') return combinedPlans.filter((p) => p.active === false);
-    return combinedPlans;
+    const base =
+      planFilter === 'active'
+        ? combinedPlans.filter((p) => p.active !== false)
+        : planFilter === 'archived'
+        ? combinedPlans.filter((p) => p.active === false)
+        : combinedPlans;
+    return [...base].sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100));
   }, [combinedPlans, planFilter]);
 
   // Authoritative server membership state map
@@ -829,6 +842,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
     setLadiesRestrictedTiming(false);
     setRestrictedWindowLabel('12:00 PM – 3:00 PM Afternoon Batch');
     setActiveFlag(true);
+    setPublicVisibleFlag(true);
+    setSortOrderInput(String((combinedPlans.length + 1) * 10));
     setPlanError('');
     setPlanModalOpen(true);
   };
@@ -854,6 +869,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
     setLadiesRestrictedTiming(plan.ladiesRestrictedTiming);
     setRestrictedWindowLabel(plan.restrictedWindowLabel || '12:00 PM – 3:00 PM Afternoon Batch');
     setActiveFlag(plan.active);
+    setPublicVisibleFlag(plan.publicVisible !== false);
+    setSortOrderInput(String(plan.sortOrder ?? 10));
     setPlanError('');
     setPlanModalOpen(true);
   };
@@ -917,6 +934,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         ladiesRestrictedTiming,
         restrictedWindowLabel: ladiesRestrictedTiming ? restrictedWindowLabel.trim() : undefined,
         active: activeFlag,
+        publicVisible: publicVisibleFlag,
+        sortOrder: Number.isFinite(Number(sortOrderInput)) ? Number(sortOrderInput) : 10,
       });
       setPlanModalOpen(false);
     } finally {
@@ -929,6 +948,24 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ...plan,
       active: !plan.active,
     });
+  };
+
+  const handleTogglePlanPublicVisible = async (plan: ManagedMembershipPlan) => {
+    await onSavePlan({
+      ...plan,
+      publicVisible: plan.publicVisible === false,
+    });
+  };
+
+  const handleConfirmDeletePlan = async () => {
+    if (!planToDelete || !onDeletePlan) return;
+    setPlanDeleteBusy(true);
+    try {
+      await onDeletePlan(planToDelete);
+      setPlanToDelete(null);
+    } finally {
+      setPlanDeleteBusy(false);
+    }
   };
 
   // Assign / Renew helpers
@@ -1447,15 +1484,27 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                         {plan.tierName}
                       </h4>
                     </div>
-                    <span
-                      className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                        plan.active
-                          ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                          : 'border-[#333333] bg-[#1A1A1A] text-[#9E9E9E]'
-                      }`}
-                    >
-                      {plan.active ? 'Active' : 'Archived'}
-                    </span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          plan.active
+                            ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                            : 'border-[#333333] bg-[#1A1A1A] text-[#9E9E9E]'
+                        }`}
+                      >
+                        {plan.active ? 'Active' : 'Archived'}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[9px] font-bold uppercase ${
+                          plan.publicVisible === false || !plan.active
+                            ? 'border-[#2E2E2E] bg-[#151515] text-[#8E8E8E]'
+                            : 'border-[#1E3A5F] bg-[#0B1726] text-[#93C5FD]'
+                        }`}
+                      >
+                        <Globe className="h-2.5 w-2.5" />
+                        <span>{plan.publicVisible === false || !plan.active ? 'Website Hidden' : 'Website Live'}</span>
+                      </span>
+                    </div>
                   </div>
 
                   <p className="font-display text-2xl font-bold text-white tabular-nums">
@@ -1511,7 +1560,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   </div>
 
                   {canManageLifecycle && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => openEditPlanModal(plan)}
@@ -1519,6 +1568,29 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       >
                         <Edit3 className="h-3 w-3 text-[#EF3340]" />
                         <span>Edit</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleTogglePlanPublicVisible(plan)}
+                        title={
+                          plan.publicVisible === false
+                            ? 'Show plan on public homepage & /membership page'
+                            : 'Hide plan from public website while keeping it for staff assignments'
+                        }
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2C2C2C] bg-[#181818] px-2.5 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
+                      >
+                        {plan.publicVisible === false ? (
+                          <>
+                            <Eye className="h-3 w-3 text-[#93C5FD]" />
+                            <span>Show Site</span>
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="h-3 w-3 text-[#8E8E8E]" />
+                            <span>Hide Site</span>
+                          </>
+                        )}
                       </button>
 
                       <button
@@ -1547,6 +1619,18 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                           </>
                         )}
                       </button>
+
+                      {staffRole === 'owner' && onDeletePlan && !isReferenced && (
+                        <button
+                          type="button"
+                          onClick={() => setPlanToDelete(plan)}
+                          title="Delete custom unreferenced plan"
+                          className="inline-flex h-8 items-center gap-1 rounded-md border border-[#3E1A1E] bg-[#1C0A0D] px-2.5 text-[11px] font-semibold uppercase text-[#FCA5A5] hover:bg-[#2B1014] cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>Delete</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2710,8 +2794,32 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     onChange={(e) => setActiveFlag(e.target.checked)}
                     className="accent-[#E11D2E]"
                   />
-                  <span>Active plan visible for new assignments &amp; website signups</span>
+                  <span>Active plan available for new assignments &amp; signups</span>
                 </label>
+
+                <label className="flex items-center gap-2.5 text-[#D4D4D4] cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={publicVisibleFlag}
+                    onChange={(e) => setPublicVisibleFlag(e.target.checked)}
+                    className="accent-[#E11D2E]"
+                  />
+                  <span>Show on public website (/ &amp; /membership pages)</span>
+                </label>
+
+                <div className="pt-2 flex items-center gap-3">
+                  <label className="font-semibold uppercase text-[#B8B8B8]">
+                    Display Sort Order
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={999}
+                    value={sortOrderInput}
+                    onChange={(e) => setSortOrderInput(e.target.value)}
+                    className="w-24 h-8 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white tabular-nums"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
@@ -2731,6 +2839,48 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Plan Deletion Dialog (Owner Only, Unreferenced Plans) */}
+      {planToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF3340]">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Delete Membership Plan?
+                </h3>
+                <p className="text-xs text-[#A3A3A3]">
+                  Permanent removal for unreferenced tier
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-[#D4D4D4] leading-relaxed">
+              Remove <strong className="text-white">{planToDelete.tierName}</strong> ({planToDelete.priceDisplay}) from the membership catalog? This action removes it from both staff catalog and website plans.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#251014]">
+              <button
+                type="button"
+                onClick={() => setPlanToDelete(null)}
+                disabled={planDeleteBusy}
+                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeletePlan()}
+                disabled={planDeleteBusy}
+                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              >
+                {planDeleteBusy ? 'Deleting...' : 'Delete Plan'}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2897,13 +3047,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     <select
                       value={opPaymentMethod}
                       onChange={(e) =>
-                        setOpPaymentMethod(e.target.value as 'upi' | 'front_desk' | 'card_gateway')
+                        setOpPaymentMethod(e.target.value as 'upi' | 'front_desk' | 'card')
                       }
                       className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
                     >
                       <option value="upi">UPI / QR</option>
                       <option value="front_desk">Front Desk Cash / POS</option>
-                      <option value="card_gateway">Card Gateway</option>
+                      <option value="card">POS Card Terminal</option>
                     </select>
                   </div>
 
@@ -3453,14 +3603,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   value={balancePaymentMethod}
                   onChange={(e) =>
                     setBalancePaymentMethod(
-                      e.target.value as 'front_desk' | 'upi' | 'card_gateway'
+                      e.target.value as 'front_desk' | 'upi' | 'card'
                     )
                   }
                   className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
                 >
                   <option value="front_desk">Front Desk Cash / POS</option>
                   <option value="upi">UPI / QR Code</option>
-                  <option value="card_gateway">Card Gateway</option>
+                  <option value="card">POS Card Terminal</option>
                 </select>
               </div>
 

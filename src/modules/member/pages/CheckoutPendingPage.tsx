@@ -3,37 +3,47 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
+  CheckCircle2,
   Clock,
-  CreditCard,
-  Loader2,
+  Copy,
+  ExternalLink,
   RefreshCw,
   ShieldCheck,
-  XCircle,
+  Smartphone,
 } from 'lucide-react';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
 import { db } from '../../../lib/firebase';
 import {
-  activateMembershipAfterVerification,
-  completeSandboxPaymentOnBackend,
+  buildAppSpecificUpiUri,
+  buildUpiPaymentUri,
+  DEFAULT_UPI_PAYMENT_SETTINGS,
   fetchBackendOrderStatus,
-  markOrderFailedInFirestore,
-  simulateBackendWebhook,
+  fetchOwnerUpiConfig,
+  isValidUpiId,
+  isValidUpiUtr,
+  submitUpiProofOnBackend,
 } from '../../../lib/paymentService';
-import { MembershipOrder } from '../../../types/platform';
+import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
 
 export const CheckoutPendingPage: React.FC = () => {
   const { user } = useAuth();
   const { navigate, clearSelectedPlan } = useRouter();
   const [checking, setChecking] = useState(false);
-  const [processingSandbox, setProcessingSandbox] = useState(false);
+  const [submittingProof, setSubmittingProof] = useState(false);
   const [order, setOrder] = useState<MembershipOrder | null>(null);
-  const [isLiveMerchant, setIsLiveMerchant] = useState(false);
+  const [upiConfig, setUpiConfig] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [utrInput, setUtrInput] = useState('');
+  const [proofNotes, setProofNotes] = useState('');
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
@@ -41,9 +51,6 @@ export const CheckoutPendingPage: React.FC = () => {
     async (targetOrder: MembershipOrder): Promise<boolean> => {
       if (!user) return false;
       const backend = await fetchBackendOrderStatus(targetOrder.orderId);
-      if (typeof backend.isLiveMerchant === 'boolean') {
-        setIsLiveMerchant(backend.isLiveMerchant);
-      }
       if (backend.exists && backend.order) {
         const bStatus = String(backend.order.status || '');
         if (bStatus === 'verified') {
@@ -52,13 +59,6 @@ export const CheckoutPendingPage: React.FC = () => {
           return true;
         }
         if (bStatus === 'failed' || bStatus === 'cancelled') {
-          await markOrderFailedInFirestore(
-            targetOrder.orderId,
-            backend.order.razorpayPaymentId,
-            user.uid,
-            targetOrder.planId,
-            backend.order.failureReason
-          );
           try {
             if (backend.order.failureReason) {
               sessionStorage.setItem(
@@ -72,11 +72,27 @@ export const CheckoutPendingPage: React.FC = () => {
           navigate('/checkout/failed');
           return true;
         }
+        setOrder((prev) => ({
+          ...(prev || targetOrder),
+          ...backend.order,
+        }));
       }
       return false;
     },
     [user, clearSelectedPlan, navigate]
   );
+
+  useEffect(() => {
+    let mounted = true;
+    fetchOwnerUpiConfig()
+      .then((cfg) => {
+        if (mounted) setUpiConfig(cfg);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -112,14 +128,22 @@ export const CheckoutPendingPage: React.FC = () => {
           paymentMethod: d.paymentMethod || 'upi',
           autoPayConsent: Boolean(d.autoPayConsent),
           status: (d.status as MembershipOrder['status']) || 'pending_verification',
-          razorpayOrderId: d.razorpayOrderId ? String(d.razorpayOrderId) : undefined,
-          razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
+          paymentId: d.paymentId ? String(d.paymentId) : undefined,
+          transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+          upiId: d.upiId ? String(d.upiId) : undefined,
+          beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
+          upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
+          referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
+          failureReason: d.failureReason ? String(d.failureReason) : undefined,
           createdAtIso: d.createdAt?.toDate
             ? d.createdAt.toDate().toISOString()
             : d.createdAtIso || new Date().toISOString(),
         };
 
         setOrder(parsedOrder);
+        if (parsedOrder.referenceNumber && !utrInput) {
+          setUtrInput(parsedOrder.referenceNumber);
+        }
 
         const st = String(parsedOrder.status || '');
         if (st === 'verified') {
@@ -128,11 +152,17 @@ export const CheckoutPendingPage: React.FC = () => {
           return;
         }
         if (st === 'failed' || st === 'cancelled') {
+          try {
+            if (parsedOrder.failureReason) {
+              sessionStorage.setItem('gymrev_last_failure_reason', parsedOrder.failureReason);
+            }
+          } catch {
+            // Ignore
+          }
           navigate('/checkout/failed');
           return;
         }
 
-        // Also check backend webhook/order ledger on load
         void reconcileFromBackend(parsedOrder);
       },
       () => {
@@ -141,7 +171,127 @@ export const CheckoutPendingPage: React.FC = () => {
     );
 
     return () => unsub();
-  }, [user, navigate, clearSelectedPlan, reconcileFromBackend]);
+  }, [user, navigate, clearSelectedPlan, reconcileFromBackend, utrInput]);
+
+  const effectiveUpiId = useMemo(() => {
+    const candidate = order?.upiId || upiConfig.upiId || '';
+    return isValidUpiId(candidate) ? candidate : '';
+  }, [order?.upiId, upiConfig.upiId]);
+
+  const effectiveBeneficiary =
+    order?.beneficiaryName || upiConfig.beneficiaryName || 'GYM REVOLUTION';
+
+  const upiUri = useMemo(() => {
+    if (!order || order.paymentMethod !== 'upi' || !effectiveUpiId) return '';
+    return buildUpiPaymentUri({
+      upiId: effectiveUpiId,
+      beneficiaryName: effectiveBeneficiary,
+      amountInr: order.amountInr,
+      transactionRef: order.transactionRef || order.orderId,
+      description: `${upiConfig.description || 'GYM REVOLUTION'} - ${order.planName}`.slice(0, 80),
+    });
+  }, [order, effectiveUpiId, effectiveBeneficiary, upiConfig.description]);
+
+  const appUpiUris = useMemo(() => {
+    if (!order || order.paymentMethod !== 'upi' || !effectiveUpiId) {
+      return { gpay: '', phonepe: '', paytm: '', bhim: '', generic: '' };
+    }
+    const params = {
+      upiId: effectiveUpiId,
+      beneficiaryName: effectiveBeneficiary,
+      amountInr: order.amountInr,
+      transactionRef: order.transactionRef || order.orderId,
+      description: `${upiConfig.description || 'GYM REVOLUTION'} - ${order.planName}`.slice(0, 80),
+    };
+    return {
+      gpay: buildAppSpecificUpiUri('gpay', params),
+      phonepe: buildAppSpecificUpiUri('phonepe', params),
+      paytm: buildAppSpecificUpiUri('paytm', params),
+      bhim: buildAppSpecificUpiUri('bhim', params),
+      generic: buildUpiPaymentUri(params),
+    };
+  }, [order, effectiveUpiId, effectiveBeneficiary, upiConfig.description]);
+
+  useEffect(() => {
+    let active = true;
+    if (!upiUri) {
+      setQrDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(upiUri, {
+      width: 260,
+      margin: 2,
+      color: {
+        dark: '#09090B',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [upiUri]);
+
+  const handleCopy = (label: string, value: string) => {
+    if (!value || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopiedField(label);
+      setTimeout(() => setCopiedField(null), 2000);
+    });
+  };
+
+  const handleSubmitUtr = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order || !user || submittingProof) return;
+
+    const cleanUtr = utrInput.trim();
+    if (!isValidUpiUtr(cleanUtr)) {
+      setErrorMsg('Enter a valid 12-digit UPI UTR / Transaction Reference ID (6-40 alphanumeric characters).');
+      return;
+    }
+
+    setSubmittingProof(true);
+    setErrorMsg(null);
+    setStatusNote(null);
+    try {
+      const res = await submitUpiProofOnBackend({
+        orderId: order.orderId,
+        referenceNumber: cleanUtr,
+        notes: proofNotes.trim() || undefined,
+        uid: user.uid,
+      });
+
+      if (res.alreadyVerified || res.status === 'verified') {
+        clearSelectedPlan();
+        navigate('/checkout/success');
+        return;
+      }
+
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              referenceNumber: res.referenceNumber || cleanUtr,
+              upiSubmittedAtIso: res.upiSubmittedAtIso || new Date().toISOString(),
+              status: 'pending_verification',
+            }
+          : prev
+      );
+      setStatusNote(
+        res.message ||
+          'UTR reference submitted. Your payment remains awaiting staff verification until confirmed against the bank statement.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to submit UPI transaction reference.');
+    } finally {
+      setSubmittingProof(false);
+    }
+  };
 
   const handleVerifyStatus = async () => {
     if (!order) return;
@@ -149,11 +299,9 @@ export const CheckoutPendingPage: React.FC = () => {
     setErrorMsg(null);
     setStatusNote(null);
     try {
-      // 1. Check Express backend reconciliation ledger (webhook & gateway verification)
       const handledByBackend = await reconcileFromBackend(order);
       if (handledByBackend) return;
 
-      // 2. Fallback check against Firestore server state (e.g. front-desk approval)
       const snap = await getDoc(doc(db, 'membershipOrders', order.orderId));
       if (snap.exists()) {
         const d = snap.data() as MembershipOrder;
@@ -171,8 +319,10 @@ export const CheckoutPendingPage: React.FC = () => {
 
       setStatusNote(
         order.paymentMethod === 'front_desk'
-          ? 'Payment is awaiting verification by our front-desk team.'
-          : 'Gateway confirmation is still pending. If you completed payment, retry checking in a few seconds.'
+          ? 'Payment is awaiting confirmation by our front-desk team.'
+          : order.referenceNumber
+          ? 'Your UTR has been logged and is awaiting verification by GYM REVOLUTION staff.'
+          : 'Complete the UPI transfer using the QR code or UPI ID above, then submit your 12-digit UTR reference.'
       );
     } catch {
       setErrorMsg('Unable to reach verification server right now.');
@@ -181,132 +331,247 @@ export const CheckoutPendingPage: React.FC = () => {
     }
   };
 
-  const handleSandboxComplete = async () => {
-    if (!order || !user || processingSandbox) return;
-    setProcessingSandbox(true);
-    setErrorMsg(null);
-    try {
-      const verifyResult = await completeSandboxPaymentOnBackend({
-        orderId: order.orderId,
-        uid: user.uid,
-        planId: order.planId,
-        memberName: order.memberName,
-        memberContact: order.memberContact,
-        paymentMethod: order.paymentMethod,
-      });
-
-      if (verifyResult.success) {
-        if (verifyResult.awaitingStaffVerification || verifyResult.status !== 'verified') {
-          setStatusNote(
-            `Gateway HMAC proof verified (${verifyResult.paymentId}). Order is saved in Firestore and awaiting staff confirmation to activate your membership.`
-          );
-          return;
-        }
-        if (!verifyResult.persistedInFirestore) {
-          await activateMembershipAfterVerification({
-            uid: user.uid,
-            orderId: order.orderId,
-            paymentId: verifyResult.paymentId,
-            planId: order.planId,
-            planName: order.planName,
-            durationLabel: order.durationLabel,
-            priceDisplay: order.priceDisplay,
-            amountInr: order.amountInr,
-            autoPayConsent: order.autoPayConsent,
-            startDateIso: verifyResult.startDateIso,
-            expiryDateIso: verifyResult.expiryDateIso,
-          });
-        }
-        clearSelectedPlan();
-        navigate('/checkout/success');
-      } else {
-        setErrorMsg(verifyResult.error || 'Sandbox payment verification failed.');
-      }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Unable to verify sandbox payment.');
-    } finally {
-      setProcessingSandbox(false);
-    }
-  };
-
-  const handleSandboxFailWebhook = async () => {
-    if (!order || !user || processingSandbox) return;
-    setProcessingSandbox(true);
-    setErrorMsg(null);
-    try {
-      const sim = await simulateBackendWebhook({
-        eventType: 'payment.failed',
-        orderId: order.orderId,
-        uid: user.uid,
-      });
-      const failReason =
-        sim?.orderStateAfterEvent?.failureReason || 'Payment was declined by issuing bank (Simulated).';
-      await markOrderFailedInFirestore(
-        order.orderId,
-        sim?.orderStateAfterEvent?.razorpayPaymentId,
-        user.uid,
-        order.planId,
-        failReason
-      );
-      try {
-        sessionStorage.setItem('gymrev_last_failure_reason', failReason);
-      } catch {
-        // Ignore
-      }
-      navigate('/checkout/failed');
-    } catch {
-      setErrorMsg('Failed to dispatch payment.failed webhook test.');
-    } finally {
-      setProcessingSandbox(false);
-    }
-  };
-
-  const showSandboxControls =
-    order && order.paymentMethod !== 'front_desk' && !isLiveMerchant;
+  const isDirectUpi = order?.paymentMethod === 'upi';
+  const utrSubmitted = Boolean(order?.referenceNumber);
 
   return (
-    <div className="min-h-screen bg-[#080808] text-[#FFFFFF] py-16 px-6 flex items-center justify-center">
-      <div className="w-full max-w-xl rounded-3xl border border-[#242424] bg-[#111111] p-8 sm:p-10 shadow-2xl space-y-8">
+    <div className="min-h-screen bg-[#080808] text-[#FFFFFF] py-12 sm:py-16 px-4 sm:px-6 flex items-center justify-center">
+      <div className="w-full max-w-2xl rounded-3xl border border-[#242424] bg-[#111111] p-6 sm:p-10 shadow-2xl space-y-7">
         <div className="text-center space-y-3">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#3E1B1D] bg-[#1C0A0B]">
-            <Loader2 className="h-8 w-8 text-[#DC2626] animate-spin" />
-          </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C0A0B] border border-[#DC2626]/40 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#DC2626]">
             <Clock className="h-3.5 w-3.5" />
-            <span>PAYMENT IN PROGRESS</span>
+            <span>
+              {utrSubmitted
+                ? 'UTR SUBMITTED · AWAITING STAFF VERIFICATION'
+                : isDirectUpi
+                ? 'DIRECT UPI PAYMENT · PENDING'
+                : 'FRONT-DESK VERIFICATION · PENDING'}
+            </span>
           </span>
           <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-white">
-            Verifying Transaction
+            {isDirectUpi ? 'Complete Direct UPI Payment' : 'Front-Desk Verification Pending'}
           </h1>
-          <p className="text-sm text-[#A1A1A1] max-w-md mx-auto">
-            {order?.paymentMethod === 'front_desk'
-              ? 'Your membership reservation has been logged. Please complete payment at the GYM REVOLUTION reception desk for instant activation.'
-              : 'Your payment order is awaiting secure server-side signature & webhook verification. Your membership will activate automatically upon confirmation.'}
+          <p className="text-sm text-[#A1A1A1] max-w-lg mx-auto">
+            {isDirectUpi
+              ? 'Scan the QR code below or open your UPI app to transfer the exact membership fee, then submit your 12-digit UTR number. Your pass activates once staff confirms the receipt.'
+              : 'Your membership order has been logged. Please complete payment at the GYM REVOLUTION reception desk for activation.'}
           </p>
         </div>
 
         {order && (
-          <div className="rounded-2xl border border-[#202020] bg-[#0B0B0B] p-5 space-y-3 text-xs">
+          <div className="rounded-2xl border border-[#202020] bg-[#0B0B0B] p-5 space-y-2.5 text-xs">
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
               <span className="text-[#8E8E8E]">Selected Plan</span>
-              <span className="font-bold text-white">{order.planName}</span>
+              <span className="font-bold text-white">
+                {order.planName} ({order.durationLabel})
+              </span>
             </div>
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
-              <span className="text-[#8E8E8E]">Amount</span>
-              <span className="font-mono text-white">
+              <span className="text-[#8E8E8E]">Exact Payable Amount</span>
+              <span className="font-mono text-base font-bold text-[#FFFFFF]">
                 ₹{order.amountInr.toLocaleString('en-IN')}
               </span>
             </div>
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
-              <span className="text-[#8E8E8E]">Payment Method</span>
-              <span className="uppercase text-[#D4D4D4]">
-                {order.paymentMethod.replace('_', ' ')}
+              <span className="text-[#8E8E8E]">Order / Payment ID</span>
+              <span className="font-mono text-[#D4D4D8]">
+                {order.orderId}
+                {order.paymentId ? ` · ${order.paymentId}` : ''}
               </span>
             </div>
+            {order.transactionRef && (
+              <div className="flex justify-between items-center pb-2 border-b border-[#1A1A1A]">
+                <span className="text-[#8E8E8E]">Transaction Reference</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[#EF4444]">{order.transactionRef}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('ref', order.transactionRef || '')}
+                    className="rounded border border-[#2A2A2E] bg-[#161618] px-2 py-0.5 text-[10px] text-[#D4D4D8] hover:text-white cursor-pointer"
+                  >
+                    {copiedField === 'ref' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="flex justify-between">
-              <span className="text-[#8E8E8E]">Order Reference</span>
-              <span className="font-mono text-[#EF3340]">{order.orderId}</span>
+              <span className="text-[#8E8E8E]">Verification Status</span>
+              <span className="font-semibold uppercase text-[#FCD34D]">
+                {utrSubmitted ? 'UTR Submitted (Pending Review)' : 'Awaiting Payment'}
+              </span>
             </div>
+          </div>
+        )}
+
+        {/* Dynamic Direct UPI QR Code & App Intent */}
+        {isDirectUpi && effectiveUpiId && (
+          <div className="rounded-2xl border border-[#27272A] bg-[#0B0B0B] p-5 sm:p-6 space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+              <div className="sm:col-span-5 flex flex-col items-center justify-center">
+                {qrDataUrl ? (
+                  <div className="rounded-2xl bg-white p-3 shadow-lg">
+                    <img
+                      src={qrDataUrl}
+                      alt={`Direct UPI QR for ${effectiveBeneficiary}`}
+                      className="h-44 w-44 object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="h-48 w-48 rounded-2xl border border-[#242428] bg-[#141416] flex items-center justify-center text-xs text-[#8E8E93]">
+                    Generating UPI QR...
+                  </div>
+                )}
+                <p className="mt-2.5 text-[10px] uppercase tracking-wider text-[#8E8E93]">
+                  Scan with GPay / PhonePe / Paytm
+                </p>
+              </div>
+
+              <div className="sm:col-span-7 space-y-3 text-xs">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
+                    Beneficiary Name
+                  </p>
+                  <p className="mt-0.5 font-display text-base font-bold uppercase text-white">
+                    {effectiveBeneficiary}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
+                    Official Business UPI ID
+                  </p>
+                  <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2">
+                    <span className="font-mono text-white truncate flex-1">{effectiveUpiId}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('upi', effectiveUpiId)}
+                      className="inline-flex items-center gap-1 rounded border border-[#2E2E34] bg-[#1C1C20] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#E4E4E7] hover:border-white cursor-pointer"
+                    >
+                      {copiedField === 'upi' ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>Copy UPI</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+
+
+                {upiUri && (
+                  <div className="pt-2 space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
+                      Choose UPI Application to Pay:
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <a
+                        href={appUpiUris.gpay || upiUri}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2A2A2E] bg-[#141416] hover:border-[#DC2626] px-3 py-2.5 text-[11px] font-semibold text-white transition-colors"
+                      >
+                        <Smartphone className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>Google Pay</span>
+                      </a>
+                      <a
+                        href={appUpiUris.phonepe || upiUri}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2A2A2E] bg-[#141416] hover:border-[#DC2626] px-3 py-2.5 text-[11px] font-semibold text-white transition-colors"
+                      >
+                        <Smartphone className="h-3.5 w-3.5 text-purple-400" />
+                        <span>PhonePe</span>
+                      </a>
+                      <a
+                        href={appUpiUris.paytm || upiUri}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2A2A2E] bg-[#141416] hover:border-[#DC2626] px-3 py-2.5 text-[11px] font-semibold text-white transition-colors"
+                      >
+                        <Smartphone className="h-3.5 w-3.5 text-sky-400" />
+                        <span>Paytm</span>
+                      </a>
+                      <a
+                        href={appUpiUris.bhim || upiUri}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2A2A2E] bg-[#141416] hover:border-[#DC2626] px-3 py-2.5 text-[11px] font-semibold text-white transition-colors"
+                      >
+                        <Smartphone className="h-3.5 w-3.5 text-[#DC2626]" />
+                        <span>BHIM / Other</span>
+                      </a>
+                    </div>
+                    <a
+                      href={upiUri}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors"
+                    >
+                      <Smartphone className="h-4 w-4" />
+                      <span>Launch Default UPI App / Intent</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* UTR Submission Form & Confirmation Question */}
+            <form
+              onSubmit={(e) => void handleSubmitUtr(e)}
+              className="border-t border-[#1E1E22] pt-5 space-y-3.5"
+            >
+              <div className="rounded-xl border border-[#27272A] bg-[#141417] p-4 space-y-1.5">
+                <p className="font-display text-sm font-bold uppercase text-white">
+                  Did you complete the payment?
+                </p>
+                <p className="text-xs text-[#A1A1AA]">
+                  Once you have successfully transferred ₹{order?.amountInr.toLocaleString('en-IN')} via your UPI app, enter your 12-digit UTR or UPI reference number below to submit for verification.
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="upi-utr-input"
+                  className="text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] flex items-center gap-1.5"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#DC2626]" />
+                  <span>Submit Payment Proof (12-Digit UTR / UPI Ref No.)</span>
+                </label>
+                {utrSubmitted && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-emerald-400">
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Recorded</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input
+                  id="upi-utr-input"
+                  type="text"
+                  maxLength={40}
+                  value={utrInput}
+                  onChange={(e) => setUtrInput(e.target.value)}
+                  placeholder="Enter 12-digit UTR (e.g. 421985412367)"
+                  className="sm:col-span-8 h-11 rounded-xl border border-[#2E2E34] bg-[#121215] px-3.5 font-mono text-xs text-white focus:border-[#DC2626] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={submittingProof}
+                  className="sm:col-span-4 h-11 rounded-xl border border-[#DC2626] bg-[#220B0D] hover:bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {submittingProof
+                    ? 'Saving UTR...'
+                    : utrSubmitted
+                    ? 'Update UTR'
+                    : 'Submit UTR'}
+                </button>
+              </div>
+              <input
+                type="text"
+                maxLength={140}
+                value={proofNotes}
+                onChange={(e) => setProofNotes(e.target.value)}
+                placeholder="Optional note (e.g. Paid via Google Pay from HDFC account)"
+                className="h-10 w-full rounded-xl border border-[#222226] bg-[#101012] px-3.5 text-xs text-[#D4D4D8] focus:border-[#DC2626] focus:outline-none"
+              />
+            </form>
           </div>
         )}
 
@@ -326,48 +591,13 @@ export const CheckoutPendingPage: React.FC = () => {
         <div className="space-y-3">
           <button
             type="button"
-            disabled={checking || processingSandbox}
+            disabled={checking || submittingProof}
             onClick={() => void handleVerifyStatus()}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] py-4 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-            <span>{checking ? 'Checking Server Status...' : 'Check Payment Status'}</span>
+            <span>{checking ? 'Checking Verification Status...' : 'Check Verification Status'}</span>
           </button>
-
-          {showSandboxControls && (
-            <div className="rounded-2xl border border-[#262626] bg-[#0B0B0B] p-4 space-y-3">
-              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#A1A1A1]">
-                <span className="flex items-center gap-1.5 font-semibold text-white">
-                  <CreditCard className="h-3.5 w-3.5 text-[#DC2626]" />
-                  Razorpay Sandbox Verification
-                </span>
-                <span className="text-[10px] text-[#8E8E8E]">Server HMAC Mode</span>
-              </div>
-              <p className="text-[11px] text-[#8E8E8E] leading-relaxed">
-                Live Razorpay merchant keys are not active yet. Use the server-signed test actions below to test end-to-end payment verification and webhook failure handling.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={checking || processingSandbox}
-                  onClick={() => void handleSandboxComplete()}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#047857] bg-[#064E3B]/40 py-3 px-3 font-display text-[11px] font-bold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#064E3B]/70 cursor-pointer disabled:opacity-50"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>{processingSandbox ? 'Verifying...' : 'Authorize Test Payment'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={checking || processingSandbox}
-                  onClick={() => void handleSandboxFailWebhook()}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#5C1A20] bg-[#1C0A0C] py-3 px-3 font-display text-[11px] font-bold uppercase tracking-wider text-[#FCA5A5] hover:bg-[#2A0E12] cursor-pointer disabled:opacity-50"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  <span>Simulate Failed Payment</span>
-                </button>
-              </div>
-            </div>
-          )}
 
           <button
             type="button"

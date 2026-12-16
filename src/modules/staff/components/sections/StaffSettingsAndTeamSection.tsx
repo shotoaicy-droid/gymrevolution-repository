@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   Activity,
   AlertTriangle,
@@ -26,6 +27,7 @@ import {
   Shield,
   ShieldCheck,
   Sliders,
+  Smartphone,
   Users,
 } from 'lucide-react';
 import { GymPoliciesEditor } from '../../../../components/admin/GymPoliciesEditor';
@@ -38,6 +40,13 @@ import {
   DEFAULT_SYSTEM_PREFERENCES,
   computeLegacyUnassignedSummary,
 } from '../../../../lib/businessSettingsUtils';
+import {
+  buildUpiPaymentUri,
+  DEFAULT_UPI_PAYMENT_SETTINGS,
+  fetchOwnerUpiConfig,
+  isValidUpiId,
+  saveOwnerUpiConfig,
+} from '../../../../lib/paymentService';
 import {
   DEFAULT_CROWD_CONFIG,
   DEFAULT_MANAGER_PERMISSIONS,
@@ -53,6 +62,7 @@ import {
   StaffPermissionSet,
   StaffRoleRecord,
   SystemPreferencesConfig,
+  UpiPaymentSettings,
 } from '../../../../types/platform';
 import { StaffPortalSharedProps } from '../../types/staffPortal';
 
@@ -123,6 +133,7 @@ export type SettingsTabKey =
   | 'profile'
   | 'hours'
   | 'plans'
+  | 'upi_settings'
   | 'policies'
   | 'attendance_capacity'
   | 'staff_permissions'
@@ -223,6 +234,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
   const resolveInitialTab = (): SettingsTabKey => {
     if (initialTab === 'system') return 'attendance_capacity';
+    if (initialTab === 'upi_settings' && !isOwner) return 'profile';
     if (initialTab && isTabAllowedByProp(initialTab)) return initialTab;
     if (canManageBusinessAndPolicies && isTabAllowedByProp('profile')) return 'profile';
     if (canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity'))
@@ -236,6 +248,14 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   const [showMigrationDiagnostics, setShowMigrationDiagnostics] = useState(false);
 
   useEffect(() => {
+    if (initialTab === 'upi_settings' && isOwner && isTabAllowedByProp('upi_settings')) {
+      setTab('upi_settings');
+    } else if (initialTab === 'plans' && canManageMembershipPlans && isTabAllowedByProp('plans')) {
+      setTab('plans');
+    }
+  }, [initialTab, isOwner, canManageMembershipPlans]);
+
+  useEffect(() => {
     const allowed: SettingsTabKey[] = [];
     if (canManageBusinessAndPolicies) {
       if (isTabAllowedByProp('profile')) allowed.push('profile');
@@ -243,6 +263,9 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     }
     if (canManageMembershipPlans && isTabAllowedByProp('plans')) {
       allowed.push('plans');
+    }
+    if (isOwner && isTabAllowedByProp('upi_settings')) {
+      allowed.push('upi_settings');
     }
     if (canManageBusinessAndPolicies && isTabAllowedByProp('policies')) {
       allowed.push('policies');
@@ -278,6 +301,57 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   useEffect(() => {
     setProfileDraft(businessProfile);
   }, [businessProfile]);
+
+  // 2b. Owner Direct UPI Payment Configuration State
+  const [upiDraft, setUpiDraft] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
+  const [upiBusy, setUpiBusy] = useState(false);
+  const [upiPreviewQrUrl, setUpiPreviewQrUrl] = useState('');
+
+  useEffect(() => {
+    if (!isOwner) return;
+    let active = true;
+    fetchOwnerUpiConfig()
+      .then((cfg) => {
+        if (active) setUpiDraft(cfg);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOwner]);
+
+  const upiPreviewUri = useMemo(() => {
+    if (!isValidUpiId(upiDraft.upiId)) return '';
+    return buildUpiPaymentUri({
+      upiId: upiDraft.upiId,
+      beneficiaryName: upiDraft.beneficiaryName || businessProfile.gymName || 'GYM REVOLUTION',
+      amountInr: 1000,
+      transactionRef: 'GRSAMPLE1000',
+      description: upiDraft.description || 'GYM REVOLUTION Membership',
+    });
+  }, [upiDraft.upiId, upiDraft.beneficiaryName, upiDraft.description, businessProfile.gymName]);
+
+  useEffect(() => {
+    let active = true;
+    if (!upiPreviewUri) {
+      setUpiPreviewQrUrl('');
+      return;
+    }
+    QRCode.toDataURL(upiPreviewUri, {
+      width: 220,
+      margin: 2,
+      color: { dark: '#09090B', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (active) setUpiPreviewQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setUpiPreviewQrUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [upiPreviewUri]);
 
   // 3b. Legal Settings State (Owner only inside Policies tab)
   const [docVer, setDocVer] = useState(
@@ -442,6 +516,39 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
       onSetError('Unable to save business profile. Check your staff permissions.');
     } finally {
       setProfileBusy(false);
+    }
+  };
+
+  const handleSaveUpiSettingsForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner) {
+      onSetError('Only the Club Owner can configure Direct UPI payment settings.');
+      return;
+    }
+    setUpiBusy(true);
+    try {
+      const saved = await saveOwnerUpiConfig({
+        enabled: upiDraft.enabled,
+        upiId: upiDraft.upiId,
+        beneficiaryName: upiDraft.beneficiaryName,
+        description: upiDraft.description,
+        updatedBy: currentStaffUid,
+        updatedByName: currentStaffName,
+      });
+      setUpiDraft(saved);
+      await onRecordSettingsAudit(
+        'upi_settings',
+        `${saved.enabled ? 'Enabled' : 'Disabled'} Direct UPI payments (${saved.upiId || 'Not set'} · ${saved.beneficiaryName})`
+      );
+      onSetStatus(
+        saved.enabled
+          ? `Direct UPI payments enabled for ${saved.upiId}. Dynamic QR checkout is live.`
+          : 'Direct UPI settings saved (online UPI checkout currently disabled).'
+      );
+    } catch (err: any) {
+      onSetError(err?.message || 'Unable to save Direct UPI settings.');
+    } finally {
+      setUpiBusy(false);
     }
   };
 
@@ -653,6 +760,12 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             label: 'Membership Plans',
             icon: CreditCard,
             show: canManageMembershipPlans && isTabAllowedByProp('plans'),
+          },
+          {
+            id: 'upi_settings',
+            label: 'Direct UPI Settings',
+            icon: Smartphone,
+            show: isOwner && isTabAllowedByProp('upi_settings'),
           },
           {
             id: 'policies',
@@ -999,6 +1112,174 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
       {/* TAB 3: MEMBERSHIP PLANS (Live Catalog Editor) */}
       {tab === 'plans' && canManageMembershipPlans && renderMembershipPlansTab && (
         <div>{renderMembershipPlansTab()}</div>
+      )}
+
+      {/* TAB 3B: OWNER DIRECT UPI SETTINGS */}
+      {tab === 'upi_settings' && isOwner && (
+        <form
+          onSubmit={handleSaveUpiSettingsForm}
+          className="rounded-2xl border border-[#242424] bg-[#111111] p-6 sm:p-7 space-y-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#202020] pb-4">
+            <div>
+              <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
+                <Smartphone className="h-5 w-5 text-[#EF3340]" />
+                <span>Direct UPI Payment Configuration (Owner Only)</span>
+              </h3>
+              <p className="text-xs text-[#8E8E8E] mt-1">
+                Configure your club&apos;s bank-linked UPI VPA. Checkout dynamically generates scannable UPI QR codes and payment intents directly from these settings.
+              </p>
+            </div>
+            <span
+              className={`rounded-lg border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                upiDraft.enabled && isValidUpiId(upiDraft.upiId)
+                  ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
+                  : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
+              }`}
+            >
+              {upiDraft.enabled && isValidUpiId(upiDraft.upiId)
+                ? 'Online UPI Active'
+                : 'Online UPI Disabled'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-4 text-xs">
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 cursor-pointer">
+                <div>
+                  <p className="font-semibold text-white">Enable Online Direct UPI Payments</p>
+                  <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                    Allows members to pay via Dynamic QR Code or UPI apps during checkout before staff confirmation.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={upiDraft.enabled}
+                  onChange={(e) => setUpiDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  className="h-4 w-4 accent-[#E11D2E] shrink-0"
+                />
+              </label>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold uppercase text-[#B8B8B8]">
+                    Business UPI ID (VPA) *
+                  </label>
+                  {upiDraft.upiId.trim() && (
+                    <span
+                      className={`text-[10px] font-bold uppercase ${
+                        isValidUpiId(upiDraft.upiId) ? 'text-[#34D399]' : 'text-[#FCA5A5]'
+                      }`}
+                    >
+                      {isValidUpiId(upiDraft.upiId) ? 'Valid UPI ID' : 'Use format name@bank'}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={upiDraft.upiId}
+                  onChange={(e) => setUpiDraft((prev) => ({ ...prev, upiId: e.target.value }))}
+                  placeholder="gymrevolution@icici"
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 font-mono text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Registered Beneficiary Name *
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={upiDraft.beneficiaryName}
+                  onChange={(e) =>
+                    setUpiDraft((prev) => ({ ...prev, beneficiaryName: e.target.value }))
+                  }
+                  placeholder="GYM REVOLUTION FITNESS"
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Business Payment Description
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={upiDraft.description}
+                  onChange={(e) =>
+                    setUpiDraft((prev) => ({ ...prev, description: e.target.value }))
+                  }
+                  placeholder="GYM REVOLUTION Membership Fee"
+                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white focus:border-[#E11D2E] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#202020] pt-4">
+                <p className="text-[11px] text-[#7A7A7A]">
+                  {upiDraft.updatedAtIso
+                    ? `Last updated by ${upiDraft.updatedByName || 'Owner'} on ${new Date(
+                        upiDraft.updatedAtIso
+                      ).toLocaleString()}`
+                    : 'Stored securely in Firebase gymSettings/upiConfig.'}
+                </p>
+                <button
+                  type="submit"
+                  disabled={upiBusy}
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#E11D2E] px-6 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>{upiBusy ? 'Saving...' : 'Save UPI Settings'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Live Dynamic QR Code Preview */}
+            <div className="lg:col-span-5 rounded-2xl border border-[#242424] bg-[#0B0B0B] p-5 space-y-4 text-center">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                <span className="flex items-center gap-1.5 text-white">
+                  <QrCode className="h-3.5 w-3.5 text-[#EF3340]" />
+                  <span>Dynamic UPI QR Preview</span>
+                </span>
+                <span>Sample ₹1,000.00</span>
+              </div>
+
+              {upiPreviewQrUrl ? (
+                <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-lg">
+                  <img
+                    src={upiPreviewQrUrl}
+                    alt="Live UPI QR Preview"
+                    className="h-44 w-44 object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="mx-auto flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#2C2C2C] bg-[#121212] p-4 text-xs text-[#7A7A7A]">
+                  Enter a valid Business UPI ID to preview the dynamic QR code.
+                </div>
+              )}
+
+              <div className="rounded-xl border border-[#1E1E1E] bg-[#121212] p-3 text-left text-[11px] space-y-1">
+                <p className="text-[#8E8E8E]">
+                  Payee:{' '}
+                  <span className="font-semibold text-white">
+                    {upiDraft.beneficiaryName || 'GYM REVOLUTION'}
+                  </span>
+                </p>
+                <p className="text-[#8E8E8E]">
+                  UPI ID:{' '}
+                  <span className="font-mono text-white">{upiDraft.upiId || 'Not configured'}</span>
+                </p>
+                {upiPreviewUri && (
+                  <p className="font-mono text-[10px] text-[#7A7A7A] break-all pt-1">
+                    {upiPreviewUri}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </form>
       )}
 
       {/* TAB 4: GYM POLICIES & LEGAL WAIVER */}

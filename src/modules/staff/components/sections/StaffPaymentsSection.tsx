@@ -19,6 +19,7 @@ import {
   History,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -45,7 +46,11 @@ import { formatInr, StaffPortalSharedProps } from '../../types/staffPortal';
 interface StaffPaymentsSectionProps extends StaffPortalSharedProps {
   paymentTransactions: PaymentTransactionRecord[];
   paymentAuditLogs: PaymentAuditRecord[];
-  onVerifyOrder: (order: MembershipOrder, decision: 'verified' | 'cancelled') => Promise<void>;
+  onVerifyOrder: (
+    order: MembershipOrder,
+    decision: 'verified' | 'cancelled',
+    verifiedUtr?: string
+  ) => Promise<void>;
   onRecordOfflinePayment: (input: {
     uid: string;
     memberName: string;
@@ -71,6 +76,7 @@ interface StaffPaymentsSectionProps extends StaffPortalSharedProps {
   }) => Promise<{ success: boolean; error?: string }>;
   onSyncGatewayLedger: () => Promise<void>;
   onOpenMemberProfile: (uid: string) => void;
+  onOpenUpiSettings?: () => void;
 }
 
 type PaymentTab = 'transactions' | 'reports' | 'audit';
@@ -106,8 +112,6 @@ function formatMethodLabel(method?: string): string {
   switch (method) {
     case 'upi':
       return 'UPI';
-    case 'card_gateway':
-      return 'Online Card';
     case 'card':
       return 'POS Card';
     case 'cash':
@@ -153,6 +157,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   onRecordRefundOrAdjustment,
   onSyncGatewayLedger,
   onOpenMemberProfile,
+  onOpenUpiSettings,
 }) => {
   const [activeTab, setActiveTab] = useState<PaymentTab>('transactions');
   const [search, setSearch] = useState('');
@@ -173,6 +178,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   const [historyUid, setHistoryUid] = useState<string | null>(null);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [refundOrder, setRefundOrder] = useState<MembershipOrder | null>(null);
+  const [verifyModalOrder, setVerifyModalOrder] = useState<MembershipOrder | null>(null);
+  const [verifyUtrInput, setVerifyUtrInput] = useState('');
   const { businessProfile } = useGymPolicies();
 
   // WhatsApp Verified Receipt Modal State
@@ -395,8 +402,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           o.memberName,
           o.memberContact || '',
           o.planName,
-          o.razorpayPaymentId || '',
-          o.razorpayOrderId || '',
+          o.paymentId || '',
+          o.transactionRef || '',
+          o.upiId || '',
           o.referenceNumber || '',
           o.receiptNumber || '',
         ]
@@ -456,7 +464,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
         b.cash += amt;
       } else if (order.paymentMethod === 'upi') {
         b.upi += amt;
-      } else if (order.paymentMethod === 'card' || order.paymentMethod === 'card_gateway') {
+      } else if (order.paymentMethod === 'card') {
         b.card += amt;
       } else {
         b.bank += amt;
@@ -562,9 +570,29 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   }
 
   const handleDecision = async (order: MembershipOrder, decision: 'verified' | 'cancelled') => {
+    if (decision === 'verified' && order.paymentMethod === 'upi') {
+      setVerifyModalOrder(order);
+      setVerifyUtrInput(order.referenceNumber || '');
+      return;
+    }
     setBusyOrderId(order.orderId);
     try {
       await onVerifyOrder(order, decision);
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
+  const handleConfirmVerifyModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verifyModalOrder) return;
+    const target = verifyModalOrder;
+    const cleanedUtr = verifyUtrInput.trim();
+    setBusyOrderId(target.orderId);
+    try {
+      await onVerifyOrder(target, 'verified', cleanedUtr || undefined);
+      setVerifyModalOrder(null);
+      setVerifyUtrInput('');
     } finally {
       setBusyOrderId('');
     }
@@ -688,7 +716,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
     try {
       const res = await onRecordRefundOrAdjustment({
         order: refundOrder,
-        parentPaymentId: refundOrder.razorpayPaymentId || refundOrder.orderId,
+        parentPaymentId: refundOrder.paymentId || refundOrder.orderId,
         adjustmentType: adjType,
         amountInr: numericAmt,
         reason: adjReason.trim(),
@@ -712,13 +740,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       `gym-revolution-transactions-${new Date().toISOString().slice(0, 10)}.csv`,
       [
         'Order ID',
-        'Gateway/Payment ID',
+        'Payment ID',
+        'Txn Ref',
         'Receipt #',
         'Member ID',
         'Member Name',
         'Plan',
         'Payment Method',
-        'Reference #',
+        'UTR / Reference #',
         'Payment Date',
         'Amount (INR)',
         'Refunded (INR)',
@@ -727,7 +756,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       ],
       filteredOrders.map((o) => [
         o.orderId,
-        o.razorpayPaymentId || '',
+        o.paymentId || '',
+        o.transactionRef || '',
         o.receiptNumber || `REC-${o.orderId.slice(-8).toUpperCase()}`,
         o.uid,
         o.memberName,
@@ -738,7 +768,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
         o.amountInr,
         o.refundedAmountInr || 0,
         o.status,
-        o.recordedByName || (o.source === 'online_checkout' ? 'Razorpay Gateway' : 'System'),
+        o.recordedByName || (o.source === 'online_checkout' ? 'Direct UPI Online' : 'System'),
       ])
     );
   };
@@ -753,11 +783,22 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             <span>Payment Management &amp; Financial Ledger</span>
           </h1>
           <p className="text-xs text-[#8E8E8E] mt-0.5">
-            Verified gateway captures, offline counter collections, receipts, refunds, and collection reports.
+            Verified Direct UPI transfers, offline counter collections, receipts, refunds, and collection reports.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {staffRole === 'owner' && onOpenUpiSettings && (
+            <button
+              type="button"
+              onClick={onOpenUpiSettings}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#3B181B] bg-[#160B0C] px-3 text-xs font-semibold text-[#FCA5A5] hover:border-[#E11D2E] hover:text-white cursor-pointer"
+            >
+              <QrCode className="h-3.5 w-3.5 text-[#EF3340]" />
+              <span>UPI Settings</span>
+            </button>
+          )}
+
           <button
             type="button"
             disabled={syncBusy}
@@ -772,7 +813,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#141414] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
-            <span>Sync Gateway</span>
+            <span>Sync Ledger</span>
           </button>
 
           <button
@@ -929,7 +970,6 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 <option value="upi">UPI</option>
                 <option value="cash">Cash</option>
                 <option value="card">Card (POS)</option>
-                <option value="card_gateway">Online Card (Gateway)</option>
                 <option value="bank_transfer">Bank Transfer</option>
                 <option value="front_desk">Front Desk</option>
               </select>
@@ -1074,7 +1114,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <tr key={order.orderId} className="hover:bg-[#141414]">
                         <td className="py-3 px-4 align-top">
                           <p className="font-mono text-[11px] font-semibold text-white">
-                            {order.razorpayPaymentId || order.orderId}
+                            {order.paymentId || order.transactionRef || order.orderId}
                           </p>
                           <p className="font-mono text-[10px] text-[#737373]">{order.orderId}</p>
                         </td>
@@ -1101,9 +1141,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                           <p className="font-semibold uppercase text-[11px] text-[#D4D4D4]">
                             {formatMethodLabel(order.paymentMethod)}
                           </p>
+                          {order.transactionRef && (
+                            <p className="font-mono text-[10px] text-[#8E8E8E] truncate max-w-[155px]">
+                              Txn: {order.transactionRef}
+                            </p>
+                          )}
                           {order.referenceNumber && (
-                            <p className="font-mono text-[10px] text-[#8E8E8E] truncate max-w-[140px]">
-                              Ref: {order.referenceNumber}
+                            <p className="font-mono text-[10px] text-[#FCD34D] truncate max-w-[155px]">
+                              UTR: {order.referenceNumber}
                             </p>
                           )}
                           {order.recordedByName && (
@@ -1438,7 +1483,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               Immutable Payment Audit Trail
             </h2>
             <p className="text-[11px] text-[#8E8E8E]">
-              Append-only log of offline recordings, pending verifications, cancellations, gateway captures, and refunds.
+              Append-only log of offline recordings, pending verifications, cancellations, Direct UPI confirmations, and refunds.
             </p>
           </div>
 
@@ -1742,15 +1787,27 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 <span className="text-[#8E8E8E]">Order ID</span>
                 <span className="font-mono text-white">{detailOrder.orderId}</span>
               </div>
-              {detailOrder.razorpayPaymentId && (
+              {detailOrder.paymentId && (
                 <div className="flex justify-between gap-4">
                   <span className="text-[#8E8E8E]">Payment ID</span>
-                  <span className="font-mono text-white">{detailOrder.razorpayPaymentId}</span>
+                  <span className="font-mono text-white">{detailOrder.paymentId}</span>
+                </div>
+              )}
+              {detailOrder.transactionRef && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Transaction Ref</span>
+                  <span className="font-mono text-white">{detailOrder.transactionRef}</span>
+                </div>
+              )}
+              {detailOrder.upiId && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Business UPI ID</span>
+                  <span className="font-mono text-white">{detailOrder.upiId}</span>
                 </div>
               )}
               {detailOrder.referenceNumber && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Reference #</span>
+                  <span className="text-[#8E8E8E]">UTR / Reference #</span>
                   <span className="font-mono text-white">{detailOrder.referenceNumber}</span>
                 </div>
               )}
@@ -2147,6 +2204,112 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     <ArrowDownRight className="h-3.5 w-3.5" />
                   )}
                   <span>{adjBusy ? 'Processing...' : 'Record Adjustment'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: VERIFY DIRECT UPI PAYMENT */}
+      {verifyModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#2A2A2A] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-[#10B981]" />
+                  <span>Verify Direct UPI Payment</span>
+                </h3>
+                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                  Confirm funds settled in the gym bank account before activating membership.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setVerifyModalOrder(null);
+                  setVerifyUtrInput('');
+                }}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#8E8E8E]">Member</span>
+                <span className="font-semibold text-white">{verifyModalOrder.memberName}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#8E8E8E]">Plan &amp; Amount</span>
+                <span className="font-mono font-bold text-[#10B981]">
+                  {verifyModalOrder.planName} &middot; {formatInr(verifyModalOrder.amountInr)}
+                </span>
+              </div>
+              {verifyModalOrder.transactionRef && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#8E8E8E]">Transaction Ref</span>
+                  <span className="font-mono text-white">{verifyModalOrder.transactionRef}</span>
+                </div>
+              )}
+              {verifyModalOrder.upiId && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#8E8E8E]">Credited UPI ID</span>
+                  <span className="font-mono text-white">{verifyModalOrder.upiId}</span>
+                </div>
+              )}
+              {verifyModalOrder.upiSubmittedAtIso && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#8E8E8E]">Proof Submitted</span>
+                  <span className="text-[#D4D4D4]">
+                    {new Date(verifyModalOrder.upiSubmittedAtIso).toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleConfirmVerifyModal} className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  12-Digit UTR / Bank Reference #
+                </label>
+                <input
+                  type="text"
+                  value={verifyUtrInput}
+                  onChange={(e) => setVerifyUtrInput(e.target.value)}
+                  maxLength={60}
+                  placeholder="e.g. 412983746102"
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono"
+                />
+                <p className="text-[10px] text-[#737373] mt-1">
+                  Verify this UTR against your bank/UPI app statement before approving.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerifyModalOrder(null);
+                    setVerifyUtrInput('');
+                  }}
+                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyOrderId === verifyModalOrder.orderId}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#10B981] px-4 font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>
+                    {busyOrderId === verifyModalOrder.orderId
+                      ? 'Verifying...'
+                      : 'Confirm Bank Receipt & Activate'}
+                  </span>
                 </button>
               </div>
             </form>

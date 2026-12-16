@@ -12,6 +12,7 @@ import { ProfileModal } from './components/ui/ProfileModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GymPoliciesProvider } from './context/GymPoliciesContext';
 import { RouterProvider, useRouter } from './context/RouterContext';
+import { WebsiteContentProvider } from './context/WebsiteContentContext';
 import { AboutPage } from './modules/visitor/pages/AboutPage';
 import { ContactPage } from './modules/visitor/pages/ContactPage';
 import { GalleryPage } from './modules/visitor/pages/GalleryPage';
@@ -93,6 +94,8 @@ const VisitorShell: React.FC = () => {
         return 'inventory' as const;
       case '/staff/staff':
         return 'staff' as const;
+      case '/staff/website':
+        return 'website' as const;
       case '/staff/settings':
         return 'settings' as const;
       default:
@@ -186,9 +189,11 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <GymPoliciesProvider>
-          <RouterProvider>
-            <VisitorShell />
-          </RouterProvider>
+          <WebsiteContentProvider>
+            <RouterProvider>
+              <VisitorShell />
+            </RouterProvider>
+          </WebsiteContentProvider>
         </GymPoliciesProvider>
       </AuthProvider>
     </ErrorBoundary>

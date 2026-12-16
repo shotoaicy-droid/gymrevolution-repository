@@ -16,6 +16,7 @@ import {
   CreditCard,
   Dumbbell,
   ExternalLink,
+  Globe,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -71,6 +72,7 @@ const SECTION_ICON_MAP: Record<StaffPortalSection, React.ComponentType<{ classNa
   reports: BarChart3,
   inventory: Package,
   staff: UserCog,
+  website: Globe,
   settings: Settings,
 };
 
@@ -88,6 +90,7 @@ export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
   { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
   { id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory', icon: Package },
   { id: 'staff', label: 'Staff', shortTitle: 'Staff Management', route: '/staff/staff', icon: UserCog },
+  { id: 'website', label: 'Website Management', shortTitle: 'Website & Content Management', route: '/staff/website', icon: Globe },
   { id: 'settings', label: 'Settings', shortTitle: 'Team, Roles & Settings', route: '/staff/settings', icon: Settings },
 ];
 

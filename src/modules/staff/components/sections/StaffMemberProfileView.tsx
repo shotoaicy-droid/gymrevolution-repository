@@ -86,7 +86,7 @@ interface StaffMemberProfileViewProps extends StaffPortalSharedProps {
     durationLabel: string;
     priceDisplay: string;
     amountInr: number;
-    paymentMethod: 'upi' | 'card_gateway' | 'front_desk';
+    paymentMethod: 'upi' | 'card' | 'front_desk';
     status: 'verified' | 'pending_verification';
     renewMembership?: boolean;
     startDateIso?: string;
@@ -161,13 +161,13 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
   // Renewal form state
   const [renewalPlanId, setRenewalPlanId] = useState('plan-annual');
   const [renewalStartDate, setRenewalStartDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [renewalPaymentMethod, setRenewalPaymentMethod] = useState<'upi' | 'front_desk' | 'card_gateway'>('upi');
+  const [renewalPaymentMethod, setRenewalPaymentMethod] = useState<'upi' | 'front_desk' | 'card'>('upi');
   const [renewalBusy, setRenewalBusy] = useState(false);
 
   // Payment form state
   const [payAmount, setPayAmount] = useState('5999');
   const [payPlanName, setPayPlanName] = useState('Annual Membership');
-  const [payMethod, setPayMethod] = useState<'upi' | 'front_desk' | 'card_gateway'>('front_desk');
+  const [payMethod, setPayMethod] = useState<'upi' | 'front_desk' | 'card'>('front_desk');
   const [payBusy, setPayBusy] = useState(false);
 
   // Lifecycle override fields
@@ -1887,7 +1887,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 >
                   <option value="upi">UPI / QR Code</option>
                   <option value="front_desk">Cash at Front Desk</option>
-                  <option value="card_gateway">POS Card Machine</option>
+                  <option value="card">POS Card Machine</option>
                 </select>
               </div>
 
@@ -1976,7 +1976,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 >
                   <option value="front_desk">Cash (Front Desk)</option>
                   <option value="upi">UPI / QR Code</option>
-                  <option value="card_gateway">Card POS Terminal</option>
+                  <option value="card">Card POS Terminal</option>
                 </select>
               </div>
 

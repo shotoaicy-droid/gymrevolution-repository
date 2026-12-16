@@ -285,6 +285,8 @@ export function canAccessStaffSection(
       return perms.viewInventory;
     case 'staff':
       return perms.viewStaff || perms.manageStaff;
+    case 'website':
+      return perms.manageGymContent && perms.manageSettings;
     case 'settings':
       return perms.manageSettings || perms.manageStaff || perms.manageCrowdSettings;
   }
@@ -392,7 +394,7 @@ export function getConsolidatedStaffNav(
     return items;
   }
 
-  // Owner (8 items)
+  // Owner (9 items)
   return [
     { id: 'dashboard', label: 'Business Overview', shortTitle: 'Business Overview', route: '/staff' },
     { id: 'members', label: 'Members & Renewals', shortTitle: 'Members, Renewals & Claims', route: '/staff/members' },
@@ -401,6 +403,7 @@ export function getConsolidatedStaffNav(
     { id: 'payments', label: 'Payments, Dues & Expenses', shortTitle: 'Payments, Dues & Expenses', route: '/staff/payments' },
     { id: 'inventory', label: 'Inventory & Equipment', shortTitle: 'Inventory & Equipment', route: '/staff/inventory' },
     { id: 'staff', label: 'Team, Coaches & Payroll', shortTitle: 'Team, Coaches & Payroll', route: '/staff/staff' },
+    { id: 'website', label: 'Website Management', shortTitle: 'Website & Content Management', route: '/staff/website' },
     { id: 'settings', label: 'Reports & Settings', shortTitle: 'Reports, Plans & Club Settings', route: '/staff/settings' },
   ];
 }
@@ -516,6 +519,8 @@ export function resolveConsolidatedStaffSection(
       return { section: 'settings', settingsSubTab: 'reports' };
     case 'communication':
       return { section: 'settings', settingsSubTab: 'communication' };
+    case 'website':
+      return { section: 'website' };
     case 'settings':
       return { section: 'settings', settingsSubTab: 'club' };
     default:

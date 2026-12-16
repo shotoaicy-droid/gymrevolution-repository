@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
+import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { auth, storage } from './firebase';
 
 const IDB_NAME = 'gymrev_media_db';
@@ -618,4 +618,196 @@ export async function uploadImageFromDevice(
     fileName: file.name,
     sizeBytes: compressed.size,
   };
+}
+
+export interface WebsiteCloudMediaResult {
+  mediaUrl: string;
+  storagePath: string;
+  thumbnailUrl?: string;
+  thumbnailStoragePath?: string;
+  fileName: string;
+  sizeBytes: number;
+}
+
+function uploadBlobStrictToCloud(
+  storagePath: string,
+  blob: Blob,
+  contentType: string,
+  onProgress?: (pct: number) => void
+): Promise<string> {
+  if (!auth.currentUser) {
+    return Promise.reject(new Error('Please sign in with an authorized Owner account before uploading media.'));
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let startedBytes = false;
+    const storageRef = ref(storage, storagePath);
+    const task = uploadBytesResumable(storageRef, blob, { contentType });
+
+    const stallTimer = window.setTimeout(() => {
+      if (!settled && !startedBytes) {
+        settled = true;
+        try {
+          task.cancel();
+        } catch {
+          // Ignore cancel error
+        }
+        reject(
+          new Error(
+            'Cloud storage upload did not respond. Please verify Firebase Storage is enabled and Storage rules are deployed.'
+          )
+        );
+      }
+    }, 15000);
+
+    task.on(
+      'state_changed',
+      (snap) => {
+        if (snap.bytesTransferred > 0) {
+          startedBytes = true;
+        }
+        if (snap.totalBytes > 0 && onProgress) {
+          onProgress(Math.min(99, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
+        }
+      },
+      (err) => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(stallTimer);
+          const code = (err as { code?: string })?.code || '';
+          if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
+            reject(
+              new Error('Permission denied by Firebase Storage rules. Only authorized Owner accounts can upload website media.')
+            );
+          } else {
+            reject(new Error(err?.message || 'Cloud media upload failed.'));
+          }
+        }
+      },
+      async () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(stallTimer);
+        try {
+          const url = await getDownloadURL(task.snapshot.ref);
+          onProgress?.(100);
+          resolve(url);
+        } catch (err) {
+          reject(
+            err instanceof Error
+              ? err
+              : new Error('Upload finished, but retrieving the public image URL failed.')
+          );
+        }
+      }
+    );
+  });
+}
+
+export async function uploadWebsiteImageToCloud(
+  file: File,
+  options?: {
+    onProgress?: (pct: number) => void;
+    maxWidth?: number;
+  }
+): Promise<WebsiteCloudMediaResult> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error('Image file must be smaller than 25 MB.');
+  }
+  if (!auth.currentUser) {
+    throw new Error('Please sign in with your Owner account before uploading images.');
+  }
+
+  options?.onProgress?.(10);
+  const compressed = await compressImageBlob(file, options?.maxWidth ?? 1920);
+  const id = `webimg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const storagePath = `gym-media/images/${id}.jpg`;
+
+  options?.onProgress?.(25);
+  const mediaUrl = await uploadBlobStrictToCloud(storagePath, compressed, 'image/jpeg', (pct) =>
+    options?.onProgress?.(Math.max(25, pct))
+  );
+
+  return {
+    mediaUrl,
+    storagePath,
+    fileName: file.name,
+    sizeBytes: compressed.size,
+  };
+}
+
+export async function uploadWebsiteVideoToCloud(
+  file: File,
+  options?: {
+    onProgress?: (pct: number) => void;
+    onStage?: (stage: string) => void;
+  }
+): Promise<WebsiteCloudMediaResult> {
+  if (!file.type.startsWith('video/')) {
+    throw new Error('Please choose a valid video file (MP4, WebM, or MOV).');
+  }
+  if (file.size > 150 * 1024 * 1024) {
+    throw new Error('Video file must be smaller than 150 MB.');
+  }
+  if (!auth.currentUser) {
+    throw new Error('Please sign in with your Owner account before uploading videos.');
+  }
+
+  const ext = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'mp4';
+  const id = `webvid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const storagePath = `gym-media/videos/${id}.${ext}`;
+
+  options?.onStage?.('Generating preview frame...');
+  options?.onProgress?.(10);
+
+  let thumbnailUrl: string | undefined;
+  let thumbnailStoragePath: string | undefined;
+  try {
+    const thumbBlob = await captureVideoThumbnailBlob(file);
+    if (thumbBlob) {
+      thumbnailStoragePath = `gym-media/thumbnails/${id}.jpg`;
+      thumbnailUrl = await uploadBlobStrictToCloud(thumbnailStoragePath, thumbBlob, 'image/jpeg');
+    }
+  } catch {
+    thumbnailStoragePath = undefined;
+  }
+
+  options?.onStage?.('Uploading video to cloud storage...');
+  options?.onProgress?.(25);
+  const mediaUrl = await uploadBlobStrictToCloud(
+    storagePath,
+    file,
+    file.type || 'video/mp4',
+    (pct) => options?.onProgress?.(Math.max(25, pct))
+  );
+
+  return {
+    mediaUrl,
+    storagePath,
+    thumbnailUrl,
+    thumbnailStoragePath,
+    fileName: file.name,
+    sizeBytes: file.size,
+  };
+}
+
+export async function deleteWebsiteCloudMedia(storagePathOrUrl?: string): Promise<void> {
+  if (!storagePathOrUrl) return;
+  const trimmed = storagePathOrUrl.trim();
+  if (!trimmed || trimmed.startsWith('/') || trimmed.startsWith('idb://')) return;
+  if (!auth.currentUser) {
+    throw new Error('Sign in with your Owner account to delete cloud media.');
+  }
+  const targetRef = ref(storage, trimmed);
+  try {
+    await deleteObject(targetRef);
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'storage/object-not-found') return;
+    throw err;
+  }
 }

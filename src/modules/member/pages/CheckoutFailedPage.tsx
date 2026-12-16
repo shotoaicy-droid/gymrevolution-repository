@@ -14,7 +14,7 @@ export const CheckoutFailedPage: React.FC = () => {
   const { navigate } = useRouter();
   const [failedOrder, setFailedOrder] = useState<MembershipOrder | null>(null);
   const [failureReason, setFailureReason] = useState<string>(
-    'Your bank or payment gateway declined the transaction or the session timed out. No membership charges have been applied.'
+    'Your payment verification was cancelled or did not complete. No membership charges have been applied.'
   );
 
   useEffect(() => {
@@ -41,6 +41,9 @@ export const CheckoutFailedPage: React.FC = () => {
                 paymentMethod: d.paymentMethod || 'upi',
                 autoPayConsent: Boolean(d.autoPayConsent),
                 status: d.status || 'failed',
+                paymentId: d.paymentId ? String(d.paymentId) : undefined,
+                transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
+                referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
                 createdAtIso: '',
               });
             }

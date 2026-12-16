@@ -87,7 +87,7 @@ export interface MemberFormData {
   expiryDateIso?: string;
   membershipStatus?: MembershipLifecycleStatus;
   paymentCollected?: boolean;
-  paymentMethod?: 'upi' | 'card_gateway' | 'front_desk';
+  paymentMethod?: 'upi' | 'cash' | 'card' | 'front_desk';
   amountInr?: number;
   preventDuplicate?: boolean;
   sourceEnquiryId?: string;

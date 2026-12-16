@@ -5,14 +5,13 @@
 
 import {
   collection,
-  deleteField,
   doc,
   getDoc,
   getDocFromServer,
   getDocs,
   query,
-  runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -21,11 +20,8 @@ import { OperationType, db, handleFirestoreError } from './firebase';
 import { fetchWithTimeout } from './apiClient';
 import {
   DEFAULT_GYM_TIMEZONE,
-  calculateRenewalWindowClient,
   evaluateEffectiveMembershipStatus,
-  parseIsoDateToEndOfDayMsClient,
   recordFailedRenewalPaymentApi,
-  syncMembershipsWithServer,
 } from './membershipLifecycleService';
 import {
   MembershipLifecycleStatus,
@@ -36,161 +32,271 @@ import {
   PaymentTransactionRecord,
   SelectedMembershipPlan,
   StaffPortalRole,
+  UpiPaymentSettings,
 } from '../types/platform';
 
-export type CheckoutPaymentMethod = 'upi' | 'card_gateway' | 'front_desk';
+export type CheckoutPaymentMethod = 'upi' | 'front_desk';
 
-export interface GatewayCapabilityConfig {
+export interface UpiGatewayCapabilityConfig {
   gatewayLabel: string;
-  onlineGatewayConfigured: boolean;
   upiSupported: boolean;
   upiApps: string[];
   dynamicQrSupported: boolean;
-  cardsSupported: boolean;
-  netBankingSupported: boolean;
-  supportedBanks: string[];
-  recurringSupported: boolean;
   frontDeskSupported: boolean;
-  keyId?: string;
-  testMode?: boolean;
 }
 
-/**
- * Payment gateway capabilities backed by our full-stack Razorpay engine
- */
-export function getGatewayCapabilities(): GatewayCapabilityConfig {
-  const onlineGatewayConfigured = true;
+export function getUpiCapabilities(): UpiGatewayCapabilityConfig {
   return {
-    gatewayLabel: 'Razorpay Verified Payment Gateway (UPI & Cards)',
-    onlineGatewayConfigured,
+    gatewayLabel: 'Direct Bank-to-Bank UPI (Zero-Fee Verified Transfer)',
     upiSupported: true,
-    upiApps: ['Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI', 'Cred UPI'],
+    upiApps: ['Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI', 'CRED UPI'],
     dynamicQrSupported: true,
-    cardsSupported: true,
-    netBankingSupported: true,
-    supportedBanks: ['HDFC Bank', 'ICICI Bank', 'SBI', 'Axis Bank', 'Kotak Mahindra'],
-    recurringSupported: false,
     frontDeskSupported: true,
   };
 }
 
-export interface BackendOrderResponse {
+export function isValidUpiId(upiId: string): boolean {
+  return /^[^@\s]{2,}@[^@\s]{2,}$/.test(upiId.trim());
+}
+
+export function isValidUpiUtr(utr: string): boolean {
+  return /^[a-zA-Z0-9\-/]{6,40}$/.test(utr.trim());
+}
+
+export function buildUpiPaymentUri(params: {
+  upiId: string;
+  beneficiaryName: string;
+  amountInr: number;
+  transactionRef: string;
+  description: string;
+}): string {
+  const pa = encodeURIComponent(params.upiId.trim());
+  const pn = encodeURIComponent(params.beneficiaryName.trim() || 'GYM REVOLUTION');
+  const tr = encodeURIComponent(params.transactionRef.trim());
+  const tn = encodeURIComponent((params.description || 'Membership Payment').trim().slice(0, 80));
+  const am = Number(params.amountInr || 0).toFixed(2);
+  return `upi://pay?pa=${pa}&pn=${pn}&tr=${tr}&tn=${tn}&am=${am}&cu=INR`;
+}
+
+export function buildAppSpecificUpiUri(
+  app: 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'generic',
+  params: {
+    upiId: string;
+    beneficiaryName: string;
+    amountInr: number;
+    transactionRef: string;
+    description: string;
+  }
+): string {
+  const baseUri = buildUpiPaymentUri(params);
+  switch (app) {
+    case 'gpay':
+      return baseUri.replace('upi://pay', 'tez://upi/pay');
+    case 'phonepe':
+      return baseUri.replace('upi://pay', 'phonepe://pay');
+    case 'paytm':
+      return baseUri.replace('upi://pay', 'paytmmp://pay');
+    case 'bhim':
+      return baseUri.replace('upi://pay', 'bhim://upi/pay');
+    default:
+      return baseUri;
+  }
+}
+
+export const DEFAULT_UPI_PAYMENT_SETTINGS: UpiPaymentSettings = {
+  settingId: 'upiConfig',
+  enabled: false,
+  upiId: '',
+  beneficiaryName: 'GYM REVOLUTION',
+  description: 'GYM REVOLUTION Membership',
+};
+
+export interface DirectUpiOrderResponse {
   success: boolean;
+  persistedInFirestore?: boolean;
   orderId: string;
-  razorpayOrderId: string;
+  paymentId: string;
+  transactionRef: string;
+  upiId?: string;
+  beneficiaryName?: string;
+  description?: string;
+  upiUri?: string;
   amount: number;
   amountInr: number;
   currency: string;
-  keyId: string;
-  isLiveMerchant?: boolean;
-  persistedInFirestore?: boolean;
+  planId: string;
   planName: string;
   durationLabel: string;
+  createdAtIso: string;
+  verificationStatus: 'pending_verification' | 'verified';
+  order?: MembershipOrder;
 }
 
-export interface BackendVerifyResponse {
+export interface SubmitUpiProofResponse {
   success: boolean;
+  persistedInFirestore?: boolean;
+  alreadyVerified?: boolean;
   status: string;
   orderId: string;
   paymentId: string;
-  planId: string;
-  planName: string;
-  amountInr: number;
-  startDateIso: string;
-  expiryDateIso: string;
-  verificationToken: string;
-  receiptUrl?: string;
-  alreadyVerified?: boolean;
-  awaitingStaffVerification?: boolean;
-  persistedInFirestore?: boolean;
+  transactionRef?: string;
+  referenceNumber?: string;
+  upiSubmittedAtIso?: string;
+  order?: MembershipOrder;
+  message?: string;
   error?: string;
+  errorCode?: string;
 }
 
-/**
- * Creates a trusted order on the Express backend server
- */
-export async function createRazorpayBackendOrder(input: {
+export async function fetchOwnerUpiConfig(): Promise<UpiPaymentSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'gymSettings', 'upiConfig'));
+    if (snap.exists()) {
+      const data = snap.data();
+      return {
+        settingId: 'upiConfig',
+        enabled: Boolean(data.enabled) && isValidUpiId(String(data.upiId || '')),
+        upiId: String(data.upiId || ''),
+        beneficiaryName: String(data.beneficiaryName || 'GYM REVOLUTION'),
+        description: String(data.description || 'GYM REVOLUTION Membership'),
+        updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
+        updatedByName: data.updatedByName ? String(data.updatedByName) : undefined,
+        updatedAtIso: data.updatedAtIso ? String(data.updatedAtIso) : undefined,
+      };
+    }
+  } catch {
+    // Fallback to backend endpoint if Firestore client cache is cold or unauthenticated
+  }
+
+  try {
+    const res = await fetchWithTimeout<{
+      success?: boolean;
+      enabled?: boolean;
+      upiId?: string;
+      beneficiaryName?: string;
+      description?: string;
+    }>('/api/upi/config', { method: 'GET', timeoutMs: 6000 });
+    if (res.ok && res.data) {
+      return {
+        settingId: 'upiConfig',
+        enabled: Boolean(res.data.enabled) && isValidUpiId(String(res.data.upiId || '')),
+        upiId: String(res.data.upiId || ''),
+        beneficiaryName: String(res.data.beneficiaryName || 'GYM REVOLUTION'),
+        description: String(res.data.description || 'GYM REVOLUTION Membership'),
+      };
+    }
+  } catch {
+    // Ignore transient network errors and return safe disabled defaults
+  }
+
+  return { ...DEFAULT_UPI_PAYMENT_SETTINGS };
+}
+
+export async function saveOwnerUpiConfig(input: {
+  enabled: boolean;
+  upiId: string;
+  beneficiaryName: string;
+  description: string;
+  updatedBy: string;
+  updatedByName: string;
+}): Promise<UpiPaymentSettings> {
+  const cleanUpiId = input.upiId.trim();
+  const cleanBeneficiary = input.beneficiaryName.trim();
+  const cleanDescription = input.description.trim() || 'GYM REVOLUTION Membership';
+
+  if (input.enabled) {
+    if (!isValidUpiId(cleanUpiId)) {
+      throw new Error('Enter a valid Business UPI ID (for example: gymrevolution@icici) before enabling online UPI payments.');
+    }
+    if (cleanBeneficiary.length < 2) {
+      throw new Error('Enter the registered beneficiary name (at least 2 characters) before enabling online UPI payments.');
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const payload = {
+    settingId: 'upiConfig' as const,
+    enabled: Boolean(input.enabled),
+    upiId: cleanUpiId.slice(0, 100),
+    beneficiaryName: cleanBeneficiary.slice(0, 100),
+    description: cleanDescription.slice(0, 120),
+    updatedBy: input.updatedBy,
+    updatedByName: input.updatedByName.slice(0, 80),
+    updatedAtIso: nowIso,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'gymSettings', 'upiConfig'), payload, { merge: true });
+    return {
+      settingId: 'upiConfig',
+      enabled: payload.enabled,
+      upiId: payload.upiId,
+      beneficiaryName: payload.beneficiaryName,
+      description: payload.description,
+      updatedBy: payload.updatedBy,
+      updatedByName: payload.updatedByName,
+      updatedAtIso: nowIso,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'gymSettings/upiConfig');
+  }
+}
+
+export async function createDirectUpiBackendOrder(input: {
   uid: string;
   planId: string;
   memberName: string;
   memberContact: string;
   paymentMethod: CheckoutPaymentMethod;
+  autoPayConsent?: boolean;
   currentStatus?: MembershipLifecycleStatus;
   currentStartDateIso?: string;
   currentExpiryDateIso?: string;
-}): Promise<BackendOrderResponse> {
-  const res = await fetchWithTimeout<BackendOrderResponse & { error?: string }>('/api/razorpay/create-order', {
-    method: 'POST',
-    body: JSON.stringify(input),
-    timeoutMs: 12000,
-  });
+}): Promise<DirectUpiOrderResponse> {
+  const res = await fetchWithTimeout<DirectUpiOrderResponse & { error?: string; errorCode?: string }>(
+    '/api/upi/create-payment',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+      timeoutMs: 12000,
+    }
+  );
 
   if (!res.ok) {
-    throw new Error(res.data?.error || res.errorMessage || `Server order creation failed with HTTP ${res.status}`);
+    throw new Error(res.data?.error || res.errorMessage || `Payment order creation failed (HTTP ${res.status})`);
   }
 
   return res.data;
 }
 
-/**
- * Verifies Razorpay payment signatures server-side
- */
-export async function verifyPaymentOnBackend(input: {
+export async function submitUpiProofOnBackend(input: {
   orderId: string;
-  razorpayOrderId: string;
-  razorpayPaymentId: string;
-  razorpaySignature: string;
+  referenceNumber: string;
+  notes?: string;
   uid: string;
-}): Promise<BackendVerifyResponse> {
-  const res = await fetchWithTimeout<BackendVerifyResponse>('/api/razorpay/verify-payment', {
+}): Promise<SubmitUpiProofResponse> {
+  const res = await fetchWithTimeout<SubmitUpiProofResponse>('/api/upi/submit-proof', {
     method: 'POST',
     body: JSON.stringify(input),
     timeoutMs: 12000,
   });
 
   if (!res.ok) {
-    throw new Error(res.data?.error || res.errorMessage || 'Server signature verification rejected payment.');
+    throw new Error(res.data?.error || res.errorMessage || 'Unable to submit UPI transaction reference.');
   }
 
   return res.data;
 }
 
-/**
- * Completes a sandbox test payment through the backend HMAC verification pipeline
- * (Only available when live Razorpay keys are not configured).
- */
-export async function completeSandboxPaymentOnBackend(input: {
-  orderId: string;
-  uid: string;
-  planId: string;
-  memberName: string;
-  memberContact?: string;
-  paymentMethod?: PaymentMethodType;
-}): Promise<BackendVerifyResponse> {
-  const res = await fetchWithTimeout<BackendVerifyResponse>('/api/razorpay/complete-sandbox-payment', {
-    method: 'POST',
-    body: JSON.stringify(input),
-    timeoutMs: 12000,
-  });
-
-  if (!res.ok) {
-    throw new Error(res.data?.error || res.errorMessage || 'Sandbox payment verification failed.');
-  }
-
-  return res.data;
-}
-
-/**
- * Reconciles live payment status from backend server ledger
- */
 export async function fetchBackendOrderStatus(orderId: string): Promise<{
   exists: boolean;
-  isLiveMerchant?: boolean;
-  order?: any;
-  payment?: any;
+  order?: MembershipOrder;
+  payment?: PaymentTransactionRecord;
+  upiUri?: string;
   isVerified: boolean;
 }> {
-  const res = await fetchWithTimeout<any>(`/api/razorpay/status/${encodeURIComponent(orderId)}`, {
+  const res = await fetchWithTimeout<any>(`/api/upi/status/${encodeURIComponent(orderId)}`, {
     method: 'GET',
     timeoutMs: 8000,
   });
@@ -200,30 +306,11 @@ export async function fetchBackendOrderStatus(orderId: string): Promise<{
   return res.data;
 }
 
-/**
- * Simulates a webhook event for automated testing
- */
-export async function simulateBackendWebhook(input: {
-  eventType: 'payment.captured' | 'payment.failed' | 'order.paid' | 'refund.processed';
-  orderId?: string;
-  uid?: string;
-  sendInvalidSignature?: boolean;
-  replayEventId?: string;
-}): Promise<any> {
-  const res = await fetchWithTimeout<any>('/api/razorpay/simulate-webhook', {
-    method: 'POST',
-    body: JSON.stringify(input),
-    timeoutMs: 12000,
-  });
-  return res.data;
-}
-
 export async function fetchServerPaymentsLedgerApi(actor?: {
   actorUid?: string;
   actorRole?: StaffPortalRole;
 }): Promise<{
   success: boolean;
-  isLiveMerchant?: boolean;
   orders?: any[];
   payments?: any[];
   auditLogs?: PaymentAuditRecord[];
@@ -249,7 +336,6 @@ export async function fetchServerPaymentsLedgerApi(actor?: {
 export async function verifyOnlineOrderWithBackendApi(input: {
   orderId: string;
   decision?: 'verified' | 'cancelled';
-  razorpayOrderId?: string;
   referenceNumber?: string;
   notes?: string;
   planId?: string;
@@ -356,7 +442,6 @@ export async function recordRefundOrAdjustmentOnBackendApi(input: {
   planName?: string;
   originalAmountInr?: number;
   paymentMethod?: PaymentMethodType;
-  razorpayPaymentId?: string;
   adjustmentType: PaymentAdjustmentType;
   amountInr: number;
   reason: string;
@@ -398,7 +483,8 @@ export async function recordRefundOrAdjustmentOnBackendApi(input: {
 
 export async function findExistingPendingOrder(
   uid: string,
-  planId: string
+  planId: string,
+  paymentMethod?: CheckoutPaymentMethod
 ): Promise<MembershipOrder | null> {
   const ordersRef = collection(db, 'membershipOrders');
   const q = query(
@@ -411,10 +497,14 @@ export async function findExistingPendingOrder(
   try {
     const snap = await getDocs(q);
     if (snap.empty) return null;
-    const first = snap.docs[0];
-    const data = first.data();
+    const matched = snap.docs.find((d) => {
+      if (!paymentMethod) return true;
+      return d.data().paymentMethod === paymentMethod;
+    });
+    if (!matched) return null;
+    const data = matched.data();
     return {
-      orderId: String(data.orderId || first.id),
+      orderId: String(data.orderId || matched.id),
       uid: String(data.uid || uid),
       memberName: String(data.memberName || ''),
       memberContact: data.memberContact ? String(data.memberContact) : '',
@@ -426,8 +516,14 @@ export async function findExistingPendingOrder(
       paymentMethod: (data.paymentMethod as CheckoutPaymentMethod) || 'front_desk',
       autoPayConsent: Boolean(data.autoPayConsent),
       status: (data.status as MembershipOrder['status']) || 'pending_verification',
-      razorpayOrderId: data.razorpayOrderId ? String(data.razorpayOrderId) : undefined,
-      razorpayPaymentId: data.razorpayPaymentId ? String(data.razorpayPaymentId) : undefined,
+      paymentId: data.paymentId ? String(data.paymentId) : undefined,
+      transactionRef: data.transactionRef ? String(data.transactionRef) : undefined,
+      upiId: data.upiId ? String(data.upiId) : undefined,
+      beneficiaryName: data.beneficiaryName ? String(data.beneficiaryName) : undefined,
+      upiSubmittedAtIso: data.upiSubmittedAtIso ? String(data.upiSubmittedAtIso) : undefined,
+      referenceNumber: data.referenceNumber ? String(data.referenceNumber) : undefined,
+      receiptNumber: data.receiptNumber ? String(data.receiptNumber) : undefined,
+      notes: data.notes ? String(data.notes) : undefined,
       createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
     };
   } catch (error) {
@@ -437,7 +533,7 @@ export async function findExistingPendingOrder(
 
 /**
  * Submits membership order:
- * If online payment, creates trusted backend order first, then records in Firestore.
+ * Creates trusted server-validated order in Firestore with unique paymentId + transactionRef + UPI intent URI.
  */
 export async function submitMembershipOrder(input: {
   uid: string;
@@ -447,7 +543,7 @@ export async function submitMembershipOrder(input: {
   paymentMethod: CheckoutPaymentMethod;
   autoPayConsent: boolean;
   allowNewAttempt?: boolean;
-}): Promise<{ order: MembershipOrder; deduplicated: boolean; razorpayDetails?: BackendOrderResponse }> {
+}): Promise<{ order: MembershipOrder; deduplicated: boolean; directUpiDetails?: DirectUpiOrderResponse }> {
   const membershipRef = doc(db, 'memberships', input.uid);
   const existingMembershipSnap = await getDoc(membershipRef).catch(() => null);
   const existingMemData = existingMembershipSnap?.exists() ? existingMembershipSnap.data() : null;
@@ -471,7 +567,7 @@ export async function submitMembershipOrder(input: {
     effectiveExistingStatus === 'active' || effectiveExistingStatus === 'expiring_soon';
 
   if (!input.allowNewAttempt) {
-    const existing = await findExistingPendingOrder(input.uid, input.plan.id);
+    const existing = await findExistingPendingOrder(input.uid, input.plan.id, input.paymentMethod);
     if (existing) {
       return { order: existing, deduplicated: true };
     }
@@ -479,68 +575,75 @@ export async function submitMembershipOrder(input: {
 
   const safeName = input.memberName.trim().slice(0, 80);
   const safeContact = input.memberContact.trim().slice(0, 160);
-  const safeAmount = Number.isFinite(input.plan.amountInr) && input.plan.amountInr >= 0
-    ? input.plan.amountInr
-    : 0;
+  const safeAmount =
+    Number.isFinite(input.plan.amountInr) && input.plan.amountInr >= 0 ? input.plan.amountInr : 0;
 
-  let rzpDetails: BackendOrderResponse | undefined;
+  let upiDetails: DirectUpiOrderResponse | undefined;
   let orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  let razorpayOrderId = '';
+  let paymentId = `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  let transactionRef = `GR${Date.now().toString(36).toUpperCase()}`;
 
-  // Synchronize with server-side Razorpay order creator (including current validity for non-shortening renewal)
   try {
-    rzpDetails = await createRazorpayBackendOrder({
+    upiDetails = await createDirectUpiBackendOrder({
       uid: input.uid,
       planId: input.plan.id,
       memberName: safeName,
       memberContact: safeContact,
       paymentMethod: input.paymentMethod,
+      autoPayConsent: Boolean(input.autoPayConsent),
       currentStatus: effectiveExistingStatus,
       currentStartDateIso: existingMemData?.startDateIso ? String(existingMemData.startDateIso) : undefined,
       currentExpiryDateIso: existingMemData?.expiryDateIso ? String(existingMemData.expiryDateIso) : undefined,
     });
-    if (rzpDetails?.orderId) {
-      orderId = rzpDetails.orderId;
-      razorpayOrderId = rzpDetails.razorpayOrderId;
+    if (upiDetails?.orderId) {
+      orderId = upiDetails.orderId;
+      paymentId = upiDetails.paymentId || orderId;
+      transactionRef = upiDetails.transactionRef || transactionRef;
     }
   } catch (serverErr: any) {
+    if (input.paymentMethod === 'upi') {
+      throw serverErr;
+    }
     if (String(serverErr?.message || '').toLowerCase().includes('suspended')) {
       throw serverErr;
     }
-    console.warn('[Server Order Fallback] Proceeding with Firestore direct record:', serverErr);
+    console.warn('[Front-Desk Order Fallback] Proceeding with Firestore direct record:', serverErr);
   }
 
-  const orderRef = doc(db, 'membershipOrders', orderId);
-
-  // If the backend already persisted the order to Firestore atomically, return immediately without duplicate writes
-  if (rzpDetails?.persistedInFirestore) {
+  if (upiDetails?.persistedInFirestore) {
     return {
       deduplicated: false,
-      razorpayDetails: rzpDetails,
+      directUpiDetails: upiDetails,
       order: {
         orderId,
         uid: input.uid,
         memberName: safeName,
         memberContact: safeContact,
         planId: input.plan.id,
-        planName: input.plan.tierName,
-        durationLabel: input.plan.durationLabel,
+        planName: upiDetails.planName || input.plan.tierName,
+        durationLabel: upiDetails.durationLabel || input.plan.durationLabel,
         priceDisplay: input.plan.priceDisplay,
-        amountInr: safeAmount,
+        amountInr: upiDetails.amountInr ?? safeAmount,
         paymentMethod: input.paymentMethod,
         autoPayConsent: Boolean(input.autoPayConsent),
         status: 'pending_verification',
-        razorpayOrderId: razorpayOrderId || undefined,
-        createdAtIso: new Date().toISOString(),
+        paymentId,
+        transactionRef,
+        upiId: upiDetails.upiId,
+        beneficiaryName: upiDetails.beneficiaryName,
+        createdAtIso: upiDetails.createdAtIso || new Date().toISOString(),
       },
     };
   }
 
+  const orderRef = doc(db, 'membershipOrders', orderId);
   try {
     const batch = writeBatch(db);
-
-    const orderPayload: Record<string, any> = {
+    const nowIso = new Date().toISOString();
+    batch.set(orderRef, {
       orderId,
+      paymentId,
+      transactionRef,
       uid: input.uid,
       memberName: safeName,
       memberContact: safeContact,
@@ -552,15 +655,11 @@ export async function submitMembershipOrder(input: {
       paymentMethod: input.paymentMethod,
       autoPayConsent: Boolean(input.autoPayConsent),
       status: 'pending_verification',
+      source: 'staff_offline',
+      createdAtIso: nowIso,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    };
-
-    if (razorpayOrderId) {
-      orderPayload.razorpayOrderId = razorpayOrderId;
-    }
-
-    batch.set(orderRef, orderPayload);
+    });
 
     if (!existingMembershipSnap?.exists()) {
       batch.set(membershipRef, {
@@ -576,7 +675,6 @@ export async function submitMembershipOrder(input: {
         updatedAt: serverTimestamp(),
       });
     } else if (!hasUnexpiredActiveMembership) {
-      // Only set membership to pending_verification when the member does NOT already hold an active unexpired pass
       batch.update(membershipRef, {
         planId: input.plan.id.slice(0, 64),
         planName: input.plan.tierName.slice(0, 120),
@@ -592,7 +690,6 @@ export async function submitMembershipOrder(input: {
 
     return {
       deduplicated: false,
-      razorpayDetails: rzpDetails,
       order: {
         orderId,
         uid: input.uid,
@@ -606,8 +703,9 @@ export async function submitMembershipOrder(input: {
         paymentMethod: input.paymentMethod,
         autoPayConsent: Boolean(input.autoPayConsent),
         status: 'pending_verification',
-        razorpayOrderId: razorpayOrderId || undefined,
-        createdAtIso: new Date().toISOString(),
+        paymentId,
+        transactionRef,
+        createdAtIso: nowIso,
       },
     };
   } catch (error) {
@@ -616,169 +714,7 @@ export async function submitMembershipOrder(input: {
 }
 
 /**
- * Idempotently completes membership activation in Firestore after backend verification
- */
-export async function activateMembershipAfterVerification(input: {
-  uid: string;
-  orderId: string;
-  paymentId: string;
-  planId: string;
-  planName: string;
-  durationLabel: string;
-  priceDisplay: string;
-  amountInr: number;
-  autoPayConsent: boolean;
-  startDateIso?: string;
-  expiryDateIso?: string;
-}): Promise<void> {
-  const orderRef = doc(db, 'membershipOrders', input.orderId);
-  const membershipRef = doc(db, 'memberships', input.uid);
-  const paymentRef = doc(db, 'payments', input.paymentId);
-
-  try {
-    let resolvedStartDate = input.startDateIso || '';
-    let resolvedExpiryDate = input.expiryDateIso || '';
-    let resolvedExpiryAtMs = 0;
-    let resolvedTimezone = DEFAULT_GYM_TIMEZONE;
-
-    // Step 1: Atomically verify order & avoid double-extending if order already verified in Firestore
-    await runTransaction(db, async (tx) => {
-      const [existingOrderSnap, existingMemSnap, existingPaySnap] = await Promise.all([
-        tx.get(orderRef),
-        tx.get(membershipRef),
-        tx.get(paymentRef),
-      ]);
-
-      const existingOrderData = existingOrderSnap.exists() ? existingOrderSnap.data() : null;
-      const existingMemData = existingMemSnap.exists() ? existingMemSnap.data() : null;
-      const alreadyVerifiedSameOrder =
-        existingOrderData?.status === 'verified' &&
-        existingMemData?.lastVerifiedOrderId === input.orderId;
-
-      resolvedTimezone = existingMemData?.timezone ? String(existingMemData.timezone) : DEFAULT_GYM_TIMEZONE;
-      const computedWindow = calculateRenewalWindowClient({
-        currentStatus: existingMemData?.status as MembershipLifecycleStatus | undefined,
-        currentStartDateIso: existingMemData?.startDateIso ? String(existingMemData.startDateIso) : undefined,
-        currentExpiryDateIso: existingMemData?.expiryDateIso ? String(existingMemData.expiryDateIso) : undefined,
-        currentExpiryAtMs: typeof existingMemData?.expiryAtMs === 'number' ? existingMemData.expiryAtMs : undefined,
-        planId: input.planId,
-        durationLabel: input.durationLabel,
-        timezone: resolvedTimezone,
-      });
-
-      resolvedStartDate = input.startDateIso || computedWindow.startDateIso;
-      resolvedExpiryDate = input.expiryDateIso || computedWindow.expiryDateIso;
-      resolvedExpiryAtMs = parseIsoDateToEndOfDayMsClient(resolvedExpiryDate, resolvedTimezone);
-
-      if (existingOrderSnap.exists() && existingOrderData?.status !== 'verified') {
-        tx.update(orderRef, {
-          status: 'verified',
-          razorpayPaymentId: input.paymentId,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (!alreadyVerifiedSameOrder) {
-        if (existingMemSnap.exists()) {
-          tx.update(membershipRef, {
-            status: 'active',
-            planId: input.planId,
-            planName: input.planName,
-            durationLabel: input.durationLabel,
-            priceDisplay: input.priceDisplay,
-            startDateIso: resolvedStartDate,
-            expiryDateIso: resolvedExpiryDate,
-            expiryAtMs: resolvedExpiryAtMs,
-            timezone: resolvedTimezone,
-            lastVerifiedOrderId: input.orderId,
-            expiredAtIso: deleteField(),
-            expiredAtMs: deleteField(),
-            suspendedAtIso: deleteField(),
-            cancelledAtIso: deleteField(),
-            suspensionReason: deleteField(),
-            autoPayConsent: input.autoPayConsent,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          tx.set(membershipRef, {
-            uid: input.uid,
-            status: 'active',
-            planId: input.planId,
-            planName: input.planName,
-            durationLabel: input.durationLabel,
-            priceDisplay: input.priceDisplay,
-            startDateIso: resolvedStartDate,
-            expiryDateIso: resolvedExpiryDate,
-            expiryAtMs: resolvedExpiryAtMs,
-            timezone: resolvedTimezone,
-            lastVerifiedOrderId: input.orderId,
-            autoPayConsent: input.autoPayConsent,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
-      if (!existingPaySnap.exists()) {
-        const nowIso = new Date().toISOString();
-        const methodVal = existingOrderData?.paymentMethod || 'upi';
-        const receiptNum = `REC-${input.paymentId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`;
-        const payPayload: Record<string, unknown> = {
-          paymentId: input.paymentId,
-          orderId: input.orderId,
-          uid: input.uid,
-          amountInr: input.amountInr,
-          planId: input.planId,
-          planName: input.planName,
-          status: 'captured',
-          method: methodVal,
-          paymentDateIso: nowIso.slice(0, 10),
-          referenceNumber: input.paymentId,
-          razorpayPaymentId: input.paymentId,
-          receiptNumber: receiptNum,
-          source: 'online_checkout',
-          signatureVerified: true,
-          createdAtIso: nowIso,
-          createdAt: serverTimestamp(),
-        };
-        if (existingOrderData?.memberName) {
-          payPayload.memberName = String(existingOrderData.memberName).slice(0, 80);
-        }
-        if (existingOrderData?.razorpayOrderId) {
-          payPayload.razorpayOrderId = String(existingOrderData.razorpayOrderId).slice(0, 128);
-        }
-        tx.set(paymentRef, payPayload);
-      }
-    });
-
-    // Ensure backend engine stays synchronized
-    void syncMembershipsWithServer(
-      [
-        {
-          uid: input.uid,
-          planId: input.planId,
-          planName: input.planName,
-          durationLabel: input.durationLabel,
-          priceDisplay: input.priceDisplay,
-          status: 'active',
-          startDateIso: resolvedStartDate,
-          expiryDateIso: resolvedExpiryDate,
-          expiryAtMs: resolvedExpiryAtMs,
-          timezone: resolvedTimezone,
-          lastVerifiedOrderId: input.orderId,
-          autoPayConsent: input.autoPayConsent,
-          updatedAtIso: new Date().toISOString(),
-        },
-      ],
-      input.uid
-    );
-  } catch (err) {
-    console.warn('[Membership Activation Partial Sync]', err);
-  }
-}
-
-/**
- * Syncs a failed payment status to Firestore order record without altering active/expired membership pass
+ * Syncs a failed or cancelled payment status to Firestore order record without altering active/expired membership pass
  */
 export async function markOrderFailedInFirestore(
   orderId: string,
@@ -790,10 +726,11 @@ export async function markOrderFailedInFirestore(
   try {
     const payload: Record<string, unknown> = {
       status: 'failed',
+      failureReason: reason ? reason.slice(0, 240) : 'Payment cancelled or did not complete',
       updatedAt: serverTimestamp(),
     };
     if (paymentId) {
-      payload.razorpayPaymentId = paymentId;
+      payload.paymentId = paymentId;
     }
     await updateDoc(doc(db, 'membershipOrders', orderId), payload);
   } catch (err) {
@@ -830,8 +767,14 @@ export async function fetchOrderStatusFromServer(orderId: string): Promise<Membe
       paymentMethod: (data.paymentMethod as CheckoutPaymentMethod) || 'front_desk',
       autoPayConsent: Boolean(data.autoPayConsent),
       status: (data.status as MembershipOrder['status']) || 'pending_verification',
-      razorpayOrderId: data.razorpayOrderId ? String(data.razorpayOrderId) : undefined,
-      razorpayPaymentId: data.razorpayPaymentId ? String(data.razorpayPaymentId) : undefined,
+      paymentId: data.paymentId ? String(data.paymentId) : undefined,
+      transactionRef: data.transactionRef ? String(data.transactionRef) : undefined,
+      upiId: data.upiId ? String(data.upiId) : undefined,
+      beneficiaryName: data.beneficiaryName ? String(data.beneficiaryName) : undefined,
+      upiSubmittedAtIso: data.upiSubmittedAtIso ? String(data.upiSubmittedAtIso) : undefined,
+      referenceNumber: data.referenceNumber ? String(data.referenceNumber) : undefined,
+      receiptNumber: data.receiptNumber ? String(data.receiptNumber) : undefined,
+      notes: data.notes ? String(data.notes) : undefined,
       createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
     };
   } catch (error) {

@@ -85,7 +85,7 @@ interface StaffMembersSectionProps extends StaffPortalSharedProps {
     durationLabel: string;
     priceDisplay: string;
     amountInr: number;
-    paymentMethod: 'upi' | 'card_gateway' | 'front_desk';
+    paymentMethod: 'upi' | 'card' | 'front_desk';
     status: 'verified' | 'pending_verification';
     renewMembership?: boolean;
     startDateIso?: string;
@@ -173,7 +173,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
   const [addJoiningDate, setAddJoiningDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [addStatus, setAddStatus] = useState<'active' | 'pending_verification' | 'inactive'>('active');
   const [addCollectPayment, setAddCollectPayment] = useState(true);
-  const [addPaymentMethod, setAddPaymentMethod] = useState<'upi' | 'front_desk' | 'card_gateway'>('upi');
+  const [addPaymentMethod, setAddPaymentMethod] = useState<'upi' | 'front_desk' | 'card'>('upi');
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState('');
   const [convertingEnquiry, setConvertingEnquiry] = useState<EnquiryRecord | null>(null);
@@ -1287,7 +1287,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                         {[
                           { id: 'upi', label: 'UPI / QR' },
                           { id: 'front_desk', label: 'Cash Desk' },
-                          { id: 'card_gateway', label: 'POS Card' },
+                          { id: 'card', label: 'POS Card' },
                         ].map((pm) => (
                           <button
                             key={pm.id}

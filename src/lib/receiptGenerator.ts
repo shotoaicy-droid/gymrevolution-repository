@@ -67,7 +67,7 @@ export function generateMembershipReceiptHtml(
 
   const resolvedReceiptNo = escapeHtml(order.receiptNumber || receiptNumber);
   const badge = getReceiptBadgeStyle(order.status);
-  const refNo = escapeHtml(extra?.referenceNumber || order.referenceNumber || order.razorpayPaymentId || '');
+  const refNo = escapeHtml(extra?.referenceNumber || order.referenceNumber || order.transactionRef || order.paymentId || '');
   const recordedBy = escapeHtml(extra?.recordedByName || order.recordedByName || '');
   const refundAmt = Number(order.refundedAmountInr || 0);
   const methodLabel = escapeHtml((order.paymentMethod || 'upi').replace(/_/g, ' '));

@@ -38,6 +38,7 @@ import { StaffCrowdModule } from '../StaffCrowdModule';
 
 interface OwnerDashboardViewProps extends StaffPortalSharedProps {
   onOpenTeamSettingsTab?: () => void;
+  onOpenUpiSettings?: () => void;
 }
 
 type TimeFilter = 'today' | 'this_week' | 'this_month' | 'custom';
@@ -59,6 +60,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
   renewalFollowUps = [],
   managedPlans = [],
   onNavigateSection,
+  onOpenUpiSettings,
 }) => {
   // Permission Guard: Only authorized owners should access executive financial and business records
   if (staffRole !== 'owner') {
@@ -462,6 +464,16 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
             <MessageSquare className="h-3.5 w-3.5 text-[#EF3340]" />
             <span>View Enquiries ({enquiries.length})</span>
           </button>
+          {onOpenUpiSettings && (
+            <button
+              type="button"
+              onClick={onOpenUpiSettings}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#2C2C2C] bg-[#181818] hover:border-[#E11D2E] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white cursor-pointer"
+            >
+              <CreditCard className="h-3.5 w-3.5 text-[#10B981]" />
+              <span>UPI Settings</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -878,7 +890,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
 
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-white">Card Gateway / NetBanking</span>
+                  <span className="text-white">POS Card / Bank Transfer</span>
                   <span className="font-bold text-white">{formatInr(revenueByMethod.card)} ({revenueByMethod.cardPct}%)</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#202020] overflow-hidden">

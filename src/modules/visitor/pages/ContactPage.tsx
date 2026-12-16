@@ -14,7 +14,7 @@ type FormMode = 'inquiry' | 'trial';
 export const ContactPage: React.FC = () => {
   const { profile } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
-  const { effectivePlans } = useManagedMembershipPlans();
+  const { effectivePlans } = useManagedMembershipPlans({ onlyPublicVisible: true });
 
   const interestOptions = useMemo(() => {
     const planOptions = effectivePlans.map((p) => `${p.tierName} (${p.priceDisplay})`);
