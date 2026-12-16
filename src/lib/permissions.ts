@@ -42,11 +42,11 @@ export const DEFAULT_MANAGER_PERMISSIONS: StaffPermissionSet = {
   viewMembers: true,
   editMembers: true,
   viewAttendance: true,
-  manualAttendanceCorrection: true,
+  manualAttendanceCorrection: false,
   viewMemberships: true,
   manageMemberships: true,
   viewPayments: true,
-  verifyPayments: true,
+  verifyPayments: false,
   viewClasses: true,
   manageClasses: true,
   viewTrainers: true,
@@ -64,14 +64,14 @@ export const DEFAULT_MANAGER_PERMISSIONS: StaffPermissionSet = {
   viewStaffSalary: false,
   viewInventory: true,
   manageInventory: true,
-  manageSettings: true,
+  manageSettings: false,
   manageCrowdSettings: true,
 };
 
 export const RECEPTIONIST_PERMISSIONS: StaffPermissionSet = {
   viewDashboard: true,
   viewMembers: true,
-  editMembers: false,
+  editMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
   viewMemberships: true,
@@ -93,7 +93,7 @@ export const RECEPTIONIST_PERMISSIONS: StaffPermissionSet = {
   viewStaff: false,
   manageStaff: false,
   viewStaffSalary: false,
-  viewInventory: true,
+  viewInventory: false,
   manageInventory: false,
   manageSettings: false,
   manageCrowdSettings: false,
@@ -103,7 +103,7 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: false,
-  viewAttendance: true,
+  viewAttendance: false,
   manualAttendanceCorrection: false,
   viewMemberships: false,
   manageMemberships: false,
@@ -113,8 +113,8 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   manageClasses: false,
   viewTrainers: true,
   manageTrainers: false,
-  viewGymContent: true,
-  manageGymContent: true,
+  viewGymContent: false,
+  manageGymContent: false,
   viewEnquiries: false,
   manageEnquiries: false,
   viewCommunication: true,
@@ -124,7 +124,7 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   viewStaff: false,
   manageStaff: false,
   viewStaffSalary: false,
-  viewInventory: true,
+  viewInventory: false,
   manageInventory: false,
   manageSettings: false,
   manageCrowdSettings: false,
@@ -264,7 +264,7 @@ export function canAccessStaffSection(
     case 'members':
       return perms.viewMembers;
     case 'verification':
-      return perms.viewMembers || perms.verifyPayments;
+      return perms.editMembers || perms.verifyPayments || perms.manageMemberships;
     case 'attendance':
       return perms.viewAttendance;
     case 'memberships':
@@ -275,8 +275,6 @@ export function canAccessStaffSection(
       return perms.viewClasses;
     case 'trainers':
       return perms.viewTrainers;
-    case 'content':
-      return perms.viewGymContent;
     case 'enquiries':
       return perms.viewEnquiries;
     case 'communication':
@@ -302,6 +300,226 @@ export function getStaffRoleLabel(staffRole: StaffPortalRole): string {
       return 'Receptionist';
     case 'trainer':
       return 'Trainer';
+  }
+}
+
+export interface ConsolidatedStaffNavConfig {
+  id: StaffPortalSection;
+  label: string;
+  shortTitle: string;
+  route: string;
+}
+
+export interface ConsolidatedSectionResolution {
+  section: StaffPortalSection;
+  membersSubTab?: 'directory' | 'plans' | 'verification';
+  attendanceSubTab?: 'checkin' | 'classes';
+  paymentsSubTab?: 'ledger' | 'expenses';
+  trainersSubTab?: 'workouts' | 'exercises';
+  staffSubTab?: 'team' | 'coaches' | 'reports' | 'communication' | 'settings';
+  settingsSubTab?: 'reports' | 'plans' | 'communication' | 'club';
+}
+
+export function getConsolidatedStaffNav(
+  staffRole: StaffPortalRole,
+  perms: StaffPermissionSet,
+  hasAssignedClasses = false
+): ConsolidatedStaffNavConfig[] {
+  if (staffRole === 'receptionist') {
+    const items: ConsolidatedStaffNavConfig[] = [
+      { id: 'dashboard', label: 'Front Desk', shortTitle: 'Front Desk Operations', route: '/staff' },
+    ];
+    if (perms.viewMembers || perms.viewMemberships) {
+      items.push({ id: 'members', label: 'Members', shortTitle: 'Members, Plans & Claims', route: '/staff/members' });
+    }
+    if (perms.viewEnquiries) {
+      items.push({ id: 'enquiries', label: 'Enquiries & Trials', shortTitle: 'Enquiries & Trials', route: '/staff/enquiries' });
+    }
+    if (perms.viewAttendance || perms.viewClasses) {
+      items.push({ id: 'attendance', label: 'Attendance & QR', shortTitle: 'Attendance, QR & Classes', route: '/staff/attendance' });
+    }
+    if (perms.viewPayments) {
+      items.push({ id: 'payments', label: 'Payments & Receipts', shortTitle: 'Payments & Receipts', route: '/staff/payments' });
+    }
+    return items;
+  }
+
+  if (staffRole === 'trainer') {
+    const items: ConsolidatedStaffNavConfig[] = [
+      { id: 'dashboard', label: 'Coach Home', shortTitle: 'Coach Home', route: '/staff' },
+    ];
+    if (perms.viewMembers) {
+      items.push({ id: 'members', label: 'My Clients', shortTitle: 'My Assigned Clients', route: '/staff/members' });
+    }
+    if (perms.viewTrainers) {
+      items.push({ id: 'trainers', label: 'Workouts & Exercises', shortTitle: 'Workouts & Exercise Studio', route: '/staff/trainers' });
+    }
+    if (hasAssignedClasses && perms.viewClasses) {
+      items.push({ id: 'classes', label: 'My Classes', shortTitle: 'My Assigned Classes', route: '/staff/classes' });
+    }
+    return items;
+  }
+
+  if (staffRole === 'manager') {
+    const items: ConsolidatedStaffNavConfig[] = [
+      { id: 'dashboard', label: 'Dashboard', shortTitle: 'Operations Overview', route: '/staff' },
+    ];
+    if (perms.viewMembers || perms.viewMemberships) {
+      items.push({ id: 'members', label: 'Members & Plans', shortTitle: 'Members, Plans & Claims', route: '/staff/members' });
+    }
+    if (perms.viewEnquiries) {
+      items.push({ id: 'enquiries', label: 'Enquiries', shortTitle: 'Enquiries & Trials', route: '/staff/enquiries' });
+    }
+    if (perms.viewAttendance || perms.viewClasses) {
+      items.push({ id: 'attendance', label: 'Attendance & Classes', shortTitle: 'Attendance & Group Classes', route: '/staff/attendance' });
+    }
+    if (perms.viewPayments) {
+      items.push({ id: 'payments', label: 'Payments & Dues', shortTitle: 'Payments & Dues', route: '/staff/payments' });
+    }
+    if (perms.viewInventory) {
+      items.push({ id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory' });
+    }
+    if (
+      perms.viewStaff ||
+      perms.manageStaff ||
+      perms.viewReports ||
+      perms.viewCommunication ||
+      perms.manageCrowdSettings ||
+      perms.manageSettings
+    ) {
+      items.push({ id: 'staff', label: 'Team & Reports', shortTitle: 'Team, Reports & Operations', route: '/staff/staff' });
+    }
+    return items;
+  }
+
+  // Owner (8 items)
+  return [
+    { id: 'dashboard', label: 'Business Overview', shortTitle: 'Business Overview', route: '/staff' },
+    { id: 'members', label: 'Members & Renewals', shortTitle: 'Members, Renewals & Claims', route: '/staff/members' },
+    { id: 'enquiries', label: 'Enquiries', shortTitle: 'Enquiries & Leads', route: '/staff/enquiries' },
+    { id: 'attendance', label: 'Attendance & Classes', shortTitle: 'Attendance & Group Classes', route: '/staff/attendance' },
+    { id: 'payments', label: 'Payments, Dues & Expenses', shortTitle: 'Payments, Dues & Expenses', route: '/staff/payments' },
+    { id: 'inventory', label: 'Inventory & Equipment', shortTitle: 'Inventory & Equipment', route: '/staff/inventory' },
+    { id: 'staff', label: 'Team, Coaches & Payroll', shortTitle: 'Team, Coaches & Payroll', route: '/staff/staff' },
+    { id: 'settings', label: 'Reports & Settings', shortTitle: 'Reports, Plans & Club Settings', route: '/staff/settings' },
+  ];
+}
+
+export function resolveConsolidatedStaffSection(
+  rawSection: StaffPortalSection,
+  staffRole: StaffPortalRole,
+  perms: StaffPermissionSet,
+  hasAssignedClasses = false
+): ConsolidatedSectionResolution {
+  const navIds = new Set(getConsolidatedStaffNav(staffRole, perms, hasAssignedClasses).map((n) => n.id));
+
+  if (staffRole === 'trainer') {
+    switch (rawSection) {
+      case 'members':
+        return { section: 'members', membersSubTab: 'directory' };
+      case 'trainers':
+        return { section: 'trainers', trainersSubTab: 'workouts' };
+      case 'classes':
+        return hasAssignedClasses && perms.viewClasses
+          ? { section: 'classes' }
+          : { section: 'dashboard' };
+      default:
+        return { section: 'dashboard' };
+    }
+  }
+
+  if (staffRole === 'receptionist') {
+    switch (rawSection) {
+      case 'members':
+        return navIds.has('members') ? { section: 'members', membersSubTab: 'directory' } : { section: 'dashboard' };
+      case 'memberships':
+        return navIds.has('members') ? { section: 'members', membersSubTab: 'plans' } : { section: 'dashboard' };
+      case 'verification':
+        return navIds.has('members') ? { section: 'members', membersSubTab: 'verification' } : { section: 'dashboard' };
+      case 'enquiries':
+        return navIds.has('enquiries') ? { section: 'enquiries' } : { section: 'dashboard' };
+      case 'attendance':
+        return navIds.has('attendance') ? { section: 'attendance', attendanceSubTab: 'checkin' } : { section: 'dashboard' };
+      case 'classes':
+        return navIds.has('attendance') ? { section: 'attendance', attendanceSubTab: 'classes' } : { section: 'dashboard' };
+      case 'payments':
+        return navIds.has('payments') ? { section: 'payments', paymentsSubTab: 'ledger' } : { section: 'dashboard' };
+      default:
+        return { section: 'dashboard' };
+    }
+  }
+
+  if (staffRole === 'manager') {
+    switch (rawSection) {
+      case 'members':
+        return navIds.has('members') ? { section: 'members', membersSubTab: 'directory' } : { section: 'dashboard' };
+      case 'memberships':
+        return navIds.has('members') ? { section: 'members', membersSubTab: 'plans' } : { section: 'dashboard' };
+      case 'verification':
+        return navIds.has('members') ? { section: 'members', membersSubTab: 'verification' } : { section: 'dashboard' };
+      case 'enquiries':
+        return navIds.has('enquiries') ? { section: 'enquiries' } : { section: 'dashboard' };
+      case 'attendance':
+        return navIds.has('attendance') ? { section: 'attendance', attendanceSubTab: 'checkin' } : { section: 'dashboard' };
+      case 'classes':
+        return navIds.has('attendance') ? { section: 'attendance', attendanceSubTab: 'classes' } : { section: 'dashboard' };
+      case 'payments':
+        return navIds.has('payments') ? { section: 'payments', paymentsSubTab: 'ledger' } : { section: 'dashboard' };
+      case 'inventory':
+        return navIds.has('inventory') ? { section: 'inventory' } : { section: 'dashboard' };
+      case 'staff':
+        return navIds.has('staff') ? { section: 'staff', staffSubTab: 'team' } : { section: 'dashboard' };
+      case 'trainers':
+        return navIds.has('staff') && perms.viewTrainers
+          ? { section: 'staff', staffSubTab: 'coaches' }
+          : { section: 'dashboard' };
+      case 'reports':
+        return navIds.has('staff') && perms.viewReports
+          ? { section: 'staff', staffSubTab: 'reports' }
+          : { section: 'dashboard' };
+      case 'communication':
+        return navIds.has('staff') && perms.viewCommunication
+          ? { section: 'staff', staffSubTab: 'communication' }
+          : { section: 'dashboard' };
+      case 'settings':
+        return navIds.has('staff') && (perms.manageSettings || perms.manageCrowdSettings || perms.manageStaff)
+          ? { section: 'staff', staffSubTab: 'settings' }
+          : { section: 'dashboard' };
+      default:
+        return { section: 'dashboard' };
+    }
+  }
+
+  // Owner
+  switch (rawSection) {
+    case 'members':
+      return { section: 'members', membersSubTab: 'directory' };
+    case 'memberships':
+      return { section: 'members', membersSubTab: 'plans' };
+    case 'verification':
+      return { section: 'members', membersSubTab: 'verification' };
+    case 'enquiries':
+      return { section: 'enquiries' };
+    case 'attendance':
+      return { section: 'attendance', attendanceSubTab: 'checkin' };
+    case 'classes':
+      return { section: 'attendance', attendanceSubTab: 'classes' };
+    case 'payments':
+      return { section: 'payments', paymentsSubTab: 'ledger' };
+    case 'inventory':
+      return { section: 'inventory' };
+    case 'staff':
+      return { section: 'staff', staffSubTab: 'team' };
+    case 'trainers':
+      return { section: 'staff', staffSubTab: 'coaches' };
+    case 'reports':
+      return { section: 'settings', settingsSubTab: 'reports' };
+    case 'communication':
+      return { section: 'settings', settingsSubTab: 'communication' };
+    case 'settings':
+      return { section: 'settings', settingsSubTab: 'club' };
+    default:
+      return { section: 'dashboard' };
   }
 }
 
@@ -394,12 +612,6 @@ export const PERMISSION_TOGGLE_DEFINITIONS: {
     label: 'View Revenue & Financial Reports',
     description: 'View monthly revenue totals and financial breakdowns.',
     category: 'Financials',
-  },
-  {
-    key: 'manageGymContent',
-    label: 'Publish & Edit Gym Content',
-    description: 'Create, edit, publish, and delete Gym library assets.',
-    category: 'Content & Leads',
   },
   {
     key: 'viewEnquiries',

@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import React, { useState } from 'react';
 import {
   ArrowDown,
   CheckCircle2,
@@ -21,33 +20,15 @@ import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
-import { db } from '../../../lib/firebase';
 import {
   ExtendedMembershipPlan,
   MEMBERSHIP_BENEFITS,
   MEMBERSHIP_FAQS,
-  MEMBERSHIP_PLANS,
   MEMBERSHIP_PROMOTIONS,
 } from '../../../data/membershipData';
-import { ManagedMembershipPlan } from '../../../types/platform';
+import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
 
 type TierFilter = 'all' | 'individual' | 'group';
-
-const PLANS_STORAGE_KEY = 'gymrev_membership_plans';
-const PLANS_CHANGE_EVENT = 'gymrev_membership_plans_changed';
-
-function readStoredManagedPlans(): ManagedMembershipPlan[] {
-  try {
-    const raw = window.localStorage.getItem(PLANS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as ManagedMembershipPlan[];
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return [];
-}
 
 const HERO_PERKS = [
   '100% ON-SITE ACCESS',
@@ -67,95 +48,11 @@ const BENEFIT_ICONS: Record<string, React.ReactNode> = {
 export const MembershipPage: React.FC = () => {
   const { openInquiryModal, setSelectedPlan, navigate } = useRouter();
   const { user, profile, waiverAgreement } = useAuth();
-  const { policies } = useGymPolicies();
+  const { policies, businessProfile } = useGymPolicies();
+  const { effectivePlans } = useManagedMembershipPlans();
 
   const [filter, setFilter] = useState<TierFilter>('all');
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
-  const [managedOverrides, setManagedOverrides] = useState<ManagedMembershipPlan[]>(readStoredManagedPlans);
-
-  useEffect(() => {
-    const handlePlansChange = (e: Event) => {
-      const custom = e as CustomEvent<ManagedMembershipPlan[]>;
-      if (Array.isArray(custom.detail)) {
-        setManagedOverrides(custom.detail);
-      }
-    };
-    window.addEventListener(PLANS_CHANGE_EVENT, handlePlansChange);
-
-    const unsub = onSnapshot(
-      collection(db, 'membershipPlans'),
-      (snap) => {
-        if (snap.empty) return;
-        const rows = snap.docs.map((d) => d.data() as ManagedMembershipPlan);
-        setManagedOverrides(rows);
-        try {
-          window.localStorage.setItem(PLANS_STORAGE_KEY, JSON.stringify(rows));
-        } catch {
-          // Ignore storage write errors
-        }
-      },
-      () => {
-        // Fall back to default + local stored plans
-      }
-    );
-
-    return () => {
-      window.removeEventListener(PLANS_CHANGE_EVENT, handlePlansChange);
-      unsub();
-    };
-  }, []);
-
-  const effectivePlans = useMemo<ExtendedMembershipPlan[]>(() => {
-    const mergedDefaults = MEMBERSHIP_PLANS.flatMap((base) => {
-      const override = managedOverrides.find((m) => m.planId === base.id);
-      if (!override) return [base];
-      if (override.active === false) return [];
-      return [
-        {
-          ...base,
-          tierName: override.tierName || base.tierName,
-          durationLabel: override.durationLabel || base.durationLabel,
-          priceDisplay: override.priceDisplay || base.priceDisplay,
-          amountInr: typeof override.amountInr === 'number' ? override.amountInr : base.amountInr,
-          category: override.category || base.category,
-          description: override.description || base.description,
-          features:
-            Array.isArray(override.features) && override.features.length > 0
-              ? override.features
-              : base.features,
-          availabilityNote: override.ladiesRestrictedTiming
-            ? override.restrictedWindowLabel || override.applicableConditions || base.availabilityNote
-            : override.applicableConditions || base.availabilityNote,
-        },
-      ];
-    });
-
-    const customPlans: ExtendedMembershipPlan[] = managedOverrides
-      .filter((m) => m.active !== false && !MEMBERSHIP_PLANS.some((b) => b.id === m.planId))
-      .map((m) => ({
-        id: m.planId,
-        tierName: m.tierName,
-        durationLabel: m.durationLabel,
-        priceDisplay: m.priceDisplay,
-        amountInr: m.amountInr,
-        peopleCovered: m.category === 'group' ? 2 : 1,
-        billingNote: `${m.durationLabel} club membership`,
-        category: m.category,
-        tierLabel: m.category === 'group' ? 'GROUP ACCESS' : 'INDIVIDUAL TIER',
-        termBadge: m.durationLabel.toUpperCase(),
-        priceSubLabel: 'OFFICIAL CLUB RATE',
-        priceSuffix: `/ ${m.durationLabel.toLowerCase()}`,
-        description: m.description || 'Active gym membership tier.',
-        features: m.features && m.features.length > 0 ? m.features : ['Full gym floor access'],
-        ctaLabel: `Choose ${m.tierName}`,
-        availabilityNote: m.ladiesRestrictedTiming
-          ? m.restrictedWindowLabel || m.applicableConditions
-          : m.applicableConditions || undefined,
-        isSample: false,
-      }));
-
-    return [...mergedDefaults, ...customPlans];
-  }, [managedOverrides]);
 
   const filteredPlans = effectivePlans.filter((plan) => {
     if (filter === 'all') return true;
@@ -267,9 +164,9 @@ export const MembershipPage: React.FC = () => {
               <span className="font-bold uppercase tracking-wider text-[#FFFFFF]">
                 FACILITY TRANSPARENCY NOTICE:
               </span>{' '}
-              Rates displayed are researched benchmark standards. Final rates, seasonal discounts,
-              and promotional offers are subject to gym confirmation and active training slot
-              availability at our SP Ring Road facility.
+              Rates displayed reflect active {businessProfile.gymName} packages. Final seasonal
+              discounts and promotional offers are subject to gym confirmation and active training
+              slot availability at {businessProfile.address}.
             </p>
           </div>
         </div>

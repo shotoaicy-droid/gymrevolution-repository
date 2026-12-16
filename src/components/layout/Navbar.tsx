@@ -296,20 +296,6 @@ export const Navbar: React.FC = () => {
                     </a>
                   );
                 })}
-            <a
-              href="/gym"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/gym');
-              }}
-              className={`font-label-md text-label-md uppercase transition-colors py-1 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626] ${
-                currentPath === '/gym'
-                  ? 'text-on-surface font-semibold border-b border-[#DC2626] text-[#DC2626]'
-                  : 'text-[#DC2626] hover:text-white font-bold'
-              }`}
-            >
-              ⚡ Gym Hub
-            </a>
           </nav>
 
           {/* Right Zone: Join Now CTA + Profile Dropdown Menu */}
@@ -727,20 +713,6 @@ export const Navbar: React.FC = () => {
                           </a>
                         );
                       })}
-                  <a
-                    href="/gym"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigateDashboard('/gym');
-                    }}
-                    className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
-                      currentPath === '/gym'
-                        ? 'bg-[#090909] text-[#DC2626] border border-[#DC2626]'
-                        : 'text-[#DC2626] hover:bg-[#090909] hover:text-[#FFFFFF]'
-                    }`}
-                  >
-                    <span>⚡ Gym Hub</span>
-                  </a>
                 </nav>
               </div>
 

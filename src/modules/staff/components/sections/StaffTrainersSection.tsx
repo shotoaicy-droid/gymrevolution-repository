@@ -42,6 +42,7 @@ interface StaffTrainersSectionProps extends StaffPortalSharedProps {
   onDeleteWorkoutPlan?: (planId: string) => Promise<void>;
   onSaveGymContent?: (item: GymContentRecord, isNew: boolean) => Promise<void>;
   onDeleteGymContent?: (contentId: string) => Promise<void>;
+  initialSubTab?: 'directory' | 'workouts' | 'exercises';
 }
 
 export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
@@ -62,10 +63,16 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
   onDeleteWorkoutPlan,
   onSaveGymContent,
   onDeleteGymContent,
+  initialSubTab,
 }) => {
+  const canViewTrainerDirectory = staffRole !== 'trainer';
   const [subTab, setSubTab] = useState<'directory' | 'workouts' | 'exercises'>(
-    staffRole === 'trainer' ? 'exercises' : 'directory'
+    initialSubTab || (staffRole === 'trainer' ? 'workouts' : 'directory')
   );
+
+  React.useEffect(() => {
+    if (initialSubTab) setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
@@ -93,11 +100,17 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
   // Quick member assign dropdown state in profile modal
   const [selectedMemberToAssign, setSelectedMemberToAssign] = useState('');
 
+  const scopedMembersForCoaching = useMemo(() => {
+    if (staffRole !== 'trainer') return members;
+    return members.filter((m) => m.assignedTrainerId === currentStaffUid);
+  }, [members, staffRole, currentStaffUid]);
+
   const coachingStaff = useMemo(() => {
+    if (!canViewTrainerDirectory) return [];
     return staffRoles.filter(
       (s) => s.role === 'trainer' || s.role === 'staff' || s.role === 'manager' || s.role === 'owner'
     );
-  }, [staffRoles]);
+  }, [staffRoles, canViewTrainerDirectory]);
 
   const filteredCoachingStaff = useMemo(() => {
     return coachingStaff.filter((staff) => {
@@ -116,7 +129,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
 
   const activeTrainersCount = coachingStaff.filter((s) => s.active).length;
   const inactiveTrainersCount = coachingStaff.filter((s) => !s.active).length;
-  const totalAssignedMembersCount = members.filter((m) => m.assignedTrainerId).length;
+  const totalAssignedMembersCount = scopedMembersForCoaching.filter((m) => m.assignedTrainerId).length;
 
   const openEdit = (row: StaffRoleRecord) => {
     setEditingStaff(row);
@@ -179,6 +192,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
   };
 
   const exerciseCount = gymContent.filter((c) => c.type === 'exercise').length;
+  const effectiveSubTab = !canViewTrainerDirectory && subTab === 'directory' ? 'workouts' : subTab;
 
   return (
     <div className="space-y-6">
@@ -187,30 +201,34 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
         <div>
           <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
             <Dumbbell className="h-5 w-5 text-[#EF3340]" />
-            <span>Trainer Management &amp; Staff Operations</span>
+            <span>{canViewTrainerDirectory ? 'Trainer Management & Staff Operations' : 'Workouts & Exercise Studio'}</span>
           </h2>
           <p className="text-xs text-[#8E8E8E] mt-0.5">
-            Manage coaching staff, member allocations, specializations, and class responsibilities.
+            {canViewTrainerDirectory
+              ? 'Manage coaching staff, member allocations, specializations, and class responsibilities.'
+              : 'Build workout plans for assigned athletes, submit session coaching feedback, and manage exercise demonstrations.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab('directory')}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
-              subTab === 'directory'
-                ? 'bg-[#E11D2E] text-white'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
-            }`}
-          >
-            Trainer Directory ({coachingStaff.length})
-          </button>
+          {canViewTrainerDirectory && (
+            <button
+              type="button"
+              onClick={() => setSubTab('directory')}
+              className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
+                effectiveSubTab === 'directory'
+                  ? 'bg-[#E11D2E] text-white'
+                  : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              Trainer Directory ({coachingStaff.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setSubTab('workouts')}
             className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
-              subTab === 'workouts'
+              effectiveSubTab === 'workouts'
                 ? 'bg-[#E11D2E] text-white'
                 : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
             }`}
@@ -221,7 +239,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
             type="button"
             onClick={() => setSubTab('exercises')}
             className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
-              subTab === 'exercises'
+              effectiveSubTab === 'exercises'
                 ? 'bg-[#E11D2E] text-white'
                 : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
             }`}
@@ -231,7 +249,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
         </div>
       </div>
 
-      {subTab === 'exercises' ? (
+      {effectiveSubTab === 'exercises' ? (
         <TrainerExerciseStudioHub
           gymContent={gymContent}
           canManage={
@@ -242,14 +260,15 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
           onSaveGymContent={onSaveGymContent}
           onDeleteGymContent={onDeleteGymContent}
         />
-      ) : subTab === 'workouts' ? (
+      ) : effectiveSubTab === 'workouts' ? (
         <TrainerWorkoutManagerHub
           plans={workoutPlans}
-          members={members}
+          members={scopedMembersForCoaching}
           gymContent={gymContent}
           canManage={
             staffRole === 'owner' || staffRole === 'trainer' || staffPermissions.manageTrainers
           }
+          staffRole={staffRole}
           currentStaffUid={currentStaffUid}
           currentStaffName={currentStaffName}
           onSavePlan={onSaveWorkoutPlan}

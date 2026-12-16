@@ -23,11 +23,14 @@ import {
 import { ImageSourceInput } from '../../../../components/ui/VideoSourceInput';
 import { SmartMediaImage } from '../../../../components/ui/SmartVideoPlayer';
 import {
+  ExpenseCategory,
+  ExpenseRecord,
   InventoryCategory,
   InventoryItemRecord,
   InventoryMovementRecord,
   InventoryMovementType,
   ItemCondition,
+  PaymentMethodType,
 } from '../../../../types/platform';
 import { formatInr, StaffPortalSharedProps } from '../../types/staffPortal';
 
@@ -42,7 +45,8 @@ interface StaffInventorySectionProps extends StaffPortalSharedProps {
   onDeleteInventoryItem: (itemId: string) => Promise<void>;
   onRecordStockMovement: (
     movement: InventoryMovementRecord,
-    updatedItem: InventoryItemRecord
+    updatedItem: InventoryItemRecord,
+    optionalExpense?: ExpenseRecord
   ) => Promise<void>;
 }
 
@@ -89,6 +93,32 @@ function formatDateOnly(iso?: string): string {
   });
 }
 
+const RESTOCK_EXPENSE_CATEGORIES: ExpenseCategory[] = [
+  'Equipment',
+  'Maintenance',
+  'Cleaning',
+  'Other',
+];
+
+function suggestExpenseCategory(invCategory: InventoryCategory): ExpenseCategory {
+  if (invCategory === 'Gym equipment' || invCategory === 'Accessories') return 'Equipment';
+  if (invCategory === 'Maintenance supplies') return 'Maintenance';
+  if (invCategory === 'Cleaning supplies') return 'Cleaning';
+  return 'Other';
+}
+
+function isSafeAttachmentUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
   staffPermissions,
   currentStaffUid,
@@ -101,6 +131,8 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
   onRecordStockMovement,
 }) => {
   const canManageInventory = staffPermissions.manageInventory || staffRole === 'owner';
+  const canViewInventoryPricing =
+    staffRole === 'owner' || staffPermissions.viewFinancialReports;
 
   const [subTab, setSubTab] = useState<'inventory' | 'alerts' | 'movements'>('inventory');
   const [search, setSearch] = useState('');
@@ -136,13 +168,24 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Stock movement form state
+  // Stock movement & optional restock-expense form state
   const [movementType, setMovementType] = useState<InventoryMovementType>('stock_added');
   const [movementQty, setMovementQty] = useState('1');
   const [adjustedTargetQty, setAdjustedTargetQty] = useState('0');
   const [movementReason, setMovementReason] = useState('');
   const [movementError, setMovementError] = useState('');
   const [movementBusy, setMovementBusy] = useState(false);
+  const [pendingMovementId, setPendingMovementId] = useState('');
+  const [logAsExpense, setLogAsExpense] = useState(false);
+  const [restockUnitCost, setRestockUnitCost] = useState('');
+  const [restockTotalCost, setRestockTotalCost] = useState('');
+  const [restockTotalManual, setRestockTotalManual] = useState(false);
+  const [restockDate, setRestockDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [restockSupplier, setRestockSupplier] = useState('');
+  const [restockPaymentMethod, setRestockPaymentMethod] = useState<PaymentMethodType>('cash');
+  const [restockExpenseCategory, setRestockExpenseCategory] = useState<ExpenseCategory>('Equipment');
+  const [restockExpenseNote, setRestockExpenseNote] = useState('');
+  const [restockReceiptUrl, setRestockReceiptUrl] = useState('');
 
   // Condition quick-update modal state
   const [quickCondition, setQuickCondition] = useState<ItemCondition>('Good');
@@ -181,7 +224,9 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
         item.name.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         (item.description && item.description.toLowerCase().includes(q)) ||
-        (item.supplierInfo && item.supplierInfo.toLowerCase().includes(q)) ||
+        (canViewInventoryPricing &&
+          item.supplierInfo &&
+          item.supplierInfo.toLowerCase().includes(q)) ||
         (item.maintenanceNotes && item.maintenanceNotes.toLowerCase().includes(q));
       const matchesCat = categoryFilter === 'all' || item.category === categoryFilter;
       const isLow = item.quantity <= item.minStockLevel && item.quantity > 0;
@@ -246,8 +291,12 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
     setQuantityChangeReason('');
     setUnit(item.unit || 'pcs');
     setMinStockLevel(String(item.minStockLevel));
-    setPurchasePrice(item.purchasePriceInr !== undefined ? String(item.purchasePriceInr) : '');
-    setSupplierInfo(item.supplierInfo || '');
+    setPurchasePrice(
+      canViewInventoryPricing && item.purchasePriceInr !== undefined
+        ? String(item.purchasePriceInr)
+        : ''
+    );
+    setSupplierInfo(canViewInventoryPricing ? item.supplierInfo || '' : '');
     setPurchaseDate(item.purchaseDateIso || '');
     setCondition(item.condition);
     setMaintenanceNotes(item.maintenanceNotes || '');
@@ -261,14 +310,36 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
     presetType: InventoryMovementType = 'stock_added'
   ) => {
     if (!canManageInventory) return;
+    const defaultRestockQty =
+      presetType === 'stock_added' && item.quantity <= item.minStockLevel
+        ? Math.max(1, item.minStockLevel * 2 - item.quantity)
+        : 1;
+    const defaultUnitCost =
+      canViewInventoryPricing && typeof item.purchasePriceInr === 'number'
+        ? item.purchasePriceInr
+        : 0;
+
     setMovementModalItem(item);
     setMovementType(presetType);
-    setMovementQty(presetType === 'stock_added' && item.quantity <= item.minStockLevel
-      ? String(Math.max(1, item.minStockLevel * 2 - item.quantity))
-      : '1');
+    setMovementQty(String(defaultRestockQty));
     setAdjustedTargetQty(String(item.quantity));
     setMovementReason('');
     setMovementError('');
+    setPendingMovementId(
+      `mov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+    );
+    setLogAsExpense(false);
+    setRestockUnitCost(defaultUnitCost > 0 ? String(defaultUnitCost) : '');
+    setRestockTotalCost(
+      defaultUnitCost > 0 ? String(Math.round(defaultUnitCost * defaultRestockQty * 100) / 100) : ''
+    );
+    setRestockTotalManual(false);
+    setRestockDate(new Date().toISOString().slice(0, 10));
+    setRestockSupplier(canViewInventoryPricing ? item.supplierInfo || '' : '');
+    setRestockPaymentMethod('cash');
+    setRestockExpenseCategory(suggestExpenseCategory(item.category));
+    setRestockExpenseNote('');
+    setRestockReceiptUrl('');
   };
 
   const openConditionModal = (item: InventoryItemRecord) => {
@@ -308,11 +379,14 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
         quantity: parsedFormQty,
         unit: unit.trim().slice(0, 20) || 'pcs',
         minStockLevel: parsedMin,
-        purchasePriceInr:
-          parsedPrice !== undefined && !Number.isNaN(parsedPrice) && parsedPrice >= 0
+        purchasePriceInr: canViewInventoryPricing
+          ? parsedPrice !== undefined && !Number.isNaN(parsedPrice) && parsedPrice >= 0
             ? parsedPrice
-            : undefined,
-        supplierInfo: supplierInfo.trim().slice(0, 120) || undefined,
+            : undefined
+          : existingItem?.purchasePriceInr,
+        supplierInfo: canViewInventoryPricing
+          ? supplierInfo.trim().slice(0, 120) || undefined
+          : existingItem?.supplierInfo,
         purchaseDateIso: purchaseDate || undefined,
         condition,
         maintenanceNotes: maintenanceNotes.trim().slice(0, 500) || undefined,
@@ -384,6 +458,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
 
   const handleExecuteMovement = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (movementBusy) return;
     setMovementError('');
     if (!movementModalItem) return;
 
@@ -417,18 +492,71 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
       return;
     }
 
+    const shouldCreateExpense =
+      movementType === 'stock_added' && logAsExpense && canViewInventoryPricing;
+
+    let optionalExpense: ExpenseRecord | undefined;
+    const stableMovementId =
+      pendingMovementId ||
+      `mov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    if (!pendingMovementId) setPendingMovementId(stableMovementId);
+
+    const parsedUnitCost = restockUnitCost.trim() ? Number.parseFloat(restockUnitCost) : undefined;
+    const parsedTotalCost = restockTotalCost.trim()
+      ? Number.parseFloat(restockTotalCost)
+      : undefined;
+
+    if (shouldCreateExpense) {
+      if (parsedUnitCost !== undefined && (Number.isNaN(parsedUnitCost) || parsedUnitCost < 0)) {
+        setMovementError('Unit cost must be 0 or greater.');
+        return;
+      }
+      if (
+        parsedTotalCost === undefined ||
+        Number.isNaN(parsedTotalCost) ||
+        parsedTotalCost <= 0
+      ) {
+        setMovementError('Total purchase cost must be greater than ₹0 when logging as an expense.');
+        return;
+      }
+      if (!restockDate) {
+        setMovementError('Purchase date is required when logging as an expense.');
+        return;
+      }
+      if (!isSafeAttachmentUrl(restockReceiptUrl)) {
+        setMovementError('Receipt / attachment URL must start with https:// or http://.');
+        return;
+      }
+    }
+
     setMovementBusy(true);
     try {
       const nowIso = new Date().toISOString();
+      const qtyPurchased = movementPreview.delta;
+      const expenseId = shouldCreateExpense ? `exp_${stableMovementId}` : undefined;
+      const cleanSupplier =
+        canViewInventoryPricing && restockSupplier.trim()
+          ? restockSupplier.trim().slice(0, 120)
+          : undefined;
+
       const updatedItem: InventoryItemRecord = {
         ...movementModalItem,
         quantity: movementPreview.nextQty,
+        ...(movementType === 'stock_added'
+          ? {
+              purchaseDateIso: restockDate || movementModalItem.purchaseDateIso,
+              ...(canViewInventoryPricing && parsedUnitCost !== undefined && !Number.isNaN(parsedUnitCost) && parsedUnitCost >= 0
+                ? { purchasePriceInr: parsedUnitCost }
+                : {}),
+              ...(canViewInventoryPricing && cleanSupplier ? { supplierInfo: cleanSupplier } : {}),
+            }
+          : {}),
         lastUpdatedByName: currentStaffName || 'Staff Member',
         lastUpdatedIso: nowIso,
       };
 
       const movementRecord: InventoryMovementRecord = {
-        movementId: `mov_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        movementId: stableMovementId,
         itemId: movementModalItem.itemId,
         itemName: movementModalItem.name,
         delta: movementPreview.delta,
@@ -436,16 +564,71 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
         newQuantity: movementPreview.nextQty,
         movementType,
         reason: movementReason.trim().slice(0, 240),
+        linkedExpenseId: expenseId,
+        ...(movementType === 'stock_added' && canViewInventoryPricing
+          ? {
+              supplierName: cleanSupplier,
+              unitCostInr:
+                parsedUnitCost !== undefined && !Number.isNaN(parsedUnitCost)
+                  ? parsedUnitCost
+                  : undefined,
+              purchaseDateIso: restockDate || undefined,
+            }
+          : {}),
         recordedByUid: currentStaffUid || 'staff_admin',
         recordedByName: currentStaffName || 'Staff Member',
         recordedByRole: staffRole,
         timestampIso: nowIso,
       };
 
-      await onRecordStockMovement(movementRecord, updatedItem);
+      if (shouldCreateExpense && expenseId && parsedTotalCost !== undefined) {
+        const noteParts = [
+          `Restocked ${qtyPurchased} ${movementModalItem.unit} of ${movementModalItem.name}`,
+          cleanSupplier ? `Supplier: ${cleanSupplier}` : '',
+          parsedUnitCost !== undefined && !Number.isNaN(parsedUnitCost)
+            ? `Unit cost: ₹${parsedUnitCost.toLocaleString('en-IN')}`
+            : '',
+          restockExpenseNote.trim() || movementReason.trim(),
+        ].filter(Boolean);
+
+        optionalExpense = {
+          expenseId,
+          title: `Restock: ${movementModalItem.name} (+${qtyPurchased} ${movementModalItem.unit})`.slice(
+            0,
+            140
+          ),
+          category: restockExpenseCategory,
+          amountInr: Math.round(parsedTotalCost * 100) / 100,
+          dateIso: restockDate,
+          paymentMethod: restockPaymentMethod,
+          description: noteParts.join(' · ').slice(0, 600),
+          receiptUrl: restockReceiptUrl.trim().slice(0, 600) || undefined,
+          linkedMovementId: stableMovementId,
+          linkedInventoryItemId: movementModalItem.itemId,
+          supplierName: cleanSupplier,
+          unitCostInr:
+            parsedUnitCost !== undefined && !Number.isNaN(parsedUnitCost)
+              ? parsedUnitCost
+              : undefined,
+          quantityPurchased: qtyPurchased,
+          recordedByUid: currentStaffUid || 'staff_admin',
+          recordedByName: currentStaffName || 'Staff Member',
+          recordedByRole: staffRole,
+          createdAtIso: nowIso,
+        };
+      }
+
+      await onRecordStockMovement(movementRecord, updatedItem, optionalExpense);
       setMovementModalItem(null);
       setMovementQty('1');
       setMovementReason('');
+      setLogAsExpense(false);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to save stock update and expense. No changes were finalized.';
+      setMovementError(msg);
     } finally {
       setMovementBusy(false);
     }
@@ -734,7 +917,11 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search item name, description, supplier, or maintenance notes..."
+                placeholder={
+                  canViewInventoryPricing
+                    ? 'Search item name, description, supplier, or maintenance notes...'
+                    : 'Search item name, description, or maintenance notes...'
+                }
                 className="w-full h-9 rounded-lg border border-[#262626] bg-[#090909] pl-8 pr-3 text-xs text-white"
               />
             </div>
@@ -780,7 +967,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4">Stock Qty</th>
                     <th className="py-3 px-4">Min Stock</th>
-                    <th className="py-3 px-4">Purchase Price</th>
+                    {canViewInventoryPricing && <th className="py-3 px-4">Purchase Price</th>}
                     <th className="py-3 px-4">Condition</th>
                     <th className="py-3 px-4">Last Updated</th>
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -806,7 +993,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                             )}
                             <div>
                               <p className="font-display font-bold text-white">{item.name}</p>
-                              {item.supplierInfo && (
+                              {canViewInventoryPricing && item.supplierInfo && (
                                 <p className="text-[11px] text-[#8E8E8E]">Supplier: {item.supplierInfo}</p>
                               )}
                               {item.description && (
@@ -841,14 +1028,16 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                         <td className="py-3 px-4 font-mono text-[#8E8E8E] whitespace-nowrap">
                           {item.minStockLevel} {item.unit}
                         </td>
-                        <td className="py-3 px-4 font-mono text-white">
-                          <div>{item.purchasePriceInr !== undefined ? formatInr(item.purchasePriceInr) : '—'}</div>
-                          {item.purchaseDateIso && (
-                            <div className="text-[10px] text-[#737373]">
-                              {formatDateOnly(item.purchaseDateIso)}
-                            </div>
-                          )}
-                        </td>
+                        {canViewInventoryPricing && (
+                          <td className="py-3 px-4 font-mono text-white">
+                            <div>{item.purchasePriceInr !== undefined ? formatInr(item.purchasePriceInr) : '—'}</div>
+                            {item.purchaseDateIso && (
+                              <div className="text-[10px] text-[#737373]">
+                                {formatDateOnly(item.purchaseDateIso)}
+                              </div>
+                            )}
+                          </td>
+                        )}
                         <td className="py-3 px-4">
                           <div className="space-y-1">
                             <span
@@ -972,7 +1161,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                           <p className="text-xs text-[#FCA5A5] font-mono">
                             Current: 0 {item.unit} · Min required: {item.minStockLevel} {item.unit}
                           </p>
-                          {item.supplierInfo && (
+                          {canViewInventoryPricing && item.supplierInfo && (
                             <p className="text-[11px] text-[#9E9E9E]">Supplier: {item.supplierInfo}</p>
                           )}
                         </div>
@@ -1013,7 +1202,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                           <p className="text-xs text-amber-200 font-mono">
                             Current: {item.quantity} {item.unit} · Min threshold: {item.minStockLevel} {item.unit}
                           </p>
-                          {item.supplierInfo && (
+                          {canViewInventoryPricing && item.supplierInfo && (
                             <p className="text-[11px] text-[#9E9E9E]">Supplier: {item.supplierInfo}</p>
                           )}
                         </div>
@@ -1092,7 +1281,14 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                       <td className="py-2.5 px-4 font-mono text-[11px] text-[#8E8E8E] whitespace-nowrap">
                         {formatDateTime(m.timestampIso)}
                       </td>
-                      <td className="py-2.5 px-4 font-bold text-white">{m.itemName}</td>
+                      <td className="py-2.5 px-4 font-bold text-white">
+                        <div>{m.itemName}</div>
+                        {canViewInventoryPricing && m.linkedExpenseId && (
+                          <span className="mt-1 inline-block rounded border border-emerald-900/70 bg-emerald-950/50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                            Expense Logged
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2.5 px-4 uppercase text-[11px] font-semibold text-[#D4D4D4] whitespace-nowrap">
                         {MOVEMENT_TYPE_LABELS[m.movementType]}
                       </td>
@@ -1101,7 +1297,16 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                           {m.delta > 0 ? `+${m.delta}` : m.delta} ({m.previousQuantity} → {m.newQuantity})
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 text-[#9E9E9E]">{m.reason}</td>
+                      <td className="py-2.5 px-4 text-[#9E9E9E]">
+                        <div>{m.reason}</div>
+                        {canViewInventoryPricing && (m.supplierName || m.unitCostInr !== undefined) && (
+                          <div className="text-[10px] text-[#737373] mt-0.5">
+                            {m.supplierName ? `Supplier: ${m.supplierName}` : ''}
+                            {m.supplierName && m.unitCostInr !== undefined ? ' · ' : ''}
+                            {m.unitCostInr !== undefined ? `Unit cost: ${formatInr(m.unitCostInr)}` : ''}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2.5 px-4 text-[#B8B8B8] whitespace-nowrap">
                         {m.recordedByName}{' '}
                         <span className="text-[10px] uppercase text-[#8E8E8E]">({m.recordedByRole})</span>
@@ -1235,21 +1440,23 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Purchase Price (INR)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={purchasePrice}
-                    onChange={(e) => setPurchasePrice(e.target.value)}
-                    placeholder="2500"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
-                  />
-                </div>
-                <div>
+                {canViewInventoryPricing && (
+                  <div>
+                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      Purchase Price (INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={purchasePrice}
+                      onChange={(e) => setPurchasePrice(e.target.value)}
+                      placeholder="2500"
+                      className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
+                    />
+                  </div>
+                )}
+                <div className={canViewInventoryPricing ? '' : 'sm:col-span-2'}>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Condition</label>
                   <select
                     value={condition}
@@ -1266,21 +1473,23 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                {canViewInventoryPricing && (
+                  <div>
+                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      Supplier Info (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={supplierInfo}
+                      onChange={(e) => setSupplierInfo(e.target.value)}
+                      placeholder="e.g. FitPro Equipment Co."
+                      className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                    />
+                  </div>
+                )}
+                <div className={canViewInventoryPricing ? '' : 'sm:col-span-2'}>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Supplier Info (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={supplierInfo}
-                    onChange={(e) => setSupplierInfo(e.target.value)}
-                    placeholder="e.g. FitPro Equipment Co."
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Purchase Date (Optional)
+                    Purchase / Stock Date (Optional)
                   </label>
                   <input
                     type="date"
@@ -1344,10 +1553,10 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
         </div>
       )}
 
-      {/* Stock Movement Modal (+ / - / Usage / Damage / Audit Adjustment) */}
+      {/* Stock Movement Modal (+ / - / Usage / Damage / Audit Adjustment + Optional Expense) */}
       {movementModalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 my-auto">
             <div className="flex items-center justify-between border-b border-[#202020] pb-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
@@ -1398,6 +1607,9 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     const nextType = e.target.value as InventoryMovementType;
                     setMovementType(nextType);
                     setMovementError('');
+                    if (nextType !== 'stock_added') {
+                      setLogAsExpense(false);
+                    }
                     if (nextType === 'adjusted') {
                       setAdjustedTargetQty(String(movementModalItem.quantity));
                     }
@@ -1437,7 +1649,17 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     min={1}
                     max={movementType === 'stock_added' ? undefined : movementModalItem.quantity}
                     value={movementQty}
-                    onChange={(e) => setMovementQty(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setMovementQty(val);
+                      if (movementType === 'stock_added' && !restockTotalManual) {
+                        const qNum = Number.parseInt(val, 10) || 0;
+                        const uNum = Number.parseFloat(restockUnitCost);
+                        if (qNum > 0 && !Number.isNaN(uNum) && uNum >= 0) {
+                          setRestockTotalCost(String(Math.round(qNum * uNum * 100) / 100));
+                        }
+                      }
+                    }}
                     className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white font-mono"
                   />
                 </div>
@@ -1473,6 +1695,169 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                 />
               </div>
 
+              {movementType === 'stock_added' && canViewInventoryPricing && (
+                <div className="rounded-xl border border-[#262626] bg-[#0B0B0B] p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                      <span className="font-semibold uppercase text-white block">
+                        Log as Expense (Optional)
+                      </span>
+                      <span className="text-[11px] text-[#8E8E8E]">
+                        Record this restock purchase directly in the Gym Expenses Ledger.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={logAsExpense}
+                      onChange={(e) => setLogAsExpense(e.target.checked)}
+                      className="h-4 w-4 accent-[#E11D2E] shrink-0"
+                    />
+                  </label>
+
+                  {logAsExpense && (
+                    <div className="space-y-3 border-t border-[#1E1E1E] pt-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                            Unit Cost (INR)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={restockUnitCost}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRestockUnitCost(val);
+                              setRestockTotalManual(false);
+                              const qNum = Number.parseInt(movementQty, 10) || 0;
+                              const uNum = Number.parseFloat(val);
+                              if (qNum > 0 && !Number.isNaN(uNum) && uNum >= 0) {
+                                setRestockTotalCost(String(Math.round(qNum * uNum * 100) / 100));
+                              }
+                            }}
+                            placeholder="e.g. 500"
+                            className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                            Total Purchase Cost (INR) *
+                          </label>
+                          <input
+                            type="number"
+                            required={logAsExpense}
+                            min={1}
+                            step="0.01"
+                            value={restockTotalCost}
+                            onChange={(e) => {
+                              setRestockTotalManual(true);
+                              setRestockTotalCost(e.target.value);
+                            }}
+                            placeholder="Auto from Qty × Unit Cost"
+                            className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                            Purchase Date *
+                          </label>
+                          <input
+                            type="date"
+                            required={logAsExpense}
+                            value={restockDate}
+                            onChange={(e) => setRestockDate(e.target.value)}
+                            className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                            Payment Method
+                          </label>
+                          <select
+                            value={restockPaymentMethod}
+                            onChange={(e) =>
+                              setRestockPaymentMethod(e.target.value as PaymentMethodType)
+                            }
+                            className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white uppercase"
+                          >
+                            <option value="cash">Cash</option>
+                            <option value="upi">UPI</option>
+                            <option value="bank_transfer">Bank Transfer</option>
+                            <option value="card">Card</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                            Supplier Name (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={restockSupplier}
+                            onChange={(e) => setRestockSupplier(e.target.value)}
+                            placeholder="e.g. FitPro Distributors"
+                            className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                            Expense Category
+                          </label>
+                          <select
+                            value={restockExpenseCategory}
+                            onChange={(e) =>
+                              setRestockExpenseCategory(e.target.value as ExpenseCategory)
+                            }
+                            className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white"
+                          >
+                            {RESTOCK_EXPENSE_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                          Expense Note (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={240}
+                          value={restockExpenseNote}
+                          onChange={(e) => setRestockExpenseNote(e.target.value)}
+                          placeholder="Invoice #, bill remarks..."
+                          className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase text-[#B8B8B8] mb-1">
+                          Bill / Receipt Link (Optional URL)
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={600}
+                          value={restockReceiptUrl}
+                          onChange={(e) => setRestockReceiptUrl(e.target.value)}
+                          placeholder="https://..."
+                          className="w-full h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 text-white"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
                 <button
                   type="button"
@@ -1486,7 +1871,11 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                   disabled={movementBusy || !movementPreview.valid}
                   className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
                 >
-                  {movementBusy ? 'Recording...' : 'Confirm Stock Change'}
+                  {movementBusy
+                    ? 'Saving...'
+                    : movementType === 'stock_added' && logAsExpense && canViewInventoryPricing
+                    ? 'Confirm Restock & Log Expense'
+                    : 'Confirm Stock Change'}
                 </button>
               </div>
             </form>

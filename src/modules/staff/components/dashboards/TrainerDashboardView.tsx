@@ -22,33 +22,41 @@ import { isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
 
 export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
   currentStaffUid,
+  currentStaffName,
   members,
-  attendanceRecords,
-  classBookings,
   scheduleSessions,
   workoutPlans,
   gymContent,
   onNavigateSection,
 }) => {
-  // Trainers see ONLY fitness, workout, attendance, class, and assigned athlete information.
-  // Zero financial, revenue, or payment order metrics are rendered here.
+  // Trainers see ONLY assigned athletes, workout programming, exercise assets, and assigned classes.
   const assignedMembers = members.filter((m) => m.assignedTrainerId === currentStaffUid);
-  const effectiveAthletes = assignedMembers.length > 0 ? assignedMembers : members.slice(0, 8);
+  const effectiveAthletes = assignedMembers;
 
   const trainerWorkouts = workoutPlans.filter(
     (p) => !currentStaffUid || p.trainerId === currentStaffUid || p.assignmentType === 'all'
   );
   const completedCount = trainerWorkouts.filter((p) => p.status === 'completed').length;
   const inProgressCount = trainerWorkouts.filter((p) => p.status === 'in_progress').length;
-  const todaySessions = attendanceRecords.filter(
-    (a) => isTodayIso(a.createdAtIso) && (a.checkInMethod === 'trainer_session' || assignedMembers.some((m) => m.uid === a.uid))
-  ).length;
+
+  const exerciseAssets = gymContent.filter(
+    (c) => c.type === 'exercise' || c.type === 'video' || c.type === 'guide'
+  );
+
+  const normalizedTrainerName = (currentStaffName || '').trim().toLowerCase();
+  const allSchedule = scheduleSessions.length > 0 ? scheduleSessions : getStoredScheduleSessions();
+  const assignedClasses = allSchedule.filter((slot) => {
+    const label = (slot.trainerLabel || '').trim().toLowerCase();
+    if (!normalizedTrainerName) return false;
+    return label.includes(normalizedTrainerName) || normalizedTrainerName.includes(label);
+  });
 
   const membersNeedingWorkout = assignedMembers.filter(
     (m) =>
       !workoutPlans.some(
         (p) =>
           p.assignmentType === 'all' ||
+          p.memberId === m.uid ||
           (p.assignedMemberIds && p.assignedMemberIds.includes(m.uid))
       )
   );
@@ -62,7 +70,7 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
             COACHING &amp; ATHLETIC PERFORMANCE · TRAINER PORTAL
           </p>
           <h2 className="font-display text-2xl font-bold uppercase text-white mt-0.5">
-            Training Plans, Athletes &amp; Content
+            Training Plans, Assigned Athletes &amp; Exercise Studio
           </h2>
         </div>
 
@@ -73,16 +81,18 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Quick Create Workout</span>
+            <span>Workouts &amp; Exercise Studio</span>
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigateSection('content')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer whitespace-nowrap"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-[#EF3340]" />
-            <span>Quick Upload Content</span>
-          </button>
+          {assignedClasses.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigateSection('classes')}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer whitespace-nowrap"
+            >
+              <Calendar className="h-3.5 w-3.5 text-[#EF3340]" />
+              <span>My Classes</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -96,7 +106,7 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
           <p className="font-display text-3xl font-bold text-white tabular-nums">
             {assignedMembers.length}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">{members.length} club members visible</p>
+          <p className="text-[11px] text-[#7A7A7A]">Athletes assigned to your coaching</p>
         </div>
 
         <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
@@ -114,22 +124,22 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
 
         <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#8E8E8E]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Today&apos;s Sessions</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Assigned Classes</span>
             <ClipboardCheck className="h-4 w-4 text-[#10B981]" />
           </div>
-          <p className="font-display text-3xl font-bold text-white tabular-nums">{todaySessions}</p>
-          <p className="text-[11px] text-[#7A7A7A]">Coaching logs recorded</p>
+          <p className="font-display text-3xl font-bold text-white tabular-nums">{assignedClasses.length}</p>
+          <p className="text-[11px] text-[#7A7A7A]">Sessions led by you</p>
         </div>
 
         <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#8E8E8E]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Published Library</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider">Exercise Library</span>
             <BookOpen className="h-4 w-4 text-[#EF3340]" />
           </div>
           <p className="font-display text-3xl font-bold text-white tabular-nums">
-            {gymContent.length}
+            {exerciseAssets.length}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">Guides, notes &amp; video demos</p>
+          <p className="text-[11px] text-[#7A7A7A]">Exercises &amp; workout demos</p>
         </div>
       </div>
 
@@ -139,14 +149,14 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
         <div className="lg:col-span-6 rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-display text-lg font-bold uppercase text-white">
-              {assignedMembers.length > 0 ? 'My Assigned Members' : 'Club Athletes Roster'}
+              My Assigned Members
             </h3>
             <button
               type="button"
               onClick={() => onNavigateSection('members')}
               className="text-xs font-semibold uppercase text-[#EF3340] hover:underline cursor-pointer"
             >
-              Open Directory
+              Open Assigned Roster
             </button>
           </div>
 
@@ -157,7 +167,9 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
           )}
 
           {effectiveAthletes.length === 0 ? (
-            <p className="text-xs text-[#8E8E8E]">No athletes registered yet.</p>
+            <p className="text-xs text-[#8E8E8E]">
+              No members are currently assigned to you. Once reception or management assigns an athlete, they will appear here.
+            </p>
           ) : (
             <div className="divide-y divide-[#1E1E1E] rounded-lg border border-[#202020] bg-[#0B0B0B]">
               {effectiveAthletes.slice(0, 6).map((client) => (
@@ -181,13 +193,13 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
           )}
         </div>
 
-        {/* Assigned Workouts + Upcoming Group Classes + Recent Athlete Activity */}
+        {/* Assigned Workouts + Upcoming Assigned Group Classes */}
         <div className="lg:col-span-6 space-y-6">
           <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
-                <span>Assigned Workout Programs ({trainerWorkouts.length})</span>
+                <span>Workout Programs ({trainerWorkouts.length})</span>
               </h3>
               <button
                 type="button"
@@ -221,27 +233,30 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-[#EF3340]" />
-                <span>Today&apos;s Training Schedule &amp; Classes</span>
+                <span>My Assigned Classes ({assignedClasses.length})</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('classes')}
-                className="text-xs font-semibold uppercase text-[#EF3340] hover:underline cursor-pointer"
-              >
-                Bookings ({classBookings.filter((b) => b.status === 'booked').length})
-              </button>
+              {assignedClasses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateSection('classes')}
+                  className="text-xs font-semibold uppercase text-[#EF3340] hover:underline cursor-pointer"
+                >
+                  View Schedule
+                </button>
+              )}
             </div>
             <div className="divide-y divide-[#1E1E1E] rounded-lg border border-[#202020] bg-[#0B0B0B]">
-              {(scheduleSessions.length > 0 ? scheduleSessions : getStoredScheduleSessions())
-                .slice(0, 4)
-                .map((slot) => (
-                  <div key={slot.id} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
-                    <span className="font-medium text-white truncate pr-2">{slot.className}</span>
-                    <span className="text-[11px] text-[#8E8E8E] shrink-0">
-                      {slot.day} &middot; {slot.slotLabel}
-                    </span>
-                  </div>
-                ))}
+              {assignedClasses.slice(0, 4).map((slot) => (
+                <div key={slot.id} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <span className="font-medium text-white truncate pr-2">{slot.className}</span>
+                  <span className="text-[11px] text-[#8E8E8E] shrink-0">
+                    {slot.day} &middot; {slot.slotLabel}
+                  </span>
+                </div>
+              ))}
+              {assignedClasses.length === 0 && (
+                <p className="p-3.5 text-xs text-[#8E8E8E]">No group classes assigned under your coach name.</p>
+              )}
             </div>
           </div>
         </div>

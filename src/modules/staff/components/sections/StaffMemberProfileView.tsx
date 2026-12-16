@@ -41,6 +41,8 @@ import {
   getMembershipStatusBadgeClass,
   isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
+import { useGymPolicies } from '../../../../context/GymPoliciesContext';
+import { buildWhatsAppChatUrl } from '../../../../lib/whatsappService';
 import { MembershipHistoryRecord, MembershipOrder } from '../../../../types/platform';
 import {
   formatInr,
@@ -124,6 +126,8 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
   onRecordPayment,
   onNavigateSection,
 }) => {
+  const { businessProfile } = useGymPolicies();
+
   // Active Profile Tab
   const [activeTab, setActiveTab] = useState<
     'overview' | 'membership' | 'payments' | 'attendance' | 'workouts' | 'notes'
@@ -424,11 +428,11 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
     ? member.uid.toUpperCase()
     : `MEM-${member.uid.slice(0, 8).toUpperCase()}`;
 
-  const cleanPhone = (member.phone || '').replace(/\D/g, '');
-  const whatsappUrl = cleanPhone
-    ? `https://wa.me/${cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone}`}?text=${encodeURIComponent(
-        `Hello ${member.displayName}, greetings from GYM REVOLUTION! Regarding your membership (${member.planName}): `
-      )}`
+  const whatsappUrl = member.phone
+    ? buildWhatsAppChatUrl(
+        member.phone,
+        `Hello ${member.displayName}, greetings from GYM REVOLUTION! Regarding your membership (${member.planName || 'Gym Membership'}): `
+      ).url
     : null;
 
   const canEdit = staffPermissions.editMembers || staffRole === 'owner';
@@ -661,17 +665,37 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
       {/* Tabs Navigation */}
       <div className="flex flex-wrap gap-2 border-b border-[#202020] pb-3">
         {[
-          { id: 'overview', label: '1. Personal Information', count: null },
-          { id: 'membership', label: '2. Membership & Lifecycle', count: null },
+          { id: 'overview', label: '1. Personal Information', count: null, visible: true },
+          {
+            id: 'membership',
+            label: '2. Membership & Lifecycle',
+            count: null,
+            visible: staffPermissions.viewMemberships || staffRole === 'owner',
+          },
           {
             id: 'payments',
             label: '3. Payments & Receipts',
             count: staffPermissions.viewPayments ? memberOrders.length : null,
+            visible: staffPermissions.viewPayments,
           },
-          { id: 'attendance', label: '4. Attendance', count: memberAttendance.length },
-          { id: 'workouts', label: '5. Workouts', count: memberWorkouts.length },
-          { id: 'notes', label: '6. Notes & Support', count: internalNotes.length + memberSupportTickets.length },
-        ].map((tab) => (
+          {
+            id: 'attendance',
+            label: '4. Attendance',
+            count: memberAttendance.length,
+            visible: staffPermissions.viewAttendance,
+          },
+          { id: 'workouts', label: '5. Workouts', count: memberWorkouts.length, visible: true },
+          {
+            id: 'notes',
+            label: staffRole === 'trainer' ? '6. Coaching Notes' : '6. Notes & Support',
+            count:
+              internalNotes.length +
+              (staffRole !== 'trainer' ? memberSupportTickets.length : 0),
+            visible: true,
+          },
+        ]
+          .filter((tab) => tab.visible)
+          .map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -1330,22 +1354,24 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 </span>
                 <p className="text-xs text-[#A3A3A3] mt-0.5">Punch in or view full terminal logs.</p>
               </div>
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => void onDeskCheckIn(member)}
-                  className="rounded bg-[#10B981] px-3 py-1.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer"
-                >
-                  Punch Check-In Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateSection('attendance')}
-                  className="rounded border border-[#2E2E2E] bg-[#171717] px-3 py-1.5 text-xs font-semibold uppercase text-[#A3A3A3] hover:text-white"
-                >
-                  Full Attendance Desk
-                </button>
-              </div>
+              {staffPermissions.viewAttendance && (
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => void onDeskCheckIn(member)}
+                    className="rounded bg-[#10B981] px-3 py-1.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer"
+                  >
+                    Punch Check-In Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateSection('attendance')}
+                    className="rounded border border-[#2E2E2E] bg-[#171717] px-3 py-1.5 text-xs font-semibold uppercase text-[#A3A3A3] hover:text-white"
+                  >
+                    Full Attendance Desk
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1571,53 +1597,55 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
             </div>
 
-            {/* Member Support Tickets */}
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-[#1E1E1E] pb-3">
-                <h3 className="font-bold uppercase tracking-wider text-white text-xs flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4 text-[#EF3340]" />
-                  <span>Member Support Requests ({memberSupportTickets.length})</span>
-                </h3>
-              </div>
+            {/* Member Support Tickets (Restricted from Trainer role) */}
+            {staffRole !== 'trainer' && (
+              <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#1E1E1E] pb-3">
+                  <h3 className="font-bold uppercase tracking-wider text-white text-xs flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-[#EF3340]" />
+                    <span>Member Support Requests ({memberSupportTickets.length})</span>
+                  </h3>
+                </div>
 
-              {memberSupportTickets.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#8E8E8E]">
-                  No support inquiries submitted by this member.
-                </div>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  {memberSupportTickets.map((t) => (
-                    <div
-                      key={t.ticketId}
-                      className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white">{t.subject}</span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            t.status === 'Resolved'
-                              ? 'border border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
-                              : 'border border-[#78350F] bg-[#451A03]/50 text-[#FBBF24]'
-                          }`}
-                        >
-                          {t.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#A3A3A3]">{t.description}</p>
-                      {t.staffResponse && (
-                        <div className="rounded border border-[#1F2937] bg-[#111827]/40 p-2 text-[11px] text-[#93C5FD]">
-                          <span className="font-bold">Staff Response: </span>
-                          {t.staffResponse}
+                {memberSupportTickets.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#8E8E8E]">
+                    No support inquiries submitted by this member.
+                  </div>
+                ) : (
+                  <div className="space-y-3 text-xs">
+                    {memberSupportTickets.map((t) => (
+                      <div
+                        key={t.ticketId}
+                        className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-white">{t.subject}</span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              t.status === 'Resolved'
+                                ? 'border border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
+                                : 'border border-[#78350F] bg-[#451A03]/50 text-[#FBBF24]'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
                         </div>
-                      )}
-                      <p className="text-[10px] font-mono text-[#737373]">
-                        Submitted {new Date(t.createdAtIso).toLocaleString()}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                        <p className="text-xs text-[#A3A3A3]">{t.description}</p>
+                        {t.staffResponse && (
+                          <div className="rounded border border-[#1F2937] bg-[#111827]/40 p-2 text-[11px] text-[#93C5FD]">
+                            <span className="font-bold">Staff Response: </span>
+                            {t.staffResponse}
+                          </div>
+                        )}
+                        <p className="text-[10px] font-mono text-[#737373]">
+                          Submitted {new Date(t.createdAtIso).toLocaleString()}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1982,10 +2010,10 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
             <div className="flex items-start justify-between border-b border-[#202020] pb-4">
               <div>
                 <p className="font-display text-xl font-bold uppercase text-white tracking-wider">
-                  GYM REVOLUTION
+                  {businessProfile.gymName}
                 </p>
                 <p className="text-[11px] text-[#8E8E8E]">
-                  SP Ring Road, Ahmedabad &middot; Official Payment Receipt
+                  {businessProfile.address} &middot; Official Payment Receipt
                 </p>
               </div>
               <button

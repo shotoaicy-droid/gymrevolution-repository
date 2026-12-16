@@ -31,6 +31,7 @@ import {
 } from './server/membershipLifecycleEngine.ts';
 import {
   canActorAccessBranch,
+  hasActorStaffPermission,
   isStaffRole,
   normalizeRole,
   resolveRequestActor,
@@ -466,7 +467,7 @@ app.post('/api/classes/sync', async (req: Request, res: Response) => {
         return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
       }
       const actor = actorRes.actor;
-      const canManageSchedule = isStaffRole(actor.role, ['owner', 'manager']);
+      const canManageSchedule = hasActorStaffPermission(actor, 'manageClasses');
       if (canManageSchedule && Array.isArray(sessions) && actor.idToken) {
         await classWaitlistEngine.syncSchedule({
           sessions,
@@ -478,7 +479,7 @@ app.post('/api/classes/sync', async (req: Request, res: Response) => {
       const state = await classWaitlistEngine.getState({
         uid: actor.uid || (typeof uid === 'string' ? uid : undefined),
         idToken: actor.idToken,
-        isStaff: isStaffRole(actor.role, ['owner', 'manager', 'receptionist', 'trainer']),
+        isStaff: hasActorStaffPermission(actor, 'viewClasses'),
       });
       return res.json({ success: true, ...state });
     }
@@ -501,7 +502,7 @@ app.post('/api/classes/config', async (req: Request, res: Response) => {
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'manageClasses')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -852,7 +853,7 @@ app.post('/api/classes/staff/upsert-class', async (req: Request, res: Response) 
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'manageClasses')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -884,7 +885,7 @@ app.delete('/api/classes/staff/class/:classId', async (req: Request, res: Respon
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'manageClasses')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -911,7 +912,7 @@ app.post('/api/classes/staff/cancel-class', async (req: Request, res: Response) 
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'manageClasses')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -945,7 +946,7 @@ app.post('/api/classes/staff/update-class-settings', async (req: Request, res: R
     if (!actorRes.ok) {
       return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'manageClasses')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -989,7 +990,7 @@ app.get('/api/memberships/state', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewMemberships');
     const targetUid = staffCaller && queryUid ? queryUid : actorRes.actor.uid;
     const state = await membershipLifecycleEngine.getState({
       uid: targetUid,
@@ -1019,7 +1020,7 @@ app.post('/api/memberships/sync', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewMemberships');
     const targetUid = staffCaller && queryUid ? queryUid : actorRes.actor.uid;
     const syncOutcome = await membershipLifecycleEngine.syncMemberships({
       idToken: actorRes.actor.idToken,
@@ -1091,7 +1092,7 @@ app.post('/api/memberships/config', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'manageMemberships')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -1155,11 +1156,11 @@ app.post('/api/memberships/staff/adjust', async (req: Request, res: Response) =>
       return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
     }
     const effectiveRole = actorRes.actor.role;
-    if (!isStaffRole(effectiveRole, ['owner', 'manager', 'receptionist'])) {
+    if (!isStaffRole(effectiveRole, ['owner', 'manager']) || !hasActorStaffPermission(actorRes.actor, 'manageMemberships')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
-        error: 'Unauthorized membership modification attempt.',
+        error: 'Only Owners or authorized Managers with Manage Memberships access can adjust membership lifecycles.',
       });
     }
     if (!canActorAccessBranch(actorRes.actor, typeof branchId === 'string' ? branchId : undefined)) {
@@ -1279,7 +1280,7 @@ app.get('/api/attendance/state', async (req: Request, res: Response) => {
       });
     }
 
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewAttendance');
     const overview = await membershipLifecycleEngine.getAttendanceOverviewState({
       uid: actorRes.actor.uid,
       isStaff: staffCaller,
@@ -1310,7 +1311,7 @@ app.post('/api/attendance/validate-checkin', async (req: Request, res: Response)
         error: actorRes.error,
       });
     }
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewAttendance');
     if (!staffCaller && actorRes.actor.uid !== String(uid)) {
       return res.status(403).json({
         allowed: false,
@@ -1356,7 +1357,7 @@ app.post('/api/attendance/expected-visit', async (req: Request, res: Response) =
       });
     }
 
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewAttendance');
     if (
       staffCaller &&
       !canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)
@@ -1420,7 +1421,7 @@ app.post('/api/attendance/checkin', async (req: Request, res: Response) => {
       });
     }
 
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewAttendance');
     if (
       staffCaller &&
       !canActorAccessBranch(actorRes.actor, typeof branchId === 'string' ? branchId : undefined)
@@ -1506,7 +1507,7 @@ app.post('/api/attendance/depart', async (req: Request, res: Response) => {
       });
     }
 
-    const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer']);
+    const staffCaller = hasActorStaffPermission(actorRes.actor, 'viewAttendance');
     if (
       staffCaller &&
       !canActorAccessBranch(actorRes.actor, typeof branchId === 'string' ? branchId : undefined)
@@ -1585,6 +1586,13 @@ app.post('/api/attendance/correct', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
+    if (!hasActorStaffPermission(actorRes.actor, 'manualAttendanceCorrection')) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_CORRECTION',
+        error: 'Only Owners or Managers with manual attendance correction permission can correct attendance records.',
+      });
+    }
     if (!canActorAccessBranch(actorRes.actor, typeof req.body?.branchId === 'string' ? req.body.branchId : undefined)) {
       return res.status(403).json({
         success: false,
@@ -1633,7 +1641,10 @@ app.get('/api/attendance/audit-logs', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer'])) {
+    if (
+      !hasActorStaffPermission(actorRes.actor, 'viewAttendance') &&
+      !hasActorStaffPermission(actorRes.actor, 'manualAttendanceCorrection')
+    ) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_STAFF',
@@ -1739,11 +1750,11 @@ app.get('/api/payments/ledger', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'viewPayments')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_FINANCIAL_ACCESS',
-        error: 'Only Owner, Manager, or authorized Receptionist can inspect the payment ledger.',
+        error: 'Only Owner, Manager with payment view access, or authorized Receptionist can inspect the payment ledger.',
       });
     }
     const { isLiveMerchant } = getRazorpayConfig();
@@ -1779,11 +1790,11 @@ app.post('/api/payments/verify-online', async (req: Request, res: Response) => {
         error: actorRes.error,
       });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'verifyPayments')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_PAYMENT_VERIFY',
-        error: 'Your role cannot verify membership payments.',
+        error: 'Your role or Manager permission settings do not allow payment verification.',
       });
     }
     const safeOrderId = sanitizeShortText(orderId, 128);
@@ -1845,11 +1856,11 @@ app.post('/api/payments/record-offline', async (req: Request, res: Response) => 
         error: actorRes.error,
       });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist'])) {
+    if (!hasActorStaffPermission(actorRes.actor, 'verifyPayments')) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_OFFLINE_PAYMENT',
-        error: 'Only Owner, Manager, or authorized Receptionist can record offline payments.',
+        error: 'Only Owner, authorized Manager, or Receptionist can record offline payments.',
       });
     }
     if (!canActorAccessBranch(actorRes.actor, typeof branchId === 'string' ? branchId : undefined)) {
@@ -1914,11 +1925,14 @@ app.post('/api/payments/refund-or-adjust', async (req: Request, res: Response) =
         error: actorRes.error,
       });
     }
-    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager'])) {
+    if (
+      !isStaffRole(actorRes.actor.role, ['owner', 'manager']) ||
+      !hasActorStaffPermission(actorRes.actor, 'verifyPayments')
+    ) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED_REFUND',
-        error: 'Only the Club Owner or authorized Manager can process refunds or payment adjustments.',
+        error: 'Only the Club Owner or a Manager with payment verification permission can process refunds or payment adjustments.',
       });
     }
     if (!canActorAccessBranch(actorRes.actor, typeof branchId === 'string' ? branchId : undefined)) {

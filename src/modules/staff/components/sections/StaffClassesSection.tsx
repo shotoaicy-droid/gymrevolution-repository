@@ -55,6 +55,7 @@ interface StaffClassesSectionProps extends StaffPortalSharedProps {
 export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
   staffRole,
   currentStaffUid,
+  currentStaffName,
   staffPermissions,
   classBookings,
   scheduleSessions,
@@ -164,7 +165,18 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
   };
 
   const days = ['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const filteredClasses = classes.filter((c) => dayFilter === 'All' || c.day === dayFilter);
+  const normalizedCoachName = (currentStaffName || '').trim().toLowerCase();
+  const visibleClasses =
+    staffRole === 'trainer'
+      ? classes.filter((c) => {
+          const lbl = (c.trainerLabel || '').trim().toLowerCase();
+          return (
+            Boolean(normalizedCoachName) &&
+            (lbl.includes(normalizedCoachName) || normalizedCoachName.includes(lbl))
+          );
+        })
+      : classes;
+  const filteredClasses = visibleClasses.filter((c) => dayFilter === 'All' || c.day === dayFilter);
 
   const inspectedSummary = inspectedClassId
     ? classSummaries.find((sum) => sum.classId === inspectedClassId) || null
@@ -717,96 +729,99 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
         )}
       </div>
 
-      {/* Live Member Class Reservations Table */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-        <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
-          <span>Member Class Reservations ({mergedBookings.length})</span>
-        </h3>
+      {/* Live Member Class Reservations Table (Hidden from Trainers unless managing classes) */}
+      {(staffRole !== 'trainer' || staffPermissions.manageClasses) && (
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
+            <span>Member Class Reservations ({mergedBookings.length})</span>
+          </h3>
 
-        {mergedBookings.length === 0 ? (
-          <p className="text-xs text-[#8E8E8E]">No member class reservations recorded yet.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
-                  <th className="py-2.5 px-4">Class</th>
-                  <th className="py-2.5 px-4">Member</th>
-                  <th className="py-2.5 px-4">Day &amp; Slot</th>
-                  <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Manage</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1A1A1A]">
-                {mergedBookings.map((booking) => (
-                  <tr key={booking.bookingId} className="hover:bg-[#141414]">
-                    <td className="py-2.5 px-4 font-semibold text-white">{booking.classTitle}</td>
-                    <td className="py-2.5 px-4 text-[#D4D4D4]">{booking.memberName}</td>
-                    <td className="py-2.5 px-4 text-[#8E8E8E]">
-                      {booking.dayLabel} ({booking.slotLabel})
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span
-                        className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          booking.status === 'booked'
-                            ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                            : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                        }`}
-                      >
-                        {booking.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {booking.status === 'booked' && staffPermissions.manageClasses ? (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await onCancelBooking(booking.bookingId, booking.classId);
-                            await refreshEngineNow();
-                          }}
-                          className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
-                        >
-                          <XCircle className="h-3 w-3" />
-                          <span>Cancel</span>
-                        </button>
-                      ) : (
-                        <span className="text-[10px] text-[#7A7A7A]">—</span>
-                      )}
-                    </td>
+          {mergedBookings.length === 0 ? (
+            <p className="text-xs text-[#8E8E8E]">No member class reservations recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <th className="py-2.5 px-4">Class</th>
+                    <th className="py-2.5 px-4">Member</th>
+                    <th className="py-2.5 px-4">Day &amp; Slot</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 text-right">Manage</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A]">
+                  {mergedBookings.map((booking) => (
+                    <tr key={booking.bookingId} className="hover:bg-[#141414]">
+                      <td className="py-2.5 px-4 font-semibold text-white">{booking.classTitle}</td>
+                      <td className="py-2.5 px-4 text-[#D4D4D4]">{booking.memberName}</td>
+                      <td className="py-2.5 px-4 text-[#8E8E8E]">
+                        {booking.dayLabel} ({booking.slotLabel})
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <span
+                          className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            booking.status === 'booked'
+                              ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                              : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                          }`}
+                        >
+                          {booking.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        {booking.status === 'booked' && staffPermissions.manageClasses ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onCancelBooking(booking.bookingId, booking.classId);
+                              await refreshEngineNow();
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>Cancel</span>
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-[#7A7A7A]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Promotion & Expiry History Log */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-        <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-          <History className="h-4 w-4 text-[#F59E0B]" />
-          <span>Waitlist Promotion &amp; Expiry Audit History ({promotionHistory.length})</span>
-        </h3>
+      {(staffRole !== 'trainer' || staffPermissions.manageClasses) && (
+        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+            <History className="h-4 w-4 text-[#F59E0B]" />
+            <span>Waitlist Promotion &amp; Expiry Audit History ({promotionHistory.length})</span>
+          </h3>
 
-        {promotionHistory.length === 0 ? (
-          <p className="text-xs text-[#8E8E8E]">
-            Automatic waitlist promotion offers, acceptances, expirations, and cancellations will be logged here.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
-                  <th className="py-2.5 px-4">Time</th>
-                  <th className="py-2.5 px-4">Class</th>
-                  <th className="py-2.5 px-4">Member</th>
-                  <th className="py-2.5 px-4">Event</th>
-                  <th className="py-2.5 px-4">Notes</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1A1A1A]">
-                {promotionHistory.slice(0, 25).map((item) => (
+          {promotionHistory.length === 0 ? (
+            <p className="text-xs text-[#8E8E8E]">
+              Automatic waitlist promotion offers, acceptances, expirations, and cancellations will be logged here.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <th className="py-2.5 px-4">Time</th>
+                    <th className="py-2.5 px-4">Class</th>
+                    <th className="py-2.5 px-4">Member</th>
+                    <th className="py-2.5 px-4">Event</th>
+                    <th className="py-2.5 px-4">Notes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A]">
+                  {promotionHistory.slice(0, 25).map((item) => (
                   <tr key={item.historyId} className="hover:bg-[#141414]">
                     <td className="py-2.5 px-4 font-mono text-[11px] text-[#8E8E8E] tabular-nums">
                       {new Date(item.timestampMs).toLocaleTimeString()}
@@ -834,6 +849,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Queue & Settings Modal */}
       {inspectedClassId && (

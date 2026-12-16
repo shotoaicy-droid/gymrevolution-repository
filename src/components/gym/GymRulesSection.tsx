@@ -7,12 +7,10 @@ import {
   ClipboardList,
   Clock,
   Dumbbell,
-  ExternalLink,
   FileWarning,
   Footprints,
   QrCode,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -221,34 +219,6 @@ export const GymRulesSection: React.FC<GymRulesSectionProps> = ({ compact = fals
                 ? 'Applies strictly to selected discounted female plans (such as the Female Annual Offer), not general memberships.'
                 : 'Afternoon batch timing restriction is currently lifted by gym management.'}
             </p>
-          </div>
-
-          {/* Client App Tracking */}
-          <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-6 flex flex-col justify-between space-y-4">
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <Smartphone className="h-5 w-5 text-[#DC2626]" />
-                <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#FFFFFF]">
-                  Client App Tracking
-                </h3>
-              </div>
-              <p className="text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">
-                {policies.clientApp.trackingNote}
-              </p>
-              <p className="text-[11px] text-[#8E8E8E] leading-relaxed">
-                Note: The official Android client app operates separately from this web portal.
-              </p>
-            </div>
-
-            <a
-              href={policies.clientApp.downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] transition-colors"
-            >
-              <span>{policies.clientApp.buttonLabel}</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
           </div>
         </div>
       </div>

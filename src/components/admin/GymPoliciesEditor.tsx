@@ -6,13 +6,12 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
-  Smartphone,
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { DEFAULT_GYM_POLICIES, OPERATING_DAY_ROWS } from '../../data/gymPolicies';
-import { MEMBERSHIP_PLANS } from '../../data/membershipData';
+import { useManagedMembershipPlans } from '../../lib/managedPlansUtils';
 import { ALL_WEEKDAYS, formatOperatingHoursCompact } from '../../lib/businessSettingsUtils';
 import {
   GymFacilityPolicies,
@@ -45,6 +44,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
 }) => {
   const { user, profile, isDemoOverride, staffPermissions } = useAuth();
   const { policies, isLiveFromFirestore, savePolicies } = useGymPolicies();
+  const { effectivePlans } = useManagedMembershipPlans();
 
   const [draft, setDraft] = useState<GymFacilityPolicies>(policies);
   const [classesInput, setClassesInput] = useState(policies.groupClassesList.join(', '));
@@ -204,17 +204,13 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
       return;
     }
 
-    if (!draft.clientApp.downloadUrl.trim().startsWith('https://')) {
-      setErrorMsg('Client App Download URL must start with https://');
-      return;
-    }
-
     setSaving(true);
     try {
       const actorName = profile?.displayName || user?.displayName || 'Authorized Staff';
       await savePolicies(
         {
           ...draft,
+          clientApp: draft.clientApp || DEFAULT_GYM_POLICIES.clientApp,
           groupClassesList: parsedClasses,
         },
         user?.uid || 'preview_staff',
@@ -266,7 +262,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
           </h2>
           <p className="mt-1 text-xs text-[#8E8E8E]">
             {mode === 'hours'
-              ? 'Displayed consistently across the Website Contact page, Opening Hours grid, Footer, and Member Gym Hub.'
+              ? 'Displayed consistently across the Website Contact page, Opening Hours grid, Footer, and Member Portal.'
               : 'Connected live to Member Gym Information, Floor Guidelines, Group Classes, and Checkout eligibility.'}
           </p>
         </div>
@@ -682,7 +678,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 Restricted Membership Plans Carrying This Timing Condition
               </label>
               <div className="flex flex-wrap gap-2">
-                {MEMBERSHIP_PLANS.map((plan) => {
+                {effectivePlans.map((plan) => {
                   const selected = draft.ladiesRestriction.planIds.includes(plan.id);
                   return (
                     <button
@@ -932,72 +928,6 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                     })
                   }
                   className="w-full rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Client App Download Link */}
-          <div className="space-y-4 border-t border-[#202020] pt-6">
-            <div className="flex items-center gap-2">
-              <Smartphone className="h-4 w-4 text-[#EF3340]" />
-              <h3 className="font-display text-base font-bold uppercase text-white">
-                Client App Tracking &amp; Download Link
-              </h3>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2">
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] mb-1">
-                  Tracking Policy Note
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={600}
-                  value={draft.clientApp.trackingNote}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      clientApp: { ...draft.clientApp, trackingNote: e.target.value },
-                    })
-                  }
-                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] mb-1">
-                  Button Label
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={60}
-                  value={draft.clientApp.buttonLabel}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      clientApp: { ...draft.clientApp, buttonLabel: e.target.value },
-                    })
-                  }
-                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
-                />
-              </div>
-              <div className="md:col-span-3">
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] mb-1">
-                  External Download URL (https://...)
-                </label>
-                <input
-                  type="url"
-                  required
-                  maxLength={300}
-                  value={draft.clientApp.downloadUrl}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      clientApp: { ...draft.clientApp, downloadUrl: e.target.value },
-                    })
-                  }
-                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
                 />
               </div>
             </div>

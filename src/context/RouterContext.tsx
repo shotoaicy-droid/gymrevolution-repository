@@ -35,7 +35,6 @@ const VALID_ROUTES: VisitorRoute[] = [
   '/staff/payments',
   '/staff/classes',
   '/staff/trainers',
-  '/staff/content',
   '/staff/enquiries',
   '/staff/communication',
   '/staff/reports',
@@ -43,7 +42,6 @@ const VALID_ROUTES: VisitorRoute[] = [
   '/staff/staff',
   '/staff/settings',
   '/admin',
-  '/gym',
   '/member/support',
 ];
 

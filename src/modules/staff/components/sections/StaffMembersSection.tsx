@@ -741,7 +741,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   <th className="py-3 px-4">Member ID &amp; Contact</th>
                   <th className="py-3 px-4">Plan &amp; Status</th>
                   <th className="py-3 px-4 hidden md:table-cell">Validity &amp; Joined</th>
-                  <th className="py-3 px-4 hidden lg:table-cell">Payment Status</th>
+                  {staffPermissions.viewPayments && (
+                    <th className="py-3 px-4 hidden lg:table-cell">Payment Status</th>
+                  )}
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -842,16 +844,18 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       </td>
 
                       {/* Payment Status */}
-                      <td className="py-3 px-4 hidden lg:table-cell">
-                        <div className="space-y-0.5">
-                          <span
-                            className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${paymentSummary.badgeColor}`}
-                          >
-                            {paymentSummary.label}
-                          </span>
-                          <p className="text-[10px] text-[#737373]">{paymentSummary.detail}</p>
-                        </div>
-                      </td>
+                      {staffPermissions.viewPayments && (
+                        <td className="py-3 px-4 hidden lg:table-cell">
+                          <div className="space-y-0.5">
+                            <span
+                              className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${paymentSummary.badgeColor}`}
+                            >
+                              {paymentSummary.label}
+                            </span>
+                            <p className="text-[10px] text-[#737373]">{paymentSummary.detail}</p>
+                          </div>
+                        </td>
+                      )}
 
                       {/* Action buttons */}
                       <td className="py-3 px-4 text-right">

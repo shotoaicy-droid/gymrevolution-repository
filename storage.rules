@@ -5,31 +5,77 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function isStaff() {
-      return isSignedIn() && (
+    function hasVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function roleDocPath() {
+      return /databases/ai-studio-gymrevolution-1aa0af49-148c-461b-b01c-3c9496936035/documents/staffRoles/$(request.auth.uid);
+    }
+
+    function isOwnerRole() {
+      return hasVerifiedEmail() && (
         request.auth.token.email == 'vikramakhade10@gmail.com'
-        || firestore.exists(/databases/(default)/documents/staffRoles/$(request.auth.uid))
+        || (
+          firestore.exists(roleDocPath())
+          && firestore.get(roleDocPath()).data.active == true
+          && firestore.get(roleDocPath()).data.role in ['owner', 'admin']
+        )
+      );
+    }
+
+    function isActiveStaff() {
+      return isOwnerRole() || (
+        hasVerifiedEmail()
+        && firestore.exists(roleDocPath())
+        && firestore.get(roleDocPath()).data.active == true
+        && firestore.get(roleDocPath()).data.role in ['manager', 'receptionist', 'trainer', 'staff']
+      );
+    }
+
+    function isContentStaff() {
+      return isOwnerRole() || (
+        hasVerifiedEmail()
+        && firestore.exists(roleDocPath())
+        && firestore.get(roleDocPath()).data.active == true
+        && firestore.get(roleDocPath()).data.role in ['manager', 'trainer']
+      );
+    }
+
+    function isOfficeStaff() {
+      return isOwnerRole() || (
+        hasVerifiedEmail()
+        && firestore.exists(roleDocPath())
+        && firestore.get(roleDocPath()).data.active == true
+        && firestore.get(roleDocPath()).data.role in ['manager', 'receptionist', 'staff']
       );
     }
 
     match /gym-media/public-resources/{allPaths=**} {
       allow read: if true;
-      allow write: if isStaff()
+      allow write: if isContentStaff()
+        && request.resource != null
+        && request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    match /gym-media/restricted-resources/staff_only/{allPaths=**} {
+      allow read: if isActiveStaff();
+      allow write: if isOfficeStaff()
         && request.resource != null
         && request.resource.size <= 25 * 1024 * 1024;
     }
 
     match /gym-media/restricted-resources/{visibilityScope}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isStaff()
-        && visibilityScope in ['specific', 'group', 'staff_only']
+      allow read: if isSignedIn() && visibilityScope in ['specific', 'group'];
+      allow write: if isContentStaff()
+        && visibilityScope in ['specific', 'group']
         && request.resource != null
         && request.resource.size <= 25 * 1024 * 1024;
     }
 
     match /gym-media/videos/{allPaths=**} {
       allow read: if true;
-      allow write: if isStaff()
+      allow write: if isContentStaff()
         && request.resource != null
         && request.resource.size <= 150 * 1024 * 1024
         && request.resource.contentType.matches('video/.*');
@@ -37,7 +83,7 @@ service firebase.storage {
 
     match /gym-media/images/{allPaths=**} {
       allow read: if true;
-      allow write: if isStaff()
+      allow write: if isContentStaff()
         && request.resource != null
         && request.resource.size <= 25 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
@@ -45,7 +91,7 @@ service firebase.storage {
 
     match /gym-media/thumbnails/{allPaths=**} {
       allow read: if true;
-      allow write: if isStaff()
+      allow write: if isContentStaff()
         && request.resource != null
         && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');

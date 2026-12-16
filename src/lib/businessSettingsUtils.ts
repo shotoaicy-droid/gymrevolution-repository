@@ -289,8 +289,11 @@ export function buildPhoneHref(phone: string): string {
 }
 
 export function buildWhatsappHref(phone?: string): string {
-  const digits = (phone || '+919727252239').replace(/\D/g, '');
+  let digits = (phone || '+919727252239').replace(/\D/g, '');
   if (!digits) return 'https://wa.me/919727252239';
+  if (digits.startsWith('0') && digits.length === 11) {
+    digits = digits.slice(1);
+  }
   const normalized = digits.length === 10 ? `91${digits}` : digits;
   return `https://wa.me/${normalized}`;
 }

@@ -8,7 +8,6 @@ import {
   Award,
   BarChart3,
   Bell,
-  BookOpen,
   Calendar,
   CheckCheck,
   ChevronLeft,
@@ -42,7 +41,11 @@ import {
   NOTIFICATIONS_STATE_CHANGE_EVENT,
   NotificationReadState,
 } from '../../../lib/notifications';
-import { canAccessStaffSection, getStaffRoleLabel } from '../../../lib/permissions';
+import {
+  canAccessStaffSection,
+  getConsolidatedStaffNav,
+  getStaffRoleLabel,
+} from '../../../lib/permissions';
 import { StaffPermissionSet, StaffPortalRole, StaffPortalSection } from '../../../types/platform';
 import { StaffNotificationItem } from '../types/staffPortal';
 
@@ -54,6 +57,23 @@ export interface NavSectionDef {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+const SECTION_ICON_MAP: Record<StaffPortalSection, React.ComponentType<{ className?: string }>> = {
+  dashboard: LayoutDashboard,
+  members: Users,
+  verification: ShieldCheck,
+  attendance: ClipboardCheck,
+  memberships: Award,
+  payments: CreditCard,
+  classes: Calendar,
+  trainers: Dumbbell,
+  enquiries: MessageSquare,
+  communication: Megaphone,
+  reports: BarChart3,
+  inventory: Package,
+  staff: UserCog,
+  settings: Settings,
+};
+
 export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
   { id: 'dashboard', label: 'Dashboard', shortTitle: 'Overview', route: '/staff', icon: LayoutDashboard },
   { id: 'members', label: 'Members', shortTitle: 'Member Directory', route: '/staff/members', icon: Users },
@@ -63,7 +83,6 @@ export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
   { id: 'payments', label: 'Payments', shortTitle: 'Billing & Receipts', route: '/staff/payments', icon: CreditCard },
   { id: 'classes', label: 'Classes', shortTitle: 'Group Classes', route: '/staff/classes', icon: Calendar },
   { id: 'trainers', label: 'Trainers', shortTitle: 'Coaches & Staff', route: '/staff/trainers', icon: Dumbbell },
-  { id: 'content', label: 'Gym Content', shortTitle: 'Content Studio', route: '/staff/content', icon: BookOpen },
   { id: 'enquiries', label: 'Enquiries', shortTitle: 'Leads & Trial Desk', route: '/staff/enquiries', icon: MessageSquare },
   { id: 'communication', label: 'Communication', shortTitle: 'Announcements', route: '/staff/communication', icon: Megaphone },
   { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
@@ -77,6 +96,7 @@ interface StaffPortalLayoutProps {
   onSelectSection: (section: StaffPortalSection) => void;
   staffRole: StaffPortalRole;
   staffPermissions: StaffPermissionSet;
+  hasAssignedClasses?: boolean;
   staffName: string;
   staffEmail: string;
   globalSearch: string;
@@ -94,6 +114,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
   onSelectSection,
   staffRole,
   staffPermissions,
+  hasAssignedClasses = false,
   staffName,
   staffEmail,
   globalSearch,
@@ -177,12 +198,20 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
     };
   }, [notifications, notifState]);
 
-  const visibleSections = STAFF_NAV_SECTIONS.filter((item) =>
-    canAccessStaffSection(item.id, staffPermissions)
+  const visibleSections: NavSectionDef[] = useMemo(
+    () =>
+      getConsolidatedStaffNav(staffRole, staffPermissions, hasAssignedClasses).map((item) => ({
+        ...item,
+        icon: SECTION_ICON_MAP[item.id] || LayoutDashboard,
+      })),
+    [staffRole, staffPermissions, hasAssignedClasses]
   );
 
   const currentSectionMeta =
-    STAFF_NAV_SECTIONS.find((s) => s.id === activeSection) || STAFF_NAV_SECTIONS[0];
+    visibleSections.find((s) => s.id === activeSection) ||
+    STAFF_NAV_SECTIONS.find((s) => s.id === activeSection) ||
+    visibleSections[0] ||
+    STAFF_NAV_SECTIONS[0];
 
   const handleSelectNav = (section: NavSectionDef) => {
     onSelectSection(section.id);

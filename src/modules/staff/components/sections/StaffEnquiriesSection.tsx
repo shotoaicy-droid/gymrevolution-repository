@@ -49,6 +49,12 @@ import {
   TrialVisitStatus,
 } from '../../../../types/platform';
 import { MemberDirectoryRow, StaffPortalSharedProps } from '../../types/staffPortal';
+import { useGymPolicies } from '../../../../context/GymPoliciesContext';
+import { WhatsAppMessageModal } from '../../../../components/ui/WhatsAppMessageModal';
+import {
+  generateEnquiryWhatsAppMessage,
+  generateTrialVisitWhatsAppMessage,
+} from '../../../../lib/whatsappService';
 
 interface StaffEnquiriesSectionProps extends StaffPortalSharedProps {
   onCreateEnquiry: (payload: {
@@ -135,6 +141,49 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
   const [search, setSearch] = useState(globalSearch);
   const [statusFilter, setStatusFilter] = useState<'all' | 'follow_ups_due' | EnquiryStatus>('all');
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine' | 'unassigned'>('all');
+  const { businessProfile } = useGymPolicies();
+
+  // WhatsApp click-to-chat modal state
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waRecipientName, setWaRecipientName] = useState('');
+  const [waRecipientPhone, setWaRecipientPhone] = useState('');
+  const [waDefaultMessage, setWaDefaultMessage] = useState('');
+  const [waModalTitle, setWaModalTitle] = useState('Send WhatsApp Message');
+  const [waCategoryBadge, setWaCategoryBadge] = useState<string | undefined>(undefined);
+
+  const handleOpenEnquiryWhatsApp = (enquiry: EnquiryRecord) => {
+    const defaultMsg = generateEnquiryWhatsAppMessage({
+      enquiryName: enquiry.name,
+      interest: enquiry.interest,
+      gymName: businessProfile?.gymName || 'GYM REVOLUTION',
+    });
+    setWaRecipientName(enquiry.name);
+    setWaRecipientPhone(enquiry.phone);
+    setWaDefaultMessage(defaultMsg);
+    setWaModalTitle(`WhatsApp Enquiry · ${enquiry.name}`);
+    setWaCategoryBadge('Enquiry Lead');
+    setWaModalOpen(true);
+  };
+
+  const handleOpenTrialVisitWhatsApp = (
+    enquiry: EnquiryRecord,
+    visit: EnquiryTrialVisitRecord
+  ) => {
+    const defaultMsg = generateTrialVisitWhatsAppMessage({
+      visitorName: visit.visitorName || enquiry.name,
+      visitDateIso: visit.visitDate,
+      timeSlot: visit.visitTime,
+      gymName: businessProfile?.gymName || 'GYM REVOLUTION',
+      gymLocation: businessProfile?.address,
+      contactNumber: businessProfile?.contactNumber,
+    });
+    setWaRecipientName(visit.visitorName || enquiry.name);
+    setWaRecipientPhone(visit.visitorPhone || enquiry.phone);
+    setWaDefaultMessage(defaultMsg);
+    setWaModalTitle(`Confirm Trial Visit · ${visit.visitorName || enquiry.name}`);
+    setWaCategoryBadge('Trial Visit');
+    setWaModalOpen(true);
+  };
 
   // Create Enquiry Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -909,6 +958,17 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                               </button>
                             )
                           )}
+                          {enq.phone && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEnquiryWhatsApp(enq)}
+                              className="rounded-md border border-[#164E35] bg-[#0B2218] px-2 py-1.5 text-[11px] font-semibold text-[#6EE7B7] hover:bg-[#113825] cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                              title={`Chat with ${enq.name} on WhatsApp`}
+                            >
+                              <MessageSquare className="h-3 w-3" />
+                              <span className="hidden xl:inline">WhatsApp</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openManage(enq)}
@@ -1161,13 +1221,24 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
 
               <div className="flex flex-wrap items-center gap-2">
                 {selectedEnquiry.phone && (
-                  <a
-                    href={`tel:${selectedEnquiry.phone}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#E11D2E]"
-                  >
-                    <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
-                    <span>Call</span>
-                  </a>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEnquiryWhatsApp(selectedEnquiry)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 text-xs font-semibold uppercase text-[#6EE7B7] hover:bg-[#113825] cursor-pointer"
+                      title="Open WhatsApp Click-to-Chat with prefilled introductory message"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      <span>WhatsApp</span>
+                    </button>
+                    <a
+                      href={`tel:${selectedEnquiry.phone}`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#E11D2E]"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <span>Call</span>
+                    </a>
+                  </>
                 )}
                 {selectedEnquiry.email && (
                   <a
@@ -1693,32 +1764,45 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                             </span>
                           </div>
                           {tv.notes && <p className="text-[11px] text-[#B8B8B8]">{tv.notes}</p>}
-                          {canManage && tv.status === 'scheduled' && (
-                            <div className="flex flex-wrap gap-1.5 pt-1">
+                          {canManage && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
                               <button
                                 type="button"
-                                disabled={savingTrial}
-                                onClick={() => handleUpdateTrialStatus(tv.visitId, 'completed')}
-                                className="rounded border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[10px] font-bold uppercase text-[#6EE7B7] cursor-pointer"
+                                onClick={() => handleOpenTrialVisitWhatsApp(selectedEnquiry, tv)}
+                                className="rounded border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[10px] font-bold uppercase text-[#6EE7B7] hover:bg-[#113825] cursor-pointer inline-flex items-center gap-1"
+                                title="Send trial session confirmation on WhatsApp"
                               >
-                                Mark Completed
+                                <MessageSquare className="h-3 w-3" />
+                                <span>WhatsApp Confirmation</span>
                               </button>
-                              <button
-                                type="button"
-                                disabled={savingTrial}
-                                onClick={() => handleUpdateTrialStatus(tv.visitId, 'no_show')}
-                                className="rounded border border-[#78350F] bg-[#311705] px-2.5 py-1 text-[10px] font-bold uppercase text-[#FCD34D] cursor-pointer"
-                              >
-                                No Show
-                              </button>
-                              <button
-                                type="button"
-                                disabled={savingTrial}
-                                onClick={() => handleUpdateTrialStatus(tv.visitId, 'cancelled')}
-                                className="rounded border border-[#3F3F46] bg-[#18181B] px-2.5 py-1 text-[10px] font-bold uppercase text-[#A1A1AA] cursor-pointer"
-                              >
-                                Cancel
-                              </button>
+                              {tv.status === 'scheduled' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={savingTrial}
+                                    onClick={() => handleUpdateTrialStatus(tv.visitId, 'completed')}
+                                    className="rounded border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[10px] font-bold uppercase text-[#6EE7B7] cursor-pointer"
+                                  >
+                                    Mark Completed
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={savingTrial}
+                                    onClick={() => handleUpdateTrialStatus(tv.visitId, 'no_show')}
+                                    className="rounded border border-[#78350F] bg-[#311705] px-2.5 py-1 text-[10px] font-bold uppercase text-[#FCD34D] cursor-pointer"
+                                  >
+                                    No Show
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={savingTrial}
+                                    onClick={() => handleUpdateTrialStatus(tv.visitId, 'cancelled')}
+                                    className="rounded border border-[#3F3F46] bg-[#18181B] px-2.5 py-1 text-[10px] font-bold uppercase text-[#A1A1AA] cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1822,6 +1906,17 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
           </div>
         </div>
       )}
+
+      {/* WhatsApp Click-to-Chat Message Review Modal */}
+      <WhatsAppMessageModal
+        isOpen={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        recipientName={waRecipientName}
+        recipientPhone={waRecipientPhone}
+        defaultMessage={waDefaultMessage}
+        title={waModalTitle}
+        categoryBadge={waCategoryBadge}
+      />
     </div>
   );
 };

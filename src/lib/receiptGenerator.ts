@@ -3,7 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { MembershipOrder } from '../types/platform';
+import { BusinessProfileSettings, MembershipOrder } from '../types/platform';
+
+export interface ReceiptExtraOptions {
+  referenceNumber?: string;
+  recordedByName?: string;
+  businessProfile?: Pick<BusinessProfileSettings, 'gymName' | 'address' | 'contactNumber' | 'email'>;
+}
 
 function escapeHtml(raw?: string | number | null): string {
   const s = raw == null ? '' : String(raw);
@@ -38,7 +44,7 @@ function getReceiptBadgeStyle(status: MembershipOrder['status']): {
 export function generateMembershipReceiptHtml(
   order: MembershipOrder,
   receiptNumber: string,
-  extra?: { referenceNumber?: string; recordedByName?: string }
+  extra?: ReceiptExtraOptions
 ): string {
   const rawDate = order.paymentDateIso || order.createdAtIso;
   const verifiedDate = rawDate
@@ -48,6 +54,16 @@ export function generateMembershipReceiptHtml(
         day: 'numeric',
       })
     : new Date().toLocaleDateString('en-IN');
+
+  const gymNameRaw = (extra?.businessProfile?.gymName || 'GYM REVOLUTION').trim();
+  const gymNameEscaped = escapeHtml(gymNameRaw);
+  const gymAddressEscaped = escapeHtml(
+    extra?.businessProfile?.address || 'SP Ring Road, New Shahibaug'
+  );
+  const gymContactLine = [extra?.businessProfile?.contactNumber, extra?.businessProfile?.email]
+    .filter(Boolean)
+    .map((val) => escapeHtml(val))
+    .join(' &middot; ');
 
   const resolvedReceiptNo = escapeHtml(order.receiptNumber || receiptNumber);
   const badge = getReceiptBadgeStyle(order.status);
@@ -61,7 +77,7 @@ export function generateMembershipReceiptHtml(
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>GYM REVOLUTION - Official Receipt ${resolvedReceiptNo}</title>
+  <title>${gymNameEscaped} - Official Receipt ${resolvedReceiptNo}</title>
   <style>
     body { background-color: #080808; color: #FFFFFF; font-family: system-ui, -apple-system, sans-serif; padding: 40px; margin: 0; }
     .receipt-card { max-width: 680px; margin: 0 auto; background: #111111; border: 1px solid #2B2B2B; border-radius: 16px; padding: 40px; box-shadow: 0 20px 40px rgba(0,0,0,0.8); }
@@ -93,8 +109,8 @@ export function generateMembershipReceiptHtml(
   <div class="receipt-card">
     <div class="header">
       <div>
-        <div class="brand">GYM <span>REVOLUTION</span></div>
-        <p style="font-size: 12px; color: #8E8E8E; margin: 4px 0 0 0;">SP Ring Road, New Shahibaug &middot; Official Membership Receipt</p>
+        <div class="brand">${gymNameEscaped}</div>
+        <p style="font-size: 12px; color: #8E8E8E; margin: 4px 0 0 0;">${gymAddressEscaped} &middot; Official Membership Receipt</p>
       </div>
       <div style="text-align: right;">
         <span class="badge">${escapeHtml(badge.label)}</span>
@@ -147,7 +163,7 @@ export function generateMembershipReceiptHtml(
         <tr>
           <td>
             <strong>${escapeHtml(order.planName)}</strong>
-            <div style="font-size: 11px; color: #8E8E8E; margin-top: 2px;">GYM REVOLUTION Full Floor &amp; Facility Access</div>
+            <div style="font-size: 11px; color: #8E8E8E; margin-top: 2px;">${gymNameEscaped} Full Floor &amp; Facility Access</div>
           </td>
           <td>${escapeHtml(order.durationLabel)}</td>
           <td style="text-align: right; font-family: monospace;">₹${Number(order.amountInr || 0).toLocaleString('en-IN')}</td>
@@ -170,7 +186,8 @@ export function generateMembershipReceiptHtml(
     }
 
     <div class="footer">
-      <p>GYM REVOLUTION &middot; Authorized Electronic Receipt &middot; Valid for club entry &amp; locker privileges.</p>
+      <p>${gymNameEscaped} &middot; Authorized Electronic Receipt &middot; Valid for club entry &amp; locker privileges.</p>
+      ${gymContactLine ? `<p>${gymContactLine}</p>` : ''}
       <p>Thank you for training with discipline.</p>
     </div>
   </div>
@@ -181,7 +198,7 @@ export function generateMembershipReceiptHtml(
 
 export function downloadOrderReceipt(
   order: MembershipOrder,
-  extra?: { referenceNumber?: string; recordedByName?: string }
+  extra?: ReceiptExtraOptions
 ): void {
   const receiptNum =
     order.receiptNumber || `REC-${order.orderId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`;

@@ -15,6 +15,129 @@ const ROLE_CACHE_TTL_MS = 60_000;
 
 export type ServerActorRole = 'member' | 'trainer' | 'receptionist' | 'manager' | 'owner';
 
+export type StaffPermissionKey =
+  | 'viewDashboard'
+  | 'viewMembers'
+  | 'editMembers'
+  | 'viewAttendance'
+  | 'manualAttendanceCorrection'
+  | 'viewMemberships'
+  | 'manageMemberships'
+  | 'viewPayments'
+  | 'verifyPayments'
+  | 'viewClasses'
+  | 'manageClasses'
+  | 'viewTrainers'
+  | 'manageTrainers'
+  | 'viewGymContent'
+  | 'manageGymContent'
+  | 'viewEnquiries'
+  | 'manageEnquiries'
+  | 'viewCommunication'
+  | 'sendAnnouncements'
+  | 'viewReports'
+  | 'viewFinancialReports'
+  | 'viewStaff'
+  | 'manageStaff'
+  | 'viewStaffSalary'
+  | 'viewInventory'
+  | 'manageInventory'
+  | 'manageSettings'
+  | 'manageCrowdSettings';
+
+export const DEFAULT_SERVER_MANAGER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
+  viewDashboard: true,
+  viewMembers: true,
+  editMembers: true,
+  viewAttendance: true,
+  manualAttendanceCorrection: false,
+  viewMemberships: true,
+  manageMemberships: true,
+  viewPayments: true,
+  verifyPayments: false,
+  viewClasses: true,
+  manageClasses: true,
+  viewTrainers: true,
+  manageTrainers: true,
+  viewGymContent: true,
+  manageGymContent: true,
+  viewEnquiries: true,
+  manageEnquiries: true,
+  viewCommunication: true,
+  sendAnnouncements: true,
+  viewReports: true,
+  viewFinancialReports: false,
+  viewStaff: true,
+  manageStaff: false,
+  viewStaffSalary: false,
+  viewInventory: true,
+  manageInventory: true,
+  manageSettings: false,
+  manageCrowdSettings: true,
+};
+
+const RECEPTIONIST_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
+  viewDashboard: true,
+  viewMembers: true,
+  editMembers: true,
+  viewAttendance: true,
+  manualAttendanceCorrection: false,
+  viewMemberships: true,
+  manageMemberships: false,
+  viewPayments: true,
+  verifyPayments: true,
+  viewClasses: true,
+  manageClasses: false,
+  viewTrainers: true,
+  manageTrainers: false,
+  viewGymContent: true,
+  manageGymContent: false,
+  viewEnquiries: true,
+  manageEnquiries: true,
+  viewCommunication: true,
+  sendAnnouncements: false,
+  viewReports: false,
+  viewFinancialReports: false,
+  viewStaff: false,
+  manageStaff: false,
+  viewStaffSalary: false,
+  viewInventory: false,
+  manageInventory: false,
+  manageSettings: false,
+  manageCrowdSettings: false,
+};
+
+const TRAINER_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
+  viewDashboard: true,
+  viewMembers: true,
+  editMembers: false,
+  viewAttendance: false,
+  manualAttendanceCorrection: false,
+  viewMemberships: false,
+  manageMemberships: false,
+  viewPayments: false,
+  verifyPayments: false,
+  viewClasses: true,
+  manageClasses: false,
+  viewTrainers: true,
+  manageTrainers: false,
+  viewGymContent: false,
+  manageGymContent: false,
+  viewEnquiries: false,
+  manageEnquiries: false,
+  viewCommunication: true,
+  sendAnnouncements: false,
+  viewReports: false,
+  viewFinancialReports: false,
+  viewStaff: false,
+  manageStaff: false,
+  viewStaffSalary: false,
+  viewInventory: false,
+  manageInventory: false,
+  manageSettings: false,
+  manageCrowdSettings: false,
+};
+
 export interface VerifiedActorContext {
   uid: string;
   email?: string;
@@ -24,6 +147,7 @@ export interface VerifiedActorContext {
   idToken?: string;
   primaryBranchId?: string;
   assignedBranchIds?: string[];
+  managerPermissions?: Partial<Record<StaffPermissionKey, boolean>>;
 }
 
 interface CertCache {
@@ -34,6 +158,8 @@ interface CertCache {
 let certCache: CertCache | null = null;
 let multiBranchModeEnabled = false;
 let multiBranchSyncedAtMs = 0;
+let cachedManagerPermissions: Partial<Record<StaffPermissionKey, boolean>> | null = null;
+let managerPermissionsSyncedAtMs = 0;
 
 const staffRoleRegistry = new Map<
   string,
@@ -259,6 +385,38 @@ async function refreshMultiBranchSettingFromFirestore(idToken: string): Promise<
   }
 }
 
+async function refreshManagerPermissionsFromFirestore(
+  idToken: string
+): Promise<Partial<Record<StaffPermissionKey, boolean>>> {
+  const now = Date.now();
+  if (cachedManagerPermissions && now - managerPermissionsSyncedAtMs < ROLE_CACHE_TTL_MS) {
+    return cachedManagerPermissions;
+  }
+  try {
+    const doc = await fsGetDoc<{ permissions?: Record<string, unknown> }>(
+      'gymSettings',
+      'managerPermissions',
+      idToken
+    );
+    const raw = doc?.data?.permissions;
+    const normalized: Partial<Record<StaffPermissionKey, boolean>> = {
+      ...DEFAULT_SERVER_MANAGER_PERMISSIONS,
+    };
+    if (raw && typeof raw === 'object') {
+      for (const key of Object.keys(DEFAULT_SERVER_MANAGER_PERMISSIONS) as StaffPermissionKey[]) {
+        if (typeof raw[key] === 'boolean') {
+          normalized[key] = raw[key] as boolean;
+        }
+      }
+    }
+    cachedManagerPermissions = normalized;
+    managerPermissionsSyncedAtMs = now;
+    return normalized;
+  } catch {
+    return cachedManagerPermissions || { ...DEFAULT_SERVER_MANAGER_PERMISSIONS };
+  }
+}
+
 /**
  * Resolves caller identity and authority.
  * - If Authorization: Bearer <idToken> is provided, verifies RS256 cryptographic signature strictly
@@ -292,8 +450,12 @@ export async function resolveRequestActor(
         }
       }
 
+      let managerPermissions: Partial<Record<StaffPermissionKey, boolean>> | undefined;
       if (resolvedRole !== 'member') {
         await refreshMultiBranchSettingFromFirestore(token);
+        if (resolvedRole === 'manager') {
+          managerPermissions = await refreshManagerPermissionsFromFirestore(token);
+        }
       }
 
       return {
@@ -307,6 +469,7 @@ export async function resolveRequestActor(
           idToken: token,
           primaryBranchId: resolvedPrimaryBranchId,
           assignedBranchIds: resolvedAssignedBranchIds,
+          managerPermissions,
         },
       };
     } catch (err: any) {
@@ -357,12 +520,35 @@ export async function resolveRequestActor(
       authSource: 'session_context',
       primaryBranchId: reg?.primaryBranchId,
       assignedBranchIds: reg?.assignedBranchIds,
+      managerPermissions:
+        role === 'manager' ? cachedManagerPermissions || DEFAULT_SERVER_MANAGER_PERMISSIONS : undefined,
     },
   };
 }
 
 export function isStaffRole(role: ServerActorRole, allowed: ServerActorRole[] = ['owner', 'manager', 'receptionist', 'trainer']): boolean {
   return allowed.includes(role);
+}
+
+export function hasActorStaffPermission(
+  actor: Pick<VerifiedActorContext, 'role' | 'managerPermissions'>,
+  permissionKey: StaffPermissionKey
+): boolean {
+  if (actor.role === 'owner') return true;
+  if (actor.role === 'manager') {
+    const perms = actor.managerPermissions || DEFAULT_SERVER_MANAGER_PERMISSIONS;
+    if (typeof perms[permissionKey] === 'boolean') {
+      return perms[permissionKey] === true;
+    }
+    return DEFAULT_SERVER_MANAGER_PERMISSIONS[permissionKey] === true;
+  }
+  if (actor.role === 'receptionist') {
+    return RECEPTIONIST_SERVER_PERMISSIONS[permissionKey] === true;
+  }
+  if (actor.role === 'trainer') {
+    return TRAINER_SERVER_PERMISSIONS[permissionKey] === true;
+  }
+  return false;
 }
 
 export function canActorAccessBranch(

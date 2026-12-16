@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { PermanentReceptionQrCard } from '../../../../components/attendance/PermanentReceptionQrCard';
+import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import {
   computeMemberVisitSummaries,
   countUniqueMembers,
@@ -146,6 +147,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   scheduleRequests = [],
   onSubmitScheduleRequest,
 }) => {
+  const { policies, businessProfile } = useGymPolicies();
   const [subTab, setSubTab] = useState<AttendanceSubTab>('members');
 
   // Date Filtering & Presets
@@ -570,6 +572,56 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {/* TAB 1: MEMBER ATTENDANCE LEDGER & ASSISTED CHECK-IN */}
       {subTab === 'members' && (
         <div className="space-y-6">
+          {/* Live Club Opening Hours & Holiday Closure Strip */}
+          {(() => {
+            const weekdayKeys: WeekdayKey[] = [
+              'Sunday',
+              'Monday',
+              'Tuesday',
+              'Wednesday',
+              'Thursday',
+              'Friday',
+              'Saturday',
+            ];
+            const todayName = weekdayKeys[new Date().getDay()];
+            const todayKey = todayName.toLowerCase() as keyof typeof policies.operatingHours;
+            const isOpenDay =
+              !policies.weeklyOperatingDays || policies.weeklyOperatingDays.includes(todayName);
+            const todayHoursText = isOpenDay
+              ? policies.operatingHours[todayKey] || 'Open'
+              : 'Closed (Scheduled Off Day)';
+            const todayIso = formatIsoDateInTimezoneClient(Date.now());
+            const todayHoliday = policies.holidayClosures?.find((h) => h.dateIso === todayIso);
+
+            return (
+              <div className="rounded-xl border border-[#242424] bg-[#111111] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-[#D4D4D8]">
+                  <Clock className="h-4 w-4 text-[#EF3340] shrink-0" />
+                  <span className="font-semibold text-white">{businessProfile.gymName}</span>
+                  <span className="text-[#8E8E8E]">
+                    · {todayName} Hours:{' '}
+                    <strong className={isOpenDay ? 'text-[#34D399]' : 'text-[#F87171]'}>
+                      {todayHoursText}
+                    </strong>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {todayHoliday && (
+                    <span className="rounded border border-[#7F1D1D] bg-[#1C0A0C] px-2.5 py-0.5 text-[11px] font-semibold text-[#FCA5A5]">
+                      Today&apos;s Holiday Closure: {todayHoliday.title}
+                    </span>
+                  )}
+                  {!todayHoliday && policies.specialHours && policies.specialHours.length > 0 && (
+                    <span className="rounded border border-[#303030] bg-[#181818] px-2.5 py-0.5 text-[11px] text-[#FACC15]">
+                      {policies.specialHours[0].label} ({policies.specialHours[0].dateOrRange}):{' '}
+                      {policies.specialHours[0].hours}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* KPI Summary */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
@@ -927,7 +979,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                   </span>
                                 </button>
                               )}
-                              {(staffRole === 'owner' || staffRole === 'manager' || staffPermissions.manualAttendanceCorrection) && (
+                              {(staffRole === 'owner' || staffPermissions.manualAttendanceCorrection) && (
                                 <button
                                   type="button"
                                   onClick={() => {

@@ -27,8 +27,12 @@ import {
   User,
   X,
   XCircle,
+  MessageSquare,
 } from 'lucide-react';
 import { downloadOrderReceipt } from '../../../../lib/receiptGenerator';
+import { useGymPolicies } from '../../../../context/GymPoliciesContext';
+import { WhatsAppMessageModal } from '../../../../components/ui/WhatsAppMessageModal';
+import { generateVerifiedReceiptWhatsAppMessage } from '../../../../lib/whatsappService';
 import {
   MembershipOrder,
   PaymentAdjustmentType,
@@ -169,6 +173,40 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   const [historyUid, setHistoryUid] = useState<string | null>(null);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [refundOrder, setRefundOrder] = useState<MembershipOrder | null>(null);
+  const { businessProfile } = useGymPolicies();
+
+  // WhatsApp Verified Receipt Modal State
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waRecipientName, setWaRecipientName] = useState('');
+  const [waRecipientPhone, setWaRecipientPhone] = useState('');
+  const [waDefaultMessage, setWaDefaultMessage] = useState('');
+  const [waModalTitle, setWaModalTitle] = useState('Share Verified Receipt');
+
+  const handleShareOrderReceiptWhatsApp = (order: MembershipOrder) => {
+    if (order.status !== 'verified') {
+      return;
+    }
+    const memberMatch = members.find((m) => m.uid === order.uid);
+    const memberName = order.memberName || memberMatch?.displayName || 'Member';
+    const memberPhone = order.memberContact || memberMatch?.phone || '';
+
+    const defaultMsg = generateVerifiedReceiptWhatsAppMessage({
+      memberName,
+      orderId: order.orderId,
+      receiptNo: order.receiptNumber,
+      amountInr: order.amountInr,
+      planName: order.planName,
+      paymentMethod: formatMethodLabel(order.paymentMethod),
+      paymentDateIso: order.paymentDateIso || (order.createdAtIso ? order.createdAtIso.slice(0, 10) : undefined),
+      gymName: businessProfile?.gymName || 'GYM REVOLUTION',
+    });
+
+    setWaRecipientName(memberName);
+    setWaRecipientPhone(memberPhone);
+    setWaDefaultMessage(defaultMsg);
+    setWaModalTitle(`Verified Receipt · ${order.receiptNumber || order.orderId.slice(-8).toUpperCase()}`);
+    setWaModalOpen(true);
+  };
 
   // Offline Payment Modal State
   const [offMemberUid, setOffMemberUid] = useState('');
@@ -1173,6 +1211,18 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                               <User className="h-3 w-3" />
                             </button>
 
+                            {order.status === 'verified' && (
+                              <button
+                                type="button"
+                                onClick={() => handleShareOrderReceiptWhatsApp(order)}
+                                className="inline-flex h-7 items-center gap-1 rounded border border-[#164E35] bg-[#0B2218] px-2 text-[10px] font-semibold uppercase text-[#6EE7B7] hover:bg-[#113825] cursor-pointer"
+                                title="Share verified receipt on WhatsApp"
+                              >
+                                <MessageSquare className="h-3 w-3 text-[#25D366]" />
+                                <span className="hidden xl:inline">WhatsApp</span>
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => setDetailOrder(order)}
@@ -1671,10 +1721,10 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             <div className="flex items-start justify-between border-b border-[#202020] pb-4">
               <div>
                 <p className="font-display text-lg font-bold uppercase text-white">
-                  GYM REVOLUTION &middot; Transaction &amp; Receipt
+                  {businessProfile?.gymName || 'GYM REVOLUTION'} &middot; Transaction &amp; Receipt
                 </p>
                 <p className="text-[11px] text-[#8E8E8E]">
-                  SP Ring Road, New Shahibaug &middot;{' '}
+                  {businessProfile?.address || 'SP Ring Road, New Shahibaug'} &middot;{' '}
                   {detailOrder.receiptNumber || `REC-${detailOrder.orderId.slice(-8).toUpperCase()}`}
                 </p>
               </div>
@@ -1807,12 +1857,24 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 )}
                 {(detailOrder.status === 'verified' || detailOrder.status === 'refunded') && (
                   <>
+                    {detailOrder.status === 'verified' && (
+                      <button
+                        type="button"
+                        onClick={() => handleShareOrderReceiptWhatsApp(detailOrder)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 font-semibold uppercase text-[#6EE7B7] hover:bg-[#113825] cursor-pointer"
+                        title="Share official payment confirmation on WhatsApp"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 text-[#25D366]" />
+                        <span>Share Receipt on WhatsApp</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
                         downloadOrderReceipt(detailOrder, {
                           referenceNumber: detailOrder.referenceNumber,
                           recordedByName: detailOrder.recordedByName,
+                          businessProfile,
                         })
                       }
                       className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
@@ -1829,6 +1891,12 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <span>Print</span>
                     </button>
                   </>
+                )}
+                {detailOrder.status === 'pending_verification' && (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-[#3B290B] bg-[#1A1205] px-3 py-1.5 text-[11px] text-[#FCD34D]">
+                    <AlertTriangle className="h-3.5 w-3.5 text-[#F59E0B] shrink-0" />
+                    <span>WhatsApp receipt unlocks after payment verification</span>
+                  </div>
                 )}
               </div>
             </div>
@@ -2085,6 +2153,18 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </div>
         </div>
       )}
+
+      {/* WhatsApp Verified Receipt Modal */}
+      <WhatsAppMessageModal
+        isOpen={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        recipientName={waRecipientName}
+        recipientPhone={waRecipientPhone}
+        defaultMessage={waDefaultMessage}
+        title={waModalTitle}
+        categoryBadge="Verified Receipt"
+        isVerifiedPaymentReceipt={true}
+      />
     </div>
   );
 };

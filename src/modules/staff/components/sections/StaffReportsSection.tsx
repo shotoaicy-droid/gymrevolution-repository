@@ -21,6 +21,7 @@ interface StaffReportsSectionProps extends StaffPortalSharedProps {
   expenses: ExpenseRecord[];
   onSaveExpense: (record: ExpenseRecord) => Promise<void>;
   onDeleteExpense: (expenseId: string) => Promise<void>;
+  initialTab?: 'overview' | 'memberships' | 'attendance' | 'financial' | 'enquiries';
 }
 
 const EXPENSE_CATEGORIES: ExpenseCategory[] = [
@@ -47,8 +48,15 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
   expenses = [],
   onSaveExpense,
   onDeleteExpense,
+  initialTab,
 }) => {
-  const [reportTab, setReportTab] = useState<'overview' | 'memberships' | 'attendance' | 'financial' | 'enquiries'>('overview');
+  const [reportTab, setReportTab] = useState<'overview' | 'memberships' | 'attendance' | 'financial' | 'enquiries'>(
+    initialTab || 'overview'
+  );
+
+  React.useEffect(() => {
+    if (initialTab) setReportTab(initialTab);
+  }, [initialTab]);
 
   // Date range filters for financial reports
   const [datePreset, setDatePreset] = useState<'all' | 'today' | 'this_month' | 'this_year' | 'custom'>('this_month');
@@ -445,31 +453,70 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1A1A1A]">
-                    {filteredExpenses.map((exp) => (
-                      <tr key={exp.expenseId} className="hover:bg-[#141414]">
-                        <td className="py-2.5 px-4 font-mono text-[#8E8E8E]">{exp.dateIso}</td>
-                        <td className="py-2.5 px-4 font-bold text-white">{exp.title}</td>
-                        <td className="py-2.5 px-4">
-                          <span className="rounded border border-[#2C2C2C] bg-[#181818] px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
-                            {exp.category}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 uppercase text-[#A3A3A3]">{exp.paymentMethod.replace('_', ' ')}</td>
-                        <td className="py-2.5 px-4 text-right font-mono font-bold text-[#EF3340]">
-                          {formatInr(exp.amountInr)}
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteExpense(exp.expenseId)}
-                            className="rounded border border-[#2C2C2C] bg-[#181818] p-1.5 text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
-                            title="Delete expense"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredExpenses.map((exp) => {
+                      const hasSafeReceipt =
+                        typeof exp.receiptUrl === 'string' &&
+                        (exp.receiptUrl.startsWith('https://') ||
+                          exp.receiptUrl.startsWith('http://') ||
+                          exp.receiptUrl.startsWith('/'));
+                      return (
+                        <tr key={exp.expenseId} className="hover:bg-[#141414]">
+                          <td className="py-2.5 px-4 font-mono text-[#8E8E8E] whitespace-nowrap">
+                            {exp.dateIso}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-white">{exp.title}</span>
+                              {exp.linkedMovementId && (
+                                <span className="rounded border border-emerald-900/70 bg-emerald-950/50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                                  Inventory Restock
+                                </span>
+                              )}
+                            </div>
+                            {(exp.supplierName || exp.description) && (
+                              <p className="text-[11px] text-[#8E8E8E] mt-0.5 line-clamp-2 max-w-md">
+                                {exp.supplierName ? `Supplier: ${exp.supplierName} · ` : ''}
+                                {exp.quantityPurchased && exp.unitCostInr !== undefined
+                                  ? `Qty ${exp.quantityPurchased} × ${formatInr(exp.unitCostInr)} · `
+                                  : ''}
+                                {exp.description || ''}
+                              </p>
+                            )}
+                            {hasSafeReceipt && exp.receiptUrl && (
+                              <a
+                                href={exp.receiptUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-block mt-1 text-[10px] font-semibold uppercase text-[#EF3340] hover:underline"
+                              >
+                                View Receipt Attachment ↗
+                              </a>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <span className="rounded border border-[#2C2C2C] bg-[#181818] px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+                              {exp.category}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 uppercase text-[#A3A3A3]">
+                            {exp.paymentMethod.replace('_', ' ')}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono font-bold text-[#EF3340]">
+                            {formatInr(exp.amountInr)}
+                          </td>
+                          <td className="py-2.5 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => void onDeleteExpense(exp.expenseId)}
+                              className="rounded border border-[#2C2C2C] bg-[#181818] p-1.5 text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                              title="Delete expense"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

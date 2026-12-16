@@ -46,14 +46,16 @@ import {
   saveMemberWorkoutProgress,
   WORKOUT_PROGRESS_EVENT,
 } from '../../lib/workoutProgressService';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { StaffPortalRole } from '../../types/platform';
 
 interface TrainerWorkoutManagerHubProps {
   plans?: AdvancedWorkoutPlan[];
   members?: MemberDirectoryRow[];
   gymContent?: GymContentRecord[];
   canManage?: boolean;
+  staffRole?: StaffPortalRole;
   currentStaffUid?: string;
   currentStaffName?: string;
   onSavePlan?: (plan: AdvancedWorkoutPlan) => Promise<void>;
@@ -86,6 +88,7 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
   members = [],
   gymContent = [],
   canManage = true,
+  staffRole,
   currentStaffUid,
   currentStaffName,
   onSavePlan,
@@ -112,34 +115,50 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [assignmentFilter, setAssignmentFilter] = useState('all');
 
-  // Member progress tracking state
-  const [progressRecords, setProgressRecords] = useState<MemberWorkoutProgressRecord[]>(
-    getLocalWorkoutProgress
+  const assignedMemberIdSet = React.useMemo(
+    () => new Set(members.map((m) => m.uid)),
+    [members]
   );
 
-  // Subscribe to live workout progress from Firestore
+  // Member progress tracking state
+  const [progressRecords, setProgressRecords] = useState<MemberWorkoutProgressRecord[]>(() =>
+    getLocalWorkoutProgress()
+  );
+
+  // Subscribe to live workout progress from Firestore (scoped for trainers)
   useEffect(() => {
+    const filterVisibleProgress = (rows: MemberWorkoutProgressRecord[]) => {
+      if (staffRole !== 'trainer' || !currentStaffUid) return rows;
+      return rows.filter(
+        (r) => r.trainerId === currentStaffUid || assignedMemberIdSet.has(r.uid)
+      );
+    };
+
     const handleProgressEvent = (e: Event) => {
       const custom = e as CustomEvent<MemberWorkoutProgressRecord[]>;
       if (Array.isArray(custom.detail)) {
-        setProgressRecords(custom.detail);
+        setProgressRecords(filterVisibleProgress(custom.detail));
       }
     };
     window.addEventListener(WORKOUT_PROGRESS_EVENT, handleProgressEvent);
 
     let unsub: (() => void) | undefined;
     try {
+      const progressQuery =
+        staffRole === 'trainer' && currentStaffUid
+          ? query(collection(db, 'memberWorkoutProgress'), where('trainerId', '==', currentStaffUid))
+          : collection(db, 'memberWorkoutProgress');
+
       unsub = onSnapshot(
-        collection(db, 'memberWorkoutProgress'),
+        progressQuery,
         (snap) => {
-          if (!snap.empty) {
-            const rows = snap.docs.map((d) => d.data() as MemberWorkoutProgressRecord);
-            rows.sort((a, b) => (b.lastActivityIso || '').localeCompare(a.lastActivityIso || ''));
-            setProgressRecords(rows);
-          }
+          const rows = snap.docs.map((d) => d.data() as MemberWorkoutProgressRecord);
+          rows.sort((a, b) => (b.lastActivityIso || '').localeCompare(a.lastActivityIso || ''));
+          setProgressRecords(filterVisibleProgress(rows));
         },
         () => {
           // Graceful fallback to local records if rules or offline
+          setProgressRecords((prev) => filterVisibleProgress(prev));
         }
       );
     } catch {
@@ -150,7 +169,7 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
       window.removeEventListener(WORKOUT_PROGRESS_EVENT, handleProgressEvent);
       if (unsub) unsub();
     };
-  }, []);
+  }, [staffRole, currentStaffUid, assignedMemberIdSet]);
 
   // Modal states
   const [createModalOpen, setCreateModalOpen] = useState(false);

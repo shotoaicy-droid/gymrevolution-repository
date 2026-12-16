@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, BadgeCheck, Calendar, CheckCircle2, Download } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
+import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { db } from '../../../lib/firebase';
 import { downloadOrderReceipt } from '../../../lib/receiptGenerator';
@@ -24,6 +25,7 @@ function formatHumanDate(isoOrDate: string | Date): string {
 
 export const CheckoutSuccessPage: React.FC = () => {
   const { user, profile, membership } = useAuth();
+  const { businessProfile } = useGymPolicies();
   const { navigate } = useRouter();
   const [order, setOrder] = useState<MembershipOrder | null>(null);
   const [startDateIso, setStartDateIso] = useState<string | null>(null);
@@ -123,7 +125,7 @@ export const CheckoutSuccessPage: React.FC = () => {
             <span>PAYMENT VERIFIED &amp; MEMBERSHIP ACTIVE</span>
           </span>
           <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-wide text-white">
-            Welcome to Gym Revolution
+            Welcome to {businessProfile.gymName}
           </h1>
           <p className="text-sm text-[#A1A1A1] max-w-lg mx-auto">
             Your transaction has been securely verified and your club membership is fully active. You have complete access to the gym floor, equipment, and studio classes.
@@ -181,7 +183,7 @@ export const CheckoutSuccessPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => downloadOrderReceipt(activeOrder)}
+            onClick={() => downloadOrderReceipt(activeOrder, { businessProfile })}
             className="flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] py-4 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer"
           >
             <Download className="h-4 w-4" />

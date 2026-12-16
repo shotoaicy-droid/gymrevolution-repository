@@ -7,8 +7,12 @@ import React, { useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   Calendar,
+  ChevronRight,
+  Clock,
   CreditCard,
+  DollarSign,
   LogOut,
   MessageSquare,
   Search,
@@ -23,6 +27,7 @@ import {
   getMembershipStatusBadgeClass,
   isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
+import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { MembershipOrder, StaffDutyAttendanceRecord } from '../../../../types/platform';
 import {
   formatInr,
@@ -49,6 +54,9 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
   scheduleSessions,
   staffDutyRecords,
   crowdConfig,
+  paymentTransactions = [],
+  renewalFollowUps = [],
+  managedPlans = [],
   onDeskCheckIn,
   onRecordMemberDeparture,
   onVerifyOrder,
@@ -57,6 +65,14 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
 }) => {
   const [quickLookup, setQuickLookup] = useState('');
   const [deskBusyUid, setDeskBusyUid] = useState<string | null>(null);
+
+  const renewalMetrics = computeRenewalDashboardCounts(
+    members,
+    orders,
+    paymentTransactions,
+    renewalFollowUps,
+    managedPlans
+  );
 
   const todayCheckIns = attendanceRecords.filter((a) =>
     isTodayIso(a.checkInAtIso || a.createdAtIso)
@@ -153,6 +169,93 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
             {enquiries.filter((e) => e.status === 'trial_scheduled').length} trials &middot;{' '}
             {expiringSoonMembers.length} expiring soon
           </p>
+        </div>
+      </div>
+
+      {/* Front-Desk Renewals & Balance Due Follow-Up */}
+      <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E1E1E] pb-3">
+          <div>
+            <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#EF3340]" />
+              <span>Front-Desk Renewals &amp; Dues Follow-Up</span>
+            </h3>
+            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+              Live desk queue for expiring passes, overdue accounts, and scheduled member calls.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] hover:border-[#EF3340] px-3 py-1.5 text-xs font-semibold uppercase text-white cursor-pointer"
+          >
+            <span>Open Follow-Up Queue</span>
+            <ChevronRight className="h-3.5 w-3.5 text-[#EF3340]" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-lg border border-[#262626] bg-[#0A0A0A] hover:border-[#F59E0B] p-3.5 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Expiring Soon</span>
+              <Clock className="h-3.5 w-3.5 text-[#F59E0B]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#FBBF24] tabular-nums">
+              {renewalMetrics.expiringSoonCount}
+            </p>
+            <p className="text-[10px] text-[#7A7A7A]">Desk renewal reminder</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-lg border border-[#262626] bg-[#0A0A0A] hover:border-[#EF3340] p-3.5 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Expired Passes</span>
+              <AlertTriangle className="h-3.5 w-3.5 text-[#EF3340]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
+              {renewalMetrics.expiredCount}
+            </p>
+            <p className="text-[10px] text-[#7A7A7A]">Awaiting renewal</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-lg border border-[#262626] bg-[#0A0A0A] hover:border-[#FCD34D] p-3.5 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Balance Due</span>
+              <DollarSign className="h-3.5 w-3.5 text-[#FCD34D]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#FCD34D] tabular-nums">
+              {renewalMetrics.pendingBalanceCount}
+            </p>
+            <p className="text-[10px] text-[#FCD34D]/80 font-mono truncate">
+              {formatInr(renewalMetrics.pendingBalanceTotalInr)} total due
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-lg border border-[#262626] bg-[#0A0A0A] hover:border-[#3B82F6] p-3.5 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Follow-Ups Today</span>
+              <Calendar className="h-3.5 w-3.5 text-[#93C5FD]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#93C5FD] tabular-nums">
+              {renewalMetrics.followUpsDueTodayCount}
+            </p>
+            <p className="text-[10px] text-[#7A7A7A]">Promised/scheduled calls</p>
+          </button>
         </div>
       </div>
 

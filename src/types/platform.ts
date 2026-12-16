@@ -13,7 +13,6 @@ export type StaffPortalSection =
   | 'payments'
   | 'classes'
   | 'trainers'
-  | 'content'
   | 'enquiries'
   | 'communication'
   | 'reports'
@@ -136,7 +135,6 @@ export type VisitorRoute =
   | '/staff/payments'
   | '/staff/classes'
   | '/staff/trainers'
-  | '/staff/content'
   | '/staff/enquiries'
   | '/staff/communication'
   | '/staff/reports'
@@ -144,7 +142,6 @@ export type VisitorRoute =
   | '/staff/staff'
   | '/staff/settings'
   | '/admin'
-  | '/gym'
   | '/member/support';
 
 export interface SelectedMembershipPlan {
@@ -206,9 +203,40 @@ export interface MembershipRecord {
   correctedBy?: string;
   timezone?: string;
   lastVerifiedOrderId?: string;
+  totalFeeInr?: number;
+  dueDateIso?: string;
   createdAtIso?: string;
   updatedAtIso?: string;
   branchId?: string;
+}
+
+export type RenewalFollowUpOutcome =
+  | 'called'
+  | 'no_answer'
+  | 'interested'
+  | 'promised_to_renew'
+  | 'renewed'
+  | 'not_interested'
+  | 'dropped';
+
+export interface RenewalFollowUpRecord {
+  followUpId: string;
+  uid: string;
+  memberName: string;
+  memberPhone?: string;
+  planId?: string;
+  planName?: string;
+  expiryDateIso?: string;
+  outcome: RenewalFollowUpOutcome;
+  promisedDateIso?: string;
+  nextFollowUpDateIso?: string;
+  note?: string;
+  staffUid: string;
+  staffName: string;
+  staffRole: string;
+  followedUpAtIso: string;
+  branchId?: string;
+  createdAtIso?: string;
 }
 
 export interface MembershipHistoryRecord {
@@ -292,6 +320,7 @@ export interface MembershipOrder {
   paymentMethod: PaymentMethodType;
   autoPayConsent: boolean;
   status: 'pending_verification' | 'verified' | 'cancelled' | 'failed' | 'refunded';
+  isBalanceSettlement?: boolean;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   paymentDateIso?: string;
@@ -1285,6 +1314,11 @@ export interface ExpenseRecord {
   paymentMethod: PaymentMethodType;
   description?: string;
   receiptUrl?: string;
+  linkedMovementId?: string;
+  linkedInventoryItemId?: string;
+  supplierName?: string;
+  unitCostInr?: number;
+  quantityPurchased?: number;
   recordedByUid: string;
   recordedByName: string;
   recordedByRole: string;
@@ -1332,6 +1366,10 @@ export interface InventoryMovementRecord {
   newQuantity: number;
   movementType: InventoryMovementType;
   reason: string;
+  linkedExpenseId?: string;
+  supplierName?: string;
+  unitCostInr?: number;
+  purchaseDateIso?: string;
   recordedByUid: string;
   recordedByName: string;
   recordedByRole: string;

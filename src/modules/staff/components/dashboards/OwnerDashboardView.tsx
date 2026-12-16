@@ -29,8 +29,10 @@ import {
   UserPlus,
   Users,
   X,
+  DollarSign,
 } from 'lucide-react';
 import { formatAttendanceMethodLabel } from '../../../../lib/membershipLifecycleService';
+import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { formatInr, isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
 import { StaffCrowdModule } from '../StaffCrowdModule';
 
@@ -53,6 +55,9 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
   scheduleSessions = [],
   staffRoles = [],
   crowdConfig,
+  paymentTransactions = [],
+  renewalFollowUps = [],
+  managedPlans = [],
   onNavigateSection,
 }) => {
   // Permission Guard: Only authorized owners should access executive financial and business records
@@ -135,6 +140,17 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
       m.membershipStatus === 'suspended' ||
       m.membershipStatus === 'cancelled'
   ).length;
+
+  // Renewal and dues follow-up real-time metrics
+  const renewalMetrics = useMemo(() => {
+    return computeRenewalDashboardCounts(
+      members,
+      orders,
+      paymentTransactions,
+      renewalFollowUps,
+      managedPlans
+    );
+  }, [members, orders, paymentTransactions, renewalFollowUps, managedPlans]);
 
   // 2. New Members This Month (or selected period)
   const newMembersInPeriod = members.filter((m) => isInFilterRange(m.joinedAtIso));
@@ -563,6 +579,97 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
           <p className="text-[11px] text-[#7A7A7A]">
             {newEnquiriesCount} new &middot; {convertedEnquiriesCount} converted
           </p>
+        </div>
+      </div>
+
+      {/* Renewal & Dues Follow-Up Operational Indicators */}
+      <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-3 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E1E1E] pb-3">
+          <div>
+            <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#EF3340]" />
+              <span>Membership Renewals &amp; Balance Due Follow-Up</span>
+            </h3>
+            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+              Real-time indicators across expiring passes, overdue accounts, and scheduled staff calls.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] hover:border-[#EF3340] px-3 py-1.5 text-xs font-semibold uppercase text-white cursor-pointer"
+          >
+            <span>Open Follow-Up Queue</span>
+            <ChevronRight className="h-3.5 w-3.5 text-[#EF3340]" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {/* Indicator 1: Members expiring soon */}
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-xl border border-[#262626] bg-[#0A0A0A] hover:border-[#F59E0B] p-4 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Expiring Soon</span>
+              <Clock className="h-3.5 w-3.5 text-[#F59E0B]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#FBBF24] tabular-nums">
+              {renewalMetrics.expiringSoonCount}
+            </p>
+            <p className="text-[10px] text-[#7A7A7A]">Requires renewal outreach</p>
+          </button>
+
+          {/* Indicator 2: Expired members */}
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-xl border border-[#262626] bg-[#0A0A0A] hover:border-[#EF3340] p-4 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Expired Passes</span>
+              <AlertTriangle className="h-3.5 w-3.5 text-[#EF3340]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
+              {renewalMetrics.expiredCount}
+            </p>
+            <p className="text-[10px] text-[#7A7A7A]">Overdue for reactivation</p>
+          </button>
+
+          {/* Indicator 3: Pending balance count & total amount */}
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-xl border border-[#262626] bg-[#0A0A0A] hover:border-[#FCD34D] p-4 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Balance Due</span>
+              <DollarSign className="h-3.5 w-3.5 text-[#FCD34D]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#FCD34D] tabular-nums">
+              {renewalMetrics.pendingBalanceCount}
+            </p>
+            <p className="text-[10px] text-[#FCD34D]/80 font-mono truncate">
+              {formatInr(renewalMetrics.pendingBalanceTotalInr)} total due
+            </p>
+          </button>
+
+          {/* Indicator 4: Follow-ups due today */}
+          <button
+            type="button"
+            onClick={() => onNavigateSection('memberships')}
+            className="rounded-xl border border-[#262626] bg-[#0A0A0A] hover:border-[#3B82F6] p-4 text-left transition-colors cursor-pointer space-y-1"
+          >
+            <div className="flex items-center justify-between text-[#8E8E8E]">
+              <span className="text-[10px] font-bold uppercase tracking-wider">Follow-Ups Today</span>
+              <Calendar className="h-3.5 w-3.5 text-[#93C5FD]" />
+            </div>
+            <p className="font-display text-2xl font-bold text-[#93C5FD] tabular-nums">
+              {renewalMetrics.followUpsDueTodayCount}
+            </p>
+            <p className="text-[10px] text-[#7A7A7A]">Scheduled or promised calls</p>
+          </button>
         </div>
       </div>
 

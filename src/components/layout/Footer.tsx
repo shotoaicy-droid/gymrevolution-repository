@@ -92,11 +92,6 @@ export const Footer: React.FC = () => {
               </h3>
               <ul className="space-y-3 text-sm text-[#B8B8B8]">
                 <li>
-                  <RouteLink to="/gym" className="hover:text-[#FFFFFF] transition-colors">
-                    Gym Hub
-                  </RouteLink>
-                </li>
-                <li>
                   <RouteLink to="/membership" className="hover:text-[#FFFFFF] transition-colors">
                     Membership
                   </RouteLink>
@@ -159,11 +154,6 @@ export const Footer: React.FC = () => {
                 Explore
               </h3>
               <ul className="space-y-3 text-sm text-[#B8B8B8]">
-                <li>
-                  <RouteLink to="/gym" className="hover:text-[#FFFFFF] transition-colors">
-                    Gym Hub
-                  </RouteLink>
-                </li>
                 <li>
                   <RouteLink to="/membership" className="hover:text-[#FFFFFF] transition-colors">
                     Membership

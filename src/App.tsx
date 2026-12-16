@@ -31,7 +31,6 @@ import { CheckoutFailedPage } from './modules/member/pages/CheckoutFailedPage';
 import { TrainerDashboardPage } from './modules/trainer/pages/TrainerDashboardPage';
 import { StaffDashboardPage } from './modules/staff/pages/StaffDashboardPage';
 import { AdminDashboardPage } from './modules/admin/pages/AdminDashboardPage';
-import { GymLibraryHub } from './components/gym/GymLibraryHub';
 
 const SHOWCASE_ROUTES = new Set([
   '/',
@@ -84,8 +83,6 @@ const VisitorShell: React.FC = () => {
         return 'classes' as const;
       case '/staff/trainers':
         return 'trainers' as const;
-      case '/staff/content':
-        return 'content' as const;
       case '/staff/enquiries':
         return 'enquiries' as const;
       case '/staff/communication':
@@ -168,8 +165,6 @@ const VisitorShell: React.FC = () => {
         return <CheckoutSuccessPage />;
       case '/checkout/failed':
         return <CheckoutFailedPage />;
-      case '/gym':
-        return <GymLibraryHub />;
       default:
         return <NotFoundPage />;
     }

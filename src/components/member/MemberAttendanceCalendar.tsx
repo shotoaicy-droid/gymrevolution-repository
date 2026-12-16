@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Calendar as CalendarIcon,
   CheckCircle2,
@@ -9,25 +9,21 @@ import {
   Lock,
   LogOut,
   MapPin,
-  Moon,
   ShieldCheck,
   Sparkles,
-  X,
-  XCircle,
 } from 'lucide-react';
+import { useGymPolicies } from '../../context/GymPoliciesContext';
 import {
   formatAttendanceMethodLabel,
   formatVisitDurationMinutes,
 } from '../../lib/membershipLifecycleService';
 import {
   AttendanceRecord,
-  AttendanceScheduleDay,
-  DayAttendanceStatus,
   ExpectedAttendancePlan,
 } from '../../types/platform';
 
 interface MemberAttendanceCalendarProps {
-  userId: string;
+  userId?: string;
   attendanceRecords: AttendanceRecord[];
   activeCheckIn?: AttendanceRecord | null;
   expectedPlan?: ExpectedAttendancePlan | null;
@@ -63,7 +59,6 @@ function formatDateKey(year: number, monthIndex: number, day: number): string {
 }
 
 export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> = ({
-  userId,
   attendanceRecords,
   activeCheckIn,
   expectedPlan,
@@ -72,8 +67,8 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
   onRequestCheckIn,
   onRequestDepart,
   onRequestRenew,
-  onPlanUpdated,
 }) => {
+  const { businessProfile } = useGymPolicies();
   const today = useMemo(() => new Date(), []);
   const todayKey = useMemo(
     () => formatDateKey(today.getFullYear(), today.getMonth(), today.getDate()),
@@ -84,51 +79,11 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
   const [currentMonth, setCurrentMonth] = useState<number>(today.getMonth());
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
 
-  // Personal workout/rest-day planner map stored in localStorage per user (never counts as actual check-in)
-  const storageKey = `gymrev_attendance_schedule_${userId}`;
-  const [scheduleMap, setScheduleMap] = useState<Record<string, AttendanceScheduleDay>>(() => {
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // Ignore JSON parse errors
-    }
-    return {};
-  });
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        setScheduleMap(JSON.parse(stored));
-      }
-    } catch {
-      // Ignore storage read errors
-    }
-  }, [attendanceRecords, storageKey]);
-
-  const updateScheduleMap = (
-    updater: (prev: Record<string, AttendanceScheduleDay>) => Record<string, AttendanceScheduleDay>
-  ) => {
-    setScheduleMap((prev) => {
-      const next = updater(prev);
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  };
-
-  // Merge user planning entries with authoritative Firestore attendanceRecords
-  const mergedDayStatus = useMemo(() => {
+  // Authoritative attendance records indexed by local calendar date
+  const presentDaysMap = useMemo(() => {
     const result: Record<
       string,
       {
-        status: DayAttendanceStatus;
         time?: string;
         departureTime?: string;
         durationLabel?: string;
@@ -138,18 +93,6 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
       }
     > = {};
 
-    // 1. Personal training/rest schedule selections ('planned' or 'absent' only)
-    Object.entries(scheduleMap).forEach(([dateKey, item]) => {
-      if (item.status === 'planned' || item.status === 'absent') {
-        result[dateKey] = {
-          status: item.status,
-          time: item.checkInTime,
-          location: item.locationStatus,
-        };
-      }
-    });
-
-    // 2. Authoritative Firestore attendance check-ins (highest authority)
     attendanceRecords.forEach((rec) => {
       const sourceIso = rec.checkInAtIso || rec.createdAtIso;
       if (!sourceIso) return;
@@ -161,46 +104,60 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
         ? new Date(rec.departureAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : undefined;
       result[key] = {
-        status: 'present',
         time: timeStr,
         departureTime: depStr,
         durationLabel:
           rec.status === 'checked_out'
             ? formatVisitDurationMinutes(rec.durationMinutes, sourceIso)
             : 'In Gym',
-        location: rec.locationStatus || rec.notes || 'SP Ring Road Club',
+        location: rec.locationStatus || rec.notes || businessProfile.gymName,
         methodLabel: formatAttendanceMethodLabel(rec.checkInMethod),
         isLiveInside: rec.status === 'checked_in',
       };
     });
 
     return result;
-  }, [scheduleMap, attendanceRecords]);
+  }, [attendanceRecords, businessProfile.gymName]);
 
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
   const monthStats = useMemo(() => {
     let presentCount = 0;
-    let plannedCount = 0;
-    let absentCount = 0;
+    let longestRun = 0;
+    let currentRun = 0;
+
     for (let day = 1; day <= daysInMonth; day++) {
       const key = formatDateKey(currentYear, currentMonth, day);
-      const entry = mergedDayStatus[key];
-      if (entry?.status === 'present') presentCount += 1;
-      else if (entry?.status === 'planned') plannedCount += 1;
-      else if (entry?.status === 'absent') absentCount += 1;
+      if (presentDaysMap[key]) {
+        presentCount += 1;
+        currentRun += 1;
+        if (currentRun > longestRun) longestRun = currentRun;
+      } else {
+        currentRun = 0;
+      }
     }
+
+    const totalCompletedMinutes = attendanceRecords.reduce((sum, rec) => {
+      const sourceIso = rec.checkInAtIso || rec.createdAtIso;
+      if (!sourceIso) return sum;
+      const d = new Date(sourceIso);
+      if (d.getFullYear() !== currentYear || d.getMonth() !== currentMonth) return sum;
+      return sum + (typeof rec.durationMinutes === 'number' ? rec.durationMinutes : 0);
+    }, 0);
+
     return {
       presentCount,
-      plannedCount,
-      absentCount,
-      totalTracked: presentCount + plannedCount,
+      longestRun,
+      totalHoursLabel:
+        totalCompletedMinutes > 0
+          ? `${(totalCompletedMinutes / 60).toFixed(1)} hrs`
+          : '—',
     };
-  }, [currentYear, currentMonth, daysInMonth, mergedDayStatus]);
+  }, [currentYear, currentMonth, daysInMonth, presentDaysMap, attendanceRecords]);
 
-  const todayEntry = mergedDayStatus[todayKey];
-  const isTodayPresent = todayEntry?.status === 'present';
+  const todayEntry = presentDaysMap[todayKey];
+  const isTodayPresent = Boolean(todayEntry);
   const isCheckedInNow = Boolean(activeCheckIn);
 
   const handleJumpToday = () => {
@@ -229,26 +186,6 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
     setSelectedDateKey(null);
   };
 
-  const handleSetPlanStatus = (status: 'planned' | 'absent' | 'clear') => {
-    if (!selectedDateKey) return;
-    if (status === 'clear') {
-      updateScheduleMap((prev) => {
-        const next = { ...prev };
-        delete next[selectedDateKey];
-        return next;
-      });
-    } else {
-      const item: AttendanceScheduleDay = {
-        dateStr: selectedDateKey,
-        status,
-        updatedAtIso: new Date().toISOString(),
-      };
-      updateScheduleMap((prev) => ({ ...prev, [selectedDateKey]: item }));
-    }
-    if (onPlanUpdated) onPlanUpdated();
-    setSelectedDateKey(null);
-  };
-
   return (
     <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden">
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-[radial-gradient(circle,rgba(227,38,54,0.06)_0%,transparent_70%)] pointer-events-none" />
@@ -261,14 +198,14 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
               <CalendarIcon className="h-4 w-4" />
             </span>
             <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#EF3340]">
-              ATTENDANCE LOG &amp; TRAINING PLANNER
+              VERIFIED ATTENDANCE CALENDAR
             </span>
           </div>
           <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold uppercase tracking-tight text-[#FFFFFF]">
-            Member Attendance Calendar
+            Monthly Attendance Record
           </h2>
           <p className="mt-1 text-xs text-[#A1A1A1]">
-            Verified check-ins from Reception QR, Online Check-In, and Front Desk sync here automatically. Use calendar dates to plan upcoming workout or rest days.
+            Verified check-ins from Reception QR, Online Check-In, and Front Desk sync automatically.
           </p>
         </div>
 
@@ -408,7 +345,7 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
       </div>
 
       {/* Monthly Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
           <div className="flex items-center justify-between text-[#34D399]">
             <span className="text-[10px] font-semibold uppercase tracking-wider">Verified Visits</span>
@@ -421,33 +358,21 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
 
         <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
           <div className="flex items-center justify-between text-[#EF3340]">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Planned Days</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider">Longest Month Streak</span>
             <Flame className="h-3.5 w-3.5" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-            {monthStats.plannedCount} <span className="text-xs font-normal text-[#8E8E8E]">Days</span>
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
-          <div className="flex items-center justify-between text-[#A1A1A1]">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Rest / Away</span>
-            <Moon className="h-3.5 w-3.5" />
-          </div>
-          <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-            {monthStats.absentCount} <span className="text-xs font-normal text-[#8E8E8E]">Days</span>
+            {monthStats.longestRun} <span className="text-xs font-normal text-[#8E8E8E]">Days</span>
           </p>
         </div>
 
         <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
           <div className="flex items-center justify-between text-[#E32636]">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Plan Adherence</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider">Time on Floor</span>
             <Sparkles className="h-3.5 w-3.5" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-            {monthStats.totalTracked > 0
-              ? `${Math.round((monthStats.presentCount / Math.max(1, monthStats.totalTracked)) * 100)}%`
-              : '—'}
+            {monthStats.totalHoursLabel}
           </p>
         </div>
       </div>
@@ -464,14 +389,14 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
           {Array.from({ length: firstDayOfMonth }).map((_, idx) => (
             <div
               key={`empty-${idx}`}
-              className="min-h-[85px] sm:min-h-[100px] bg-[#080808]/60 p-2 opacity-30"
+              className="min-h-[82px] sm:min-h-[96px] bg-[#080808]/60 p-2 opacity-30"
             />
           ))}
 
           {Array.from({ length: daysInMonth }).map((_, idx) => {
             const dayNum = idx + 1;
             const dateKey = formatDateKey(currentYear, currentMonth, dayNum);
-            const entry = mergedDayStatus[dateKey];
+            const entry = presentDaysMap[dateKey];
             const isToday = dateKey === todayKey;
             const isSelected = dateKey === selectedDateKey;
 
@@ -480,7 +405,7 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
                 key={dateKey}
                 type="button"
                 onClick={() => setSelectedDateKey(isSelected ? null : dateKey)}
-                className={`min-h-[85px] sm:min-h-[100px] p-2 sm:p-2.5 flex flex-col justify-between text-left transition-all cursor-pointer relative ${
+                className={`min-h-[82px] sm:min-h-[96px] p-2 sm:p-2.5 flex flex-col justify-between text-left transition-all cursor-pointer relative ${
                   isSelected
                     ? 'bg-[#1E1E1E] ring-2 ring-[#E32636] z-10'
                     : 'hover:bg-[#151515]'
@@ -502,7 +427,7 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
                 </div>
 
                 <div className="mt-1 w-full">
-                  {entry?.status === 'present' ? (
+                  {entry ? (
                     <span
                       className={`inline-flex w-full items-center gap-1 rounded border px-1.5 py-1 text-[10px] font-semibold truncate ${
                         entry.isLiveInside
@@ -513,18 +438,8 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
                       <CheckCircle2 className="h-3 w-3 shrink-0" />
                       <span className="truncate">{entry.time ? entry.time : 'Checked In'}</span>
                     </span>
-                  ) : entry?.status === 'planned' ? (
-                    <span className="inline-flex w-full items-center gap-1 rounded bg-[#2B0E10] border border-[#451417] px-1.5 py-1 text-[10px] font-semibold text-[#F87171] truncate">
-                      <Flame className="h-3 w-3 shrink-0 text-[#EF3340]" />
-                      <span className="truncate">Planned</span>
-                    </span>
-                  ) : entry?.status === 'absent' ? (
-                    <span className="inline-flex w-full items-center gap-1 rounded bg-[#1C1C1C] border border-[#2B2B2B] px-1.5 py-1 text-[10px] font-semibold text-[#A1A1A1] truncate">
-                      <Moon className="h-3 w-3 shrink-0" />
-                      <span className="truncate">Rest Day</span>
-                    </span>
                   ) : (
-                    <span className="text-[10px] text-[#525252] hidden sm:block">&middot;&middot;&middot;</span>
+                    <span className="text-[10px] text-[#525252] hidden sm:block">&middot;</span>
                   )}
                 </div>
               </button>
@@ -533,84 +448,38 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
         </div>
       </div>
 
-      {/* Selected Day Schedule Planner */}
-      {selectedDateKey && (
-        <div className="rounded-xl border border-[#2B2B2B] bg-[#141414] p-5 space-y-4 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-[#222222] pb-3">
-            <div className="flex items-center gap-2">
-              <CalendarIcon className="h-4 w-4 text-[#E32636]" />
-              <h3 className="font-display text-sm font-bold uppercase text-white">
-                Training Schedule Note · {selectedDateKey}
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedDateKey(null)}
-              className="text-[#8E8E8E] hover:text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {mergedDayStatus[selectedDateKey]?.status === 'present' ? (
-            <p className="text-xs text-[#6EE7B7]">
-              Verified gym check-in recorded at {mergedDayStatus[selectedDateKey]?.time} (
-              {mergedDayStatus[selectedDateKey]?.methodLabel || 'Club Entry'})
-              {mergedDayStatus[selectedDateKey]?.departureTime
-                ? ` · Departed ${mergedDayStatus[selectedDateKey]?.departureTime}`
-                : ''}
-              .
+      {/* Selected Day Inspection Detail */}
+      {selectedDateKey && presentDaysMap[selectedDateKey] && (
+        <div className="rounded-xl border border-[#2B2B2B] bg-[#141414] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <p className="font-display text-sm font-bold uppercase text-white">
+              Verified Visit &middot; {selectedDateKey}
             </p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => handleSetPlanStatus('planned')}
-                className="flex items-center gap-2 rounded-lg border border-[#451417] bg-[#19090A] hover:bg-[#2B0E10] px-4 py-2 text-xs font-bold uppercase text-[#EF3340] transition-colors cursor-pointer"
-              >
-                <Flame className="h-4 w-4" />
-                <span>Mark Workout Planned</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSetPlanStatus('absent')}
-                className="flex items-center gap-2 rounded-lg border border-[#2B2B2B] bg-[#181818] hover:bg-[#222222] px-4 py-2 text-xs font-bold uppercase text-[#D4D4D4] transition-colors cursor-pointer"
-              >
-                <Moon className="h-4 w-4 text-[#8E8E8E]" />
-                <span>Mark Rest Day</span>
-              </button>
-
-              {mergedDayStatus[selectedDateKey] && (
-                <button
-                  type="button"
-                  onClick={() => handleSetPlanStatus('clear')}
-                  className="flex items-center gap-1.5 rounded-lg border border-[#333333] px-3 py-2 text-xs text-[#8E8E8E] hover:text-[#EF3340] transition-colors cursor-pointer ml-auto"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  <span>Clear Plan</span>
-                </button>
-              )}
-            </div>
-          )}
+            <p className="text-[#6EE7B7] mt-0.5">
+              Checked in at {presentDaysMap[selectedDateKey].time} ({presentDaysMap[selectedDateKey].methodLabel || 'Club Entry'})
+              {presentDaysMap[selectedDateKey].departureTime
+                ? ` · Departed ${presentDaysMap[selectedDateKey].departureTime}`
+                : ''}
+              {presentDaysMap[selectedDateKey].durationLabel
+                ? ` · ${presentDaysMap[selectedDateKey].durationLabel}`
+                : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedDateKey(null)}
+            className="text-[11px] font-semibold uppercase text-[#8E8E8E] hover:text-white cursor-pointer"
+          >
+            Close
+          </button>
         </div>
       )}
 
       {/* Legend */}
       <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#1C1C1C] text-xs text-[#8E8E8E]">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
-            <span>Verified Check-In (Reception QR / Online / Front Desk)</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#EF4444]" />
-            <span>Planned Training Day</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#525252]" />
-            <span>Rest Day</span>
-          </div>
+        <div className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
+          <span>Verified Check-In (Reception QR / Online / Front Desk)</span>
         </div>
 
         <div className="flex items-center gap-1.5 text-[#A1A1A1]">

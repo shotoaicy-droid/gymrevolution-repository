@@ -22,7 +22,7 @@ import {
 import { doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { DEFAULT_CHECKOUT_POLICIES, DEFAULT_GYM_LEGAL_CONTENT } from '../../../data/legalDocuments';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
-import { MEMBERSHIP_PLANS } from '../../../data/membershipData';
+import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
@@ -45,7 +45,8 @@ export const CheckoutPage: React.FC = () => {
   const { navigate, selectedPlan, clearSelectedPlan } = useRouter();
   const { user, profile, role, membership, waiverAgreement, isVerifiedUser, loading, resendEmailVerification } =
     useAuth();
-  const { policies } = useGymPolicies();
+  const { policies, businessProfile } = useGymPolicies();
+  const { effectivePlans } = useManagedMembershipPlans();
 
   const gateway = useMemo(() => getGatewayCapabilities(), []);
 
@@ -156,11 +157,11 @@ export const CheckoutPage: React.FC = () => {
     return () => unsub();
   }, [user, activeOrder?.orderId, clearSelectedPlan]);
 
-  // Enrich selected plan metadata from catalog without inventing prices
+  // Enrich selected plan metadata from live catalog without inventing prices
   const planMeta = useMemo(() => {
     if (!selectedPlan) return null;
-    return MEMBERSHIP_PLANS.find((p) => p.id === selectedPlan.id) || null;
-  }, [selectedPlan]);
+    return effectivePlans.find((p) => p.id === selectedPlan.id) || null;
+  }, [selectedPlan, effectivePlans]);
 
   const peopleCovered = selectedPlan?.peopleCovered ?? planMeta?.peopleCovered ?? 1;
   const isSelectedPlanRestricted = isPlanRestrictedByLadiesBatch(selectedPlan?.id, policies);
@@ -1003,8 +1004,9 @@ export const CheckoutPage: React.FC = () => {
                           Club Reception / Front-Desk Verification
                         </p>
                         <p className="mt-1 text-xs text-[#A1A1AA] leading-relaxed">
-                          Record your enrollment order securely and complete payment at the GYM
-                          REVOLUTION SP Ring Road reception desk via UPI, card terminal, or cash.
+                          Record your enrollment order securely and complete payment at the{' '}
+                          {businessProfile.gymName} ({businessProfile.address}) reception desk via
+                          UPI, card terminal, or cash.
                         </p>
                       </div>
                     </div>
@@ -1394,7 +1396,12 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="mt-4 max-h-[60vh] overflow-y-auto space-y-4 pr-1 text-xs leading-relaxed text-[#A1A1AA] whitespace-pre-line">
               {policyModal === 'refund' ? (
-                <p>{DEFAULT_CHECKOUT_POLICIES.cancellationAndRefundText}</p>
+                <div className="space-y-3">
+                  {policies.cancellationPolicy && (
+                    <p className="text-[#FFFFFF]">{policies.cancellationPolicy}</p>
+                  )}
+                  <p>{DEFAULT_CHECKOUT_POLICIES.cancellationAndRefundText}</p>
+                </div>
               ) : (
                 <>
                   <p>{DEFAULT_CHECKOUT_POLICIES.privacyPolicyText}</p>

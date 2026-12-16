@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarOff, CheckCircle2, Clock, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { PageHero } from '../../../components/layout/PageHero';
@@ -7,23 +7,26 @@ import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { OPERATING_DAY_ROWS } from '../../../data/gymPolicies';
 import { buildPhoneHref } from '../../../lib/businessSettingsUtils';
 import { db } from '../../../lib/firebase';
+import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
 
 type FormMode = 'inquiry' | 'trial';
-
-const PUBLIC_INTEREST_OPTIONS = [
-  'Annual Membership (₹5,999)',
-  'Female Annual Offer (₹4,999)',
-  'Monthly Membership (₹2,500)',
-  '3-Month Term Pass (₹4,500)',
-  'Couple Membership (₹10,999)',
-  'Group of 4 Membership (₹19,999)',
-  'Trial Visit & Facility Tour',
-  'Personal Training / General Inquiry',
-];
 
 export const ContactPage: React.FC = () => {
   const { profile } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
+  const { effectivePlans } = useManagedMembershipPlans();
+
+  const interestOptions = useMemo(() => {
+    const planOptions = effectivePlans.map((p) => `${p.tierName} (${p.priceDisplay})`);
+    return [
+      ...planOptions,
+      'Trial Visit & Facility Tour',
+      'Personal Training / General Inquiry',
+    ];
+  }, [effectivePlans]);
+
+  const defaultInquiryInterest = interestOptions[0] || 'Personal Training / General Inquiry';
+
   const [formMode, setFormMode] = useState<FormMode>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('type') === 'trial' ? 'trial' : 'inquiry';
@@ -32,7 +35,7 @@ export const ContactPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [interestPlan, setInterestPlan] = useState(() =>
-    formMode === 'trial' ? 'Trial Visit & Facility Tour' : 'Annual Membership (₹5,999)'
+    formMode === 'trial' ? 'Trial Visit & Facility Tour' : defaultInquiryInterest
   );
   const [preferredWindow, setPreferredWindow] = useState('');
   const [message, setMessage] = useState('');
@@ -274,7 +277,7 @@ export const ContactPage: React.FC = () => {
                     {formMode === 'inquiry' ? 'General & Membership Inquiry' : 'Trial Visit Request'}
                   </h2>
                   <p className="text-xs text-[#B8B8B8] mt-1">
-                    Requests go directly to the GYM REVOLUTION reception &amp; membership desk.
+                    Requests go directly to the {businessProfile.gymName} reception &amp; membership desk.
                   </p>
                 </div>
 
@@ -287,7 +290,7 @@ export const ContactPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setFormMode('inquiry');
-                      setInterestPlan('Annual Membership (₹5,999)');
+                      setInterestPlan(defaultInquiryInterest);
                       setSubmittedSummary(null);
                       setErrorMsg('');
                     }}
@@ -327,8 +330,9 @@ export const ContactPage: React.FC = () => {
                         {submittedSummary.mode === 'trial' ? 'Trial Visit Request' : 'Enquiry'} Logged ({submittedSummary.refId})
                       </p>
                       <p>
-                        Thank you, {submittedSummary.name}. Your request has been saved for the GYM REVOLUTION
-                        front desk team, and a staff member will follow up with you shortly.
+                        Thank you, {submittedSummary.name}. Your request has been saved for the{' '}
+                        {businessProfile.gymName} front desk team, and a staff member will follow up
+                        with you shortly.
                       </p>
                     </div>
                   </div>
@@ -405,7 +409,7 @@ export const ContactPage: React.FC = () => {
                       onChange={(e) => setInterestPlan(e.target.value)}
                       className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] focus:outline-none focus:border-[#E32636]"
                     >
-                      {PUBLIC_INTEREST_OPTIONS.map((opt) => (
+                      {interestOptions.map((opt) => (
                         <option key={opt} value={opt}>
                           {opt}
                         </option>

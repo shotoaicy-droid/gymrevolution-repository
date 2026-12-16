@@ -606,16 +606,16 @@ async function resolveCanonicalPlan(
 }
 
 async function isManagerManualCorrectionAllowed(idToken?: string): Promise<boolean> {
-  if (!idToken) return true;
+  if (!idToken) return false;
   try {
     const doc = await fsGetDoc<Record<string, any>>('gymSettings', 'managerPermissions', idToken);
     const perms = doc?.data?.permissions;
     if (perms && typeof perms.manualAttendanceCorrection === 'boolean') {
       return perms.manualAttendanceCorrection;
     }
-    return true;
+    return false;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -1157,13 +1157,13 @@ class MembershipLifecycleEngine {
     idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
     const normalizedRole = String(params.staffRole || '').toLowerCase();
-    if (!['owner', 'admin', 'manager', 'receptionist'].includes(normalizedRole)) {
+    if (!['owner', 'admin', 'manager'].includes(normalizedRole)) {
       return {
         statusCode: 403,
         body: {
           success: false,
           errorCode: 'UNAUTHORIZED_ROLE',
-          error: 'Only authorized Club Staff can modify membership lifecycle states.',
+          error: 'Only authorized Owners or Managers can modify membership lifecycle states.',
         },
       };
     }

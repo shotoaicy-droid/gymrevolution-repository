@@ -180,6 +180,31 @@
       },
       "required": ["inviteId", "email", "fullName", "role", "status", "invitedBy", "createdAt", "updatedAt"]
     },
+    "RenewalFollowUpRecord": {
+      "title": "RenewalFollowUpRecord",
+      "description": "Append-only renewal and balance follow-up record for expiring memberships.",
+      "type": "object",
+      "properties": {
+        "followUpId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "maxLength": 80 },
+        "memberPhone": { "type": "string", "maxLength": 32 },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "maxLength": 120 },
+        "expiryDateIso": { "type": "string", "maxLength": 32 },
+        "outcome": { "type": "string", "enum": ["called", "no_answer", "interested", "promised_to_renew", "renewed", "not_interested", "dropped"] },
+        "promisedDateIso": { "type": "string", "maxLength": 32 },
+        "nextFollowUpDateIso": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 400 },
+        "staffUid": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 80 },
+        "staffRole": { "type": "string", "maxLength": 32 },
+        "followedUpAtIso": { "type": "string", "maxLength": 40 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followUpId", "uid", "memberName", "outcome", "staffUid", "staffName", "followedUpAtIso", "createdAt"]
+    },
     "MembershipRecord": {
       "title": "MembershipRecord",
       "description": "Authoritative gym membership subscription lifecycle state verified by authorized staff or server-side payment verification.",
@@ -208,6 +233,8 @@
         "correctedBy": { "type": "string", "maxLength": 128 },
         "timezone": { "type": "string", "maxLength": 64 },
         "lastVerifiedOrderId": { "type": "string", "maxLength": 128 },
+        "totalFeeInr": { "type": "number" },
+        "dueDateIso": { "type": "string", "maxLength": 32 },
         "branchId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -231,6 +258,7 @@
         "paymentMethod": { "type": "string", "enum": ["upi", "card_gateway", "front_desk", "cash", "card", "bank_transfer"] },
         "autoPayConsent": { "type": "boolean" },
         "status": { "type": "string", "enum": ["pending_verification", "verified", "cancelled", "failed", "refunded"] },
+        "isBalanceSettlement": { "type": "boolean" },
         "razorpayOrderId": { "type": "string", "maxLength": 128 },
         "razorpayPaymentId": { "type": "string", "maxLength": 128 },
         "paymentDateIso": { "type": "string", "maxLength": 40 },
@@ -769,6 +797,11 @@
         "paymentMethod": { "type": "string", "enum": ["upi", "card_gateway", "front_desk", "cash", "card", "bank_transfer"] },
         "description": { "type": "string", "maxLength": 600 },
         "receiptUrl": { "type": "string", "maxLength": 600 },
+        "linkedMovementId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedInventoryItemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "unitCostInr": { "type": "number" },
+        "quantityPurchased": { "type": "number" },
         "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "recordedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "recordedByRole": { "type": "string", "minLength": 1, "maxLength": 32 },
@@ -817,6 +850,10 @@
         "newQuantity": { "type": "number" },
         "movementType": { "type": "string", "enum": ["stock_added", "stock_used", "damaged", "lost", "adjusted"] },
         "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "linkedExpenseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "unitCostInr": { "type": "number" },
+        "purchaseDateIso": { "type": "string", "maxLength": 32 },
         "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "recordedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "recordedByRole": { "type": "string", "minLength": 1, "maxLength": 32 },
@@ -1191,6 +1228,10 @@
     "/memberInternalNotes/{noteId}": {
       "schema": { "$ref": "#/entities/MemberInternalNoteRecord" },
       "description": "Private operational notes recorded by staff regarding gym members."
+    },
+    "/renewalFollowUps/{followUpId}": {
+      "schema": { "$ref": "#/entities/RenewalFollowUpRecord" },
+      "description": "Append-only renewal and balance follow-up log records."
     }
   }
 }

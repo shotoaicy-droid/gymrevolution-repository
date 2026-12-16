@@ -18,6 +18,9 @@ import {
   MembershipLifecycleStatus,
   MembershipOrder,
   PhysicalMemberRecord,
+  PaymentTransactionRecord,
+  RenewalFollowUpOutcome,
+  RenewalFollowUpRecord,
   ScheduleSession,
   StaffInvitation,
   StaffPermissionSet,
@@ -50,6 +53,8 @@ export interface MemberDirectoryRow {
   suspensionReason?: string;
   timezone?: string;
   correctedBy?: string;
+  totalFeeInr?: number;
+  dueDateIso?: string;
   assignedTrainerId?: string;
   assignedTrainerName?: string;
   photoURL?: string;
@@ -135,6 +140,20 @@ export interface StaffPortalSharedProps {
   branches?: GymBranchRecord[];
   activeBranchFilter?: string;
   supportTickets?: SharedSupportTicketRecord[];
+  paymentTransactions?: PaymentTransactionRecord[];
+  renewalFollowUps?: RenewalFollowUpRecord[];
+  onSaveRenewalFollowUp?: (input: {
+    uid: string;
+    memberName: string;
+    memberPhone?: string;
+    planId?: string;
+    planName?: string;
+    expiryDateIso?: string;
+    outcome: RenewalFollowUpOutcome;
+    promisedDateIso?: string;
+    nextFollowUpDateIso?: string;
+    note?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   globalSearch: string;
   onNavigateSection: (section: StaffPortalSection) => void;
   onSetStatus: (message: string) => void;

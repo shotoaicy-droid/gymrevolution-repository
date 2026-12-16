@@ -56,9 +56,9 @@ import {
   SUPPORT_TICKETS_CHANGE_EVENT,
 } from '../../../lib/notifications';
 import {
-  canAccessStaffSection,
   getStaffRoleLabel,
   mapStaffPortalRoleToUserRole,
+  resolveConsolidatedStaffSection,
 } from '../../../lib/permissions';
 import {
   adjustMemberMembershipApi,
@@ -128,6 +128,8 @@ import {
   PaymentMethodType,
   PaymentTransactionRecord,
   PhysicalMemberRecord,
+  RenewalFollowUpOutcome,
+  RenewalFollowUpRecord,
   ScheduleSession,
   StaffDutyAttendanceRecord,
   StaffInvitation,
@@ -158,13 +160,15 @@ import { StaffAttendanceSection } from '../components/sections/StaffAttendanceSe
 import { StaffClassesSection } from '../components/sections/StaffClassesSection';
 import { StaffCommunicationSection } from '../components/sections/StaffCommunicationSection';
 import { StaffEnquiriesSection } from '../components/sections/StaffEnquiriesSection';
-import { StaffGymContentSection } from '../components/sections/StaffGymContentSection';
 import { StaffMembersSection } from '../components/sections/StaffMembersSection';
 import { StaffMemberVerificationSection } from '../components/sections/StaffMemberVerificationSection';
 import { StaffMembershipsSection } from '../components/sections/StaffMembershipsSection';
 import { StaffPaymentsSection } from '../components/sections/StaffPaymentsSection';
 import { StaffReportsSection } from '../components/sections/StaffReportsSection';
-import { StaffSettingsAndTeamSection } from '../components/sections/StaffSettingsAndTeamSection';
+import {
+  SettingsTabKey,
+  StaffSettingsAndTeamSection,
+} from '../components/sections/StaffSettingsAndTeamSection';
 import { StaffTrainersSection } from '../components/sections/StaffTrainersSection';
 import { StaffInventorySection } from '../components/sections/StaffInventorySection';
 import {
@@ -905,6 +909,17 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   } = useAuth();
 
   const [activeSection, setActiveSection] = useState<StaffPortalSection>(initialSection);
+  const [membersSubTab, setMembersSubTab] = useState<'directory' | 'plans' | 'verification'>('directory');
+  const [attendanceSubTab, setAttendanceSubTab] = useState<'checkin' | 'classes'>('checkin');
+  const [paymentsSubTab, setPaymentsSubTab] = useState<'ledger' | 'expenses'>('ledger');
+  const [trainersSubTab, setTrainersSubTab] = useState<'workouts' | 'exercises'>('workouts');
+  const [staffSubTab, setStaffSubTab] = useState<
+    'team' | 'coaches' | 'reports' | 'communication' | 'settings'
+  >('team');
+  const [settingsSubTab, setSettingsSubTab] = useState<
+    'reports' | 'plans' | 'communication' | 'club'
+  >('reports');
+  const preserveSubTabForSectionRef = useRef<StaffPortalSection | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [focusedMemberUid, setFocusedMemberUid] = useState<string | null>(null);
   const [pendingEnquiryConversion, setPendingEnquiryConversion] = useState<EnquiryRecord | null>(
@@ -954,6 +969,25 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const [staffSalaryProfiles, setStaffSalaryProfiles] = useState<StaffSalaryProfileRecord[]>([]);
   const [staffSalaryPayments, setStaffSalaryPayments] = useState<StaffSalaryPaymentRecord[]>([]);
   const [staffScheduleRequests, setStaffScheduleRequests] = useState<StaffScheduleChangeRequest[]>([]);
+  const [renewalFollowUps, setRenewalFollowUps] = useState<RenewalFollowUpRecord[]>([
+    {
+      followUpId: 'fu_preview_1',
+      uid: 'demo_member_2',
+      memberName: 'Meera Shah (Preview)',
+      memberPhone: '+91 98250 22002',
+      planId: 'plan-female-annual',
+      planName: 'Female Annual Offer',
+      expiryDateIso: new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10),
+      outcome: 'called',
+      nextFollowUpDateIso: new Date().toISOString().slice(0, 10),
+      note: 'Spoke with Meera, interested in annual renewal with balance due settlement.',
+      staffUid: 'demo_staff_rec',
+      staffName: 'Neha Patel (Desk)',
+      staffRole: 'receptionist',
+      followedUpAtIso: new Date(Date.now() - 3600000 * 4).toISOString(),
+      createdAtIso: new Date(Date.now() - 3600000 * 4).toISOString(),
+    },
+  ]);
 
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -963,17 +997,75 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   );
   const isAuthorized = hasLiveBackendStaff || isDemoOverride;
 
-  useEffect(() => {
-    setActiveSection(initialSection);
-  }, [initialSection]);
+  const currentStaffDisplayName =
+    profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
 
-  // Ensure role changes keep section valid
-  useEffect(() => {
-    if (!canAccessStaffSection(activeSection, staffPermissions)) {
-      setActiveSection('dashboard');
-      navigate('/staff');
+  const hasAssignedClasses = useMemo(() => {
+    if (staffRole !== 'trainer') return true;
+    const normalizedName = currentStaffDisplayName.trim().toLowerCase();
+    if (!normalizedName) return false;
+    return scheduleSessions.some((slot) => {
+      if (slot.status === 'cancelled') return false;
+      const label = (slot.trainerLabel || '').trim().toLowerCase();
+      return Boolean(
+        label && (label.includes(normalizedName) || normalizedName.includes(label))
+      );
+    });
+  }, [staffRole, currentStaffDisplayName, scheduleSessions]);
+
+  const navigateConsolidatedSection = (rawSec: StaffPortalSection, updateUrl = true) => {
+    const res = resolveConsolidatedStaffSection(
+      rawSec,
+      staffRole,
+      staffPermissions,
+      hasAssignedClasses
+    );
+    setActiveSection(res.section);
+    if (res.membersSubTab) setMembersSubTab(res.membersSubTab);
+    if (res.attendanceSubTab) setAttendanceSubTab(res.attendanceSubTab);
+    if (res.paymentsSubTab) setPaymentsSubTab(res.paymentsSubTab);
+    if (res.trainersSubTab) setTrainersSubTab(res.trainersSubTab);
+    if (res.staffSubTab) setStaffSubTab(res.staffSubTab);
+    if (res.settingsSubTab) setSettingsSubTab(res.settingsSubTab);
+    if (res.section !== rawSec) {
+      preserveSubTabForSectionRef.current = res.section;
     }
-  }, [activeSection, staffPermissions, navigate]);
+    if (updateUrl) {
+      const targetRoute =
+        res.section === 'dashboard'
+          ? '/staff'
+          : (`/staff/${res.section}` as Parameters<typeof navigate>[0]);
+      navigate(targetRoute);
+    }
+  };
+
+  useEffect(() => {
+    const res = resolveConsolidatedStaffSection(
+      initialSection,
+      staffRole,
+      staffPermissions,
+      hasAssignedClasses
+    );
+    setActiveSection(res.section);
+    if (preserveSubTabForSectionRef.current === res.section) {
+      preserveSubTabForSectionRef.current = null;
+    } else {
+      if (res.membersSubTab) setMembersSubTab(res.membersSubTab);
+      if (res.attendanceSubTab) setAttendanceSubTab(res.attendanceSubTab);
+      if (res.paymentsSubTab) setPaymentsSubTab(res.paymentsSubTab);
+      if (res.trainersSubTab) setTrainersSubTab(res.trainersSubTab);
+      if (res.staffSubTab) setStaffSubTab(res.staffSubTab);
+      if (res.settingsSubTab) setSettingsSubTab(res.settingsSubTab);
+    }
+    if (res.section !== initialSection) {
+      preserveSubTabForSectionRef.current = res.section;
+      const canonicalRoute =
+        res.section === 'dashboard'
+          ? '/staff'
+          : (`/staff/${res.section}` as Parameters<typeof navigate>[0]);
+      navigate(canonicalRoute);
+    }
+  }, [initialSection, staffRole, staffPermissions, hasAssignedClasses, navigate]);
 
   // Redirect unauthenticated users ONLY if not in demo preview override
   useEffect(() => {
@@ -1236,74 +1328,163 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       // If role permissions block a specific collection during preview inspection, fail silently cleanly
     };
 
-    unsubs.push(
-      onSnapshot(
-        collection(db, 'users'),
-        (snap) => {
-          const next: Record<string, Record<string, unknown>> = {};
-          snap.forEach((docSnap) => {
-            next[docSnap.id] = docSnap.data();
-          });
-          userDocs = next;
-          rebuildDirectory();
-        },
-        safeOnSnapError
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
+    if (staffRole === 'trainer') {
+      // Trainers strictly read ONLY memberships assigned to them, and fetch user profiles only for assigned members
+      let assignedMemberUids = new Set<string>();
+      const trainerMembershipsQuery = query(
         collection(db, 'memberships'),
-        (snap) => {
-          const next: Record<string, MembershipRecord> = {};
-          const allowedStatuses: MembershipLifecycleStatus[] = [
-            'inactive',
-            'pending_verification',
-            'active',
-            'expiring_soon',
-            'expired',
-            'suspended',
-            'cancelled',
-          ];
-          snap.forEach((docSnap) => {
-            const d = docSnap.data();
-            const rawStatus = allowedStatuses.includes(d.status as MembershipLifecycleStatus)
-              ? (d.status as MembershipLifecycleStatus)
-              : 'inactive';
-            next[docSnap.id] = {
-              uid: String(d.uid || docSnap.id),
-              planId: String(d.planId || ''),
-              planName: String(d.planName || ''),
-              durationLabel: String(d.durationLabel || ''),
-              priceDisplay: String(d.priceDisplay || ''),
-              status: rawStatus,
-              assignedTrainerId: d.assignedTrainerId ? String(d.assignedTrainerId) : undefined,
-              autoPayConsent: Boolean(d.autoPayConsent),
-              startDateIso: d.startDateIso ? String(d.startDateIso) : undefined,
-              expiryDateIso: d.expiryDateIso ? String(d.expiryDateIso) : undefined,
-              expiryAtMs: typeof d.expiryAtMs === 'number' ? d.expiryAtMs : undefined,
-              expiredAtIso: d.expiredAtIso ? String(d.expiredAtIso) : undefined,
-              expiredAtMs: typeof d.expiredAtMs === 'number' ? d.expiredAtMs : undefined,
-              suspendedAtIso: d.suspendedAtIso ? String(d.suspendedAtIso) : undefined,
-              cancelledAtIso: d.cancelledAtIso ? String(d.cancelledAtIso) : undefined,
-              suspensionReason: d.suspensionReason ? String(d.suspensionReason) : undefined,
-              manualCorrectionReason: d.manualCorrectionReason
-                ? String(d.manualCorrectionReason)
-                : undefined,
-              correctedBy: d.correctedBy ? String(d.correctedBy) : undefined,
-              timezone: d.timezone ? String(d.timezone) : DEFAULT_GYM_TIMEZONE,
-              lastVerifiedOrderId: d.lastVerifiedOrderId
-                ? String(d.lastVerifiedOrderId)
-                : undefined,
-              branchId: d.branchId ? String(d.branchId) : undefined,
-            };
-          });
-          membershipDocs = next;
-          rebuildDirectory();
-        },
-        safeOnSnapError
-      )
-    );
+        where('assignedTrainerId', '==', user.uid)
+      );
+      unsubs.push(
+        onSnapshot(
+          trainerMembershipsQuery,
+          async (snap) => {
+            const nextMem: Record<string, MembershipRecord> = {};
+            const nextUids = new Set<string>();
+            const allowedStatuses: MembershipLifecycleStatus[] = [
+              'inactive',
+              'pending_verification',
+              'active',
+              'expiring_soon',
+              'expired',
+              'suspended',
+              'cancelled',
+            ];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              const rawStatus = allowedStatuses.includes(d.status as MembershipLifecycleStatus)
+                ? (d.status as MembershipLifecycleStatus)
+                : 'inactive';
+              nextUids.add(docSnap.id);
+              nextMem[docSnap.id] = {
+                uid: String(d.uid || docSnap.id),
+                planId: String(d.planId || ''),
+                planName: String(d.planName || ''),
+                durationLabel: String(d.durationLabel || ''),
+                priceDisplay: String(d.priceDisplay || ''),
+                status: rawStatus,
+                assignedTrainerId: d.assignedTrainerId ? String(d.assignedTrainerId) : undefined,
+                autoPayConsent: Boolean(d.autoPayConsent),
+                startDateIso: d.startDateIso ? String(d.startDateIso) : undefined,
+                expiryDateIso: d.expiryDateIso ? String(d.expiryDateIso) : undefined,
+                expiryAtMs: typeof d.expiryAtMs === 'number' ? d.expiryAtMs : undefined,
+                expiredAtIso: d.expiredAtIso ? String(d.expiredAtIso) : undefined,
+                expiredAtMs: typeof d.expiredAtMs === 'number' ? d.expiredAtMs : undefined,
+                suspendedAtIso: d.suspendedAtIso ? String(d.suspendedAtIso) : undefined,
+                cancelledAtIso: d.cancelledAtIso ? String(d.cancelledAtIso) : undefined,
+                suspensionReason: d.suspensionReason ? String(d.suspensionReason) : undefined,
+                manualCorrectionReason: d.manualCorrectionReason
+                  ? String(d.manualCorrectionReason)
+                  : undefined,
+                correctedBy: d.correctedBy ? String(d.correctedBy) : undefined,
+                timezone: d.timezone ? String(d.timezone) : DEFAULT_GYM_TIMEZONE,
+                lastVerifiedOrderId: d.lastVerifiedOrderId
+                  ? String(d.lastVerifiedOrderId)
+                  : undefined,
+                branchId: d.branchId ? String(d.branchId) : undefined,
+              };
+            });
+            membershipDocs = nextMem;
+
+            // Prune previously cached profiles that are no longer assigned
+            for (const existingUid of Object.keys(userDocs)) {
+              if (!nextUids.has(existingUid)) {
+                delete userDocs[existingUid];
+              }
+            }
+            const missingUids = Array.from(nextUids).filter((uid) => !userDocs[uid]);
+            assignedMemberUids = nextUids;
+            if (missingUids.length > 0) {
+              await Promise.all(
+                missingUids.map(async (uid) => {
+                  try {
+                    const uSnap = await getDoc(doc(db, 'users', uid));
+                    if (uSnap.exists() && assignedMemberUids.has(uid)) {
+                      userDocs[uid] = uSnap.data();
+                    }
+                  } catch {
+                    // Ignore inaccessible doc
+                  }
+                })
+              );
+            }
+            rebuildDirectory();
+          },
+          safeOnSnapError
+        )
+      );
+    } else if (staffPermissions.viewMembers) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'users'),
+          (snap) => {
+            const next: Record<string, Record<string, unknown>> = {};
+            snap.forEach((docSnap) => {
+              next[docSnap.id] = docSnap.data();
+            });
+            userDocs = next;
+            rebuildDirectory();
+          },
+          safeOnSnapError
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'memberships'),
+          (snap) => {
+            const next: Record<string, MembershipRecord> = {};
+            const allowedStatuses: MembershipLifecycleStatus[] = [
+              'inactive',
+              'pending_verification',
+              'active',
+              'expiring_soon',
+              'expired',
+              'suspended',
+              'cancelled',
+            ];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              const rawStatus = allowedStatuses.includes(d.status as MembershipLifecycleStatus)
+                ? (d.status as MembershipLifecycleStatus)
+                : 'inactive';
+              next[docSnap.id] = {
+                uid: String(d.uid || docSnap.id),
+                planId: String(d.planId || ''),
+                planName: String(d.planName || ''),
+                durationLabel: String(d.durationLabel || ''),
+                priceDisplay: String(d.priceDisplay || ''),
+                status: rawStatus,
+                assignedTrainerId: d.assignedTrainerId ? String(d.assignedTrainerId) : undefined,
+                autoPayConsent: Boolean(d.autoPayConsent),
+                startDateIso: d.startDateIso ? String(d.startDateIso) : undefined,
+                expiryDateIso: d.expiryDateIso ? String(d.expiryDateIso) : undefined,
+                expiryAtMs: typeof d.expiryAtMs === 'number' ? d.expiryAtMs : undefined,
+                expiredAtIso: d.expiredAtIso ? String(d.expiredAtIso) : undefined,
+                expiredAtMs: typeof d.expiredAtMs === 'number' ? d.expiredAtMs : undefined,
+                suspendedAtIso: d.suspendedAtIso ? String(d.suspendedAtIso) : undefined,
+                cancelledAtIso: d.cancelledAtIso ? String(d.cancelledAtIso) : undefined,
+                suspensionReason: d.suspensionReason ? String(d.suspensionReason) : undefined,
+                manualCorrectionReason: d.manualCorrectionReason
+                  ? String(d.manualCorrectionReason)
+                  : undefined,
+                correctedBy: d.correctedBy ? String(d.correctedBy) : undefined,
+                timezone: d.timezone ? String(d.timezone) : DEFAULT_GYM_TIMEZONE,
+                lastVerifiedOrderId: d.lastVerifiedOrderId
+                  ? String(d.lastVerifiedOrderId)
+                  : undefined,
+                branchId: d.branchId ? String(d.branchId) : undefined,
+              };
+            });
+            membershipDocs = next;
+            rebuildDirectory();
+          },
+          safeOnSnapError
+        )
+      );
+    } else {
+      setMembers([]);
+    }
 
     if (staffPermissions.viewPayments) {
       unsubs.push(
@@ -1476,6 +1657,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         )
       );
 
+    } else {
+      setOrders([]);
+      setPaymentTransactions([]);
+      setPaymentAuditLogs([]);
+    }
+
+    if (staffRole === 'owner' || staffPermissions.viewFinancialReports) {
       unsubs.push(
         onSnapshot(
           collection(db, 'expenses'),
@@ -1492,6 +1680,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 paymentMethod: (d.paymentMethod as PaymentMethodType) || 'upi',
                 description: d.description ? String(d.description) : undefined,
                 receiptUrl: d.receiptUrl ? String(d.receiptUrl) : undefined,
+                linkedMovementId: d.linkedMovementId ? String(d.linkedMovementId) : undefined,
+                linkedInventoryItemId: d.linkedInventoryItemId
+                  ? String(d.linkedInventoryItemId)
+                  : undefined,
+                supplierName: d.supplierName ? String(d.supplierName) : undefined,
+                unitCostInr: typeof d.unitCostInr === 'number' ? d.unitCostInr : undefined,
+                quantityPurchased:
+                  typeof d.quantityPurchased === 'number' ? d.quantityPurchased : undefined,
                 recordedByUid: String(d.recordedByUid || ''),
                 recordedByName: String(d.recordedByName || ''),
                 recordedByRole: String(d.recordedByRole || ''),
@@ -1505,9 +1701,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         )
       );
     } else {
-      setOrders([]);
-      setPaymentTransactions([]);
-      setPaymentAuditLogs([]);
+      setExpenses([]);
     }
 
     if (staffPermissions.viewInventory) {
@@ -1571,6 +1765,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 movementType:
                   (d.movementType as InventoryMovementRecord['movementType']) || 'adjusted',
                 reason: String(d.reason || ''),
+                linkedExpenseId: d.linkedExpenseId ? String(d.linkedExpenseId) : undefined,
+                supplierName: d.supplierName ? String(d.supplierName) : undefined,
+                unitCostInr: typeof d.unitCostInr === 'number' ? d.unitCostInr : undefined,
+                purchaseDateIso: d.purchaseDateIso ? String(d.purchaseDateIso) : undefined,
                 recordedByUid: String(d.recordedByUid || ''),
                 recordedByName: String(d.recordedByName || ''),
                 recordedByRole: String(d.recordedByRole || ''),
@@ -1643,77 +1841,77 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       setEnquiries([]);
     }
 
-    unsubs.push(
-      onSnapshot(
-        collection(db, 'attendanceRecords'),
-        (snap) => {
-          const rows: AttendanceRecord[] = [];
-          snap.forEach((docSnap) => {
-            const d = docSnap.data();
-            const createdIso =
-              d.createdAt && typeof d.createdAt.toDate === 'function'
-                ? d.createdAt.toDate().toISOString()
-                : d.createdAtIso
-                ? String(d.createdAtIso)
-                : '';
-            const checkInIso = d.checkInAtIso ? String(d.checkInAtIso) : createdIso;
-            const checkInMs =
-              typeof d.checkInAtMs === 'number'
-                ? d.checkInAtMs
-                : checkInIso
-                ? Date.parse(checkInIso) || undefined
-                : undefined;
-            const normalizedStatus: AttendanceStatus =
-              d.status === 'checked_in'
-                ? 'checked_in'
-                : d.status === 'checked_out'
-                ? 'checked_out'
-                : 'checked_out';
-
-            rows.push({
-              recordId: String(d.recordId || docSnap.id),
-              uid: String(d.uid || ''),
-              memberName: String(d.memberName || ''),
-              checkInMethod: (d.checkInMethod as AttendanceCheckInMethod) || 'front_desk',
-              recordedBy: String(d.recordedBy || ''),
-              status: normalizedStatus,
-              checkInAtMs: checkInMs,
-              checkInAtIso: checkInIso || undefined,
-              departureAtMs: typeof d.departureAtMs === 'number' ? d.departureAtMs : undefined,
-              departureAtIso: d.departureAtIso ? String(d.departureAtIso) : undefined,
-              departureMethod: d.departureMethod
-                ? (d.departureMethod as AttendanceRecord['departureMethod'])
-                : undefined,
-              durationMinutes:
-                typeof d.durationMinutes === 'number' ? d.durationMinutes : undefined,
-              expectedArrivalTime: d.expectedArrivalTime
-                ? String(d.expectedArrivalTime)
-                : undefined,
-              expectedDepartureTime: d.expectedDepartureTime
-                ? String(d.expectedDepartureTime)
-                : undefined,
-              locationGranted:
-                typeof d.locationGranted === 'boolean' ? d.locationGranted : undefined,
-              locationStatus: d.locationStatus ? String(d.locationStatus) : undefined,
-              correctedBy: d.correctedBy ? String(d.correctedBy) : undefined,
-              correctionReason: d.correctionReason ? String(d.correctionReason) : undefined,
-              notes: d.notes ? String(d.notes) : undefined,
-              branchId: d.branchId ? String(d.branchId) : undefined,
-              createdAtIso: createdIso || checkInIso,
-              updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : undefined,
-            });
-          });
-          rows.sort((a, b) =>
-            (b.checkInAtIso || b.createdAtIso).localeCompare(a.checkInAtIso || a.createdAtIso)
-          );
-          setAttendanceRecords(rows);
-          void syncAttendanceRecordsWithServer(rows);
-        },
-        safeOnSnapError
-      )
-    );
-
     if (staffPermissions.viewAttendance) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'attendanceRecords'),
+          (snap) => {
+            const rows: AttendanceRecord[] = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              const createdIso =
+                d.createdAt && typeof d.createdAt.toDate === 'function'
+                  ? d.createdAt.toDate().toISOString()
+                  : d.createdAtIso
+                  ? String(d.createdAtIso)
+                  : '';
+              const checkInIso = d.checkInAtIso ? String(d.checkInAtIso) : createdIso;
+              const checkInMs =
+                typeof d.checkInAtMs === 'number'
+                  ? d.checkInAtMs
+                  : checkInIso
+                  ? Date.parse(checkInIso) || undefined
+                  : undefined;
+              const normalizedStatus: AttendanceStatus =
+                d.status === 'checked_in'
+                  ? 'checked_in'
+                  : d.status === 'checked_out'
+                  ? 'checked_out'
+                  : 'checked_out';
+
+              rows.push({
+                recordId: String(d.recordId || docSnap.id),
+                uid: String(d.uid || ''),
+                memberName: String(d.memberName || ''),
+                checkInMethod: (d.checkInMethod as AttendanceCheckInMethod) || 'front_desk',
+                recordedBy: String(d.recordedBy || ''),
+                status: normalizedStatus,
+                checkInAtMs: checkInMs,
+                checkInAtIso: checkInIso || undefined,
+                departureAtMs: typeof d.departureAtMs === 'number' ? d.departureAtMs : undefined,
+                departureAtIso: d.departureAtIso ? String(d.departureAtIso) : undefined,
+                departureMethod: d.departureMethod
+                  ? (d.departureMethod as AttendanceRecord['departureMethod'])
+                  : undefined,
+                durationMinutes:
+                  typeof d.durationMinutes === 'number' ? d.durationMinutes : undefined,
+                expectedArrivalTime: d.expectedArrivalTime
+                  ? String(d.expectedArrivalTime)
+                  : undefined,
+                expectedDepartureTime: d.expectedDepartureTime
+                  ? String(d.expectedDepartureTime)
+                  : undefined,
+                locationGranted:
+                  typeof d.locationGranted === 'boolean' ? d.locationGranted : undefined,
+                locationStatus: d.locationStatus ? String(d.locationStatus) : undefined,
+                correctedBy: d.correctedBy ? String(d.correctedBy) : undefined,
+                correctionReason: d.correctionReason ? String(d.correctionReason) : undefined,
+                notes: d.notes ? String(d.notes) : undefined,
+                branchId: d.branchId ? String(d.branchId) : undefined,
+                createdAtIso: createdIso || checkInIso,
+                updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : undefined,
+              });
+            });
+            rows.sort((a, b) =>
+              (b.checkInAtIso || b.createdAtIso).localeCompare(a.checkInAtIso || a.createdAtIso)
+            );
+            setAttendanceRecords(rows);
+            void syncAttendanceRecordsWithServer(rows);
+          },
+          safeOnSnapError
+        )
+      );
+
       unsubs.push(
         onSnapshot(
           collection(db, 'attendanceAuditLogs'),
@@ -1757,75 +1955,81 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           safeOnSnapError
         )
       );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'expectedAttendancePlans'),
+          (snap) => {
+            const rows: ExpectedAttendancePlan[] = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              rows.push({
+                planId: String(d.planId || docSnap.id),
+                uid: String(d.uid || ''),
+                memberName: String(d.memberName || 'Member'),
+                dateIso: String(d.dateIso || ''),
+                expectedArrivalTime: String(d.expectedArrivalTime || ''),
+                expectedDepartureTime: d.expectedDepartureTime
+                  ? String(d.expectedDepartureTime)
+                  : undefined,
+                status:
+                  d.status === 'arrived' || d.status === 'cancelled' ? d.status : 'expected',
+                notes: d.notes ? String(d.notes) : undefined,
+                createdAtIso: d.createdAtIso ? String(d.createdAtIso) : new Date().toISOString(),
+                updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : new Date().toISOString(),
+              });
+            });
+            rows.sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso));
+            setExpectedPlans(rows);
+          },
+          safeOnSnapError
+        )
+      );
     } else {
+      setAttendanceRecords([]);
       setAttendanceAuditLogs([]);
+      setExpectedPlans([]);
     }
 
-    unsubs.push(
-      onSnapshot(
-        collection(db, 'expectedAttendancePlans'),
-        (snap) => {
-          const rows: ExpectedAttendancePlan[] = [];
-          snap.forEach((docSnap) => {
-            const d = docSnap.data();
-            rows.push({
-              planId: String(d.planId || docSnap.id),
-              uid: String(d.uid || ''),
-              memberName: String(d.memberName || 'Member'),
-              dateIso: String(d.dateIso || ''),
-              expectedArrivalTime: String(d.expectedArrivalTime || ''),
-              expectedDepartureTime: d.expectedDepartureTime
-                ? String(d.expectedDepartureTime)
-                : undefined,
-              status:
-                d.status === 'arrived' || d.status === 'cancelled' ? d.status : 'expected',
-              notes: d.notes ? String(d.notes) : undefined,
-              createdAtIso: d.createdAtIso ? String(d.createdAtIso) : new Date().toISOString(),
-              updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : new Date().toISOString(),
+    if (staffRole !== 'trainer' && (staffPermissions.viewClasses || staffPermissions.manageClasses || staffRole === 'owner')) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'classBookings'),
+          (snap) => {
+            const rows: ClassBookingRecord[] = [];
+            snap.forEach((docSnap) => {
+              const d = docSnap.data();
+              const rawStatus = String(d.status || 'booked');
+              const normalizedStatus: ClassBookingRecord['status'] =
+                rawStatus === 'cancelled' ||
+                rawStatus === 'waitlisted' ||
+                rawStatus === 'promoted' ||
+                rawStatus === 'expired'
+                  ? rawStatus
+                  : 'booked';
+              rows.push({
+                bookingId: String(d.bookingId || docSnap.id),
+                classId: d.classId ? String(d.classId) : undefined,
+                uid: String(d.uid || ''),
+                memberName: String(d.memberName || ''),
+                classTitle: String(d.classTitle || ''),
+                dayLabel: String(d.dayLabel || ''),
+                slotLabel: String(d.slotLabel || ''),
+                status: normalizedStatus,
+                waitlistPosition:
+                  typeof d.waitlistPosition === 'number' ? d.waitlistPosition : undefined,
+                offerExpiresAtIso: d.offerExpiresAtIso ? String(d.offerExpiresAtIso) : undefined,
+                promotedAtIso: d.promotedAtIso ? String(d.promotedAtIso) : undefined,
+              });
             });
-          });
-          rows.sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso));
-          setExpectedPlans(rows);
-        },
-        safeOnSnapError
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        collection(db, 'classBookings'),
-        (snap) => {
-          const rows: ClassBookingRecord[] = [];
-          snap.forEach((docSnap) => {
-            const d = docSnap.data();
-            const rawStatus = String(d.status || 'booked');
-            const normalizedStatus: ClassBookingRecord['status'] =
-              rawStatus === 'cancelled' ||
-              rawStatus === 'waitlisted' ||
-              rawStatus === 'promoted' ||
-              rawStatus === 'expired'
-                ? rawStatus
-                : 'booked';
-            rows.push({
-              bookingId: String(d.bookingId || docSnap.id),
-              classId: d.classId ? String(d.classId) : undefined,
-              uid: String(d.uid || ''),
-              memberName: String(d.memberName || ''),
-              classTitle: String(d.classTitle || ''),
-              dayLabel: String(d.dayLabel || ''),
-              slotLabel: String(d.slotLabel || ''),
-              status: normalizedStatus,
-              waitlistPosition:
-                typeof d.waitlistPosition === 'number' ? d.waitlistPosition : undefined,
-              offerExpiresAtIso: d.offerExpiresAtIso ? String(d.offerExpiresAtIso) : undefined,
-              promotedAtIso: d.promotedAtIso ? String(d.promotedAtIso) : undefined,
-            });
-          });
-          setClassBookings(rows);
-        },
-        safeOnSnapError
-      )
-    );
+            setClassBookings(rows);
+          },
+          safeOnSnapError
+        )
+      );
+    } else {
+      setClassBookings([]);
+    }
 
     unsubs.push(
       onSnapshot(
@@ -2113,46 +2317,85 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       )
     );
 
-    unsubs.push(
-      onSnapshot(
-        collection(db, 'workoutPlans'),
-        (snap) => {
-          if (snap.empty) return;
-          const rows = snap.docs.map((d) => d.data() as AdvancedWorkoutPlan);
-          setWorkoutPlans(rows);
-          try {
-            localStorage.setItem(WORKOUT_PLANS_STORAGE_KEY, JSON.stringify(rows));
-          } catch {
-            // Ignore storage errors
-          }
-        },
-        safeOnSnapError
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        collection(db, 'physicalMembers'),
-        (snap) => {
-          if (snap.empty) return;
-          const rows = snap.docs.map((d) => d.data() as PhysicalMemberRecord);
-          setPhysicalMembers(rows);
-          try {
-            localStorage.setItem(PHYSICAL_MEMBERS_STORAGE_KEY, JSON.stringify(rows));
-          } catch {
-            // Ignore storage errors
-          }
-        },
-        safeOnSnapError
-      )
-    );
+    if (staffRole === 'trainer') {
+      const mergedWorkoutMap = new Map<string, AdvancedWorkoutPlan>();
+      const flushWorkouts = () => {
+        const rows = Array.from(mergedWorkoutMap.values());
+        setWorkoutPlans(rows);
+        try {
+          localStorage.setItem(WORKOUT_PLANS_STORAGE_KEY, JSON.stringify(rows));
+        } catch {
+          // Ignore storage errors
+        }
+      };
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'workoutPlans'), where('trainerId', '==', user.uid)),
+          (snap) => {
+            snap.docs.forEach((d) => {
+              const p = d.data() as AdvancedWorkoutPlan;
+              mergedWorkoutMap.set(p.planId || d.id, p);
+            });
+            flushWorkouts();
+          },
+          safeOnSnapError
+        )
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'workoutPlans'), where('assignmentType', '==', 'all')),
+          (snap) => {
+            snap.docs.forEach((d) => {
+              const p = d.data() as AdvancedWorkoutPlan;
+              mergedWorkoutMap.set(p.planId || d.id, p);
+            });
+            flushWorkouts();
+          },
+          safeOnSnapError
+        )
+      );
+    } else {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'workoutPlans'),
+          (snap) => {
+            if (snap.empty) return;
+            const rows = snap.docs.map((d) => d.data() as AdvancedWorkoutPlan);
+            setWorkoutPlans(rows);
+            try {
+              localStorage.setItem(WORKOUT_PLANS_STORAGE_KEY, JSON.stringify(rows));
+            } catch {
+              // Ignore storage errors
+            }
+          },
+          safeOnSnapError
+        )
+      );
+    }
 
     if (
       staffRole === 'owner' ||
       staffPermissions.verifyPayments ||
-      staffPermissions.viewMembers ||
-      staffRole === 'receptionist'
+      staffPermissions.editMembers ||
+      staffPermissions.manageMemberships
     ) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'physicalMembers'),
+          (snap) => {
+            if (snap.empty) return;
+            const rows = snap.docs.map((d) => d.data() as PhysicalMemberRecord);
+            setPhysicalMembers(rows);
+            try {
+              localStorage.setItem(PHYSICAL_MEMBERS_STORAGE_KEY, JSON.stringify(rows));
+            } catch {
+              // Ignore storage errors
+            }
+          },
+          safeOnSnapError
+        )
+      );
+
       unsubs.push(
         onSnapshot(
           collection(db, 'membershipClaims'),
@@ -2170,9 +2413,15 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           safeOnSnapError
         )
       );
+    } else {
+      setPhysicalMembers([]);
+      setMembershipClaims([]);
     }
 
-    if (staffRole === 'owner' || staffPermissions.viewMembers || staffRole === 'receptionist') {
+    if (
+      staffRole !== 'trainer' &&
+      (staffRole === 'owner' || staffPermissions.viewMembers || staffRole === 'receptionist')
+    ) {
       unsubs.push(
         onSnapshot(
           collection(db, 'supportTickets'),
@@ -2201,6 +2450,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           safeOnSnapError
         )
       );
+    } else if (staffRole === 'trainer') {
+      setSupportTickets([]);
     }
 
     unsubs.push(
@@ -2299,6 +2550,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     staffPermissions.viewPayments,
     staffPermissions.verifyPayments,
     staffPermissions.viewMembers,
+    staffPermissions.editMembers,
+    staffPermissions.manageMemberships,
+    staffPermissions.viewAttendance,
+    staffPermissions.viewClasses,
+    staffPermissions.manageClasses,
     staffPermissions.viewEnquiries,
     staffPermissions.viewStaff,
     staffPermissions.manageStaff,
@@ -2407,7 +2663,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   ]);
 
   useEffect(() => {
-    if (!isAuthorized) return;
+    if (!isAuthorized || !staffPermissions.viewAttendance) return;
     if (attendanceRecords.length > 0) {
       void syncAttendanceRecordsWithServer(attendanceRecords);
     }
@@ -2477,7 +2733,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         });
     }
 
-    if (staffPermissions.verifyPayments || staffPermissions.viewMembers || staffRole === 'receptionist') {
+    if (
+      staffPermissions.verifyPayments ||
+      staffPermissions.editMembers ||
+      staffPermissions.manageMemberships ||
+      staffRole === 'owner'
+    ) {
       membershipClaims
         .filter((c) => c.status === 'pending')
         .slice(0, 5)
@@ -2494,7 +2755,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         });
     }
 
-    if (staffPermissions.viewMembers || staffRole === 'receptionist' || staffRole === 'owner') {
+    if (
+      staffRole !== 'trainer' &&
+      (staffPermissions.viewMembers || staffRole === 'receptionist' || staffRole === 'owner')
+    ) {
       supportTickets
         .filter((t) => t.status === 'Open')
         .slice(0, 4)
@@ -4077,8 +4341,15 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   };
 
   const handleSaveGymContent = async (item: GymContentRecord, isNew: boolean) => {
-    if (!staffPermissions.manageGymContent) {
-      showError('Your role does not currently have gym content publishing permission.');
+    const isWorkoutAsset =
+      item.type === 'exercise' ||
+      item.type === 'video' ||
+      item.type === 'note' ||
+      item.type === 'guide';
+    const isTrainerWorkoutAsset = staffRole === 'trainer' && isWorkoutAsset;
+    const isManagerWorkoutAsset = staffRole === 'manager' && staffPermissions.manageTrainers && isWorkoutAsset;
+    if (!staffPermissions.manageGymContent && !isTrainerWorkoutAsset && !isManagerWorkoutAsset && staffRole !== 'owner') {
+      showError('Trainers may only manage exercise & workout guides, not club-wide announcements or gym info.');
       return;
     }
     if (!hasLiveBackendStaff) {
@@ -4093,13 +4364,22 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       await setDoc(doc(db, 'gymContent', item.contentId), payload, { merge: !isNew });
       showStatus(`Content "${item.title}" ${isNew ? 'published' : 'updated'}.`);
     } catch {
-      showError('Unable to save gym content item.');
+      showError('Unable to save exercise or workout resource.');
     }
   };
 
   const handleDeleteGymContent = async (contentId: string) => {
-    if (!staffPermissions.manageGymContent) {
-      showError('Your role does not currently have gym content management permission.');
+    const existingItem = gymContent.find((c) => c.contentId === contentId);
+    const isWorkoutAsset =
+      existingItem &&
+      (existingItem.type === 'exercise' ||
+        existingItem.type === 'video' ||
+        existingItem.type === 'note' ||
+        existingItem.type === 'guide');
+    const isTrainerWorkoutAsset = staffRole === 'trainer' && isWorkoutAsset;
+    const isManagerWorkoutAsset = staffRole === 'manager' && staffPermissions.manageTrainers && isWorkoutAsset;
+    if (!staffPermissions.manageGymContent && !isTrainerWorkoutAsset && !isManagerWorkoutAsset && staffRole !== 'owner') {
+      showError('Your role does not currently have exercise management permission.');
       return;
     }
     if (!hasLiveBackendStaff) {
@@ -4110,7 +4390,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     try {
       await deleteDoc(doc(db, 'gymContent', contentId));
       setGymContent((prev) => prev.filter((c) => c.contentId !== contentId));
-      showStatus('Gym content removed.');
+      showStatus('Exercise resource removed.');
     } catch {
       showError('Unable to delete content item.');
     }
@@ -4257,7 +4537,18 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       showError('Your role does not have permission to manage inventory.');
       return;
     }
-    const next = [item, ...inventoryItems.filter((i) => i.itemId !== item.itemId)];
+    const canEditFinancialFields =
+      staffRole === 'owner' || staffPermissions.viewFinancialReports;
+    const existingItemRecord = inventoryItems.find((i) => i.itemId === item.itemId);
+    const sanitizedItem: InventoryItemRecord = canEditFinancialFields
+      ? item
+      : {
+          ...item,
+          purchasePriceInr: isNew ? undefined : existingItemRecord?.purchasePriceInr,
+          supplierInfo: isNew ? undefined : existingItemRecord?.supplierInfo,
+        };
+
+    const next = [sanitizedItem, ...inventoryItems.filter((i) => i.itemId !== sanitizedItem.itemId)];
     setInventoryItems(next);
     const nextMovs = initialOrAdjustmentMovement
       ? [initialOrAdjustmentMovement, ...inventoryMovements]
@@ -4272,30 +4563,34 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       }
     } catch {}
     if (!hasLiveBackendStaff) {
-      showStatus(`Inventory item "${item.name}" ${isNew ? 'added' : 'updated'} in preview.`);
+      showStatus(`Inventory item "${sanitizedItem.name}" ${isNew ? 'added' : 'updated'} in preview.`);
       return;
     }
     try {
-      const itemRef = doc(db, 'inventoryItems', item.itemId);
+      const itemRef = doc(db, 'inventoryItems', sanitizedItem.itemId);
       const existingSnap = isNew ? null : await getDoc(itemRef);
       const batch = writeBatch(db);
       if (isNew || !existingSnap?.exists()) {
-        batch.set(
-          itemRef,
-          stripUndefined({
-            ...item,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-        );
+        const createPayload = {
+          ...sanitizedItem,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (!canEditFinancialFields) {
+          delete (createPayload as Partial<InventoryItemRecord>).purchasePriceInr;
+          delete (createPayload as Partial<InventoryItemRecord>).supplierInfo;
+        }
+        batch.set(itemRef, stripUndefined(createPayload));
       } else {
-        batch.update(
-          itemRef,
-          stripUndefined({
-            ...item,
-            updatedAt: serverTimestamp(),
-          })
-        );
+        const updatePayload: Record<string, unknown> = {
+          ...sanitizedItem,
+          updatedAt: serverTimestamp(),
+        };
+        if (!canEditFinancialFields) {
+          delete updatePayload.purchasePriceInr;
+          delete updatePayload.supplierInfo;
+        }
+        batch.update(itemRef, stripUndefined(updatePayload));
       }
       if (initialOrAdjustmentMovement) {
         batch.set(
@@ -4307,10 +4602,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
       }
       await batch.commit();
-      showStatus(`Inventory item "${item.name}" saved successfully.`);
+      showStatus(`Inventory item "${sanitizedItem.name}" saved successfully.`);
     } catch (err) {
       showError('Unable to save inventory item.');
-      handleFirestoreError(err, OperationType.WRITE, `inventoryItems/${item.itemId}`);
+      handleFirestoreError(err, OperationType.WRITE, `inventoryItems/${sanitizedItem.itemId}`);
     }
   };
 
@@ -4339,58 +4634,179 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   const handleRecordStockMovement = async (
     movement: InventoryMovementRecord,
-    updatedItem: InventoryItemRecord
+    updatedItem: InventoryItemRecord,
+    optionalExpense?: ExpenseRecord
   ) => {
     if (!staffPermissions.manageInventory && staffRole !== 'owner') {
-      showError('Your role does not have permission to record stock movements.');
-      return;
+      const msg = 'Your role does not have permission to record stock movements.';
+      showError(msg);
+      throw new Error(msg);
     }
-    const nextItems = inventoryItems.map((i) => (i.itemId === updatedItem.itemId ? updatedItem : i));
-    const nextMovs = [movement, ...inventoryMovements];
-    setInventoryItems(nextItems);
-    setInventoryMovements(nextMovs);
-    try {
-      localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(nextItems));
-      localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(nextMovs));
-    } catch {}
+    const canEditFinancialFields =
+      staffRole === 'owner' || staffPermissions.viewFinancialReports;
+    if (optionalExpense && !canEditFinancialFields) {
+      const msg = 'Your role does not have permission to log restock purchases as expenses.';
+      showError(msg);
+      throw new Error(msg);
+    }
+    if (
+      optionalExpense &&
+      (optionalExpense.expenseId !== `exp_${movement.movementId}` ||
+        optionalExpense.linkedMovementId !== movement.movementId)
+    ) {
+      const msg = 'Expense and inventory movement linkage mismatch.';
+      showError(msg);
+      throw new Error(msg);
+    }
+
+    const existingItemRecord = inventoryItems.find((i) => i.itemId === updatedItem.itemId);
+    const sanitizedUpdatedItem: InventoryItemRecord = canEditFinancialFields
+      ? updatedItem
+      : {
+          ...updatedItem,
+          purchasePriceInr: existingItemRecord?.purchasePriceInr,
+          supplierInfo: existingItemRecord?.supplierInfo,
+        };
+    const sanitizedMovement: InventoryMovementRecord = canEditFinancialFields
+      ? movement
+      : {
+          ...movement,
+          linkedExpenseId: undefined,
+          supplierName: undefined,
+          unitCostInr: undefined,
+        };
+
+    const nextItems = inventoryItems.map((i) =>
+      i.itemId === sanitizedUpdatedItem.itemId ? sanitizedUpdatedItem : i
+    );
+    const nextMovs = [sanitizedMovement, ...inventoryMovements];
+
     if (!hasLiveBackendStaff) {
-      showStatus(`Stock movement recorded for "${updatedItem.name}".`);
+      if (
+        optionalExpense &&
+        expenses.some(
+          (e) =>
+            e.expenseId === optionalExpense.expenseId ||
+            e.linkedMovementId === sanitizedMovement.movementId
+        )
+      ) {
+        const dupMsg = 'This restock expense has already been recorded.';
+        showError(dupMsg);
+        throw new Error(dupMsg);
+      }
+      setInventoryItems(nextItems);
+      setInventoryMovements(nextMovs);
+      if (optionalExpense) {
+        const nextExpenses = [
+          optionalExpense,
+          ...expenses.filter((e) => e.expenseId !== optionalExpense.expenseId),
+        ];
+        setExpenses(nextExpenses);
+        try {
+          localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(nextExpenses));
+        } catch {}
+      }
+      try {
+        localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(nextItems));
+        localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(nextMovs));
+      } catch {}
+      showStatus(
+        optionalExpense
+          ? `Restock saved and expense (${formatInr(optionalExpense.amountInr)}) logged for "${sanitizedUpdatedItem.name}".`
+          : `Stock movement recorded for "${sanitizedUpdatedItem.name}".`
+      );
       return;
     }
+
     try {
-      const itemRef = doc(db, 'inventoryItems', updatedItem.itemId);
-      const existingSnap = await getDoc(itemRef);
+      const itemRef = doc(db, 'inventoryItems', sanitizedUpdatedItem.itemId);
+      const movRef = doc(db, 'inventoryMovements', sanitizedMovement.movementId);
+      const expRef = optionalExpense ? doc(db, 'expenses', optionalExpense.expenseId) : null;
+
+      const [existingSnap, existingExpSnap] = await Promise.all([
+        getDoc(itemRef),
+        expRef ? getDoc(expRef) : Promise.resolve(null),
+      ]);
+
+      if (existingExpSnap?.exists()) {
+        const dupMsg = 'Duplicate restock expense prevented: this restock was already logged.';
+        showError(dupMsg);
+        throw new Error(dupMsg);
+      }
+
       const batch = writeBatch(db);
       if (existingSnap.exists()) {
-        batch.update(
-          itemRef,
-          stripUndefined({
-            ...updatedItem,
-            updatedAt: serverTimestamp(),
-          })
-        );
+        const updatePayload: Record<string, unknown> = {
+          ...sanitizedUpdatedItem,
+          updatedAt: serverTimestamp(),
+        };
+        if (!canEditFinancialFields) {
+          delete updatePayload.purchasePriceInr;
+          delete updatePayload.supplierInfo;
+        }
+        batch.update(itemRef, stripUndefined(updatePayload));
       } else {
-        batch.set(
-          itemRef,
-          stripUndefined({
-            ...updatedItem,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-        );
+        const createPayload: Record<string, unknown> = {
+          ...sanitizedUpdatedItem,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (!canEditFinancialFields) {
+          delete createPayload.purchasePriceInr;
+          delete createPayload.supplierInfo;
+        }
+        batch.set(itemRef, stripUndefined(createPayload));
       }
+
       batch.set(
-        doc(db, 'inventoryMovements', movement.movementId),
+        movRef,
         stripUndefined({
-          ...movement,
+          ...sanitizedMovement,
           createdAt: serverTimestamp(),
         })
       );
+
+      if (expRef && optionalExpense) {
+        batch.set(
+          expRef,
+          stripUndefined({
+            ...optionalExpense,
+            createdAt: serverTimestamp(),
+          })
+        );
+      }
+
       await batch.commit();
-      showStatus(`Stock adjustment saved for "${updatedItem.name}".`);
-    } catch (err) {
-      showError('Unable to record stock movement.');
-      handleFirestoreError(err, OperationType.WRITE, `inventoryMovements/${movement.movementId}`);
+
+      setInventoryItems(nextItems);
+      setInventoryMovements(nextMovs);
+      if (optionalExpense) {
+        const nextExpenses = [
+          optionalExpense,
+          ...expenses.filter((e) => e.expenseId !== optionalExpense.expenseId),
+        ];
+        setExpenses(nextExpenses);
+        try {
+          localStorage.setItem(EXPENSES_STORAGE_KEY, JSON.stringify(nextExpenses));
+        } catch {}
+      }
+      try {
+        localStorage.setItem(INVENTORY_STORAGE_KEY, JSON.stringify(nextItems));
+        localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(nextMovs));
+      } catch {}
+
+      showStatus(
+        optionalExpense
+          ? `Restock saved and expense (${formatInr(optionalExpense.amountInr)}) logged to Expenses Ledger.`
+          : `Stock adjustment saved for "${sanitizedUpdatedItem.name}".`
+      );
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to record stock movement and expense. No changes were saved.';
+      showError(msg);
+      throw err instanceof Error ? err : new Error(msg);
     }
   };
 
@@ -4743,7 +5159,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   };
 
   const handleSaveExpense = async (record: ExpenseRecord) => {
-    if (!staffPermissions.viewFinancialReports) {
+    if (staffRole !== 'owner' && !staffPermissions.viewFinancialReports) {
       showError('Your role does not have financial reporting permissions.');
       return;
     }
@@ -4771,7 +5187,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   };
 
   const handleDeleteExpense = async (expenseId: string) => {
-    if (!staffPermissions.viewFinancialReports) {
+    if (staffRole !== 'owner' && !staffPermissions.viewFinancialReports) {
       showError('Your role does not have financial reporting permissions.');
       return;
     }
@@ -5759,17 +6175,26 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     currentStaffRecord?.primaryBranchId,
   ]);
 
-  const scopedMembers = useMemo(
-    () =>
-      filterRecordsByBranchAccess(
-        members,
-        staffRole,
-        currentStaffRecord,
-        systemConfig.multiBranchEnabled,
-        activeBranchFilter
-      ),
-    [members, staffRole, currentStaffRecord, systemConfig.multiBranchEnabled, activeBranchFilter]
-  );
+  const scopedMembers = useMemo(() => {
+    const baseMembers =
+      staffRole === 'trainer'
+        ? members.filter((m) => m.assignedTrainerId === resolvedStaffUid)
+        : members;
+    return filterRecordsByBranchAccess(
+      baseMembers,
+      staffRole,
+      currentStaffRecord,
+      systemConfig.multiBranchEnabled,
+      activeBranchFilter
+    );
+  }, [
+    members,
+    staffRole,
+    resolvedStaffUid,
+    currentStaffRecord,
+    systemConfig.multiBranchEnabled,
+    activeBranchFilter,
+  ]);
 
   const scopedOrders = useMemo(
     () =>
@@ -5846,6 +6271,68 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     ]
   );
 
+  const handleSaveRenewalFollowUp = async (input: {
+    uid: string;
+    memberName: string;
+    memberPhone?: string;
+    planId?: string;
+    planName?: string;
+    expiryDateIso?: string;
+    outcome: RenewalFollowUpOutcome;
+    promisedDateIso?: string;
+    nextFollowUpDateIso?: string;
+    note?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!staffPermissions.viewMemberships && staffRole !== 'owner' && staffRole !== 'receptionist') {
+      const msg = 'Permission denied to record renewal follow-ups.';
+      showError(msg);
+      return { success: false, error: msg };
+    }
+
+    const followUpId = `fu_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+    const staffUid = resolvedStaffUid;
+    const staffName = profile?.displayName || currentStaffDisplayName;
+
+    const followUpRecord: RenewalFollowUpRecord = {
+      followUpId,
+      uid: input.uid,
+      memberName: input.memberName,
+      memberPhone: input.memberPhone,
+      planId: input.planId,
+      planName: input.planName,
+      expiryDateIso: input.expiryDateIso,
+      outcome: input.outcome,
+      promisedDateIso: input.promisedDateIso,
+      nextFollowUpDateIso: input.nextFollowUpDateIso,
+      note: input.note?.trim().slice(0, 400),
+      staffUid,
+      staffName,
+      staffRole,
+      followedUpAtIso: nowIso,
+      createdAtIso: nowIso,
+    };
+
+    if (hasLiveBackendStaff) {
+      try {
+        await setDoc(doc(db, 'renewalFollowUps', followUpId), {
+          ...followUpRecord,
+          createdAt: serverTimestamp(),
+        });
+        showStatus(`Renewal follow-up for ${input.memberName} saved successfully.`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Database error';
+        showError(`Failed to save follow-up: ${msg}`);
+        return { success: false, error: msg };
+      }
+    } else {
+      showStatus(`Recorded renewal follow-up for ${input.memberName} (Preview).`);
+    }
+
+    setRenewalFollowUps((prev) => [followUpRecord, ...prev]);
+    return { success: true };
+  };
+
   const sharedProps: StaffPortalSharedProps = {
     staffRole,
     staffPermissions,
@@ -5874,11 +6361,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     branches: effectiveBranches,
     activeBranchFilter,
     globalSearch,
+    renewalFollowUps: staffRole === 'trainer' ? [] : renewalFollowUps,
+    onSaveRenewalFollowUp: handleSaveRenewalFollowUp,
     onNavigateSection: (sec) => {
-      setActiveSection(sec);
-      const targetRoute =
-        sec === 'dashboard' ? '/staff' : (`/staff/${sec}` as Parameters<typeof navigate>[0]);
-      navigate(targetRoute);
+      navigateConsolidatedSection(sec, true);
     },
     onSetStatus: showStatus,
     onSetError: showError,
@@ -5964,7 +6450,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       expiryAtMs,
       autoPayConsent: false,
       timezone: DEFAULT_GYM_TIMEZONE,
-      correctedBy: resolvedStaffUid,
+      ...(staffPermissions.manageMemberships || staffRole === 'owner'
+        ? { correctedBy: resolvedStaffUid }
+        : {}),
       updatedAt: serverTimestamp(),
     };
 
@@ -6000,6 +6488,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         if (formData.paymentCollected && formData.amountInr && formData.amountInr > 0) {
           const orderId = `ORD_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+          const canVerifyDirectly = staffPermissions.verifyPayments || staffRole === 'owner';
           const orderDoc: MembershipOrder = {
             orderId,
             uid: targetUid,
@@ -6012,7 +6501,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             amountInr: formData.amountInr,
             paymentMethod: formData.paymentMethod || 'front_desk',
             autoPayConsent: false,
-            status: 'verified',
+            status: canVerifyDirectly ? 'verified' : 'pending_verification',
             createdAtIso: new Date().toISOString(),
           };
           await setDoc(
@@ -6123,7 +6612,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         const userRef = doc(db, 'users', memberUid);
         await updateDoc(userRef, stripUndefined(userPayload));
 
-        if (formData.planName || formData.membershipStatus || formData.expiryDateIso) {
+        const canModifyPlan = staffPermissions.manageMemberships || staffRole === 'owner';
+        if (
+          canModifyPlan &&
+          (formData.planName || formData.membershipStatus || formData.expiryDateIso)
+        ) {
           const memRef = doc(db, 'memberships', memberUid);
           const memPatch: Record<string, unknown> = {
             updatedAt: serverTimestamp(),
@@ -6999,6 +7492,146 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     );
   };
 
+  const renderMembershipsModule = (viewMode: 'full' | 'renewals_expiries' | 'catalog_rules') => (
+    <StaffMembershipsSection
+      {...sharedProps}
+      viewMode={viewMode}
+      onSavePlan={handleSavePlan}
+      lifecycleState={lifecycleState}
+      onRunExpirySweep={handleRunExpirySweep}
+      onSaveLifecycleConfig={handleSaveLifecycleConfig}
+      onAdjustMembership={handleAdjustMembership}
+      onRecordPayment={handleRecordPayment}
+      onVerifyOrder={handleOrderDecision}
+      paymentTransactions={paymentTransactions}
+      renewalFollowUps={renewalFollowUps}
+      onSaveRenewalFollowUp={handleSaveRenewalFollowUp}
+      onOpenMemberProfile={(memberUid) => {
+        setFocusedMemberUid(memberUid);
+        setMembersSubTab('directory');
+        setActiveSection('members');
+        navigate('/staff/members');
+      }}
+    />
+  );
+
+  const renderTrainersModule = (initialSubTab?: 'directory' | 'workouts' | 'exercises') => (
+    <StaffTrainersSection
+      {...sharedProps}
+      initialSubTab={initialSubTab}
+      scheduleSessions={scheduleSessions}
+      onUpdateStaffProfile={(uid, updates) => {
+        const row = staffRoles.find((r) => r.uid === uid);
+        if (!row) return Promise.resolve();
+        return handleUpdateStaffRoleAccount(row, updates);
+      }}
+      onAssignTrainer={handleAssignTrainer}
+      onAddStaffTrainer={async (newStaff) => {
+        if (!staffPermissions.manageStaff && staffRole !== 'owner') {
+          showError('Permission denied to add staff trainers.');
+          return;
+        }
+        if (!hasLiveBackendStaff) {
+          setStaffRoles((prev) => [newStaff, ...prev]);
+          showStatus(`Trainer ${newStaff.displayName} added in preview.`);
+          return;
+        }
+        try {
+          await setDoc(doc(db, 'staffRoles', newStaff.uid), stripUndefined({
+            ...newStaff,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }));
+          showStatus(`Trainer ${newStaff.displayName} added successfully.`);
+        } catch {
+          showError('Unable to add trainer record.');
+        }
+      }}
+      onSaveWorkoutPlan={handleSaveWorkoutPlan}
+      onDeleteWorkoutPlan={handleDeleteWorkoutPlan}
+      onSaveGymContent={handleSaveGymContent}
+      onDeleteGymContent={handleDeleteGymContent}
+    />
+  );
+
+  const renderReportsModule = (
+    initialTab?: 'overview' | 'memberships' | 'attendance' | 'financial' | 'enquiries'
+  ) => (
+    <StaffReportsSection
+      {...sharedProps}
+      initialTab={initialTab}
+      expenses={expenses}
+      onSaveExpense={handleSaveExpense}
+      onDeleteExpense={handleDeleteExpense}
+    />
+  );
+
+  const renderSettingsModule = (
+    allowedTabs?: SettingsTabKey[],
+    initialTab?: SettingsTabKey
+  ) => (
+    <StaffSettingsAndTeamSection
+      {...sharedProps}
+      allowedTabs={allowedTabs}
+      initialTab={initialTab}
+      renderMembershipPlansTab={() => renderMembershipsModule('catalog_rules')}
+      members={members}
+      orders={staffPermissions.viewPayments ? orders : []}
+      attendanceRecords={attendanceRecords}
+      scheduleSessions={scheduleSessions}
+      managerPermissionsConfig={managerPermissionsConfig}
+      systemConfigData={systemConfig}
+      branchesList={effectiveBranches}
+      legalDocData={legalDocData}
+      onSaveManagerPermissions={async (next: StaffPermissionSet) => {
+        if (staffRole !== 'owner') {
+          showError('Only the Owner can modify Manager permissions.');
+          return;
+        }
+        await saveManagerPermissions(next);
+        showStatus('Manager role permissions saved.');
+      }}
+      onSaveCrowdSettings={handleSaveCrowdSettings}
+      onCreateInvitation={handleCreateInvitation}
+      onRevokeInvitation={handleRevokeInvitation}
+      onUpdateStaffRoleAccount={(row, updates) => handleUpdateStaffRoleAccount(row, updates)}
+      onSaveLegalSettings={handleSaveLegalSettings}
+      onSaveSystemConfig={handleSaveSystemConfig}
+      onSaveLifecycleConfig={handleSaveLifecycleConfig}
+      onSaveBranch={handleSaveBranch}
+      onToggleBranchStatus={handleToggleBranchStatus}
+      onAssignBranchManager={handleAssignBranchManager}
+      onRecordSettingsAudit={handleRecordSettingsAudit}
+    />
+  );
+
+  const renderSubTabBar = <T extends string>(
+    tabs: { id: T; label: string; show: boolean }[],
+    current: T,
+    onSelect: (id: T) => void
+  ) => {
+    const visibleTabs = tabs.filter((t) => t.show);
+    if (visibleTabs.length <= 1) return null;
+    return (
+      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-[#242424] bg-[#101010] p-2">
+        {visibleTabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onSelect(t.id)}
+            className={`rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+              current === t.id
+                ? 'bg-[#E11D2E] text-white'
+                : 'text-[#A3A3A3] hover:bg-[#191919] hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
   const renderSection = () => {
     switch (activeSection) {
       case 'dashboard':
@@ -7022,99 +7655,170 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         }
         return <TrainerDashboardView {...sharedProps} />;
 
-      case 'members':
-        return (
-          <StaffMembersSection
-            {...sharedProps}
-            onAssignTrainer={handleAssignTrainer}
-            onDeskCheckIn={handleDeskCheckIn}
-            onAdjustMembership={handleAdjustMembership}
-            lifecycleHistory={lifecycleState?.history || []}
-            onRecordWalkInEnquiry={
-              staffPermissions.manageEnquiries ? handleCreateEnquiry : undefined
-            }
-            onAddMember={handleAddMember}
-            onEditMember={handleEditMember}
-            onRecordPayment={handleRecordPayment}
-            initialSelectedMemberUid={focusedMemberUid}
-            onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
-            pendingEnquiryConversion={pendingEnquiryConversion}
-            onClearPendingEnquiryConversion={() => setPendingEnquiryConversion(null)}
-            onEnquiryConverted={handleCompleteEnquiryConversion}
-          />
-        );
+      case 'members': {
+        if (staffRole === 'trainer') {
+          return (
+            <StaffMembersSection
+              {...sharedProps}
+              onAssignTrainer={handleAssignTrainer}
+              onDeskCheckIn={handleDeskCheckIn}
+              onAdjustMembership={handleAdjustMembership}
+              lifecycleHistory={lifecycleState?.history || []}
+              onAddMember={handleAddMember}
+              onEditMember={handleEditMember}
+              onRecordPayment={handleRecordPayment}
+              initialSelectedMemberUid={focusedMemberUid}
+              onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
+            />
+          );
+        }
 
-      case 'verification':
-        return (
-          <StaffMemberVerificationSection
-            {...sharedProps}
-            onApproveClaim={handleApproveClaim}
-            onRejectClaim={handleRejectClaim}
-            onAddPhysicalMember={handleAddPhysicalMember}
-            onImportPhysicalMembers={handleImportPhysicalMembers}
-          />
-        );
+        const canSeePlans = staffPermissions.viewMemberships;
+        const canSeeVerification =
+          staffPermissions.editMembers ||
+          staffPermissions.verifyPayments ||
+          staffPermissions.manageMemberships;
+        const activeMembersTab =
+          membersSubTab === 'plans' && !canSeePlans
+            ? 'directory'
+            : membersSubTab === 'verification' && !canSeeVerification
+            ? 'directory'
+            : membersSubTab;
 
-      case 'attendance':
         return (
-          <StaffAttendanceSection
-            {...sharedProps}
-            staffDutyRecords={staffDutyRecords}
-            attendanceAuditLogs={attendanceAuditLogs}
-            scheduleRequests={staffScheduleRequests}
-            onManualStaffClockToggle={handleManualStaffClockToggle}
-            onStaffSelfCheckIn={handleStaffSelfCheckIn}
-            onStaffSelfCheckOut={handleStaffSelfCheckOut}
-            onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
-            onLogSessionAttendance={handleLogAttendance}
-            onRecordMemberDeparture={handleRecordMemberDeparture}
-            onCorrectAttendanceRecord={handleCorrectAttendance}
-            onSubmitScheduleRequest={handleSubmitScheduleRequest}
-            onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
-            onOpenMemberProfile={(memberUid) => {
-              setFocusedMemberUid(memberUid);
-              setActiveSection('members');
-              navigate('/staff/members');
-            }}
-          />
+          <div>
+            {renderSubTabBar(
+              [
+                { id: 'directory' as const, label: 'Member Directory', show: staffPermissions.viewMembers },
+                { id: 'plans' as const, label: 'Plans & Expiries', show: canSeePlans },
+                { id: 'verification' as const, label: 'Verification & Claims', show: canSeeVerification },
+              ],
+              activeMembersTab,
+              setMembersSubTab
+            )}
+            {activeMembersTab === 'plans' && canSeePlans ? (
+              renderMembershipsModule('renewals_expiries')
+            ) : activeMembersTab === 'verification' && canSeeVerification ? (
+              <StaffMemberVerificationSection
+                {...sharedProps}
+                onApproveClaim={handleApproveClaim}
+                onRejectClaim={handleRejectClaim}
+                onAddPhysicalMember={handleAddPhysicalMember}
+                onImportPhysicalMembers={handleImportPhysicalMembers}
+              />
+            ) : (
+              <StaffMembersSection
+                {...sharedProps}
+                onAssignTrainer={handleAssignTrainer}
+                onDeskCheckIn={handleDeskCheckIn}
+                onAdjustMembership={handleAdjustMembership}
+                lifecycleHistory={lifecycleState?.history || []}
+                onRecordWalkInEnquiry={
+                  staffPermissions.manageEnquiries ? handleCreateEnquiry : undefined
+                }
+                onAddMember={handleAddMember}
+                onEditMember={handleEditMember}
+                onRecordPayment={handleRecordPayment}
+                initialSelectedMemberUid={focusedMemberUid}
+                onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
+                pendingEnquiryConversion={pendingEnquiryConversion}
+                onClearPendingEnquiryConversion={() => setPendingEnquiryConversion(null)}
+                onEnquiryConverted={handleCompleteEnquiryConversion}
+              />
+            )}
+          </div>
         );
+      }
 
-      case 'memberships':
-        return (
-          <StaffMembershipsSection
-            {...sharedProps}
-            onSavePlan={handleSavePlan}
-            lifecycleState={lifecycleState}
-            onRunExpirySweep={handleRunExpirySweep}
-            onSaveLifecycleConfig={handleSaveLifecycleConfig}
-            onAdjustMembership={handleAdjustMembership}
-            onRecordPayment={handleRecordPayment}
-            onVerifyOrder={handleOrderDecision}
-            onOpenMemberProfile={(memberUid) => {
-              setFocusedMemberUid(memberUid);
-              setActiveSection('members');
-              navigate('/staff/members');
-            }}
-          />
-        );
+      case 'attendance': {
+        const canSeeClasses = staffPermissions.viewClasses;
+        const activeAttTab =
+          attendanceSubTab === 'classes' && !canSeeClasses ? 'checkin' : attendanceSubTab;
 
-      case 'payments':
         return (
-          <StaffPaymentsSection
-            {...sharedProps}
-            paymentTransactions={paymentTransactions}
-            paymentAuditLogs={paymentAuditLogs}
-            onVerifyOrder={handleOrderDecision}
-            onRecordOfflinePayment={handleRecordOfflinePayment}
-            onRecordRefundOrAdjustment={handleRecordRefundOrAdjustment}
-            onSyncGatewayLedger={handleSyncPaymentsLedger}
-            onOpenMemberProfile={(memberUid) => {
-              setFocusedMemberUid(memberUid);
-              setActiveSection('members');
-              navigate('/staff/members');
-            }}
-          />
+          <div>
+            {renderSubTabBar(
+              [
+                { id: 'checkin' as const, label: 'Check-In, QR & Occupancy', show: staffPermissions.viewAttendance },
+                { id: 'classes' as const, label: 'Group Classes', show: canSeeClasses },
+              ],
+              activeAttTab,
+              setAttendanceSubTab
+            )}
+            {activeAttTab === 'classes' && canSeeClasses ? (
+              <StaffClassesSection
+                {...sharedProps}
+                onCancelBooking={handleCancelClassBooking}
+                onAddScheduleClass={handleAddScheduleClass}
+                onRemoveScheduleClass={handleRemoveScheduleClass}
+                onResetScheduleClasses={handleResetScheduleClasses}
+                onUpdateScheduleClass={handleUpdateScheduleClass}
+                onCancelEntireClassInDb={handleCancelEntireClassInDb}
+              />
+            ) : (
+              <StaffAttendanceSection
+                {...sharedProps}
+                staffDutyRecords={staffDutyRecords}
+                attendanceAuditLogs={attendanceAuditLogs}
+                scheduleRequests={staffScheduleRequests}
+                onManualStaffClockToggle={handleManualStaffClockToggle}
+                onStaffSelfCheckIn={handleStaffSelfCheckIn}
+                onStaffSelfCheckOut={handleStaffSelfCheckOut}
+                onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
+                onLogSessionAttendance={handleLogAttendance}
+                onRecordMemberDeparture={handleRecordMemberDeparture}
+                onCorrectAttendanceRecord={handleCorrectAttendance}
+                onSubmitScheduleRequest={handleSubmitScheduleRequest}
+                onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
+                onOpenMemberProfile={(memberUid) => {
+                  setFocusedMemberUid(memberUid);
+                  setMembersSubTab('directory');
+                  setActiveSection('members');
+                  navigate('/staff/members');
+                }}
+              />
+            )}
+          </div>
         );
+      }
+
+      case 'payments': {
+        const canSeeExpenses = staffRole === 'owner' || staffPermissions.viewFinancialReports;
+        const activePayTab =
+          paymentsSubTab === 'expenses' && !canSeeExpenses ? 'ledger' : paymentsSubTab;
+
+        return (
+          <div>
+            {renderSubTabBar(
+              [
+                { id: 'ledger' as const, label: 'Payments, Dues & Receipts', show: true },
+                { id: 'expenses' as const, label: 'Expenses Ledger', show: canSeeExpenses },
+              ],
+              activePayTab,
+              setPaymentsSubTab
+            )}
+            {activePayTab === 'expenses' && canSeeExpenses ? (
+              renderReportsModule('financial')
+            ) : (
+              <StaffPaymentsSection
+                {...sharedProps}
+                paymentTransactions={paymentTransactions}
+                paymentAuditLogs={paymentAuditLogs}
+                onVerifyOrder={handleOrderDecision}
+                onRecordOfflinePayment={handleRecordOfflinePayment}
+                onRecordRefundOrAdjustment={handleRecordRefundOrAdjustment}
+                onSyncGatewayLedger={handleSyncPaymentsLedger}
+                onOpenMemberProfile={(memberUid) => {
+                  setFocusedMemberUid(memberUid);
+                  setMembersSubTab('directory');
+                  setActiveSection('members');
+                  navigate('/staff/members');
+                }}
+              />
+            )}
+          </div>
+        );
+      }
 
       case 'classes':
         return (
@@ -7130,52 +7834,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
 
       case 'trainers':
-        return (
-          <StaffTrainersSection
-            {...sharedProps}
-            scheduleSessions={scheduleSessions}
-            onUpdateStaffProfile={(uid, updates) => {
-              const row = staffRoles.find((r) => r.uid === uid);
-              if (!row) return Promise.resolve();
-              return handleUpdateStaffRoleAccount(row, updates);
-            }}
-            onAssignTrainer={handleAssignTrainer}
-            onAddStaffTrainer={async (newStaff) => {
-              if (!staffPermissions.manageStaff && staffRole !== 'owner') {
-                showError('Permission denied to add staff trainers.');
-                return;
-              }
-              if (!hasLiveBackendStaff) {
-                setStaffRoles((prev) => [newStaff, ...prev]);
-                showStatus(`Trainer ${newStaff.displayName} added in preview.`);
-                return;
-              }
-              try {
-                await setDoc(doc(db, 'staffRoles', newStaff.uid), stripUndefined({
-                  ...newStaff,
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                }));
-                showStatus(`Trainer ${newStaff.displayName} added successfully.`);
-              } catch {
-                showError('Unable to add trainer record.');
-              }
-            }}
-            onSaveWorkoutPlan={handleSaveWorkoutPlan}
-            onDeleteWorkoutPlan={handleDeleteWorkoutPlan}
-            onSaveGymContent={handleSaveGymContent}
-            onDeleteGymContent={handleDeleteGymContent}
-          />
-        );
-
-      case 'content':
-        return (
-          <StaffGymContentSection
-            {...sharedProps}
-            onSaveGymContent={handleSaveGymContent}
-            onDeleteGymContent={handleDeleteGymContent}
-          />
-        );
+        return renderTrainersModule(trainersSubTab);
 
       case 'enquiries':
         return (
@@ -7187,12 +7846,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               if (enq.status === 'converted') {
                 if (enq.convertedMemberUid) {
                   setFocusedMemberUid(enq.convertedMemberUid);
+                  setMembersSubTab('directory');
                   setActiveSection('members');
                   navigate('/staff/members');
                 }
                 return;
               }
               setPendingEnquiryConversion(enq);
+              setMembersSubTab('directory');
               setActiveSection('members');
               navigate('/staff/members');
             }}
@@ -7205,28 +7866,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             }}
             onOpenMemberProfile={(memberUid) => {
               setFocusedMemberUid(memberUid);
+              setMembersSubTab('directory');
               setActiveSection('members');
               navigate('/staff/members');
             }}
-          />
-        );
-
-      case 'communication':
-        return (
-          <StaffCommunicationSection
-            {...sharedProps}
-            onCreateAnnouncement={handleCreateAnnouncement}
-            onDeleteAnnouncement={handleDeleteAnnouncement}
-          />
-        );
-
-      case 'reports':
-        return (
-          <StaffReportsSection
-            {...sharedProps}
-            expenses={expenses}
-            onSaveExpense={handleSaveExpense}
-            onDeleteExpense={handleDeleteExpense}
           />
         );
 
@@ -7242,63 +7885,135 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           />
         );
 
-      case 'staff':
-        return (
-          <StaffManagementSection
-            {...sharedProps}
-            staffDutyRecords={staffDutyRecords}
-            staffSalaryProfiles={
-              canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryProfiles : []
-            }
-            staffSalaryPayments={
-              canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryPayments : []
-            }
-            scheduleRequests={staffScheduleRequests}
-            onAddStaffAccount={handleAddStaffAccount}
-            onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
-            onRevokeInvitation={handleRevokeInvitation}
-            onManualStaffClockToggle={handleManualStaffClockToggle}
-            onSaveStaffSchedule={handleSaveStaffSchedule}
-            onSubmitScheduleRequest={handleSubmitScheduleRequest}
-            onReviewScheduleRequest={handleReviewScheduleRequest}
-            onSaveSalaryProfile={handleSaveSalaryProfile}
-            onRecordSalaryPayment={handleRecordSalaryPayment}
-          />
-        );
+      case 'staff': {
+        const showTeam = staffPermissions.viewStaff || staffPermissions.manageStaff;
+        const showCoaches = staffPermissions.viewTrainers;
+        const showMgrReports = staffRole === 'manager' && staffPermissions.viewReports;
+        const showMgrComm = staffRole === 'manager' && staffPermissions.viewCommunication;
+        const showMgrSettings =
+          staffRole === 'manager' &&
+          (staffPermissions.manageSettings ||
+            staffPermissions.manageCrowdSettings ||
+            staffPermissions.manageStaff);
 
-      case 'settings':
+        const staffTabs = [
+          {
+            id: 'team' as const,
+            label: canAccessStaffSalary(staffRole, staffPermissions)
+              ? 'Staff Directory & Payroll'
+              : 'Staff Directory & Schedules',
+            show: showTeam,
+          },
+          { id: 'coaches' as const, label: 'Coaches & Trainers', show: showCoaches },
+          { id: 'reports' as const, label: 'Operational Reports', show: showMgrReports },
+          { id: 'communication' as const, label: 'Announcements', show: showMgrComm },
+          { id: 'settings' as const, label: 'Capacity & Settings', show: showMgrSettings },
+        ];
+        const firstValidStaffTab = staffTabs.find((t) => t.show)?.id || 'team';
+        const activeStaffTab = staffTabs.some((t) => t.id === staffSubTab && t.show)
+          ? staffSubTab
+          : firstValidStaffTab;
+
         return (
-          <StaffSettingsAndTeamSection
-            {...sharedProps}
-            members={members}
-            orders={staffPermissions.viewPayments ? orders : []}
-            attendanceRecords={attendanceRecords}
-            scheduleSessions={scheduleSessions}
-            managerPermissionsConfig={managerPermissionsConfig}
-            systemConfigData={systemConfig}
-            branchesList={effectiveBranches}
-            legalDocData={legalDocData}
-            onSaveManagerPermissions={async (next: StaffPermissionSet) => {
-              if (staffRole !== 'owner') {
-                showError('Only the Owner can modify Manager permissions.');
-                return;
-              }
-              await saveManagerPermissions(next);
-              showStatus('Manager role permissions saved.');
-            }}
-            onSaveCrowdSettings={handleSaveCrowdSettings}
-            onCreateInvitation={handleCreateInvitation}
-            onRevokeInvitation={handleRevokeInvitation}
-            onUpdateStaffRoleAccount={(row, updates) => handleUpdateStaffRoleAccount(row, updates)}
-            onSaveLegalSettings={handleSaveLegalSettings}
-            onSaveSystemConfig={handleSaveSystemConfig}
-            onSaveLifecycleConfig={handleSaveLifecycleConfig}
-            onSaveBranch={handleSaveBranch}
-            onToggleBranchStatus={handleToggleBranchStatus}
-            onAssignBranchManager={handleAssignBranchManager}
-            onRecordSettingsAudit={handleRecordSettingsAudit}
-          />
+          <div>
+            {renderSubTabBar(staffTabs, activeStaffTab, setStaffSubTab)}
+            {activeStaffTab === 'coaches' ? (
+              renderTrainersModule('directory')
+            ) : activeStaffTab === 'reports' ? (
+              renderReportsModule('overview')
+            ) : activeStaffTab === 'communication' ? (
+              <StaffCommunicationSection
+                {...sharedProps}
+                onCreateAnnouncement={handleCreateAnnouncement}
+                onDeleteAnnouncement={handleDeleteAnnouncement}
+              />
+            ) : activeStaffTab === 'settings' ? (
+              renderSettingsModule(
+                staffPermissions.manageSettings
+                  ? [
+                      'profile',
+                      'hours',
+                      'plans',
+                      'policies',
+                      'attendance_capacity',
+                      'staff_permissions',
+                      'branches',
+                    ]
+                  : ['attendance_capacity', 'staff_permissions'],
+                'attendance_capacity'
+              )
+            ) : (
+              <StaffManagementSection
+                {...sharedProps}
+                staffDutyRecords={staffDutyRecords}
+                staffSalaryProfiles={
+                  canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryProfiles : []
+                }
+                staffSalaryPayments={
+                  canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryPayments : []
+                }
+                scheduleRequests={staffScheduleRequests}
+                onAddStaffAccount={handleAddStaffAccount}
+                onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
+                onRevokeInvitation={handleRevokeInvitation}
+                onManualStaffClockToggle={handleManualStaffClockToggle}
+                onSaveStaffSchedule={handleSaveStaffSchedule}
+                onSubmitScheduleRequest={handleSubmitScheduleRequest}
+                onReviewScheduleRequest={handleReviewScheduleRequest}
+                onSaveSalaryProfile={handleSaveSalaryProfile}
+                onRecordSalaryPayment={handleRecordSalaryPayment}
+              />
+            )}
+          </div>
         );
+      }
+
+      case 'settings': {
+        const ownerSettingsTabs = [
+          {
+            id: 'club' as const,
+            label: 'Business Settings & Plans',
+            show:
+              staffRole === 'owner' ||
+              staffPermissions.manageSettings ||
+              staffPermissions.manageCrowdSettings,
+          },
+          {
+            id: 'reports' as const,
+            label: 'Business Reports',
+            show: staffPermissions.viewReports || staffPermissions.viewFinancialReports,
+          },
+          {
+            id: 'communication' as const,
+            label: 'Announcements',
+            show: staffPermissions.viewCommunication,
+          },
+        ];
+        const normalizedSettingsTab = settingsSubTab === 'plans' ? 'club' : settingsSubTab;
+        const firstValidSettingsTab = ownerSettingsTabs.find((t) => t.show)?.id || 'club';
+        const activeSettingsTab = ownerSettingsTabs.some(
+          (t) => t.id === normalizedSettingsTab && t.show
+        )
+          ? normalizedSettingsTab
+          : firstValidSettingsTab;
+
+        return (
+          <div>
+            {renderSubTabBar(ownerSettingsTabs, activeSettingsTab, setSettingsSubTab)}
+            {activeSettingsTab === 'reports' ? (
+              renderReportsModule('overview')
+            ) : activeSettingsTab === 'communication' ? (
+              <StaffCommunicationSection
+                {...sharedProps}
+                onCreateAnnouncement={handleCreateAnnouncement}
+                onDeleteAnnouncement={handleDeleteAnnouncement}
+              />
+            ) : (
+              renderSettingsModule(undefined, settingsSubTab === 'plans' ? 'plans' : undefined)
+            )}
+          </div>
+        );
+      }
 
       default:
         return null;
@@ -7309,13 +8024,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     <StaffPortalLayout
       activeSection={activeSection}
       onSelectSection={(sec) => {
-        setActiveSection(sec);
-        const targetRoute =
-          sec === 'dashboard' ? '/staff' : (`/staff/${sec}` as Parameters<typeof navigate>[0]);
-        navigate(targetRoute);
+        navigateConsolidatedSection(sec, true);
       }}
       staffRole={staffRole}
       staffPermissions={staffPermissions}
+      hasAssignedClasses={hasAssignedClasses}
       staffName={sharedProps.currentStaffName}
       staffEmail={user?.email || profile?.email || ''}
       globalSearch={globalSearch}

@@ -67,6 +67,8 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
 }) => {
   const [departingRecordId, setDepartingRecordId] = useState<string | null>(null);
   const safeCap = Math.max(10, crowdConfig.safeCapacity || 80);
+  const warnThreshold = Math.min(95, Math.max(40, crowdConfig.warningThresholdPercent || 75));
+  const critThreshold = Math.min(100, Math.max(50, crowdConfig.criticalThresholdPercent || 90));
 
   // Live occupancy strictly tracks non-departed check-ins (status === 'checked_in').
   // Never auto-expires based on time cutoff or expected departure time.
@@ -160,33 +162,6 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
     });
   }, [attendanceRecords]);
   const max7Day = Math.max(1, ...last7DaysActual.map((d) => d.count));
-
-  // Zone distribution from currently checked-in athletes
-  const zones = [
-    {
-      name: 'Strength Floor',
-      capacity: crowdConfig.zoneCapacities?.strengthFloor || 35,
-      estimatedLoad: Math.round(activeFloorCount * 0.42),
-    },
-    {
-      name: 'Cardio Zone',
-      capacity: crowdConfig.zoneCapacities?.cardioZone || 20,
-      estimatedLoad: Math.round(activeFloorCount * 0.24),
-    },
-    {
-      name: 'Functional Turf',
-      capacity: crowdConfig.zoneCapacities?.functionalTurf || 15,
-      estimatedLoad: Math.round(activeFloorCount * 0.18),
-    },
-    {
-      name: 'Group Studio',
-      capacity: crowdConfig.zoneCapacities?.groupStudio || 20,
-      estimatedLoad: Math.min(
-        crowdConfig.zoneCapacities?.groupStudio || 20,
-        classBookings.filter((b) => b.status === 'booked').length
-      ),
-    },
-  ];
 
   const activeSessions =
     scheduleSessions && scheduleSessions.length > 0
@@ -474,38 +449,39 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
           </div>
         </div>
 
-        {/* Zone Occupancy & Class Capacity */}
+        {/* Floor Capacity & Studio Booking Snapshot */}
         <div className="lg:col-span-5 rounded-lg border border-[#222222] bg-[#0B0B0B] p-4 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
               <Users className="h-3.5 w-3.5 text-[#EF3340]" />
-              <span>Zone Capacity Allocation</span>
+              <span>Total Gym Occupancy</span>
             </h3>
-            <span className="text-[10px] text-[#7A7A7A]">From {activeFloorCount} Inside</span>
+            <span className="text-[10px] text-[#7A7A7A]">Live Floor Headcount</span>
           </div>
 
-          <div className="space-y-2.5">
-            {zones.map((z) => {
-              const pct = Math.min(100, Math.round((z.estimatedLoad / Math.max(1, z.capacity)) * 100));
-              return (
-                <div key={z.name} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#D4D4D4] font-medium">{z.name}</span>
-                    <span className="font-mono text-[11px] text-[#9E9E9E] tabular-nums">
-                      {z.estimatedLoad} / {z.capacity} ({pct}%)
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-[#1C1C1C] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        pct >= 80 ? 'bg-[#E11D2E]' : pct >= 55 ? 'bg-[#D97706]' : 'bg-[#10B981]'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div className="rounded-lg border border-[#1E1E1E] bg-[#121212] p-3.5 space-y-2.5">
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="font-semibold text-[#D4D4D4]">Active Floor Capacity</span>
+              <span className="font-mono text-xs font-bold text-white tabular-nums">
+                {activeFloorCount} / {safeCap} ({occupancyPct}%)
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-[#1C1C1C] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  occupancyPct >= critThreshold
+                    ? 'bg-[#E11D2E]'
+                    : occupancyPct >= warnThreshold
+                    ? 'bg-[#D97706]'
+                    : 'bg-[#10B981]'
+                }`}
+                style={{ width: `${occupancyPct}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-[#8E8E8E]">
+              <span>Warning threshold: {warnThreshold}%</span>
+              <span>Critical threshold: {critThreshold}%</span>
+            </div>
           </div>
 
           <div className="border-t border-[#1D1D1D] pt-3 space-y-1.5">

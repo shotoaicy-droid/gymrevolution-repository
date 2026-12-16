@@ -12,6 +12,7 @@ import {
   HelpCircle,
   LifeBuoy,
   Mail,
+  MessageCircle,
   MessageSquare,
   Phone,
   Plus,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
+import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { db } from '../../lib/firebase';
 import {
   getStoredSupportTickets,
@@ -26,13 +28,18 @@ import {
   SharedSupportTicketRecord,
   SUPPORT_TICKETS_CHANGE_EVENT,
 } from '../../lib/notifications';
+import {
+  buildWhatsAppChatUrl,
+  generateGeneralSupportWhatsAppMessage,
+  getGymWhatsAppNumber,
+} from '../../lib/whatsappService';
 
 type SupportTicket = SharedSupportTicketRecord;
 
 const FAQS = [
   {
-    q: 'How do I mark myself Present on the attendance calendar?',
-    a: 'Open your Member Portal and tap Mark Present on your attendance calendar. Any day you mark as Present on the dashboard calendar is counted toward your visits and streak totals. You can share your location once so the site attaches your coordinates automatically, or front-desk staff can mark you present on arrival.',
+    q: 'How do I check in when I arrive at the gym?',
+    a: 'Open Attendance in your Member Portal and tap Check In Online, or scan the Reception Desk QR code at the front desk. Your visit and departure timestamps sync automatically.',
   },
   {
     q: 'What happens when I purchase or renew a membership?',
@@ -40,16 +47,18 @@ const FAQS = [
   },
   {
     q: 'Can I change my personal workouts or follow staff-assigned routines?',
-    a: 'Gym staff assign structured workout plans directly to your My Workout section. You can track your exercise completion and view instructions, while staff-assigned plans are managed by your coach.',
+    a: 'Gym staff assign structured workout plans directly to your Workouts section. You can track exercise completion, review instructions, and log completed sessions.',
   },
   {
     q: 'How do I book or reserve group fitness classes?',
-    a: 'Navigate to the Group Classes tab in your member portal, review available batches such as Zumba, Yoga, or Aerobics, and reserve your spot instantly.',
+    a: 'Open Workouts -> Group Classes in your member portal, review available batches such as Zumba, Yoga, or Aerobics, and reserve your spot instantly.',
   },
 ];
 
 export const MemberSupportHub: React.FC = () => {
   const { user, profile, role } = useAuth();
+  const { businessProfile, policies } = useGymPolicies();
+  const cleanWaDigits = (businessProfile.whatsappNumber || businessProfile.contactNumber || '').replace(/[^\d]/g, '');
   const [tickets, setTickets] = useState<SupportTicket[]>(() => getStoredSupportTickets());
   const [subject, setSubject] = useState('');
   const [category, setCategory] = useState<SupportTicket['category']>('General enquiry');
@@ -167,34 +176,68 @@ export const MemberSupportHub: React.FC = () => {
   return (
     <div className="space-y-10 max-w-5xl">
       {/* Contact Information Banner */}
-      <div className="rounded-3xl border border-[#262626] bg-[#121212] p-8 shadow-xl grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="flex items-center gap-4">
+      <div className="rounded-3xl border border-[#262626] bg-[#121212] p-6 sm:p-8 shadow-xl grid grid-cols-1 md:grid-cols-3 gap-6">
+        <a
+          href={`tel:${businessProfile.contactNumber.replace(/\s+/g, '')}`}
+          className="flex items-center gap-4 group"
+        >
           <div className="h-12 w-12 rounded-2xl bg-[#1A0A0B] border border-[#DC2626]/30 flex items-center justify-center text-[#DC2626] shrink-0">
             <Phone className="h-6 w-6" />
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Reception Phone</p>
-            <p className="font-display text-sm font-bold text-white mt-0.5">+91 98765 43210</p>
+            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF3340] transition-colors mt-0.5 tabular-nums">
+              {businessProfile.contactNumber}
+            </p>
+            {(() => {
+              const gymWaNumber = getGymWhatsAppNumber(businessProfile);
+              const supportMsg = generateGeneralSupportWhatsAppMessage({
+                memberName: profile?.displayName || user?.displayName || undefined,
+                gymName: businessProfile.gymName,
+              });
+              const chatUrl = buildWhatsAppChatUrl(gymWaNumber, supportMsg).url;
+              if (!chatUrl) return null;
+              return (
+                <span
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.open(chatUrl, '_blank', 'noopener,noreferrer');
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] text-[#34D399] hover:underline mt-0.5 cursor-pointer"
+                  title="Chat directly with Front Desk on WhatsApp"
+                >
+                  <MessageCircle className="h-3 w-3" />
+                  <span>WhatsApp Front Desk</span>
+                </span>
+              );
+            })()}
           </div>
-        </div>
+        </a>
 
-        <div className="flex items-center gap-4">
+        <a href={`mailto:${businessProfile.email}`} className="flex items-center gap-4 group">
           <div className="h-12 w-12 rounded-2xl bg-[#1A0A0B] border border-[#DC2626]/30 flex items-center justify-center text-[#DC2626] shrink-0">
             <Mail className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Support Email</p>
-            <p className="font-display text-sm font-bold text-white mt-0.5">support@gymrevolution.com</p>
+            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF3340] transition-colors mt-0.5 truncate">
+              {businessProfile.email}
+            </p>
           </div>
-        </div>
+        </a>
 
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 rounded-2xl bg-[#1A0A0B] border border-[#DC2626]/30 flex items-center justify-center text-[#DC2626] shrink-0">
             <LifeBuoy className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Location</p>
-            <p className="font-display text-sm font-bold text-white mt-0.5">SP Ring Road, Ahmedabad</p>
+            <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Club Location &amp; Hours</p>
+            <p className="font-display text-sm font-bold text-white mt-0.5">
+              {businessProfile.address}
+            </p>
+            <p className="text-[11px] text-[#A1A1A1] mt-0.5">
+              Mon–Sat {policies.operatingHours.monday} · Sun {policies.operatingHours.sunday}
+            </p>
           </div>
         </div>
       </div>

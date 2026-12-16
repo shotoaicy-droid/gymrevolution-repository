@@ -3,19 +3,19 @@ import { useAuth } from '../../../../context/AuthContext';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { useRouter } from '../../../../context/RouterContext';
 import { OPERATING_DAY_ROWS, isPlanRestrictedByLadiesBatch } from '../../../../data/gymPolicies';
-import { MEMBERSHIP_PLANS } from '../../../../data/membershipData';
 import { buildPhoneHref, buildWhatsappHref } from '../../../../lib/businessSettingsUtils';
+import { useManagedMembershipPlans } from '../../../../lib/managedPlansUtils';
 import { scrollToSectionById } from '../../../../lib/scroll';
 
 export const StitchHomeView: React.FC = () => {
   const { navigate, setSelectedPlan } = useRouter();
   const { user, profile, waiverAgreement } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
+  const { effectivePlans } = useManagedMembershipPlans();
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
-  const isFemaleAnnualRestricted = isPlanRestrictedByLadiesBatch('plan-female-annual', policies);
 
   const handleJoinPlan = (planId: string) => {
-    const plan = MEMBERSHIP_PLANS.find((p) => p.id === planId);
+    const plan = effectivePlans.find((p) => p.id === planId);
     if (plan) {
       setSelectedPlan({
         id: plan.id,
@@ -1136,361 +1136,110 @@ export const StitchHomeView: React.FC = () => {
                 confirmations subject to front-desk verification.
               </p>
             </div>
-            {/* Pricing Grid (5 Cards) */}
+            {/* Pricing Grid (Live Managed Plans) */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-              {/* Plan 1: Monthly Membership */}
-              <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between transition-all duration-200 hover:border-outline-variant/60 shadow-xl">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                      MONTHLY TIER
-                    </span>
-                    <span className="px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm text-on-surface-variant border border-outline-variant/30">
-                      1 MONTH
-                    </span>
-                  </div>
-                  <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
-                    MONTHLY MEMBERSHIP
-                  </h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
-                    Indicative reported member range (subject to confirmation)
-                  </p>
-                  <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                    <span className="font-headline-xl text-headline-xl text-white font-bold">
-                      ₹2,000 – ₹4,000
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
-                      / month
-                    </span>
-                  </div>
-                  <ul className="space-y-3 mb-8">
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Full gym floor access &amp; machines</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Standard equipment &amp; free weights</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>General floor staff guidance</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Clean locker &amp; changing facilities</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <a
-                    className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                    href="#membership-enquiry"
+              {effectivePlans.map((plan) => {
+                const isRestricted = isPlanRestrictedByLadiesBatch(plan.id, policies);
+                const isHighlighted = Boolean(plan.highlighted);
+                return (
+                  <div
+                    key={plan.id}
+                    className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 ${
+                      isHighlighted
+                        ? 'border-2 border-[#DC2626] shadow-2xl hover:border-[#EF4444]'
+                        : 'border border-outline-variant/30 hover:border-outline-variant/60 shadow-xl'
+                    }`}
                   >
-                    Enquire Plan
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleJoinPlan('plan-monthly')}
-                    className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                  >
-                    Join Now
-                  </button>
-                </div>
-              </div>
-              {/* Plan 2: Female Yearly Membership (Highlighted) */}
-              <div className="bg-surface-container rounded-xl p-space-lg border-2 border-[#DC2626] flex flex-col justify-between relative shadow-2xl transition-all duration-200 hover:border-[#EF4444]">
-                <div className="absolute -top-3.5 left-6 bg-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
-                  SPECIAL PROMOTIONAL OFFER
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-4 pt-1">
-                    <span className="font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626] font-semibold">
-                      ANNUAL WOMEN&apos;S PASS
-                    </span>
-                    <span className="px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm text-[#DC2626] border border-[#DC2626]/30">
-                      12 MONTHS
-                    </span>
-                  </div>
-                  <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
-                    FEMALE YEARLY MEMBERSHIP
-                  </h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
-                    Limited-slot promotional rate for women
-                  </p>
-                  <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                    <span className="font-headline-xl text-headline-xl text-white font-bold">
-                      ₹4,999
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
-                      / year
-                    </span>
-                  </div>
-                  <ul className="space-y-3 mb-8">
-                    <li className="flex items-start gap-space-sm text-body-sm text-white">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check_circle
-                      </span>
-                      <span>365-day complete facility access</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-white">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check_circle
-                      </span>
-                      <span>Group studio batches (Zumba, Aerobics, Yoga)</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-white">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check_circle
-                      </span>
-                      <span>Steam bath &amp; recovery access</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-white">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check_circle
-                      </span>
-                      <span>General floor staff guidance</span>
-                    </li>
-                  </ul>
-                  {isFemaleAnnualRestricted && (
-                    <div className="mb-6 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
-                      <span className="font-bold uppercase tracking-wider text-[#DC2626] block text-[10px]">
-                        Restricted Batch Timing
-                      </span>
-                      <span className="text-on-surface-variant">
-                        Valid strictly during the afternoon batch ({policies.ladiesRestriction.windowLabel}).
-                      </span>
+                    {plan.topBadge && (
+                      <div className="absolute -top-3.5 left-6 bg-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
+                        {plan.topBadge}
+                      </div>
+                    )}
+                    <div>
+                      <div className={`flex items-center justify-between mb-4 ${plan.topBadge ? 'pt-1' : ''}`}>
+                        <span
+                          className={`font-label-sm text-label-sm uppercase tracking-wider ${
+                            isHighlighted ? 'text-[#DC2626] font-semibold' : 'text-on-surface-variant'
+                          }`}
+                        >
+                          {plan.tierLabel}
+                        </span>
+                        <span
+                          className={`px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm ${
+                            isHighlighted
+                              ? 'text-[#DC2626] border border-[#DC2626]/30'
+                              : 'text-on-surface-variant border border-outline-variant/30'
+                          }`}
+                        >
+                          {plan.termBadge}
+                        </span>
+                      </div>
+                      <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
+                        {plan.tierName}
+                      </h3>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
+                        {plan.description}
+                      </p>
+                      <div className="mb-6 pb-6 border-b border-outline-variant/30">
+                        <span className="font-headline-xl text-headline-xl text-white font-bold">
+                          {plan.priceDisplay}
+                        </span>
+                        {plan.priceSuffix && (
+                          <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
+                            {plan.priceSuffix}
+                          </span>
+                        )}
+                      </div>
+                      <ul className="space-y-3 mb-8">
+                        {plan.features.map((feat) => (
+                          <li
+                            key={feat}
+                            className={`flex items-start gap-space-sm text-body-sm ${
+                              isHighlighted ? 'text-white' : 'text-on-surface-variant'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
+                              {isHighlighted ? 'check_circle' : 'check'}
+                            </span>
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {isRestricted ? (
+                        <div className="mb-6 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
+                          <span className="font-bold uppercase tracking-wider text-[#DC2626] block text-[10px]">
+                            {policies.ladiesRestriction.title}
+                          </span>
+                          <span className="text-on-surface-variant">
+                            Valid strictly during ({policies.ladiesRestriction.windowLabel}).
+                          </span>
+                        </div>
+                      ) : (
+                        plan.availabilityNote && (
+                          <div className="mb-6 rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface-variant">
+                            {plan.availabilityNote}
+                          </div>
+                        )
+                      )}
                     </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <a
-                    className="inline-flex items-center justify-center border border-outline-variant/60 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                    href="#membership-enquiry"
-                  >
-                    Enquire Plan
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleJoinPlan('plan-female-annual')}
-                    className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 shadow-lg shadow-black/40 whitespace-nowrap cursor-pointer"
-                  >
-                    Join Now
-                  </button>
-                </div>
-              </div>
-              {/* Plan 3: Standard Yearly Membership */}
-              <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between transition-all duration-200 hover:border-outline-variant/60 shadow-xl">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                      STANDARD ANNUAL
-                    </span>
-                    <span className="px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm text-on-surface-variant border border-outline-variant/30">
-                      12 MONTHS
-                    </span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <a
+                        className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
+                        href="#membership-enquiry"
+                      >
+                        Enquire Plan
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleJoinPlan(plan.id)}
+                        className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
+                      >
+                        Join Now
+                      </button>
+                    </div>
                   </div>
-                  <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
-                    STANDARD YEARLY MEMBERSHIP
-                  </h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
-                    Listed annual individual membership
-                  </p>
-                  <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                    <span className="font-headline-xl text-headline-xl text-white font-bold">
-                      ₹5,999
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
-                      / year
-                    </span>
-                  </div>
-                  <ul className="space-y-3 mb-8">
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>12-month complete access</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Strength &amp; cardio floor equipment</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Functional turf &amp; rig area access</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Studio batch inclusion &amp; steam bath</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <a
-                    className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                    href="#membership-enquiry"
-                  >
-                    Enquire Plan
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleJoinPlan('plan-annual')}
-                    className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                  >
-                    Join Now
-                  </button>
-                </div>
-              </div>
-              {/* Plan 4: Couple Membership */}
-              <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between transition-all duration-200 hover:border-outline-variant/60 shadow-xl">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                      COUPLE TIER
-                    </span>
-                    <span className="px-2.5 py-1 rounded bg-[#DC2626]/10 text-[10px] uppercase font-label-sm text-[#DC2626] border border-[#DC2626]/30">
-                      ₹5,500 / PERSON
-                    </span>
-                  </div>
-                  <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
-                    COUPLE MEMBERSHIP
-                  </h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
-                    12 Months · 2 Members
-                  </p>
-                  <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                    <span className="font-headline-xl text-headline-xl text-white font-bold">
-                      ₹10,999
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
-                      / year
-                    </span>
-                  </div>
-                  <ul className="space-y-3 mb-8">
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Annual dual-access for 2 members</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Shared workout journey &amp; all floor zones</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Studio classes access included</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Steam bath recovery sessions</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <a
-                    className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                    href="#membership-enquiry"
-                  >
-                    Enquire Plan
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleJoinPlan('plan-couple')}
-                    className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                  >
-                    Join Now
-                  </button>
-                </div>
-              </div>
-              {/* Plan 5: Group of 4 Membership */}
-              <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between transition-all duration-200 hover:border-outline-variant/60 shadow-xl md:col-span-2 lg:col-span-1">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                      GROUP / SQUAD TIER
-                    </span>
-                    <span className="px-2.5 py-1 rounded bg-[#DC2626]/10 text-[10px] uppercase font-label-sm text-[#DC2626] border border-[#DC2626]/30">
-                      ₹5,000 / PERSON
-                    </span>
-                  </div>
-                  <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
-                    GROUP OF 4 MEMBERSHIP
-                  </h3>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
-                    12 Months · 4 Members
-                  </p>
-                  <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                    <span className="font-headline-xl text-headline-xl text-white font-bold">
-                      ₹19,999
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
-                      / year
-                    </span>
-                  </div>
-                  <ul className="space-y-3 mb-8">
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Annual membership for four workout partners</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Group training motivation &amp; synergy</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Full strength, cardio &amp; functional rig access</span>
-                    </li>
-                    <li className="flex items-start gap-space-sm text-body-sm text-on-surface-variant">
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                        check
-                      </span>
-                      <span>Studio group classes &amp; steam facilities</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <a
-                    className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                    href="#membership-enquiry"
-                  >
-                    Enquire Plan
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleJoinPlan('plan-group')}
-                    className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                  >
-                    Join Now
-                  </button>
-                </div>
-              </div>
+                );
+              })}
             </div>
             {/* Front Desk Note Banner */}
             <div className="mt-12 bg-surface-container-lowest/80 border border-outline-variant/30 p-space-md rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">

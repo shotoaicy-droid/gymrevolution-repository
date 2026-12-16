@@ -10,6 +10,7 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  CreditCard,
   FileText,
   GitBranch,
   Globe,
@@ -113,9 +114,20 @@ export interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps
     section: SettingsAuditEntry['section'],
     summary: string
   ) => Promise<void>;
+  initialTab?: SettingsTabKey;
+  allowedTabs?: SettingsTabKey[];
+  renderMembershipPlansTab?: () => React.ReactNode;
 }
 
-type SettingsTabKey = 'profile' | 'hours' | 'policies' | 'system' | 'branches';
+export type SettingsTabKey =
+  | 'profile'
+  | 'hours'
+  | 'plans'
+  | 'policies'
+  | 'attendance_capacity'
+  | 'staff_permissions'
+  | 'branches'
+  | 'system';
 
 async function convertLogoFileToCompactDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -180,36 +192,83 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   onNavigateSection,
   onSetStatus,
   onSetError,
+  initialTab,
+  allowedTabs,
+  renderMembershipPlansTab,
 }) => {
   const isOwner = staffRole === 'owner';
-  const { businessProfile, isProfileLiveFromFirestore, saveBusinessProfile } = useGymPolicies();
+  const { policies, businessProfile, isProfileLiveFromFirestore, saveBusinessProfile } =
+    useGymPolicies();
 
   const canManageBusinessAndPolicies = isOwner || staffPermissions.manageSettings;
-  const canManageSystem =
-    isOwner ||
-    staffPermissions.manageSettings ||
-    staffPermissions.manageCrowdSettings ||
-    staffPermissions.manageStaff;
+  const canManageMembershipPlans =
+    Boolean(renderMembershipPlansTab) &&
+    (isOwner || staffPermissions.viewMemberships || staffPermissions.manageMemberships);
+  const canManageAttendanceAndCapacity =
+    isOwner || staffPermissions.manageSettings || staffPermissions.manageCrowdSettings;
+  const canManageStaffAndPermissions =
+    isOwner || staffPermissions.manageStaff || staffPermissions.manageSettings;
 
-  const [tab, setTab] = useState<SettingsTabKey>(
-    canManageBusinessAndPolicies ? 'profile' : canManageSystem ? 'system' : 'branches'
-  );
+  const isTabAllowedByProp = (key: SettingsTabKey) => {
+    if (!allowedTabs || allowedTabs.length === 0) return true;
+    if (allowedTabs.includes(key)) return true;
+    if (
+      allowedTabs.includes('system') &&
+      (key === 'attendance_capacity' || key === 'staff_permissions')
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const resolveInitialTab = (): SettingsTabKey => {
+    if (initialTab === 'system') return 'attendance_capacity';
+    if (initialTab && isTabAllowedByProp(initialTab)) return initialTab;
+    if (canManageBusinessAndPolicies && isTabAllowedByProp('profile')) return 'profile';
+    if (canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity'))
+      return 'attendance_capacity';
+    if (canManageStaffAndPermissions && isTabAllowedByProp('staff_permissions'))
+      return 'staff_permissions';
+    return 'branches';
+  };
+
+  const [tab, setTab] = useState<SettingsTabKey>(resolveInitialTab);
+  const [showMigrationDiagnostics, setShowMigrationDiagnostics] = useState(false);
 
   useEffect(() => {
     const allowed: SettingsTabKey[] = [];
     if (canManageBusinessAndPolicies) {
-      allowed.push('profile', 'hours', 'policies');
+      if (isTabAllowedByProp('profile')) allowed.push('profile');
+      if (isTabAllowedByProp('hours')) allowed.push('hours');
     }
-    if (canManageSystem) {
-      allowed.push('system');
+    if (canManageMembershipPlans && isTabAllowedByProp('plans')) {
+      allowed.push('plans');
     }
-    if (isOwner || staffPermissions.manageSettings) {
+    if (canManageBusinessAndPolicies && isTabAllowedByProp('policies')) {
+      allowed.push('policies');
+    }
+    if (canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity')) {
+      allowed.push('attendance_capacity');
+    }
+    if (canManageStaffAndPermissions && isTabAllowedByProp('staff_permissions')) {
+      allowed.push('staff_permissions');
+    }
+    if ((isOwner || staffPermissions.manageSettings) && isTabAllowedByProp('branches')) {
       allowed.push('branches');
     }
     if (allowed.length > 0 && !allowed.includes(tab)) {
       setTab(allowed[0]);
     }
-  }, [tab, isOwner, canManageBusinessAndPolicies, canManageSystem, staffPermissions.manageSettings]);
+  }, [
+    tab,
+    isOwner,
+    canManageBusinessAndPolicies,
+    canManageMembershipPlans,
+    canManageAttendanceAndCapacity,
+    canManageStaffAndPermissions,
+    staffPermissions.manageSettings,
+    allowedTabs,
+  ]);
 
   // 1. Business Profile State
   const [profileDraft, setProfileDraft] = useState<BusinessProfileSettings>(businessProfile);
@@ -264,20 +323,12 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   const [safeCap, setSafeCap] = useState(crowdConfig.safeCapacity);
   const [warnPct, setWarnPct] = useState(crowdConfig.warningThresholdPercent);
   const [critPct, setCritPct] = useState(crowdConfig.criticalThresholdPercent);
-  const [strengthCap, setStrengthCap] = useState(crowdConfig.zoneCapacities.strengthFloor);
-  const [cardioCap, setCardioCap] = useState(crowdConfig.zoneCapacities.cardioZone);
-  const [turfCap, setTurfCap] = useState(crowdConfig.zoneCapacities.functionalTurf);
-  const [studioCap, setStudioCap] = useState(crowdConfig.zoneCapacities.groupStudio);
   const [crowdBusy, setCrowdBusy] = useState(false);
 
   useEffect(() => {
     setSafeCap(crowdConfig.safeCapacity);
     setWarnPct(crowdConfig.warningThresholdPercent);
     setCritPct(crowdConfig.criticalThresholdPercent);
-    setStrengthCap(crowdConfig.zoneCapacities.strengthFloor);
-    setCardioCap(crowdConfig.zoneCapacities.cardioZone);
-    setTurfCap(crowdConfig.zoneCapacities.functionalTurf);
-    setStudioCap(crowdConfig.zoneCapacities.groupStudio);
   }, [crowdConfig]);
 
   // Manager Permissions Matrix (Owner only)
@@ -513,20 +564,25 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     e.preventDefault();
     setCrowdBusy(true);
     try {
+      const totalCap = Math.max(10, Number(safeCap) || 80);
+      const strength = Math.max(5, Math.round(totalCap * 0.4));
+      const cardio = Math.max(5, Math.round(totalCap * 0.25));
+      const turf = Math.max(5, Math.round(totalCap * 0.15));
+      const studio = Math.max(5, totalCap - strength - cardio - turf);
       await onSaveCrowdSettings({
-        safeCapacity: Math.max(10, Number(safeCap) || 80),
+        safeCapacity: totalCap,
         warningThresholdPercent: Math.min(95, Math.max(40, Number(warnPct) || 75)),
         criticalThresholdPercent: Math.min(100, Math.max(50, Number(critPct) || 90)),
         zoneCapacities: {
-          strengthFloor: Math.max(5, Number(strengthCap) || 35),
-          cardioZone: Math.max(5, Number(cardioCap) || 20),
-          functionalTurf: Math.max(5, Number(turfCap) || 15),
-          groupStudio: Math.max(5, Number(studioCap) || 20),
+          strengthFloor: strength,
+          cardioZone: cardio,
+          functionalTurf: turf,
+          groupStudio: studio,
         },
       });
       await onRecordSettingsAudit(
         'system_preferences',
-        `Updated floor capacity limit to ${Math.max(10, Number(safeCap) || 80)} athletes`
+        `Updated floor capacity limit to ${totalCap} athletes`
       );
     } finally {
       setCrowdBusy(false);
@@ -555,10 +611,10 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
         <div>
           <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
             <Settings className="h-5 w-5 text-[#EF3340]" />
-            <span>Business Settings &amp; Branch Management</span>
+            <span>Business Settings Hub</span>
           </h2>
           <p className="text-xs text-[#8E8E8E] mt-0.5">
-            Centralized owner &amp; manager controls for business identity, operating hours, gym policies, system rules, and multi-branch growth.
+            One organized home for Business Profile, Opening Hours, Membership Plans, Gym Policies, Attendance &amp; Capacity, and Staff Permissions.
           </p>
         </div>
 
@@ -572,43 +628,55 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
           >
             {systemConfigData.multiBranchEnabled
               ? `Multi-Branch Active (${branchSummaryStats.active} Active)`
-              : 'Single-Gym Mode Compatible'}
+              : 'Single-Gym Mode'}
           </span>
         </div>
       </div>
 
-      {/* 5 Core Section Tabs */}
+      {/* Consolidated Settings Section Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
           {
             id: 'profile',
             label: 'Business Profile',
             icon: Building2,
-            show: canManageBusinessAndPolicies,
+            show: canManageBusinessAndPolicies && isTabAllowedByProp('profile'),
           },
           {
             id: 'hours',
-            label: 'Operating Hours',
+            label: 'Opening Hours',
             icon: Clock,
-            show: canManageBusinessAndPolicies,
+            show: canManageBusinessAndPolicies && isTabAllowedByProp('hours'),
+          },
+          {
+            id: 'plans',
+            label: 'Membership Plans',
+            icon: CreditCard,
+            show: canManageMembershipPlans && isTabAllowedByProp('plans'),
           },
           {
             id: 'policies',
             label: 'Gym Policies',
             icon: ShieldCheck,
-            show: canManageBusinessAndPolicies,
+            show: canManageBusinessAndPolicies && isTabAllowedByProp('policies'),
           },
           {
-            id: 'system',
-            label: 'System Preferences',
+            id: 'attendance_capacity',
+            label: 'Attendance & Capacity',
             icon: Sliders,
-            show: canManageSystem,
+            show: canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity'),
+          },
+          {
+            id: 'staff_permissions',
+            label: 'Staff & Permissions',
+            icon: Users,
+            show: canManageStaffAndPermissions && isTabAllowedByProp('staff_permissions'),
           },
           {
             id: 'branches',
-            label: 'Branch Management',
+            label: 'Multi-Branch',
             icon: GitBranch,
-            show: isOwner || staffPermissions.manageSettings,
+            show: (isOwner || staffPermissions.manageSettings) && isTabAllowedByProp('branches'),
           },
         ]
           .filter((t) => t.show)
@@ -928,7 +996,12 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
         />
       )}
 
-      {/* TAB 3: GYM POLICIES & LEGAL WAIVER */}
+      {/* TAB 3: MEMBERSHIP PLANS (Live Catalog Editor) */}
+      {tab === 'plans' && canManageMembershipPlans && renderMembershipPlansTab && (
+        <div>{renderMembershipPlansTab()}</div>
+      )}
+
+      {/* TAB 4: GYM POLICIES & LEGAL WAIVER */}
       {tab === 'policies' && canManageBusinessAndPolicies && (
         <div className="space-y-6">
           <GymPoliciesEditor
@@ -1010,9 +1083,30 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
         </div>
       )}
 
-      {/* TAB 4: SYSTEM PREFERENCES */}
-      {tab === 'system' && canManageSystem && (
+      {/* TAB 5: ATTENDANCE & CAPACITY */}
+      {tab === 'attendance_capacity' && canManageAttendanceAndCapacity && (
         <div className="space-y-6">
+          {/* Quick Opening Hours Snapshot */}
+          <div className="rounded-xl border border-[#242424] bg-[#111111] px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div>
+              <p className="font-semibold text-white">
+                Current Club Schedule: Mon–Sat {policies.operatingHours.monday} · Sun {policies.operatingHours.sunday}
+              </p>
+              <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                Used alongside capacity alerts across Staff Attendance and Member Check-In.
+              </p>
+            </div>
+            {canManageBusinessAndPolicies && isTabAllowedByProp('hours') && (
+              <button
+                type="button"
+                onClick={() => setTab('hours')}
+                className="rounded-lg border border-[#303030] bg-[#161616] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+              >
+                Edit Opening Hours
+              </button>
+            )}
+          </div>
+
           {/* Core System Rules Form */}
           {(isOwner || staffPermissions.manageSettings) && (
             <form
@@ -1023,19 +1117,21 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 <div>
                   <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
                     <QrCode className="h-5 w-5 text-[#EF3340]" />
-                    <span>Attendance, QR, Reminder &amp; Notification Settings</span>
+                    <span>Attendance, QR &amp; Expiry Reminder Settings</span>
                   </h3>
                   <p className="text-[#8E8E8E] mt-1">
                     Restricted to Owners and authorized Managers. Not accessible to ordinary members.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateSection('memberships')}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
-                >
-                  Open Membership Plans Config
-                </button>
+                {canManageMembershipPlans && isTabAllowedByProp('plans') && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('plans')}
+                    className="h-9 rounded-lg border border-[#303030] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                  >
+                    Open Membership Plans
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1392,67 +1488,21 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#1E1E1E] pt-4">
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Strength Floor
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    value={strengthCap}
-                    onChange={(e) => setStrengthCap(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Cardio Zone
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    value={cardioCap}
-                    onChange={(e) => setCardioCap(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Functional Turf
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    value={turfCap}
-                    onChange={(e) => setTurfCap(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Group Studio
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    value={studioCap}
-                    onChange={(e) => setStudioCap(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
-                  />
-                </div>
-              </div>
-
               <button
                 type="submit"
                 disabled={crowdBusy}
                 className="h-10 rounded-lg bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
               >
-                {crowdBusy ? 'Saving...' : 'Save Crowd Capacity Rules'}
+                {crowdBusy ? 'Saving...' : 'Save Overall Floor Capacity'}
               </button>
             </form>
           )}
+        </div>
+      )}
 
+      {/* TAB 6: STAFF & PERMISSIONS */}
+      {tab === 'staff_permissions' && canManageStaffAndPermissions && (
+        <div className="space-y-6">
           {/* Owner Exclusive Manager Permissions Matrix */}
           {isOwner && (
             <div className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-5">
@@ -2028,45 +2078,60 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             })}
           </div>
 
-          {/* Single-Gym Compatibility & Migration Readiness Card */}
-          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-[#FACC15]" />
-              <h4 className="font-display text-base font-bold uppercase text-white">
-                Single-Gym Compatibility &amp; Safe Migration Plan
-              </h4>
-            </div>
-            <p className="text-[#B8B8B8]">
-              Existing production records without a <code className="text-white">branchId</code> are preserved untouched and resolve automatically to the Primary Club (<code className="text-white">branch_main</code>) to guarantee zero broken historical data.
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              {[
-                { label: 'Unassigned Members', count: legacyUnassigned.membersWithoutBranch },
-                { label: 'Unassigned Orders', count: legacyUnassigned.ordersWithoutBranch },
-                { label: 'Unassigned Check-Ins', count: legacyUnassigned.attendanceWithoutBranch },
-                { label: 'Unassigned Classes', count: legacyUnassigned.classesWithoutBranch },
-                { label: 'Unassigned Staff', count: legacyUnassigned.staffWithoutBranch },
-              ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-3 text-center"
-                >
-                  <p className="text-[10px] uppercase text-[#8E8E8E]">{stat.label}</p>
-                  <p className="mt-1 font-display text-lg font-bold text-white tabular-nums">
-                    {stat.count}
-                  </p>
+          {/* Owner-only collapsible Migration Diagnostics (hidden by default to reduce clutter) */}
+          {isOwner && systemConfigData.multiBranchEnabled && (
+            <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-[#FACC15]" />
+                  <h4 className="font-display text-base font-bold uppercase text-white">
+                    Single-Gym Compatibility &amp; Legacy Record Diagnostics
+                  </h4>
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setShowMigrationDiagnostics((prev) => !prev)}
+                  className="rounded-lg border border-[#303030] bg-[#161616] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                >
+                  {showMigrationDiagnostics ? 'Hide Diagnostics' : 'Show Migration Diagnostics'}
+                </button>
+              </div>
+              {showMigrationDiagnostics && (
+                <div className="space-y-4 border-t border-[#1E1E1E] pt-4">
+                  <p className="text-[#B8B8B8]">
+                    Existing production records without a <code className="text-white">branchId</code> are preserved untouched and resolve automatically to the Primary Club (<code className="text-white">branch_main</code>) to guarantee zero broken historical data.
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    {[
+                      { label: 'Unassigned Members', count: legacyUnassigned.membersWithoutBranch },
+                      { label: 'Unassigned Orders', count: legacyUnassigned.ordersWithoutBranch },
+                      { label: 'Unassigned Check-Ins', count: legacyUnassigned.attendanceWithoutBranch },
+                      { label: 'Unassigned Classes', count: legacyUnassigned.classesWithoutBranch },
+                      { label: 'Unassigned Staff', count: legacyUnassigned.staffWithoutBranch },
+                    ].map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-3 text-center"
+                      >
+                        <p className="text-[10px] uppercase text-[#8E8E8E]">{stat.label}</p>
+                        <p className="mt-1 font-display text-lg font-bold text-white tabular-nums">
+                          {stat.count}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <ul className="space-y-1.5 text-[11px] text-[#A3A3A3] border-t border-[#1E1E1E] pt-3">
+                    {BRANCH_MIGRATION_CONSIDERATIONS.map((note) => (
+                      <li key={note} className="flex items-start gap-2">
+                        <Globe className="h-3.5 w-3.5 text-[#EF3340] shrink-0 mt-0.5" />
+                        <span>{note}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
-            <ul className="space-y-1.5 text-[11px] text-[#A3A3A3] border-t border-[#1E1E1E] pt-3">
-              {BRANCH_MIGRATION_CONSIDERATIONS.map((note) => (
-                <li key={note} className="flex items-start gap-2">
-                  <Globe className="h-3.5 w-3.5 text-[#EF3340] shrink-0 mt-0.5" />
-                  <span>{note}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          )}
         </div>
       )}
 

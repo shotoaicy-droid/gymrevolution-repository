@@ -28,6 +28,10 @@ import {
   Trash2,
   UserPlus,
   X,
+  Phone,
+  MessageSquare,
+  DollarSign,
+  CheckSquare,
 } from 'lucide-react';
 import { MEMBERSHIP_PLANS } from '../../../../data/membershipData';
 import {
@@ -41,13 +45,46 @@ import {
   MembershipLifecycleStateResponse,
 } from '../../../../lib/membershipLifecycleService';
 import {
+  classifyRenewalQueueEntry,
+  computeMemberBalanceSummary,
+  computeRenewalDashboardCounts,
+  buildRenewalWhatsAppUrl,
+  formatRenewalOutcomeLabel,
+  getRenewalOutcomeBadgeClass,
+  RenewalQueueEntry,
+} from '../../../../lib/renewalFollowUpService';
+import { useGymPolicies } from '../../../../context/GymPoliciesContext';
+import { WhatsAppMessageModal } from '../../../../components/ui/WhatsAppMessageModal';
+import {
+  generateBalanceReminderWhatsAppMessage,
+  generateExpiryReminderWhatsAppMessage,
+  generateRenewalConfirmationWhatsAppMessage,
+} from '../../../../lib/whatsappService';
+import {
   ManagedMembershipPlan,
   MembershipLifecycleStatus,
   MembershipOrder,
+  PaymentTransactionRecord,
+  RenewalFollowUpOutcome,
+  RenewalFollowUpRecord,
 } from '../../../../types/platform';
 import { formatInr, MemberDirectoryRow, StaffPortalSharedProps } from '../../types/staffPortal';
 
 interface StaffMembershipsSectionProps extends StaffPortalSharedProps {
+  paymentTransactions?: PaymentTransactionRecord[];
+  renewalFollowUps?: RenewalFollowUpRecord[];
+  onSaveRenewalFollowUp?: (input: {
+    uid: string;
+    memberName: string;
+    memberPhone?: string;
+    planId?: string;
+    planName?: string;
+    expiryDateIso?: string;
+    outcome: RenewalFollowUpOutcome;
+    promisedDateIso?: string;
+    nextFollowUpDateIso?: string;
+    note?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   onSavePlan: (plan: ManagedMembershipPlan) => Promise<void>;
   lifecycleState?: MembershipLifecycleStateResponse | null;
   onRunExpirySweep?: () => Promise<void>;
@@ -87,6 +124,7 @@ interface StaffMembershipsSectionProps extends StaffPortalSharedProps {
   }) => Promise<{ success: boolean; orderId?: string; error?: string }>;
   onVerifyOrder?: (order: MembershipOrder, decision: 'verified' | 'cancelled') => Promise<void>;
   onOpenMemberProfile?: (memberUid: string) => void;
+  viewMode?: 'full' | 'renewals_expiries' | 'catalog_rules';
 }
 
 type DurationPreset = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom';
@@ -140,11 +178,26 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   onRecordPayment,
   onVerifyOrder,
   onOpenMemberProfile,
+  paymentTransactions = [],
+  renewalFollowUps = [],
+  onSaveRenewalFollowUp,
+  viewMode = 'full',
 }) => {
+  const showOverviewAndMembers = viewMode !== 'catalog_rules';
+  const showCatalog = viewMode !== 'renewals_expiries';
+  const showLifecycleAutomation = viewMode !== 'renewals_expiries';
   // Permission gates
   const canManageLifecycle = staffPermissions.manageMemberships || staffRole === 'owner';
   const canCollectOrVerifyPayments =
     staffPermissions.verifyPayments || staffPermissions.manageMemberships || staffRole === 'owner';
+  const isReceptionistOrStaff =
+    staffRole === 'receptionist' || staffRole === 'manager' || staffRole === 'owner';
+  const canLogFollowUp =
+    isReceptionistOrStaff &&
+    (staffPermissions.editMembers ||
+      staffPermissions.manageMemberships ||
+      staffRole === 'receptionist' ||
+      staffRole === 'owner');
 
   // Plan modal state
   const [planModalOpen, setPlanModalOpen] = useState(false);
@@ -182,6 +235,101 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   );
   const [sweepBusy, setSweepBusy] = useState(false);
   const [configBusy, setConfigBusy] = useState(false);
+
+  // Queue Navigation and Filtering State
+  type QueueMode = 'renewals' | 'balances' | 'directory';
+  type RenewalFilterTab =
+    | 'expiring_soon'
+    | 'expired'
+    | 'already_renewed'
+    | 'followup_pending'
+    | 'due_today'
+    | 'all';
+
+  const [queueMode, setQueueMode] = useState<QueueMode>(
+    viewMode === 'renewals_expiries' ? 'renewals' : 'renewals'
+  );
+  const [renewalQueueFilter, setRenewalQueueFilter] = useState<RenewalFilterTab>('expiring_soon');
+
+  // Follow-up modal state
+  const [followUpModalEntry, setFollowUpModalEntry] = useState<RenewalQueueEntry | null>(null);
+  const [followUpOutcome, setFollowUpOutcome] = useState<RenewalFollowUpOutcome>('called');
+  const [followUpPromisedDate, setFollowUpPromisedDate] = useState('');
+  const [followUpNextDate, setFollowUpNextDate] = useState('');
+  const [followUpNote, setFollowUpNote] = useState('');
+  const [followUpBusy, setFollowUpBusy] = useState(false);
+  const [followUpError, setFollowUpError] = useState('');
+
+  // Balance collection modal state
+  const [balanceModalEntry, setBalanceModalEntry] = useState<RenewalQueueEntry | null>(null);
+  const [balanceCollectAmount, setBalanceCollectAmount] = useState('');
+  const [balancePaymentMethod, setBalancePaymentMethod] = useState<
+    'front_desk' | 'upi' | 'card_gateway'
+  >('front_desk');
+  const [balanceCollectBusy, setBalanceCollectBusy] = useState(false);
+  const [balanceCollectError, setBalanceCollectError] = useState('');
+  const { businessProfile } = useGymPolicies();
+
+  // WhatsApp Click-to-Chat Modal State
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waRecipientName, setWaRecipientName] = useState('');
+  const [waRecipientPhone, setWaRecipientPhone] = useState('');
+  const [waDefaultMessage, setWaDefaultMessage] = useState('');
+  const [waModalTitle, setWaModalTitle] = useState('Send WhatsApp Reminder');
+  const [waCategoryBadge, setWaCategoryBadge] = useState<string | undefined>(undefined);
+
+  const handleOpenExpiryWhatsApp = (entry: RenewalQueueEntry) => {
+    const defaultMsg = generateExpiryReminderWhatsAppMessage({
+      memberName: entry.member.displayName,
+      planName: entry.planName,
+      expiryDateIso: entry.expiryDateIso || 'soon',
+      daysRemaining: entry.daysRemaining,
+      gymName: businessProfile?.gymName || 'GYM REVOLUTION',
+    });
+    setWaRecipientName(entry.member.displayName);
+    setWaRecipientPhone(entry.member.phone);
+    setWaDefaultMessage(defaultMsg);
+    setWaModalTitle(`Expiry Reminder · ${entry.member.displayName}`);
+    setWaCategoryBadge('Renewal Reminder');
+    setWaModalOpen(true);
+  };
+
+  const handleOpenBalanceWhatsApp = (entry: RenewalQueueEntry) => {
+    const defaultMsg = generateBalanceReminderWhatsAppMessage({
+      memberName: entry.member.displayName,
+      planName: entry.planName,
+      remainingBalanceInr: entry.balanceSummary.remainingBalanceInr,
+      dueDateIso: entry.balanceSummary.dueDateIso,
+      gymName: businessProfile?.gymName || 'GYM REVOLUTION',
+    });
+    setWaRecipientName(entry.member.displayName);
+    setWaRecipientPhone(entry.member.phone);
+    setWaDefaultMessage(defaultMsg);
+    setWaModalTitle(`Balance Due Reminder · ${entry.member.displayName}`);
+    setWaCategoryBadge('Pending Balance');
+    setWaModalOpen(true);
+  };
+
+  const handleOpenRenewalConfirmationWhatsApp = (
+    member: MemberDirectoryRow,
+    planName: string,
+    expiryDateIso: string,
+    receiptNo?: string
+  ) => {
+    const defaultMsg = generateRenewalConfirmationWhatsAppMessage({
+      memberName: member.displayName,
+      planName,
+      expiryDateIso,
+      receiptNo,
+      gymName: businessProfile?.gymName || 'GYM REVOLUTION',
+    });
+    setWaRecipientName(member.displayName);
+    setWaRecipientPhone(member.phone);
+    setWaDefaultMessage(defaultMsg);
+    setWaModalTitle(`Renewal Confirmation · ${member.displayName}`);
+    setWaCategoryBadge('Renewal Confirmed');
+    setWaModalOpen(true);
+  };
 
   // Member subscriptions directory state
   const [memberSearch, setMemberSearch] = useState('');
@@ -460,6 +608,209 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       });
   }, [enrichedMembers, memberSearch, memberFilter]);
 
+  const tz = lifecycleState?.config?.timezone || DEFAULT_GYM_TIMEZONE;
+  const expDays = lifecycleState?.config?.expiringSoonDays ?? 7;
+
+  // Classified Renewal & Balance Queue Entries
+  const renewalEntries = useMemo(() => {
+    return members.map((m) =>
+      classifyRenewalQueueEntry(
+        m,
+        orders,
+        paymentTransactions,
+        renewalFollowUps,
+        managedPlans,
+        expDays,
+        tz
+      )
+    );
+  }, [members, orders, paymentTransactions, renewalFollowUps, managedPlans, expDays, tz]);
+
+  // Real-time renewal and dues metrics
+  const renewalCounts = useMemo(() => {
+    return computeRenewalDashboardCounts(
+      members,
+      orders,
+      paymentTransactions,
+      renewalFollowUps,
+      managedPlans,
+      expDays,
+      tz
+    );
+  }, [members, orders, paymentTransactions, renewalFollowUps, managedPlans, expDays, tz]);
+
+  const followUpPendingCount = useMemo(() => {
+    return renewalEntries.filter((e) => e.isFollowUpPending).length;
+  }, [renewalEntries]);
+
+  // Filtered entries for Expiring & Renewals Queue
+  const filteredRenewalEntries = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    return renewalEntries
+      .filter((entry) => {
+        const m = entry.member;
+        const matchesSearch =
+          !q ||
+          m.displayName.toLowerCase().includes(q) ||
+          m.phone.toLowerCase().includes(q) ||
+          m.email.toLowerCase().includes(q) ||
+          entry.planName.toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+
+        if (renewalQueueFilter === 'expiring_soon')
+          return entry.isExpiringSoon && !entry.isAlreadyRenewed;
+        if (renewalQueueFilter === 'expired')
+          return entry.isExpired && !entry.isAlreadyRenewed;
+        if (renewalQueueFilter === 'already_renewed')
+          return entry.isAlreadyRenewed;
+        if (renewalQueueFilter === 'followup_pending')
+          return entry.isFollowUpPending;
+        if (renewalQueueFilter === 'due_today')
+          return entry.isFollowUpDueToday;
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.isFollowUpDueToday && !b.isFollowUpDueToday) return -1;
+        if (!a.isFollowUpDueToday && b.isFollowUpDueToday) return 1;
+        if (a.isExpiringSoon && !b.isExpiringSoon) return -1;
+        if (!a.isExpiringSoon && b.isExpiringSoon) return 1;
+        return (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999);
+      });
+  }, [renewalEntries, memberSearch, renewalQueueFilter]);
+
+  // Filtered entries for Balance Due Queue
+  const filteredBalanceEntries = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    return renewalEntries
+      .filter((entry) => {
+        if (entry.balanceSummary.remainingBalanceInr <= 0) return false;
+        const m = entry.member;
+        const matchesSearch =
+          !q ||
+          m.displayName.toLowerCase().includes(q) ||
+          m.phone.toLowerCase().includes(q) ||
+          m.email.toLowerCase().includes(q) ||
+          entry.planName.toLowerCase().includes(q);
+        return matchesSearch;
+      })
+      .sort(
+        (a, b) =>
+          b.balanceSummary.remainingBalanceInr - a.balanceSummary.remainingBalanceInr
+      );
+  }, [renewalEntries, memberSearch]);
+
+  const openFollowUpModal = (entry: RenewalQueueEntry) => {
+    setFollowUpModalEntry(entry);
+    setFollowUpOutcome(entry.latestFollowUp?.outcome || 'called');
+    setFollowUpPromisedDate(entry.latestFollowUp?.promisedDateIso || '');
+    setFollowUpNextDate(
+      entry.latestFollowUp?.nextFollowUpDateIso ||
+        new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10)
+    );
+    setFollowUpNote('');
+    setFollowUpError('');
+  };
+
+  const handleFollowUpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUpModalEntry || !onSaveRenewalFollowUp) return;
+    setFollowUpBusy(true);
+    setFollowUpError('');
+    try {
+      const res = await onSaveRenewalFollowUp({
+        uid: followUpModalEntry.member.uid,
+        memberName: followUpModalEntry.member.displayName,
+        memberPhone: followUpModalEntry.member.phone,
+        planId: followUpModalEntry.member.planId,
+        planName: followUpModalEntry.planName,
+        expiryDateIso: followUpModalEntry.member.expiryDateIso,
+        outcome: followUpOutcome,
+        promisedDateIso:
+          followUpOutcome === 'promised_to_renew' ? followUpPromisedDate : undefined,
+        nextFollowUpDateIso: followUpNextDate || undefined,
+        note: followUpNote.trim(),
+      });
+      if (res.success) {
+        setFollowUpModalEntry(null);
+      } else {
+        setFollowUpError(res.error || 'Failed to save follow-up');
+      }
+    } catch (err: unknown) {
+      setFollowUpError(err instanceof Error ? err.message : 'Error saving follow-up');
+    } finally {
+      setFollowUpBusy(false);
+    }
+  };
+
+  const openBalanceModal = (entry: RenewalQueueEntry) => {
+    setBalanceModalEntry(entry);
+    setBalanceCollectAmount(String(entry.balanceSummary.remainingBalanceInr));
+    setBalancePaymentMethod('front_desk');
+    setBalanceCollectError('');
+  };
+
+  const handleBalanceCollectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!balanceModalEntry || !onRecordPayment) return;
+    const amountNum = Number(balanceCollectAmount);
+    if (!amountNum || amountNum <= 0) {
+      setBalanceCollectError('Please enter a valid collection amount.');
+      return;
+    }
+    setBalanceCollectBusy(true);
+    setBalanceCollectError('');
+    try {
+      const res = await onRecordPayment({
+        uid: balanceModalEntry.member.uid,
+        memberName: balanceModalEntry.member.displayName,
+        memberContact: balanceModalEntry.member.phone,
+        planId: balanceModalEntry.member.planId,
+        planName: balanceModalEntry.planName,
+        durationLabel: balanceModalEntry.member.durationLabel || 'Standard Term',
+        priceDisplay: formatInr(amountNum),
+        amountInr: amountNum,
+        paymentMethod: balancePaymentMethod,
+        status: 'verified',
+        renewMembership: false, // Balance settlement does NOT alter membership validity dates
+        startDateIso: balanceModalEntry.member.startDateIso,
+        expiryDateIso: balanceModalEntry.member.expiryDateIso,
+      });
+
+      if (res.success) {
+        if (onSaveRenewalFollowUp) {
+          const isFullSettlement =
+            amountNum >= balanceModalEntry.balanceSummary.remainingBalanceInr;
+          void onSaveRenewalFollowUp({
+            uid: balanceModalEntry.member.uid,
+            memberName: balanceModalEntry.member.displayName,
+            memberPhone: balanceModalEntry.member.phone,
+            planId: balanceModalEntry.member.planId,
+            planName: balanceModalEntry.planName,
+            expiryDateIso: balanceModalEntry.member.expiryDateIso,
+            outcome: isFullSettlement ? 'renewed' : 'interested',
+            note: `Collected ${formatInr(
+              amountNum
+            )} pending balance via ${balancePaymentMethod.toUpperCase()}. Remaining balance: ${formatInr(
+              Math.max(
+                0,
+                balanceModalEntry.balanceSummary.remainingBalanceInr - amountNum
+              )
+            )}.`,
+          });
+        }
+        setBalanceModalEntry(null);
+      } else {
+        setBalanceCollectError(res.error || 'Failed to record balance payment');
+      }
+    } catch (err: unknown) {
+      setBalanceCollectError(
+        err instanceof Error ? err.message : 'Error recording balance payment'
+      );
+    } finally {
+      setBalanceCollectBusy(false);
+    }
+  };
+
   // Plan modal helpers
   const openCreatePlanModal = () => {
     setEditingExistingPlan(false);
@@ -693,6 +1044,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       });
       if (res.success) {
         setAssignRenewModalOpen(false);
+        if (selectedOpMemberRow.member.phone && opPaymentMode === 'verified') {
+          handleOpenRenewalConfirmationWhatsApp(
+            selectedOpMemberRow.member,
+            selectedOpPlan.tierName,
+            previewWindow?.expiryDateIso || selectedOpMemberRow.member.expiryDateIso || '',
+            res.orderId ? `REC-${res.orderId.slice(-8).toUpperCase()}` : undefined
+          );
+        }
       } else {
         setOpError(res.error || 'Unable to process membership payment order.');
       }
@@ -804,10 +1163,18 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         <div>
           <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
             <Award className="h-5 w-5 text-[#EF3340]" />
-            <span>Membership Management</span>
+            <span>
+              {viewMode === 'catalog_rules'
+                ? 'Membership Plan Catalog & Lifecycle Rules'
+                : viewMode === 'renewals_expiries'
+                ? 'Member Plans, Expiries & Renewals'
+                : 'Membership Management'}
+            </span>
           </h2>
           <p className="text-xs text-[#8E8E8E] mt-0.5">
-            Central control for plans, subscriptions, payment-verified renewals, automated expiry &amp; audit corrections.
+            {viewMode === 'catalog_rules'
+              ? 'Configure public plan tiers, Ladies-Only afternoon window rules, and automated expiry checks.'
+              : 'Monitor active, expiring, and expired member passes and process payment-verified renewals.'}
           </p>
         </div>
 
@@ -852,7 +1219,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </button>
           )}
 
-          {canManageLifecycle && (
+          {canManageLifecycle && showCatalog && (
             <button
               type="button"
               onClick={openCreatePlanModal}
@@ -866,6 +1233,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       </div>
 
       {/* SECTION 1: MEMBERSHIP OVERVIEW */}
+      {showOverviewAndMembers && (
       <section aria-labelledby="membership-overview-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3
@@ -884,9 +1252,12 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           <button
             type="button"
-            onClick={() => setMemberFilter('active')}
+            onClick={() => {
+              setQueueMode('directory');
+              setMemberFilter('active');
+            }}
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
-              memberFilter === 'active'
+              queueMode === 'directory' && memberFilter === 'active'
                 ? 'border-[#10B981] bg-[#0B2218]/60'
                 : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
             }`}
@@ -898,24 +1269,27 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               {overviewStats.activeCount}
             </p>
             <p className="mt-1 text-[11px] text-[#7A7A7A]">
-              Includes {overviewStats.expiringCount} expiring soon
+              Includes {renewalCounts.expiringSoonCount} expiring soon
             </p>
           </button>
 
           <button
             type="button"
-            onClick={() => setMemberFilter('expiring_soon')}
+            onClick={() => {
+              setQueueMode('renewals');
+              setRenewalQueueFilter('expiring_soon');
+            }}
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
-              memberFilter === 'expiring_soon'
+              queueMode === 'renewals' && renewalQueueFilter === 'expiring_soon'
                 ? 'border-[#F59E0B] bg-[#2D1A06]/60'
                 : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
             }`}
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
-              Expiring Memberships
+              Expiring Soon
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
-              {overviewStats.expiringCount}
+              {renewalCounts.expiringSoonCount}
             </p>
             <p className="mt-1 text-[11px] text-[#7A7A7A]">
               Within {lifecycleState?.config?.expiringSoonDays ?? 7}-day window
@@ -924,63 +1298,75 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
           <button
             type="button"
-            onClick={() => setMemberFilter('expired')}
+            onClick={() => {
+              setQueueMode('renewals');
+              setRenewalQueueFilter('expired');
+            }}
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
-              memberFilter === 'expired'
+              queueMode === 'renewals' && renewalQueueFilter === 'expired'
                 ? 'border-[#EF3340] bg-[#1C0A0C]/70'
                 : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
             }`}
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
-              Expired Memberships
+              Expired Members
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#FCA5A5] tabular-nums">
-              {overviewStats.expiredCount}
+              {renewalCounts.expiredCount}
             </p>
             <p className="mt-1 text-[11px] text-[#7A7A7A]">
-              {overviewStats.inactiveCount} inactive / {overviewStats.suspendedCount} suspended
+              Require renewal follow-up
             </p>
           </button>
 
           <button
             type="button"
-            onClick={() => setMemberFilter('pending_verification')}
+            onClick={() => setQueueMode('balances')}
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
-              memberFilter === 'pending_verification'
+              queueMode === 'balances'
                 ? 'border-[#FCD34D] bg-[#211808]/70'
                 : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
             }`}
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
-              Pending Memberships
+              Balance Due Queue
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#FCD34D] tabular-nums">
-              {overviewStats.pendingMembershipCount}
+              {renewalCounts.pendingBalanceCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#7A7A7A]">
-              {overviewStats.pendingOrdersCount} pending order(s)
+            <p className="mt-1 text-[11px] text-[#FCD34D]/80 truncate">
+              {formatInr(renewalCounts.pendingBalanceTotalInr)} outstanding
             </p>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigateSection('payments')}
-            className="text-left rounded-xl border border-[#242424] bg-[#111111] hover:border-[#343434] p-4 transition-colors cursor-pointer"
+            onClick={() => {
+              setQueueMode('renewals');
+              setRenewalQueueFilter('due_today');
+            }}
+            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+              queueMode === 'renewals' && renewalQueueFilter === 'due_today'
+                ? 'border-[#3B82F6] bg-[#0E1D38]/70'
+                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+            }`}
           >
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
-              Membership Renewals
+              Follow-Ups Due Today
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-white tabular-nums">
-              {overviewStats.renewalsCount}
+            <p className="mt-1 font-display text-3xl font-bold text-[#93C5FD] tabular-nums">
+              {renewalCounts.followUpsDueTodayCount}
             </p>
             <p className="mt-1 text-[11px] text-[#7A7A7A]">
-              Verified renewals recorded
+              Promised or scheduled calls
             </p>
           </button>
         </div>
       </section>
+      )}
 
       {/* SECTION 2: MEMBERSHIP PLANS */}
+      {showCatalog && (
       <section aria-labelledby="membership-plans-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1169,20 +1555,22 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           })}
         </div>
       </section>
+      )}
 
-      {/* SECTION 3: MEMBER MEMBERSHIPS */}
+      {/* SECTION 3: MEMBERSHIPS, RENEWALS & BALANCES */}
+      {showOverviewAndMembers && (
       <section aria-labelledby="member-memberships-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h3
               id="member-memberships-heading"
               className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
             >
               <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
-              <span>Section 3 &middot; Member Memberships ({filteredMemberRows.length})</span>
+              <span>Section 3 &middot; Memberships, Renewals &amp; Dues</span>
             </h3>
             <p className="text-[11px] text-[#8E8E8E] mt-0.5">
-              Authoritative subscription validity synced with backend expiry rules and verified payment orders.
+              Live expiry management, balance due collections, and follow-up tracking for gym staff.
             </p>
           </div>
 
@@ -1193,7 +1581,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 type="search"
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
-                placeholder="Search member, phone, plan, ID..."
+                placeholder="Search member, phone, plan..."
                 className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E11D2E]"
               />
             </div>
@@ -1207,33 +1595,452 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           </div>
         </div>
 
-        {/* Filter Chips */}
-        <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
-          {(
-            [
-              { id: 'all', label: `All (${enrichedMembers.length})` },
-              { id: 'active', label: `Active (${overviewStats.activeCount})` },
-              { id: 'expiring_soon', label: `Expiring Soon (${overviewStats.expiringCount})` },
-              { id: 'expired', label: `Expired (${overviewStats.expiredCount})` },
-              { id: 'pending_verification', label: `Pending (${overviewStats.pendingMembershipCount})` },
-              { id: 'suspended', label: `Suspended / Cancelled (${overviewStats.suspendedCount})` },
-              { id: 'inactive', label: `No Plan (${overviewStats.inactiveCount})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setMemberFilter(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
-                memberFilter === tab.id
-                  ? 'bg-[#E11D2E] text-white'
-                  : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* 3 Main View Tabs */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#202020] pb-3 pt-1">
+          <button
+            type="button"
+            onClick={() => setQueueMode('renewals')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+              queueMode === 'renewals'
+                ? 'bg-[#E11D2E] text-white shadow-md shadow-[#E11D2E]/20'
+                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+            }`}
+          >
+            <Clock className="h-4 w-4" />
+            <span>Expiring &amp; Renewals Queue</span>
+            <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-mono">
+              {renewalCounts.expiringSoonCount + renewalCounts.expiredCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQueueMode('balances')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+              queueMode === 'balances'
+                ? 'bg-[#E11D2E] text-white shadow-md shadow-[#E11D2E]/20'
+                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+            }`}
+          >
+            <DollarSign className="h-4 w-4" />
+            <span>Balance Due Queue</span>
+            {renewalCounts.pendingBalanceCount > 0 && (
+              <span className="rounded-full bg-[#F59E0B]/30 border border-[#F59E0B] px-1.5 py-0.2 text-[10px] font-mono text-[#FCD34D]">
+                {renewalCounts.pendingBalanceCount} &middot; {formatInr(renewalCounts.pendingBalanceTotalInr)}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQueueMode('directory')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+              queueMode === 'directory'
+                ? 'bg-[#E11D2E] text-white shadow-md shadow-[#E11D2E]/20'
+                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+            }`}
+          >
+            <Award className="h-4 w-4" />
+            <span>All Subscriptions ({enrichedMembers.length})</span>
+          </button>
         </div>
+
+        {/* Tab 1: Expiring & Renewals Queue */}
+        {queueMode === 'renewals' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2 pt-1">
+              {[
+                { id: 'expiring_soon', label: `Expiring Soon (${renewalCounts.expiringSoonCount})` },
+                { id: 'expired', label: `Expired (${renewalCounts.expiredCount})` },
+                { id: 'followup_pending', label: `Follow-Up Pending (${followUpPendingCount})` },
+                { id: 'due_today', label: `Due Today (${renewalCounts.followUpsDueTodayCount})` },
+                { id: 'already_renewed', label: 'Already Renewed' },
+                { id: 'all', label: `All In Queue (${renewalEntries.length})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setRenewalQueueFilter(tab.id as RenewalFilterTab)}
+                  className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
+                    renewalQueueFilter === tab.id
+                      ? 'bg-[#E11D2E] text-white shadow-sm'
+                      : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredRenewalEntries.length === 0 ? (
+              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
+                No members found in the current renewals filter.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Member</th>
+                      <th className="py-3 px-4">Current Plan</th>
+                      <th className="py-3 px-4">Expiry Date</th>
+                      <th className="py-3 px-4">Days Left</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Last Follow-Up</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A]">
+                    {filteredRenewalEntries.map((entry) => {
+                      const m = entry.member;
+                      const latest = entry.latestFollowUp;
+                      const waUrl = buildRenewalWhatsAppUrl(
+                        m.phone,
+                        m.displayName,
+                        entry.planName,
+                        entry.expiryDateIso,
+                        entry.balanceSummary.remainingBalanceInr
+                      );
+
+                      return (
+                        <tr key={m.uid} className="hover:bg-[#141414]">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-8 w-8 rounded-full border border-[#2D2D2D] bg-[#181818] flex items-center justify-center font-bold text-[11px] text-white shrink-0">
+                                {m.displayName.slice(0, 2).toUpperCase()}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-white">{m.displayName}</p>
+                                <p className="text-[10px] text-[#8E8E8E]">
+                                  {m.phone || m.email || m.uid.slice(0, 10)}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <p className="font-medium text-white">{entry.planName}</p>
+                            <p className="text-[10px] text-[#8E8E8E]">
+                              {m.durationLabel || 'Standard Term'}
+                              {m.priceDisplay ? ` · ${m.priceDisplay}` : ''}
+                            </p>
+                          </td>
+
+                          <td className="py-3 px-4 font-mono text-[11px] text-[#D4D4D4] tabular-nums">
+                            {entry.expiryDateIso || '—'}
+                          </td>
+
+                          <td className="py-3 px-4">
+                            {entry.daysRemaining !== null ? (
+                              <span
+                                className={`inline-block font-mono text-[11px] font-semibold tabular-nums ${
+                                  entry.daysRemaining < 0
+                                    ? 'text-[#FCA5A5]'
+                                    : entry.daysRemaining <= (lifecycleState?.config?.expiringSoonDays ?? 7)
+                                    ? 'text-[#FBBF24]'
+                                    : 'text-[#6EE7B7]'
+                                }`}
+                              >
+                                {entry.daysRemaining < 0
+                                  ? `${Math.abs(entry.daysRemaining)}d overdue`
+                                  : entry.daysRemaining === 0
+                                  ? 'Expires today'
+                                  : `${entry.daysRemaining}d remaining`}
+                              </span>
+                            ) : (
+                              <span className="text-[#7A7A7A]">—</span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getMembershipStatusBadgeClass(
+                                entry.authoritativeStatus
+                              )}`}
+                            >
+                              {formatMembershipStatusLabel(entry.authoritativeStatus)}
+                            </span>
+                          </td>
+
+                          <td className="py-3 px-4 max-w-xs">
+                            {latest ? (
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getRenewalOutcomeBadgeClass(
+                                      latest.outcome
+                                    )}`}
+                                  >
+                                    {formatRenewalOutcomeLabel(latest.outcome)}
+                                  </span>
+                                  <span className="text-[10px] text-[#8E8E8E]">
+                                    {latest.followedUpAtIso ? new Date(latest.followedUpAtIso).toLocaleDateString() : ''}
+                                  </span>
+                                </div>
+                                {latest.promisedDateIso && (
+                                  <p className="text-[10px] text-[#FCD34D]">
+                                    Promised: {latest.promisedDateIso}
+                                  </p>
+                                )}
+                                {latest.nextFollowUpDateIso && (
+                                  <p className="text-[10px] text-[#93C5FD]">
+                                    Next Call: {latest.nextFollowUpDateIso}
+                                  </p>
+                                )}
+                                {latest.note && (
+                                  <p className="text-[10px] text-[#A3A3A3] truncate" title={latest.note}>
+                                    &ldquo;{latest.note}&rdquo;
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="inline-block rounded border border-[#2D2D2D] bg-[#1A1A1A] px-2 py-0.5 text-[10px] text-[#8E8E8E]">
+                                No follow-up logged
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-4 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {canLogFollowUp && (
+                                <button
+                                  type="button"
+                                  onClick={() => openFollowUpModal(entry)}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                                  title="Record call outcome, promised date or follow-up note"
+                                >
+                                  <Phone className="h-3 w-3 text-[#EF3340]" />
+                                  <span>Log Follow-Up</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenExpiryWhatsApp(entry)}
+                                className="inline-flex h-7 items-center gap-1 rounded border border-[#164E35] bg-[#0B2218] px-2 text-[10px] font-semibold uppercase text-[#6EE7B7] hover:bg-[#103324] cursor-pointer"
+                                title="Send WhatsApp renewal reminder"
+                              >
+                                <MessageSquare className="h-3 w-3" />
+                                <span>WhatsApp</span>
+                              </button>
+
+                              {canCollectOrVerifyPayments && onRecordPayment && (
+                                <button
+                                  type="button"
+                                  onClick={() => openAssignRenewModal('renew', m.uid)}
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                                  title="Renew membership with verified payment"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>Renew</span>
+                                </button>
+                              )}
+
+                              {onOpenMemberProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenMemberProfile(m.uid)}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                                  title="View full member profile"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 2: Balance Due Queue */}
+        {queueMode === 'balances' && (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-[#3B2908] bg-[#1F1708] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <p className="font-semibold text-[#FCD34D] flex items-center gap-2">
+                  <DollarSign className="h-4 w-4" />
+                  <span>Pending Balance Follow-Up Queue</span>
+                </p>
+                <p className="text-[11px] text-[#D4AF37]/80 mt-0.5">
+                  Showing {filteredBalanceEntries.length} member(s) with pending dues.
+                  Collect balance payments or send polite WhatsApp reminders.
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#593D10] bg-[#2E2007] px-3.5 py-1.5 font-mono text-sm font-bold text-[#FDE68A]">
+                Total Outstanding: {formatInr(renewalCounts.pendingBalanceTotalInr)}
+              </div>
+            </div>
+
+            {filteredBalanceEntries.length === 0 ? (
+              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
+                No pending membership balances due. All accounts are settled!
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <th className="py-3 px-4">Member Name</th>
+                      <th className="py-3 px-4">Plan</th>
+                      <th className="py-3 px-4">Total Fee</th>
+                      <th className="py-3 px-4">Amount Paid</th>
+                      <th className="py-3 px-4">Remaining Balance</th>
+                      <th className="py-3 px-4">Due Date</th>
+                      <th className="py-3 px-4">Last Payment</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1A1A1A]">
+                    {filteredBalanceEntries.map((entry) => {
+                      const m = entry.member;
+                      const bal = entry.balanceSummary;
+                      const waUrl = buildRenewalWhatsAppUrl(
+                        m.phone,
+                        m.displayName,
+                        entry.planName,
+                        entry.expiryDateIso,
+                        bal.remainingBalanceInr
+                      );
+
+                      return (
+                        <tr key={m.uid} className="hover:bg-[#141414]">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-8 w-8 rounded-full border border-[#2D2D2D] bg-[#181818] flex items-center justify-center font-bold text-[11px] text-white shrink-0">
+                                {m.displayName.slice(0, 2).toUpperCase()}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-white">{m.displayName}</p>
+                                <p className="text-[10px] text-[#8E8E8E]">
+                                  {m.phone || m.email || m.uid.slice(0, 10)}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <p className="font-medium text-white">{entry.planName}</p>
+                            <p className="text-[10px] text-[#8E8E8E]">
+                              {m.durationLabel || 'Standard Term'}
+                            </p>
+                          </td>
+
+                          <td className="py-3 px-4 font-mono text-[11px] text-[#D4D4D4] tabular-nums">
+                            {formatInr(bal.totalFeeInr)}
+                          </td>
+
+                          <td className="py-3 px-4 font-mono text-[11px] text-[#10B981] tabular-nums">
+                            {formatInr(bal.amountPaidInr)}
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <span className="font-mono text-xs font-bold text-[#FBBF24] tabular-nums">
+                              {formatInr(bal.remainingBalanceInr)}
+                            </span>
+                          </td>
+
+                          <td className="py-3 px-4 font-mono text-[11px] text-[#D4D4D4] tabular-nums">
+                            {bal.dueDateIso || entry.expiryDateIso || '—'}
+                          </td>
+
+                          <td className="py-3 px-4 font-mono text-[11px] text-[#A3A3A3] tabular-nums">
+                            {bal.lastPaymentDateIso || '—'}
+                          </td>
+
+                          <td className="py-3 px-4 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {canCollectOrVerifyPayments && (
+                                <button
+                                  type="button"
+                                  onClick={() => openBalanceModal(entry)}
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                                  title="Collect remaining balance without changing membership dates"
+                                >
+                                  <DollarSign className="h-3 w-3" />
+                                  <span>Collect Balance</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenBalanceWhatsApp(entry)}
+                                className="inline-flex h-7 items-center gap-1 rounded border border-[#164E35] bg-[#0B2218] px-2 text-[10px] font-semibold uppercase text-[#6EE7B7] hover:bg-[#103324] cursor-pointer"
+                                title="Send WhatsApp payment reminder with balance details"
+                              >
+                                <MessageSquare className="h-3 w-3" />
+                                <span>WhatsApp</span>
+                              </button>
+
+                              {canLogFollowUp && (
+                                <button
+                                  type="button"
+                                  onClick={() => openFollowUpModal(entry)}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                                  title="Log follow-up note"
+                                >
+                                  <Phone className="h-3 w-3 text-[#EF3340]" />
+                                  <span>Log</span>
+                                </button>
+                              )}
+
+                              {onOpenMemberProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenMemberProfile(m.uid)}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                                  title="View full member profile"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: All Subscriptions Directory */}
+        {queueMode === 'directory' && (
+          <div className="space-y-3">
+            {/* Filter Chips */}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {(
+                [
+                  { id: 'all', label: `All (${enrichedMembers.length})` },
+                  { id: 'active', label: `Active (${overviewStats.activeCount})` },
+                  { id: 'expiring_soon', label: `Expiring Soon (${overviewStats.expiringCount})` },
+                  { id: 'expired', label: `Expired (${overviewStats.expiredCount})` },
+                  { id: 'pending_verification', label: `Pending (${overviewStats.pendingMembershipCount})` },
+                  { id: 'suspended', label: `Suspended / Cancelled (${overviewStats.suspendedCount})` },
+                  { id: 'inactive', label: `No Plan (${overviewStats.inactiveCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMemberFilter(tab.id)}
+                  className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
+                    memberFilter === tab.id
+                      ? 'bg-[#E11D2E] text-white'
+                      : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
         {filteredMemberRows.length === 0 ? (
           <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
@@ -1432,9 +2239,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </table>
           </div>
         )}
+          </div>
+        )}
       </section>
+      )}
 
       {/* SECTION 4: MEMBERSHIP OPERATIONS & AUTOMATED EXPIRY ENGINE */}
+      {showLifecycleAutomation && (
       <section aria-labelledby="membership-operations-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1644,6 +2455,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           </div>
         )}
       </section>
+      )}
 
       {/* =========================================================================
           MODAL 1: CREATE / EDIT MEMBERSHIP PLAN
@@ -2337,6 +3149,352 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           </div>
         </div>
       )}
+
+      {/* =========================================================================
+          MODAL 5: RENEWAL FOLLOW-UP LOG MODAL WITH COMPLETE TIMELINE & WHATSAPP
+      ========================================================================== */}
+      {followUpModalEntry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  RENEWAL &amp; RETENTION WORKFLOW
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Log Renewal Follow-Up
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFollowUpModalEntry(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Member Info Strip */}
+            <div className="rounded-xl border border-[#262626] bg-[#0B0B0B] p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-white text-sm">
+                    {followUpModalEntry.member.displayName}
+                  </p>
+                  <p className="text-[11px] text-[#A3A3A3]">
+                    {followUpModalEntry.planName} &middot; Exp:{' '}
+                    {followUpModalEntry.member.expiryDateIso || '—'}
+                  </p>
+                </div>
+                {followUpModalEntry.balanceSummary.remainingBalanceInr > 0 && (
+                  <span className="rounded border border-[#593D10] bg-[#211808] px-2 py-0.5 text-[10px] font-bold text-[#FCD34D]">
+                    Balance Due: {formatInr(followUpModalEntry.balanceSummary.remainingBalanceInr)}
+                  </span>
+                )}
+              </div>
+
+              {/* Quick Communication Actions */}
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#1C1C1C]">
+                {followUpModalEntry.member.phone && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          followUpModalEntry.balanceSummary.remainingBalanceInr > 0 &&
+                          (!followUpModalEntry.expiryDateIso || followUpModalEntry.isExpired)
+                        ) {
+                          handleOpenBalanceWhatsApp(followUpModalEntry);
+                        } else {
+                          handleOpenExpiryWhatsApp(followUpModalEntry);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3 py-1.5 text-[11px] font-semibold text-[#6EE7B7] hover:bg-[#103324] cursor-pointer"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      <span>Send WhatsApp Reminder</span>
+                    </button>
+                    <a
+                      href={`tel:${followUpModalEntry.member.phone}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#161616] px-3 py-1.5 text-[11px] font-semibold text-white hover:border-[#EF3340] cursor-pointer"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <span>Call {followUpModalEntry.member.phone}</span>
+                    </a>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Follow-up Form */}
+            <form onSubmit={handleFollowUpSubmit} className="space-y-3.5">
+              {followUpError && (
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-2.5 text-[#FCA5A5]">
+                  {followUpError}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Call / Contact Outcome *
+                </label>
+                <select
+                  value={followUpOutcome}
+                  onChange={(e) =>
+                    setFollowUpOutcome(e.target.value as RenewalFollowUpOutcome)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  <option value="called">Called &middot; General Check-In</option>
+                  <option value="no_answer">No Answer / Ringing</option>
+                  <option value="interested">Interested in Renewal</option>
+                  <option value="promised_to_renew">Promised to Renew</option>
+                  <option value="renewed">Renewed / Payment Received</option>
+                  <option value="not_interested">Not Interested</option>
+                  <option value="dropped">Dropped / Discontinued Gym</option>
+                </select>
+              </div>
+
+              {followUpOutcome === 'promised_to_renew' && (
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Promised Renewal Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={followUpPromisedDate}
+                    onChange={(e) => setFollowUpPromisedDate(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Next Follow-Up Call Date
+                </label>
+                <input
+                  type="date"
+                  value={followUpNextDate}
+                  onChange={(e) => setFollowUpNextDate(e.target.value)}
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Staff Notes
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={followUpNote}
+                  onChange={(e) => setFollowUpNote(e.target.value)}
+                  placeholder="Record member's response, discount questions, or callback time..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-2.5 text-white placeholder:text-[#555555]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+                <button
+                  type="button"
+                  onClick={() => setFollowUpModalEntry(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={followUpBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {followUpBusy ? 'Saving...' : 'Save Follow-Up'}
+                </button>
+              </div>
+            </form>
+
+            {/* Follow-Up History Timeline */}
+            <div className="pt-3 border-t border-[#202020] space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                Follow-Up History ({followUpModalEntry.followUpHistory.length})
+              </p>
+              {followUpModalEntry.followUpHistory.length === 0 ? (
+                <p className="text-[11px] text-[#7A7A7A] italic">
+                  No prior follow-up calls recorded for this member.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                  {followUpModalEntry.followUpHistory.map((h: RenewalFollowUpRecord) => (
+                    <div
+                      key={h.followUpId}
+                      className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-2.5 space-y-1"
+                    >
+                      <div className="flex items-center justify-between flex-wrap gap-1">
+                        <span
+                          className={`rounded border px-1.5 py-0.2 text-[9px] font-bold uppercase ${getRenewalOutcomeBadgeClass(
+                            h.outcome
+                          )}`}
+                        >
+                          {formatRenewalOutcomeLabel(h.outcome)}
+                        </span>
+                        <span className="text-[10px] text-[#7A7A7A] font-mono">
+                          {new Date(h.followedUpAtIso).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#C4C4C4]">
+                        Recorded by{' '}
+                        <strong className="text-white">{h.staffName}</strong> ({h.staffRole})
+                      </p>
+                      {h.promisedDateIso && (
+                        <p className="text-[10px] text-[#FCD34D]">
+                          Promised renewal by: {h.promisedDateIso}
+                        </p>
+                      )}
+                      {h.nextFollowUpDateIso && (
+                        <p className="text-[10px] text-[#93C5FD]">
+                          Scheduled next call: {h.nextFollowUpDateIso}
+                        </p>
+                      )}
+                      {h.note && (
+                        <p className="text-[10px] text-[#A3A3A3] italic bg-[#141414] p-1.5 rounded">
+                          &ldquo;{h.note}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL 6: COLLECT PENDING BALANCE DUE (UNIFIED PAYMENT SERVICE)
+      ========================================================================== */}
+      {balanceModalEntry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#FCD34D]">
+                  UNIFIED PAYMENT SERVICE
+                </p>
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  Collect Pending Balance
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBalanceModalEntry(null)}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Financial Breakdown */}
+            <div className="rounded-xl border border-[#3B2908] bg-[#1F1708] p-4 space-y-2">
+              <p className="font-semibold text-white">
+                Member: {balanceModalEntry.member.displayName}
+              </p>
+              <div className="grid grid-cols-3 gap-2 text-center pt-1 font-mono text-[11px]">
+                <div className="rounded border border-[#2E2007] bg-[#140E04] p-2">
+                  <p className="text-[#8E8E8E] text-[10px]">Total Plan Fee</p>
+                  <p className="text-white font-bold">
+                    {formatInr(balanceModalEntry.balanceSummary.totalFeeInr)}
+                  </p>
+                </div>
+                <div className="rounded border border-[#164E35] bg-[#0B2218] p-2">
+                  <p className="text-[#8E8E8E] text-[10px]">Amount Paid</p>
+                  <p className="text-[#6EE7B7] font-bold">
+                    {formatInr(balanceModalEntry.balanceSummary.amountPaidInr)}
+                  </p>
+                </div>
+                <div className="rounded border border-[#593D10] bg-[#2E2007] p-2">
+                  <p className="text-[#8E8E8E] text-[10px]">Balance Due</p>
+                  <p className="text-[#FCD34D] font-bold">
+                    {formatInr(balanceModalEntry.balanceSummary.remainingBalanceInr)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[10px] text-[#A3A3A3] pt-1">
+                Note: Balance collection reduces outstanding dues without altering the member&apos;s active membership validity dates.
+              </p>
+            </div>
+
+            <form onSubmit={handleBalanceCollectSubmit} className="space-y-3.5">
+              {balanceCollectError && (
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-2.5 text-[#FCA5A5]">
+                  {balanceCollectError}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Collection Amount (INR) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={balanceCollectAmount}
+                  onChange={(e) => setBalanceCollectAmount(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 font-mono text-base font-bold text-white tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Payment Method *
+                </label>
+                <select
+                  value={balancePaymentMethod}
+                  onChange={(e) =>
+                    setBalancePaymentMethod(
+                      e.target.value as 'front_desk' | 'upi' | 'card_gateway'
+                    )
+                  }
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                >
+                  <option value="front_desk">Front Desk Cash / POS</option>
+                  <option value="upi">UPI / QR Code</option>
+                  <option value="card_gateway">Card Gateway</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+                <button
+                  type="button"
+                  onClick={() => setBalanceModalEntry(null)}
+                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={balanceCollectBusy}
+                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                >
+                  {balanceCollectBusy ? 'Recording...' : 'Confirm Balance Collection'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* WhatsApp Click-to-Chat Message Review Modal */}
+      <WhatsAppMessageModal
+        isOpen={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        recipientName={waRecipientName}
+        recipientPhone={waRecipientPhone}
+        defaultMessage={waDefaultMessage}
+        title={waModalTitle}
+        categoryBadge={waCategoryBadge}
+      />
     </div>
   );
 };

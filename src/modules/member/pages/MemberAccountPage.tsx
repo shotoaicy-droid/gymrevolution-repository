@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   BadgeCheck,
   Bell,
+  BookOpen,
   Calendar,
   CalendarCheck,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Compass,
   CreditCard,
@@ -15,6 +16,7 @@ import {
   Dumbbell,
   Flame,
   History,
+  Home,
   LayoutDashboard,
   LifeBuoy,
   Lock,
@@ -29,13 +31,12 @@ import {
   RefreshCw,
   Settings,
   Shield,
-  ShieldAlert,
-  Smartphone,
   Sparkles,
   TrendingUp,
   User,
   UserPlus,
   Users,
+  Video,
   X,
   XCircle,
 } from 'lucide-react';
@@ -50,13 +51,17 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { GymRulesSection } from '../../../components/gym/GymRulesSection';
 import { MemberAttendanceCalendar } from '../../../components/member/MemberAttendanceCalendar';
 import { MemberSupportHub } from '../../../components/member/MemberSupportHub';
 import { MemberWorkoutsHub } from '../../../components/member/MemberWorkoutsHub';
+import { SmartMediaImage, SmartVideoPlayer } from '../../../components/ui/SmartVideoPlayer';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
+import { SAMPLE_GYM_CONTENT } from '../../../data/gymSeedData';
+import { MEMBERSHIP_PLANS } from '../../../data/membershipData';
 import {
   SAMPLE_SCHEDULE_SESSIONS,
   SCHEDULE_CHANGE_EVENT,
@@ -112,12 +117,13 @@ import {
 import {
   AnnouncementRecord,
   AttendanceRecord,
-  AttendanceScheduleDay,
   ClassBookingRecord,
   ClassLiveSummary,
   ClassNotificationRecord,
   ClassWaitlistEntry,
   ExpectedAttendancePlan,
+  GymContentRecord,
+  ManagedMembershipPlan,
   MembershipClaimRequest,
   MembershipLifecycleStatus,
   MembershipOrder,
@@ -133,14 +139,15 @@ function formatLocalDateKey(date: Date): string {
 }
 
 type MemberTab =
-  | 'dashboard'
-  | 'membership'
+  | 'home'
+  | 'membership_payments'
   | 'attendance'
   | 'workouts'
-  | 'classes'
-  | 'payments'
-  | 'support'
-  | 'settings';
+  | 'account';
+
+type BillingSubTab = 'overview' | 'payments' | 'claim';
+type WorkoutsSubTab = 'plans' | 'library' | 'classes';
+type AccountSubTab = 'profile' | 'support' | 'security';
 
 const GOAL_OPTIONS = [
   'Strength Training',
@@ -154,28 +161,39 @@ const GOAL_OPTIONS = [
 function getActiveTab(path: string): MemberTab {
   switch (path) {
     case '/member/membership':
-      return 'membership';
+    case '/member/payments':
+      return 'membership_payments';
     case '/member/attendance':
     case '/attendance':
       return 'attendance';
     case '/member/workouts':
-      return 'workouts';
     case '/member/classes':
-      return 'classes';
-    case '/member/payments':
-      return 'payments';
+      return 'workouts';
     case '/member/profile':
     case '/member/security':
-      return 'settings';
     case '/member/support':
-      return 'support';
+      return 'account';
     default:
-      return 'dashboard';
+      return 'home';
   }
 }
 
+function getBillingSubTabFromPath(path: string): BillingSubTab {
+  return path === '/member/payments' ? 'payments' : 'overview';
+}
+
+function getWorkoutsSubTabFromPath(path: string): WorkoutsSubTab {
+  return path === '/member/classes' ? 'classes' : 'plans';
+}
+
+function getAccountSubTabFromPath(path: string): AccountSubTab {
+  if (path === '/member/support') return 'support';
+  if (path === '/member/security') return 'security';
+  return 'profile';
+}
+
 export const MemberAccountPage: React.FC = () => {
-  const { currentPath, currentSearch, navigate } = useRouter();
+  const { currentPath, currentSearch, navigate, setSelectedPlan } = useRouter();
   const {
     user,
     profile,
@@ -197,9 +215,31 @@ export const MemberAccountPage: React.FC = () => {
     revokeOtherSessions,
   } = useAuth();
 
-  const { policies } = useGymPolicies();
+  const { policies, businessProfile } = useGymPolicies();
   const [verificationSent, setVerificationSent] = useState(false);
   const activeTab = getActiveTab(currentPath);
+  const [billingSubTab, setBillingSubTab] = useState<BillingSubTab>(() =>
+    getBillingSubTabFromPath(currentPath)
+  );
+  const [workoutsSubTab, setWorkoutsSubTab] = useState<WorkoutsSubTab>(() =>
+    getWorkoutsSubTabFromPath(currentPath)
+  );
+  const [accountSubTab, setAccountSubTab] = useState<AccountSubTab>(() =>
+    getAccountSubTabFromPath(currentPath)
+  );
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (currentPath === '/member/payments') setBillingSubTab('payments');
+    else if (currentPath === '/member/membership') setBillingSubTab('overview');
+    if (currentPath === '/member/classes') setWorkoutsSubTab('classes');
+    else if (currentPath === '/member/workouts') setWorkoutsSubTab('plans');
+    if (currentPath === '/member/support') setAccountSubTab('support');
+    else if (currentPath === '/member/security') setAccountSubTab('security');
+    else if (currentPath === '/member/profile') setAccountSubTab('profile');
+  }, [currentPath]);
+
   const isAttendanceRoute = currentPath === '/member/attendance' || currentPath === '/attendance';
   const isReceptionQrEntry = useMemo(
     () => new URLSearchParams(currentSearch).get('source') === 'reception_qr',
@@ -244,6 +284,16 @@ export const MemberAccountPage: React.FC = () => {
   const [supportTickets, setSupportTickets] = useState<SharedSupportTicketRecord[]>(
     getStoredSupportTickets
   );
+  const [managedPlans, setManagedPlans] = useState<ManagedMembershipPlan[]>([]);
+  const [gymContentItems, setGymContentItems] = useState<GymContentRecord[]>(() =>
+    SAMPLE_GYM_CONTENT.filter(
+      (c) =>
+        c.status === 'published' &&
+        (c.type === 'exercise' || c.type === 'video' || c.type === 'guide')
+    )
+  );
+  const [libraryFilter, setLibraryFilter] = useState<'all' | 'exercise' | 'video' | 'guide'>('all');
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
 
   // Interactive Notification Center state
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -356,10 +406,18 @@ export const MemberAccountPage: React.FC = () => {
       ) {
         setNotificationsOpen(false);
       }
+      if (
+        accountMenuOpen &&
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(e.target as Node)
+      ) {
+        setAccountMenuOpen(false);
+      }
     };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setNotificationsOpen(false);
+        setAccountMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -368,7 +426,7 @@ export const MemberAccountPage: React.FC = () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [notificationsOpen]);
+  }, [notificationsOpen, accountMenuOpen]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [calendarRefreshTick, setCalendarRefreshTick] = useState(0);
@@ -622,15 +680,59 @@ export const MemberAccountPage: React.FC = () => {
                   : 'pending_verification',
               razorpayOrderId: d.razorpayOrderId ? String(d.razorpayOrderId) : undefined,
               razorpayPaymentId: d.razorpayPaymentId ? String(d.razorpayPaymentId) : undefined,
+              paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
+              receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
+              referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
+              refundedAmountInr:
+                typeof d.refundedAmountInr === 'number' ? d.refundedAmountInr : undefined,
+              notes: d.notes ? String(d.notes) : undefined,
               createdAtIso:
                 d.createdAt && typeof d.createdAt.toDate === 'function'
                   ? d.createdAt.toDate().toISOString()
+                  : d.createdAtIso
+                  ? String(d.createdAtIso)
                   : '',
             });
           });
+          rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
           setOrders(rows);
         },
         (error) => markListenerIssue('membershipOrders', error)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'membershipPlans'),
+        (snap) => {
+          if (snap.empty) return;
+          const rows: ManagedMembershipPlan[] = snap.docs.map(
+            (docSnap) => docSnap.data() as ManagedMembershipPlan
+          );
+          setManagedPlans(rows);
+        },
+        () => {}
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'gymContent'), where('status', '==', 'published')),
+        (snap) => {
+          if (snap.empty) return;
+          const rows: GymContentRecord[] = snap.docs
+            .map((docSnap) => docSnap.data() as GymContentRecord)
+            .filter(
+              (item) =>
+                (item.type === 'exercise' || item.type === 'video' || item.type === 'guide') &&
+                (item.visibility === 'all' ||
+                  item.visibility === 'group' ||
+                  (item.visibility === 'specific' &&
+                    (!user?.uid || item.assignedMemberIds?.includes(user.uid))))
+            );
+          if (rows.length > 0) setGymContentItems(rows);
+        },
+        () => {}
       )
     );
 
@@ -740,13 +842,13 @@ export const MemberAccountPage: React.FC = () => {
     const pollInterval = setInterval(async () => {
       const state = await fetchClassWaitlistState(user.uid);
       if (active) applyClassEngineState(state);
-    }, activeTab === 'classes' ? 4000 : 12000);
+    }, activeTab === 'workouts' && workoutsSubTab === 'classes' ? 4000 : 12000);
 
     return () => {
       active = false;
       clearInterval(pollInterval);
     };
-  }, [user?.uid, activeTab, scheduleSessions]);
+  }, [user?.uid, activeTab, workoutsSubTab, scheduleSessions]);
 
   // Live 1-second countdown ticker when member has an active seat offer
   const hasActivePromotedOffer = userWaitlistEntries.some((w) => w.status === 'promoted');
@@ -771,7 +873,7 @@ export const MemberAccountPage: React.FC = () => {
     void loadLifecycle();
     const timer = setInterval(
       () => void loadLifecycle(),
-      activeTab === 'membership' || activeTab === 'attendance' ? 8000 : 20000
+      activeTab === 'membership_payments' || activeTab === 'attendance' ? 8000 : 20000
     );
     return () => {
       active = false;
@@ -2201,18 +2303,40 @@ export const MemberAccountPage: React.FC = () => {
   const navItems: {
     id: MemberTab;
     label: string;
-    route: '/member' | '/member/profile' | '/member/attendance' | '/member/workouts' | '/member/classes' | '/member/membership' | '/member/payments' | '/member/support';
+    route: '/member' | '/member/membership' | '/member/attendance' | '/member/workouts';
     icon: React.ReactNode;
   }[] = [
-    { id: 'dashboard', label: 'Overview', route: '/member', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: 'settings', label: 'My Profile', route: '/member/profile', icon: <User className="h-4 w-4" /> },
+    { id: 'home', label: 'Home', route: '/member', icon: <Home className="h-4 w-4" /> },
+    {
+      id: 'membership_payments',
+      label: 'Membership & Payments',
+      route: '/member/membership',
+      icon: <BadgeCheck className="h-4 w-4" />,
+    },
     { id: 'attendance', label: 'Attendance', route: '/member/attendance', icon: <History className="h-4 w-4" /> },
-    { id: 'workouts', label: 'My Workout', route: '/member/workouts', icon: <Dumbbell className="h-4 w-4" /> },
-    { id: 'classes', label: 'Group Classes', route: '/member/classes', icon: <CalendarCheck className="h-4 w-4" /> },
-    { id: 'membership', label: 'Membership', route: '/member/membership', icon: <BadgeCheck className="h-4 w-4" /> },
-    { id: 'payments', label: 'Payments', route: '/member/payments', icon: <Receipt className="h-4 w-4" /> },
-    { id: 'support', label: 'Support', route: '/member/support', icon: <LifeBuoy className="h-4 w-4" /> },
+    { id: 'workouts', label: 'Workouts', route: '/member/workouts', icon: <Dumbbell className="h-4 w-4" /> },
   ];
+
+  const handleSelectRenewPlan = (plan: {
+    id: string;
+    tierName: string;
+    durationLabel: string;
+    priceDisplay: string;
+    amountInr: number;
+    peopleCovered?: number;
+    billingNote?: string;
+  }) => {
+    setSelectedPlan({
+      id: plan.id,
+      tierName: plan.tierName,
+      durationLabel: plan.durationLabel,
+      priceDisplay: plan.priceDisplay,
+      amountInr: plan.amountInr,
+      peopleCovered: plan.peopleCovered || 1,
+      billingNote: plan.billingNote,
+    });
+    navigate('/checkout');
+  };
 
   const currentDateString = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -2220,6 +2344,21 @@ export const MemberAccountPage: React.FC = () => {
     month: 'short',
     day: 'numeric',
   });
+
+  const pageTitle =
+    activeTab === 'membership_payments'
+      ? 'Membership & Payments'
+      : activeTab === 'attendance'
+      ? 'Attendance'
+      : activeTab === 'workouts'
+      ? 'Workouts'
+      : activeTab === 'account'
+      ? accountSubTab === 'support'
+        ? 'Help & Support'
+        : accountSubTab === 'security'
+        ? 'Login Security'
+        : 'Account & Health'
+      : 'Home';
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex flex-col lg:flex-row">
@@ -2266,8 +2405,8 @@ export const MemberAccountPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Navigation Links */}
-          <nav aria-label="Member Navigation" className="p-4 space-y-1">
+          {/* 4 Main Member Navigation Items */}
+          <nav aria-label="Member Navigation" className="p-4 space-y-1.5">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -2290,45 +2429,8 @@ export const MemberAccountPage: React.FC = () => {
               );
             })}
 
-            <div className="my-3 pt-3 border-t border-[#1C1C1C] space-y-1">
-              <button
-                type="button"
-                onClick={() => {
-                  navigate('/gym');
-                  setMobileMenuOpen(false);
-                }}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#DC2626] hover:bg-[#161616] hover:text-white transition-colors cursor-pointer font-bold"
-              >
-                <Compass className="h-4 w-4" />
-                <span>⚡ Gym Hub &amp; Library</span>
-              </button>
-              {(role === 'staff' || role === 'admin') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate('/');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#A1A1A1] hover:bg-[#161616] hover:text-white transition-colors cursor-pointer"
-                >
-                  <Compass className="h-4 w-4 text-[#E32636]" />
-                  <span>Website Homepage</span>
-                </button>
-              )}
-              {role === 'admin' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate('/admin');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#EF3340] hover:bg-[#161616] hover:text-white transition-colors cursor-pointer"
-                >
-                  <Shield className="h-4 w-4" />
-                  <span>Admin Portal</span>
-                </button>
-              )}
-              {(role === 'staff' || role === 'admin') && (
+            {(role === 'staff' || role === 'admin') && (
+              <div className="my-3 pt-3 border-t border-[#1C1C1C] space-y-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -2340,29 +2442,37 @@ export const MemberAccountPage: React.FC = () => {
                   <Shield className="h-4 w-4 text-[#E32636]" />
                   <span>Staff Portal</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  navigate('/member/profile');
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-                  activeTab === 'settings'
-                    ? 'bg-[#E32636] text-[#FFFFFF] shadow-lg shadow-[#E32636]/20'
-                    : 'text-[#A1A1A1] hover:bg-[#161616] hover:text-[#FFFFFF]'
-                }`}
-              >
-                <Settings className="h-4 w-4 text-[#E32636]" />
-                <span>Support &amp; Settings</span>
-              </button>
-            </div>
+                {role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate('/admin');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#EF3340] hover:bg-[#161616] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Shield className="h-4 w-4" />
+                    <span>Admin Portal</span>
+                  </button>
+                )}
+              </div>
+            )}
           </nav>
         </div>
 
-        {/* Sidebar Footer / Profile Info */}
-        <div className="p-4 border-t border-[#1C1C1C] bg-[#090909]">
-          <div className="flex items-center gap-3 mb-3">
+        {/* Sidebar Footer / Account Shortcut */}
+        <div className="p-4 border-t border-[#1C1C1C] bg-[#090909] space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              setAccountSubTab('profile');
+              navigate('/member/profile');
+              setMobileMenuOpen(false);
+            }}
+            className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors cursor-pointer ${
+              activeTab === 'account' ? 'bg-[#171717] ring-1 ring-[#E32636]/50' : 'hover:bg-[#141414]'
+            }`}
+          >
             {profile.photoURL ? (
               <img
                 src={profile.photoURL}
@@ -2375,11 +2485,11 @@ export const MemberAccountPage: React.FC = () => {
                 {initials || 'GR'}
               </span>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-[#FFFFFF] truncate">{profile.displayName}</p>
-              <p className="text-[10px] text-[#8E8E8E] truncate">{profile.email || profile.phone || 'Member'}</p>
+              <p className="text-[10px] text-[#8E8E8E] truncate">Account &amp; Support</p>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -2414,27 +2524,13 @@ export const MemberAccountPage: React.FC = () => {
                 MEMBER PORTAL
               </p>
               <h1 className="font-display text-base sm:text-xl font-bold uppercase tracking-wide text-[#FFFFFF] truncate">
-                {activeTab === 'membership'
-                  ? 'My Membership'
-                  : activeTab === 'attendance'
-                  ? 'Attendance & Calendar'
-                  : activeTab === 'workouts'
-                  ? 'My Workout Plan'
-                  : activeTab === 'classes'
-                  ? 'Group Classes'
-                  : activeTab === 'payments'
-                  ? 'Payment History'
-                  : activeTab === 'support'
-                  ? 'Help & Support'
-                  : activeTab === 'settings'
-                  ? 'Support & Settings'
-                  : 'Dashboard Overview'}
+                {pageTitle}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden sm:flex items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-3.5 py-2 text-xs text-[#A1A1A1]">
+            <div className="hidden md:flex items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-3.5 py-2 text-xs text-[#A1A1A1]">
               <Calendar className="h-4 w-4 text-[#E32636]" />
               <span className="tabular-nums">{currentDateString}</span>
             </div>
@@ -2442,7 +2538,10 @@ export const MemberAccountPage: React.FC = () => {
             <div className="relative" ref={notificationsRef}>
               <button
                 type="button"
-                onClick={() => setNotificationsOpen((prev) => !prev)}
+                onClick={() => {
+                  setNotificationsOpen((prev) => !prev);
+                  setAccountMenuOpen(false);
+                }}
                 aria-label="Notifications"
                 aria-expanded={notificationsOpen}
                 className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white hover:border-[#3A3A3A] transition-colors cursor-pointer"
@@ -2601,14 +2700,104 @@ export const MemberAccountPage: React.FC = () => {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigate('/member/attendance')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#E32636] px-3 sm:px-4 py-2 sm:py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer shadow-lg shadow-[#E32636]/25"
-            >
-              <CalendarCheck className="h-4 w-4" />
-              <span className="inline">Attendance</span>
-            </button>
+            {/* Profile Icon & Account Menu */}
+            <div className="relative" ref={accountMenuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountMenuOpen((prev) => !prev);
+                  setNotificationsOpen(false);
+                }}
+                aria-label="Account & Support menu"
+                aria-expanded={accountMenuOpen}
+                className="flex h-10 items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-2.5 text-xs font-semibold text-white hover:border-[#E32636] transition-colors cursor-pointer"
+              >
+                {profile.photoURL ? (
+                  <img
+                    src={profile.photoURL}
+                    alt={profile.displayName}
+                    referrerPolicy="no-referrer"
+                    className="h-6 w-6 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E32636] text-[10px] font-bold text-white">
+                    {initials || 'GR'}
+                  </span>
+                )}
+                <span className="hidden sm:inline max-w-[110px] truncate">{profile.displayName}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-[#8E8E8E]" />
+              </button>
+
+              {accountMenuOpen && (
+                <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[#262626] bg-[#111111] shadow-2xl z-50 overflow-hidden py-1">
+                  <div className="px-4 py-2.5 border-b border-[#1E1E1E]">
+                    <p className="text-xs font-bold text-white truncate">{profile.displayName}</p>
+                    <p className="text-[11px] text-[#8E8E8E] truncate">
+                      {profile.email || profile.phone || 'Member Account'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setAccountSubTab('profile');
+                      navigate('/member/profile');
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
+                  >
+                    <User className="h-3.5 w-3.5 text-[#E32636]" />
+                    <span>Profile &amp; Health Info</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setAccountSubTab('support');
+                      navigate('/member/support');
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
+                  >
+                    <LifeBuoy className="h-3.5 w-3.5 text-[#E32636]" />
+                    <span>Help &amp; Support</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setAccountSubTab('security');
+                      navigate('/member/security');
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
+                  >
+                    <Shield className="h-3.5 w-3.5 text-[#E32636]" />
+                    <span>Login Security &amp; Sessions</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      navigate('/');
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#A1A1A1] hover:bg-[#1A1A1A] hover:text-white cursor-pointer border-t border-[#1E1E1E]"
+                  >
+                    <Compass className="h-3.5 w-3.5" />
+                    <span>Public Website</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      void handleSignOut();
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs font-semibold text-[#EF3340] hover:bg-[#1A1A1A] cursor-pointer disabled:opacity-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -2630,7 +2819,7 @@ export const MemberAccountPage: React.FC = () => {
             </div>
           )}
 
-          {activeTab !== 'settings' && statusMessage && (
+          {activeTab !== 'account' && statusMessage && (
             <div className="rounded-xl border border-[#164E35] bg-[#0B2218] px-4 py-3 text-xs text-[#6EE7B7] flex items-center justify-between gap-3">
               <span>{statusMessage}</span>
               <button
@@ -2643,7 +2832,7 @@ export const MemberAccountPage: React.FC = () => {
             </div>
           )}
 
-          {activeTab !== 'settings' && errorMessage && (
+          {activeTab !== 'account' && errorMessage && (
             <div
               role="alert"
               className="rounded-xl border border-[#5C1A20] bg-[#1C0A0C] px-4 py-3 text-xs text-[#FCA5A5] flex flex-wrap items-center justify-between gap-3"
@@ -2733,48 +2922,81 @@ export const MemberAccountPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB: DASHBOARD OVERVIEW */}
-          {activeTab === 'dashboard' && (
+          {/* TAB: HOME */}
+          {activeTab === 'home' && (
             <div className="space-y-8">
-              {/* SECTION 1: WELCOME BANNER */}
+              {/* SECTION 1: WELCOME + QUICK CHECK-IN BAR */}
               <div className="rounded-2xl border border-[#222222] bg-[#111111] p-6 sm:p-8 relative overflow-hidden shadow-2xl">
                 <div className="absolute top-0 right-0 w-96 h-96 bg-[radial-gradient(circle,rgba(227,38,54,0.08)_0%,transparent_70%)] pointer-events-none" />
-                <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                   <div className="space-y-2">
                     <div className="inline-flex items-center gap-2 rounded bg-[#19090A] border border-[#3A1B1D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-[#EF3340]">
                       <Sparkles className="h-3 w-3" />
-                      <span>GYM REVOLUTION MEMBER PORTAL</span>
+                      <span>{businessProfile.gymName} MEMBER HOME</span>
                     </div>
                     <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[#FFFFFF]">
                       Welcome Back, {profile.displayName}!
                     </h2>
                     <p className="text-xs sm:text-sm text-[#A1A1A1] max-w-xl leading-relaxed">
-                      &ldquo;Discipline is choosing between what you want now and what you want most. Push your limits today.&rdquo;
+                      {activeCheckIn
+                        ? `You are checked in (${formatAttendanceMethodLabel(activeCheckIn.checkInMethod)}) since ${new Date(
+                            activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
+                          ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+                        : membershipAccessAllowed
+                        ? 'Your pass is active. Record attendance, view your assigned workout, or reserve a group studio class.'
+                        : accessBlockedReason}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => navigate('/member/attendance')}
-                      className="flex items-center gap-2 rounded-xl bg-[#E32636] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer shadow-lg shadow-[#E32636]/30"
-                    >
-                      <CalendarCheck className="h-4 w-4" />
-                      <span>Attendance Calendar</span>
-                    </button>
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    {activeCheckIn ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(attendanceActionBusy)}
+                        onClick={() => void handlePerformMemberDeparture('member_dashboard')}
+                        className="flex items-center gap-2 rounded-xl bg-[#E32636] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer shadow-lg shadow-[#E32636]/30 disabled:opacity-50"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        <span>
+                          {attendanceActionBusy === 'depart' ? 'Recording Departure...' : 'Depart Gym'}
+                        </span>
+                      </button>
+                    ) : membershipAccessAllowed && !recent12hGuard ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(attendanceActionBusy)}
+                        onClick={() => void handlePerformMemberCheckIn('online')}
+                        className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-emerald-500 transition-colors cursor-pointer shadow-lg disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>
+                          {attendanceActionBusy === 'checkin' ? 'Checking In...' : 'Quick Check-In'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => navigate('/member/attendance')}
+                        className="flex items-center gap-2 rounded-xl bg-[#E32636] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer"
+                      >
+                        <CalendarCheck className="h-4 w-4" />
+                        <span>Open Attendance</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => navigate('/member/membership')}
                       className="flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#161616] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors cursor-pointer"
                     >
                       <BadgeCheck className="h-4 w-4 text-[#E32636]" />
-                      <span>Manage Membership</span>
+                      <span>Membership &amp; Payments</span>
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* SECTION 2: MEMBERSHIP OVERVIEW CARD */}
+              {/* SECTION 2: MEMBERSHIP VALIDITY & EXPIRY ALERTS */}
               <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#202020] pb-5">
                   <div className="flex items-center gap-3">
@@ -2783,7 +3005,7 @@ export const MemberAccountPage: React.FC = () => {
                     </span>
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8E8E8E]">
-                        MEMBERSHIP STATUS
+                        MEMBERSHIP VALIDITY
                       </p>
                       <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
                         {effectivePlanName}
@@ -2791,8 +3013,16 @@ export const MemberAccountPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <span className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-semibold uppercase tracking-wider ${getMembershipStatusBadgeClass(effectiveMembershipStatus)}`}>
-                    <span className={`h-2 w-2 rounded-full ${membershipIsActive ? 'bg-emerald-400 animate-pulse' : 'bg-[#EF3340]'}`} />
+                  <span
+                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-semibold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                      effectiveMembershipStatus
+                    )}`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        membershipIsActive ? 'bg-emerald-400 animate-pulse' : 'bg-[#EF3340]'
+                      }`}
+                    />
                     <span>{membershipStatusLabel}</span>
                   </span>
                 </div>
@@ -2806,11 +3036,13 @@ export const MemberAccountPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() =>
-                        navigate(effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership')
+                        navigate(
+                          effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
+                        )
                       }
                       className="shrink-0 rounded-lg bg-[#E32636] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
                     >
-                      {effectiveMembershipStatus === 'suspended' ? 'Contact Reception' : 'Renew Membership'}
+                      {effectiveMembershipStatus === 'suspended' ? 'Contact Reception' : 'Renew Now'}
                     </button>
                   </div>
                 )}
@@ -2822,12 +3054,12 @@ export const MemberAccountPage: React.FC = () => {
                       <p className="text-[#FDE68A] leading-relaxed">
                         Your pass expires on <strong className="text-white">{effectiveExpiryDateIso}</strong>
                         {daysRemaining !== null ? ` (${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left)` : ''}.
-                        Renew early to stack your new term on top of remaining days.
+                        Renew early to stack your next term without losing remaining days.
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigate('/membership')}
+                      onClick={() => navigate('/member/membership')}
                       className="shrink-0 rounded-lg bg-[#F59E0B] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-black hover:bg-[#FBBF24] cursor-pointer"
                     >
                       Renew Early
@@ -2842,14 +3074,14 @@ export const MemberAccountPage: React.FC = () => {
                       GR-{user.uid.slice(0, 8).toUpperCase()}
                     </p>
                   </div>
-
                   <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-[#737373]">Valid Until ({effectiveTimezone})</p>
+                    <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                      Valid Until ({effectiveTimezone})
+                    </p>
                     <p className="mt-1 font-display text-sm font-bold text-[#FFFFFF] tabular-nums">
                       {effectiveExpiryDateIso || 'Pending'}
                     </p>
                   </div>
-
                   <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
                     <p className="text-[10px] uppercase tracking-wider text-[#737373]">Days Remaining</p>
                     <p className="mt-1 font-display text-sm font-bold text-[#FFFFFF] tabular-nums">
@@ -2860,30 +3092,20 @@ export const MemberAccountPage: React.FC = () => {
                         : `Expired ${Math.abs(daysRemaining)}d ago`}
                     </p>
                   </div>
-
                   <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
                     <p className="text-[10px] uppercase tracking-wider text-[#737373]">Facility Gate</p>
-                    <p className={`mt-1 font-display text-sm font-bold ${membershipIsActive ? 'text-[#34D399]' : 'text-[#EF3340]'}`}>
+                    <p
+                      className={`mt-1 font-display text-sm font-bold ${
+                        membershipIsActive ? 'text-[#34D399]' : 'text-[#EF3340]'
+                      }`}
+                    >
                       {membershipIsActive ? 'Check-In Eligible' : membershipStatusLabel}
                     </p>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                  <p className="text-xs text-[#8E8E8E]">
-                    Facility check-in and group class access remain active throughout valid active &amp; expiring-soon periods.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/membership')}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                  >
-                    <span>View Full Membership Details &rarr;</span>
-                  </button>
-                </div>
               </div>
 
-              {/* SECTION 3: FITNESS OVERVIEW STATS */}
+              {/* SECTION 3: SUMMARY METRICS */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-2 shadow-xl">
                   <div className="flex items-center justify-between">
@@ -2895,7 +3117,7 @@ export const MemberAccountPage: React.FC = () => {
                   <p className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
                     {totalVisits}
                   </p>
-                  <p className="text-xs text-[#A1A1A1]">Counted from front-desk &amp; calendar Present days</p>
+                  <p className="text-xs text-[#A1A1A1]">Verified check-in days recorded</p>
                 </div>
 
                 <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-2 shadow-xl">
@@ -2908,7 +3130,7 @@ export const MemberAccountPage: React.FC = () => {
                   <p className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
                     {currentStreak} Days
                   </p>
-                  <p className="text-xs text-[#A1A1A1]">Consecutive days marked Present</p>
+                  <p className="text-xs text-[#A1A1A1]">Consecutive active days</p>
                 </div>
 
                 <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-2 shadow-xl">
@@ -2921,150 +3143,26 @@ export const MemberAccountPage: React.FC = () => {
                   <p className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
                     {monthVisits} Sessions
                   </p>
-                  <p className="text-xs text-[#A1A1A1]">Present days logged this month</p>
-                </div>
-              </div>
-
-              {/* SECTION 4: ATTENDANCE & PLANNING CALENDAR */}
-              <MemberAttendanceCalendar
-                userId={user.uid}
-                attendanceRecords={attendanceRecords}
-                activeCheckIn={activeCheckIn}
-                expectedPlan={todayExpectedPlan}
-                canCheckIn={membershipAccessAllowed}
-                blockedReason={accessBlockedReason}
-                onRequestCheckIn={() => void handlePerformMemberCheckIn('online')}
-                onRequestDepart={() => void handlePerformMemberDeparture('member_dashboard')}
-                onRequestRenew={() =>
-                  navigate(effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership')
-                }
-                onPlanUpdated={() => setCalendarRefreshTick((t) => t + 1)}
-              />
-
-              {/* SECTION 5: QUICK ACTIONS */}
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mb-4">
-                  Quick Member Actions
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <button
                     type="button"
                     onClick={() => navigate('/member/attendance')}
-                    className="flex flex-col items-start justify-between rounded-xl border border-[#262626] bg-[#121212] p-5 text-left hover:border-[#E32636] transition-colors cursor-pointer group"
+                    className="text-xs font-semibold text-[#E32636] hover:text-white cursor-pointer"
                   >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#19090A] text-[#E32636] mb-4">
-                      <CheckCircle2 className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-display text-sm font-bold uppercase text-[#FFFFFF]">
-                        {activeCheckIn ? 'Active Session · Depart' : 'Attendance & Check-In'}
-                      </h4>
-                      <p className="text-xs text-[#8E8E8E] mt-1">
-                        {activeCheckIn
-                          ? 'Confirm gym departure or view duration'
-                          : 'Online check-in, expected times & history'}
-                      </p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/workouts')}
-                    className="flex flex-col items-start justify-between rounded-xl border border-[#262626] bg-[#121212] p-5 text-left hover:border-[#E32636] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#19090A] text-[#E32636] mb-4">
-                      <Dumbbell className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-display text-sm font-bold uppercase text-[#FFFFFF]">My Workout</h4>
-                      <p className="text-xs text-[#8E8E8E] mt-1">View routines &amp; log progress</p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/classes')}
-                    className="flex flex-col items-start justify-between rounded-xl border border-[#262626] bg-[#121212] p-5 text-left hover:border-[#E32636] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#19090A] text-[#E32636] mb-4">
-                      <CalendarCheck className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-display text-sm font-bold uppercase text-[#FFFFFF]">Group Classes</h4>
-                      <p className="text-xs text-[#8E8E8E] mt-1">Reserve studio slots &amp; batches</p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/payments')}
-                    className="flex flex-col items-start justify-between rounded-xl border border-[#262626] bg-[#121212] p-5 text-left hover:border-[#E32636] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#19090A] text-[#E32636] mb-4">
-                      <Receipt className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-display text-sm font-bold uppercase text-[#FFFFFF]">Payment History</h4>
-                      <p className="text-xs text-[#8E8E8E] mt-1">Review orders &amp; invoices</p>
-                    </div>
+                    Open Attendance Calendar &rarr;
                   </button>
                 </div>
               </div>
 
-              {/* SECTION 5: ATTENDANCE & WORKOUT PREVIEW */}
+              {/* SECTION 4: TODAY'S ASSIGNED WORKOUT + RECENT CHECK-INS */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Recent Attendance Preview */}
                 <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-7 space-y-5">
                   <div className="flex items-center justify-between border-b border-[#202020] pb-4">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                        FACILITY LOG
+                        TODAY&apos;S TRAINING
                       </p>
                       <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
-                        Recent Attendance
-                      </h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/member/attendance')}
-                      className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-white transition-colors cursor-pointer"
-                    >
-                      View All
-                    </button>
-                  </div>
-
-                  {combinedAttendanceLog.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#8E8E8E]">
-                      No attendance logged yet. Mark yourself Present on the dashboard calendar above.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[#1E1E1E]">
-                      {combinedAttendanceLog.slice(0, 3).map((entry) => (
-                        <div key={entry.id} className="py-3.5 flex items-center justify-between gap-3 text-xs">
-                          <div>
-                            <p className="font-semibold text-white uppercase tracking-wider">
-                              {entry.methodLabel}
-                            </p>
-                            {entry.notes && <p className="text-[#8E8E8E] mt-0.5">{entry.notes}</p>}
-                          </div>
-                          <span className="text-[#8E8E8E] tabular-nums">
-                            {entry.timestampLabel}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Workout Preview */}
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-7 space-y-5">
-                  <div className="flex items-center justify-between border-b border-[#202020] pb-4">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                        TRAINING PROGRAM
-                      </p>
-                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
-                        My Workout Plan
+                        Assigned Workout Plan
                       </h3>
                     </div>
                     <button
@@ -3072,27 +3170,29 @@ export const MemberAccountPage: React.FC = () => {
                       onClick={() => navigate('/member/workouts')}
                       className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-white transition-colors cursor-pointer"
                     >
-                      Manage
+                      Open Workouts
                     </button>
                   </div>
 
                   {workoutPlans.length === 0 ? (
-                    <div className="py-8 text-center space-y-3">
-                      <p className="text-xs text-[#8E8E8E]">No personalized workout plan currently assigned.</p>
+                    <div className="py-6 text-center space-y-3">
+                      <p className="text-xs text-[#8E8E8E]">
+                        No coach workout plan assigned yet. Log your own split or browse exercises under Workouts.
+                      </p>
                       <button
                         type="button"
                         onClick={() => navigate('/member/workouts')}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#E32636] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Log Routine</span>
+                        <Dumbbell className="h-3.5 w-3.5" />
+                        <span>Go to Workouts</span>
                       </button>
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {workoutPlans.slice(0, 1).map((wp) => (
+                      {workoutPlans.slice(0, 2).map((wp) => (
                         <div key={wp.planId} className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4 space-y-2">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <h4 className="font-display text-sm font-bold uppercase text-white">{wp.title}</h4>
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-[#E32636]">
                               {wp.focus}
@@ -3104,9 +3204,49 @@ export const MemberAccountPage: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-7 space-y-5">
+                  <div className="flex items-center justify-between border-b border-[#202020] pb-4">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                        FACILITY LOG &amp; CLASSES
+                      </p>
+                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
+                        Recent Check-Ins
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/member/classes')}
+                      className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-white transition-colors cursor-pointer"
+                    >
+                      Book Group Class
+                    </button>
+                  </div>
+
+                  {combinedAttendanceLog.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-[#8E8E8E]">
+                      No attendance logged yet. Use Quick Check-In above or scan Reception Desk QR at the gym.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#1E1E1E]">
+                      {combinedAttendanceLog.slice(0, 3).map((entry) => (
+                        <div key={entry.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                          <div>
+                            <p className="font-semibold text-white uppercase tracking-wider">
+                              {entry.methodLabel}
+                            </p>
+                            {entry.notes && <p className="text-[#8E8E8E] mt-0.5">{entry.notes}</p>}
+                          </div>
+                          <span className="text-[#8E8E8E] tabular-nums">{entry.timestampLabel}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* SECTION 6: GYM UPDATES AND ANNOUNCEMENTS */}
+              {/* SECTION 5: GYM UPDATES AND ANNOUNCEMENTS */}
               <div
                 id="member-announcements"
                 className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl"
@@ -3129,9 +3269,7 @@ export const MemberAccountPage: React.FC = () => {
                 </div>
 
                 {memberAnnouncements.length === 0 ? (
-                  <p className="text-xs text-[#8E8E8E]">
-                    No new club announcements posted at the moment.
-                  </p>
+                  <p className="text-xs text-[#8E8E8E]">No new club announcements posted at the moment.</p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {memberAnnouncements.slice(0, 6).map((ann) => (
@@ -3156,9 +3294,7 @@ export const MemberAccountPage: React.FC = () => {
                               {ann.publishDateIso}
                             </span>
                           </div>
-                          <h4 className="font-display text-sm font-bold uppercase text-white">
-                            {ann.title}
-                          </h4>
+                          <h4 className="font-display text-sm font-bold uppercase text-white">{ann.title}</h4>
                           <p className="text-xs text-[#A1A1A1] leading-relaxed whitespace-pre-line">
                             {ann.message}
                           </p>
@@ -3174,214 +3310,581 @@ export const MemberAccountPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB: MEMBERSHIP */}
-          {activeTab === 'membership' && (
-            <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 max-w-3xl space-y-6">
-              <div className="flex items-start justify-between gap-4 border-b border-[#202020] pb-5">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                    MEMBERSHIP ACCOUNT
-                  </p>
-                  <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
-                    My Membership Details
-                  </h2>
-                </div>
-                <span
-                  className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider ${getMembershipStatusBadgeClass(effectiveMembershipStatus)}`}
-                >
-                  {membershipStatusLabel}
-                </span>
-              </div>
+          {/* TAB: MEMBERSHIP & PAYMENTS */}
+          {activeTab === 'membership_payments' && (() => {
+            const pendingVerificationInr = orders
+              .filter((o) => o.status === 'pending_verification')
+              .reduce((sum, o) => sum + (Number(o.amountInr) || 0), 0);
+            const verifiedTotalInr = orders
+              .filter((o) => o.status === 'verified')
+              .reduce((sum, o) => sum + (Number(o.amountInr) || 0), 0);
+            const renewalPlans =
+              managedPlans.filter((p) => p.active !== false).length > 0
+                ? managedPlans
+                    .filter((p) => p.active !== false)
+                    .map((p) => ({
+                      id: p.planId,
+                      tierName: p.tierName,
+                      durationLabel: p.durationLabel,
+                      priceDisplay: p.priceDisplay,
+                      amountInr: p.amountInr,
+                      peopleCovered: p.category === 'group' ? 2 : 1,
+                      billingNote: p.description,
+                    }))
+                : MEMBERSHIP_PLANS.map((p) => ({
+                    id: p.id,
+                    tierName: p.tierName,
+                    durationLabel: p.durationLabel,
+                    priceDisplay: p.priceDisplay,
+                    amountInr: p.amountInr,
+                    peopleCovered: p.peopleCovered,
+                    billingNote: p.billingNote,
+                  }));
 
-              {membership || lifecycleState?.memberRecord ? (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-5">
-                      <p className="text-[10px] uppercase tracking-wider text-[#737373]">Selected Plan</p>
-                      <p className="mt-1 font-display font-bold text-white">{effectivePlanName}</p>
-                    </div>
-                    <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-5">
-                      <p className="text-[10px] uppercase tracking-wider text-[#737373]">Price &amp; Billing Cycle</p>
-                      <p className="mt-1 font-display font-bold text-white tabular-nums">
-                        {membership?.priceDisplay || lifecycleState?.memberRecord?.priceDisplay || '—'} &middot;{' '}
-                        {membership?.durationLabel || lifecycleState?.memberRecord?.durationLabel || 'Standard Term'}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-5">
-                      <p className="text-[10px] uppercase tracking-wider text-[#737373]">Start Date</p>
-                      <p className="mt-1 font-display font-bold text-white tabular-nums">
-                        {effectiveStartDateIso || 'Not scheduled'}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-5">
-                      <p className="text-[10px] uppercase tracking-wider text-[#737373]">
-                        Expiry Date ({effectiveTimezone})
-                      </p>
-                      <p className="mt-1 font-display font-bold text-white tabular-nums">
-                        {effectiveExpiryDateIso || 'Pending'}{' '}
-                        {daysRemaining !== null && (
-                          <span className="text-xs font-normal text-[#A1A1A1]">
-                            ({daysRemaining >= 0 ? `${daysRemaining}d remaining` : `Expired ${Math.abs(daysRemaining)}d ago`})
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  {!membershipIsActive && (
-                    <div className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-4 space-y-1.5 text-xs text-[#FCA5A5]">
-                      <p className="font-bold uppercase tracking-wider text-white">
-                        {effectiveMembershipStatus === 'suspended'
-                          ? 'Account Access Suspended'
-                          : effectiveMembershipStatus === 'cancelled'
-                          ? 'Membership Cancelled'
-                          : 'Membership Renewal Needed'}
-                      </p>
-                      <p>{accessBlockedReason}</p>
-                      {effectiveExpiredAtIso && (
-                        <p className="text-[11px] text-[#D4B8BA]">
-                          Recorded expiry timestamp: {new Date(effectiveExpiredAtIso).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {effectiveMembershipStatus === 'expiring_soon' && (
-                    <div className="rounded-xl border border-[#92400E] bg-[#2D1A06] p-4 text-xs text-[#FDE68A]">
-                      <p className="font-bold uppercase tracking-wider text-[#FBBF24]">
-                        Expiring Soon Reminder
-                      </p>
-                      <p className="mt-1">
-                        Renewing now adds the new plan duration directly onto {effectiveExpiryDateIso} so you never lose remaining active days.
-                      </p>
-                    </div>
-                  )}
-
-                  {isPlanRestrictedByLadiesBatch(effectivePlanId, policies) && (
-                    <div className="rounded-xl border-2 border-[#DC2626]/70 bg-[#180A0C] p-5 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
-                          {policies.ladiesRestriction.title}
-                        </span>
-                        <span className="rounded bg-[#DC2626] px-2.5 py-0.5 text-[10px] font-bold uppercase text-white tabular-nums">
-                          {policies.ladiesRestriction.windowLabel}
-                        </span>
-                      </div>
-                      <p className="text-xs leading-relaxed text-[#E5E5E5]">
-                        {policies.ladiesRestriction.summary}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-[#A1A1A1] leading-relaxed">
-                  No active gym membership is currently linked to your account. Explore available plans to select a package and complete checkout.
-                </p>
-              )}
-
-              <div className="rounded-xl border border-[#222222] bg-[#0A0A0A] p-4 space-y-2 text-xs text-[#B8B8B8]">
-                <p className="font-semibold uppercase tracking-wider text-[10px] text-[#E32636]">
-                  Membership Access &amp; Facility Hours
-                </p>
-                <p>{policies.membershipRequirement}</p>
-                <p className="text-[#8E8E8E]">
-                  Operating Hours: Mon–Sat {policies.operatingHours.monday} &middot; Sun{' '}
-                  {policies.operatingHours.sunday}
-                </p>
-                <p className="text-[11px] text-[#737373]">
-                  In-app expiry &amp; renewal alerts are posted directly in your Member Portal notification center (SMS/email delivery is not configured).
-                </p>
-              </div>
-
-              {/* Membership Lifecycle Audit History */}
-              {(lifecycleState?.history?.length || 0) > 0 && (
-                <div className="rounded-xl border border-[#222222] bg-[#0A0A0A] p-5 space-y-3">
-                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#E32636]">
-                    Membership Lifecycle History
-                  </p>
-                  <div className="divide-y divide-[#1A1A1A] text-xs">
-                    {(lifecycleState?.history || []).slice(0, 8).map((item) => (
-                      <div key={item.historyId} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="font-semibold text-white uppercase text-[11px]">
-                            {item.event.replace(/_/g, ' ')} &middot; {item.planName}
-                          </p>
-                          {item.reason && (
-                            <p className="text-[11px] text-[#9E9E9E] mt-0.5">{item.reason}</p>
-                          )}
-                        </div>
-                        <div className="text-right text-[11px] text-[#7A7A7A] tabular-nums">
-                          {item.nextExpiryIso && <p>Valid until {item.nextExpiryIso}</p>}
-                          <p>{new Date(item.timestampIso).toLocaleString()}</p>
-                        </div>
-                      </div>
+            return (
+              <div className="space-y-6">
+                {/* Sub-navigation bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E1E1E] pb-4">
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { id: 'overview' as const, label: 'Membership & Renewal', route: '/member/membership' },
+                      { id: 'payments' as const, label: `Payments & Receipts (${orders.length})`, route: '/member/payments' },
+                      { id: 'claim' as const, label: `Claim Offline Pass (${membershipClaims.length})` },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setBillingSubTab(tab.id);
+                          if (tab.route && currentPath !== tab.route) {
+                            navigate(tab.route);
+                          }
+                        }}
+                        className={`rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                          billingSubTab === tab.id
+                            ? 'bg-[#E32636] text-white'
+                            : 'border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
                     ))}
                   </div>
+                  <span
+                    className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                      effectiveMembershipStatus
+                    )}`}
+                  >
+                    {membershipStatusLabel}
+                  </span>
                 </div>
-              )}
 
-              <div className="flex flex-wrap gap-3 pt-2">
-                {effectiveMembershipStatus !== 'suspended' ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate('/membership')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#E32636] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
-                  >
-                    {membershipIsActive ? (
-                      <RefreshCw className="h-4 w-4" />
-                    ) : (
-                      <CreditCard className="h-4 w-4" />
+                {/* Summary strip: Status, Expiry, Balance Due / Pending */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="rounded-xl border border-[#242424] bg-[#121212] p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                      Active / Latest Plan
+                    </p>
+                    <p className="mt-1 font-display text-lg font-bold uppercase text-white">
+                      {effectivePlanName}
+                    </p>
+                    <p className="text-xs text-[#A1A1A1] mt-1 tabular-nums">
+                      {effectiveExpiryDateIso ? `Valid until ${effectiveExpiryDateIso}` : 'No expiry scheduled'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#242424] bg-[#121212] p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                      Balance / Verification Status
+                    </p>
+                    <p
+                      className={`mt-1 font-display text-lg font-bold tabular-nums ${
+                        pendingVerificationInr > 0
+                          ? 'text-[#FCD34D]'
+                          : membershipAccessAllowed
+                          ? 'text-[#34D399]'
+                          : 'text-[#EF3340]'
+                      }`}
+                    >
+                      {pendingVerificationInr > 0
+                        ? `₹${pendingVerificationInr.toLocaleString('en-IN')} Pending`
+                        : membershipAccessAllowed
+                        ? '₹0 Due (Settled)'
+                        : 'Renewal Required'}
+                    </p>
+                    <p className="text-xs text-[#A1A1A1] mt-1">
+                      {pendingVerificationInr > 0
+                        ? 'Front desk verification in progress'
+                        : 'Synced with verified club receipts'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#242424] bg-[#121212] p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                      Confirmed Payments
+                    </p>
+                    <p className="mt-1 font-display text-lg font-bold text-white tabular-nums">
+                      ₹{verifiedTotalInr.toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-xs text-[#A1A1A1] mt-1">
+                      {orders.filter((o) => o.status === 'verified').length} verified receipt(s)
+                    </p>
+                  </div>
+                </div>
+
+                {billingSubTab === 'overview' && (
+                  <div className="space-y-6">
+                    {/* Current Membership Card */}
+                    <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6">
+                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#202020] pb-4">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                            MEMBERSHIP ACCOUNT
+                          </p>
+                          <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
+                            My Membership Details
+                          </h2>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setRulesModalOpen(true)}
+                            className="inline-flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
+                          >
+                            <span>Gym Rules &amp; Guidelines</span>
+                          </button>
+                          {!waiverAgreement && (
+                            <button
+                              type="button"
+                              onClick={() => navigate('/onboarding/waiver')}
+                              className="inline-flex items-center gap-2 rounded-xl border border-[#E32636] bg-[#19090A] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E32636] cursor-pointer"
+                            >
+                              <span>Accept Digital Waiver</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {membership || lifecycleState?.memberRecord ? (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
+                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">Plan</p>
+                              <p className="mt-1 font-display font-bold text-white">{effectivePlanName}</p>
+                            </div>
+                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
+                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                                Billing Rate
+                              </p>
+                              <p className="mt-1 font-display font-bold text-white tabular-nums">
+                                {membership?.priceDisplay || lifecycleState?.memberRecord?.priceDisplay || '—'}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
+                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">Start Date</p>
+                              <p className="mt-1 font-display font-bold text-white tabular-nums">
+                                {effectiveStartDateIso || 'Not scheduled'}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
+                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                                Expiry ({effectiveTimezone})
+                              </p>
+                              <p className="mt-1 font-display font-bold text-white tabular-nums">
+                                {effectiveExpiryDateIso || 'Pending'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {!membershipIsActive && (
+                            <div className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-4 space-y-1.5 text-xs text-[#FCA5A5]">
+                              <p className="font-bold uppercase tracking-wider text-white">
+                                {effectiveMembershipStatus === 'suspended'
+                                  ? 'Account Access Suspended'
+                                  : effectiveMembershipStatus === 'cancelled'
+                                  ? 'Membership Cancelled'
+                                  : 'Membership Renewal Needed'}
+                              </p>
+                              <p>{accessBlockedReason}</p>
+                              {effectiveExpiredAtIso && (
+                                <p className="text-[11px] text-[#D4B8BA]">
+                                  Recorded expiry: {new Date(effectiveExpiredAtIso).toLocaleString()}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {effectiveMembershipStatus === 'expiring_soon' && (
+                            <div className="rounded-xl border border-[#92400E] bg-[#2D1A06] p-4 text-xs text-[#FDE68A]">
+                              <p className="font-bold uppercase tracking-wider text-[#FBBF24]">
+                                Expiring Soon Reminder
+                              </p>
+                              <p className="mt-1">
+                                Selecting a plan below adds the new duration directly onto {effectiveExpiryDateIso}.
+                              </p>
+                            </div>
+                          )}
+
+                          {isPlanRestrictedByLadiesBatch(effectivePlanId, policies) && (
+                            <div className="rounded-xl border-2 border-[#DC2626]/70 bg-[#180A0C] p-4 space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                                  {policies.ladiesRestriction.title}
+                                </span>
+                                <span className="rounded bg-[#DC2626] px-2.5 py-0.5 text-[10px] font-bold uppercase text-white tabular-nums">
+                                  {policies.ladiesRestriction.windowLabel}
+                                </span>
+                              </div>
+                              <p className="text-xs leading-relaxed text-[#E5E5E5]">
+                                {policies.ladiesRestriction.summary}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#A1A1A1] leading-relaxed">
+                          No active gym membership is linked yet. Select a plan below to subscribe or submit an offline pass claim if you paid at reception.
+                        </p>
+                      )}
+
+                      <div className="rounded-xl border border-[#222222] bg-[#0A0A0A] p-4 space-y-1.5 text-xs text-[#B8B8B8]">
+                        <p className="font-semibold uppercase tracking-wider text-[10px] text-[#E32636]">
+                          Facility Hours &amp; Access Policy
+                        </p>
+                        <p>{policies.membershipRequirement}</p>
+                        <p className="text-[#8E8E8E]">
+                          {businessProfile.address} &middot; Mon–Sat {policies.operatingHours.monday} &middot; Sun{' '}
+                          {policies.operatingHours.sunday}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* In-Portal Plan Renewal / Upgrade Selector */}
+                    {effectiveMembershipStatus !== 'suspended' && (
+                      <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-5">
+                        <div className="border-b border-[#202020] pb-4">
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                            IN-PORTAL RENEWAL &amp; UPGRADES
+                          </p>
+                          <h3 className="font-display text-xl font-bold uppercase text-white mt-1">
+                            {membershipIsActive ? 'Extend or Upgrade Your Plan' : 'Choose a Plan to Activate'}
+                          </h3>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {renewalPlans.map((plan) => {
+                            const isCurrent = plan.id === effectivePlanId;
+                            return (
+                              <div
+                                key={plan.id}
+                                className={`rounded-xl border p-5 flex flex-col justify-between gap-4 ${
+                                  isCurrent
+                                    ? 'border-[#E32636] bg-[#180B0D]'
+                                    : 'border-[#222222] bg-[#0A0A0A]'
+                                }`}
+                              >
+                                <div className="space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#E32636]">
+                                      {plan.durationLabel}
+                                    </span>
+                                    {isCurrent && (
+                                      <span className="rounded bg-[#E32636] px-2 py-0.5 text-[9px] font-bold uppercase text-white">
+                                        Current Plan
+                                      </span>
+                                    )}
+                                  </div>
+                                  <h4 className="font-display text-base font-bold uppercase text-white">
+                                    {plan.tierName}
+                                  </h4>
+                                  <p className="font-display text-xl font-bold text-white tabular-nums">
+                                    {plan.priceDisplay}
+                                  </p>
+                                  {plan.billingNote && (
+                                    <p className="text-xs text-[#9E9E9E] leading-relaxed">
+                                      {plan.billingNote}
+                                    </p>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectRenewPlan(plan)}
+                                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E32636] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" />
+                                  <span>{isCurrent ? 'Renew This Plan' : 'Select & Checkout'}</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
                     )}
-                    <span>
-                      {effectiveMembershipStatus === 'expiring_soon' || effectiveMembershipStatus === 'active'
-                        ? 'Renew / Extend Plan'
-                        : effectiveMembershipStatus === 'expired' || effectiveMembershipStatus === 'cancelled'
-                        ? 'Renew Membership Now'
-                        : 'Explore Membership Plans'}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/support')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#E32636] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
-                  >
-                    <LifeBuoy className="h-4 w-4" />
-                    <span>Contact Front Desk Support</span>
-                  </button>
+
+                    {/* Membership Lifecycle Audit History */}
+                    {(lifecycleState?.history?.length || 0) > 0 && (
+                      <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-3">
+                        <p className="font-semibold uppercase tracking-wider text-[10px] text-[#E32636]">
+                          Membership Lifecycle History
+                        </p>
+                        <div className="divide-y divide-[#1A1A1A] text-xs">
+                          {(lifecycleState?.history || []).slice(0, 8).map((item) => (
+                            <div key={item.historyId} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="font-semibold text-white uppercase text-[11px]">
+                                  {item.event.replace(/_/g, ' ')} &middot; {item.planName}
+                                </p>
+                                {item.reason && (
+                                  <p className="text-[11px] text-[#9E9E9E] mt-0.5">{item.reason}</p>
+                                )}
+                              </div>
+                              <div className="text-right text-[11px] text-[#7A7A7A] tabular-nums">
+                                {item.nextExpiryIso && <p>Valid until {item.nextExpiryIso}</p>}
+                                <p>{new Date(item.timestampIso).toLocaleString()}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => navigate('/gym?tab=info')}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
-                >
-                  <span>Gym Rules &amp; Guidelines</span>
-                </button>
-                <a
-                  href={policies.clientApp.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white hover:border-[#E32636]"
-                >
-                  <Smartphone className="h-4 w-4 text-[#E32636]" />
-                  <span>{policies.clientApp.buttonLabel}</span>
-                </a>
-                {!waiverAgreement && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('/onboarding/waiver')}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
-                  >
-                    <span>Accept Digital Waiver</span>
-                  </button>
+
+                {billingSubTab === 'payments' && (
+                  <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6">
+                    <div className="border-b border-[#202020] pb-5">
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                        BILLING, DUES &amp; RECEIPTS
+                      </p>
+                      <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
+                        Payment History &amp; Receipts
+                      </h2>
+                    </div>
+
+                    {orders.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-[#262626] bg-[#0A0A0A] p-8 text-center space-y-3">
+                        <Receipt className="mx-auto h-6 w-6 text-[#E32636]" />
+                        <p className="font-display text-lg font-semibold uppercase text-white">
+                          No Payment Records Found
+                        </p>
+                        <p className="mx-auto max-w-md text-xs text-[#A1A1A1] leading-relaxed">
+                          Membership payments completed through online checkout or verified at the front desk will appear here with downloadable receipts.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[#1E1E1E]">
+                        {orders.map((ord) => (
+                          <div key={ord.orderId} className="py-4 flex flex-wrap items-center justify-between gap-4">
+                            <div className="space-y-1">
+                              <p className="font-display text-base font-bold uppercase text-white">
+                                {ord.planName}
+                              </p>
+                              <p className="text-xs text-[#A1A1A1] tabular-nums">
+                                {ord.priceDisplay} &middot; Method: {ord.paymentMethod.replace('_', ' ')}
+                                {ord.receiptNumber ? ` · Receipt: ${ord.receiptNumber}` : ''}
+                                {ord.razorpayPaymentId ? ` · Pay ID: ${ord.razorpayPaymentId}` : ''}
+                                {ord.referenceNumber ? ` · Ref: ${ord.referenceNumber}` : ''}
+                              </p>
+                              {(ord.paymentDateIso || ord.createdAtIso) && (
+                                <p className="text-[11px] text-[#7A7A7A] tabular-nums">
+                                  Recorded: {new Date(ord.paymentDateIso || ord.createdAtIso).toLocaleString()}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                              {ord.status === 'verified' && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadOrderReceipt(ord, { businessProfile })}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
+                                >
+                                  <Download className="h-3.5 w-3.5 text-[#E32636]" />
+                                  <span>Receipt</span>
+                                </button>
+                              )}
+                              <span
+                                className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
+                                  ord.status === 'verified'
+                                    ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                    : ord.status === 'pending_verification'
+                                    ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                                    : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                                }`}
+                              >
+                                {ord.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {billingSubTab === 'claim' && (
+                  <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
+                    <div className="border-b border-[#202020] pb-4">
+                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                        OFFLINE REGISTRATION &amp; RECEIPT LINKING
+                      </p>
+                      <h3 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+                        Claim Desk Receipt / Membership ID
+                      </h3>
+                      <p className="text-xs text-[#9E9E9E] mt-1">
+                        If you paid at the reception desk, submit your Member ID or Desk Receipt number to link your offline pass to your online account.
+                      </p>
+                    </div>
+
+                    {claimMessage && (
+                      <div className="rounded-xl border border-emerald-800 bg-emerald-950/40 p-4 text-xs text-emerald-400">
+                        {claimMessage}
+                      </div>
+                    )}
+                    {claimError && (
+                      <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5]">
+                        {claimError}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleClaimSubmit} className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                            Member ID / Desk Receipt No.
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={claimMemberId}
+                            onChange={(e) => setClaimMemberId(e.target.value)}
+                            placeholder="e.g. GR-9821 or Receipt #1042"
+                            className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                            Full Name on Receipt
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={claimName}
+                            onChange={(e) => setClaimName(e.target.value)}
+                            placeholder="Your full name"
+                            className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                            Contact Phone
+                          </label>
+                          <input
+                            type="tel"
+                            required
+                            value={claimPhone || phone}
+                            onChange={(e) => setClaimPhone(e.target.value)}
+                            placeholder="+91 98765 43210"
+                            className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={claimSubmitting}
+                        className="rounded-xl bg-[#E32636] hover:bg-[#B91C2B] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {claimSubmitting ? 'Submitting Claim...' : 'Submit Membership Claim'}
+                      </button>
+                    </form>
+
+                    {membershipClaims.length > 0 && (
+                      <div className="border-t border-[#202020] pt-4 space-y-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
+                          Submitted Claim History
+                        </p>
+                        <div className="divide-y divide-[#1E1E1E] text-xs">
+                          {membershipClaims.map((claim) => (
+                            <div
+                              key={claim.claimId}
+                              className="py-3 flex flex-wrap items-center justify-between gap-3"
+                            >
+                              <div>
+                                <p className="font-semibold text-white">ID / Receipt: {claim.memberId}</p>
+                                <p className="text-[#8E8E8E] text-[11px]">
+                                  Submitted {new Date(claim.submittedAtIso).toLocaleDateString()}
+                                </p>
+                                {claim.reviewNotes && (
+                                  <p className="text-[#FBBF24] text-[11px] mt-1">
+                                    Staff Note: {claim.reviewNotes}
+                                  </p>
+                                )}
+                              </div>
+                              <div>
+                                <span
+                                  className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
+                                    claim.status === 'approved'
+                                      ? 'bg-[#064E3B] text-[#34D399]'
+                                      : claim.status === 'rejected'
+                                      ? 'bg-[#451417] text-[#FCA5A5]'
+                                      : claim.status === 'needs_info'
+                                      ? 'bg-[#78350F] text-[#FDE68A]'
+                                      : 'bg-[#1F2937] text-[#9CA3AF]'
+                                  }`}
+                                >
+                                  {claim.status === 'needs_info' ? 'Needs Info' : claim.status}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB: ATTENDANCE */}
           {activeTab === 'attendance' && (
             <div className="space-y-8">
+              {/* Dynamic Facility Location & Operating Hours Bar */}
+              <div className="rounded-xl border border-[#222222] bg-[#111111] px-5 py-3.5 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-[#D4D4D4]">
+                    <MapPin className="h-4 w-4 text-[#E32636] shrink-0" />
+                    <span>
+                      <strong className="text-white">{businessProfile.gymName}</strong> &middot;{' '}
+                      {businessProfile.address}
+                    </span>
+                  </div>
+                  <span className="text-[#8E8E8E] tabular-nums">
+                    Mon–Sat {policies.operatingHours.monday} &middot; Sun {policies.operatingHours.sunday}
+                  </span>
+                </div>
+                {((policies.holidayClosures && policies.holidayClosures.length > 0) ||
+                  (policies.specialHours && policies.specialHours.length > 0)) && (
+                  <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-2 text-[11px]">
+                    {policies.holidayClosures?.slice(0, 2).map((h) => (
+                      <span
+                        key={h.id}
+                        className="rounded border border-[#7F1D1D]/60 bg-[#1B0A0C] px-2.5 py-0.5 text-[#FCA5A5]"
+                      >
+                        Holiday Closure: {h.title} ({h.dateIso})
+                      </span>
+                    ))}
+                    {policies.specialHours?.slice(0, 2).map((s) => (
+                      <span
+                        key={s.id}
+                        className="rounded border border-[#303030] bg-[#181818] px-2.5 py-0.5 text-[#FACC15]"
+                      >
+                        {s.label} ({s.dateOrRange}): {s.hours}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Reception QR Scan Banner when arriving via Reception Desk QR */}
               {isReceptionQrEntry && (
                 <div className="rounded-2xl border-2 border-[#E32636]/70 bg-[#17090B] p-6 sm:p-7 space-y-4 shadow-2xl">
@@ -3417,7 +3920,7 @@ export const MemberAccountPage: React.FC = () => {
                         type="button"
                         onClick={() =>
                           navigate(
-                            effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership'
+                            effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
                           )
                         }
                         className="shrink-0 rounded-lg bg-[#E32636] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
@@ -3464,7 +3967,7 @@ export const MemberAccountPage: React.FC = () => {
                   ) : (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <p className="text-xs text-[#D4D4D4] leading-relaxed">
-                        Welcome to <strong className="text-white">GYM REVOLUTION</strong>! Tap Check In to record your verified arrival timestamp via the Reception Desk QR.
+                        Welcome to <strong className="text-white">{businessProfile.gymName}</strong>! Tap Check In to record your verified arrival timestamp via the Reception Desk QR.
                       </p>
                       <button
                         type="button"
@@ -3535,7 +4038,7 @@ export const MemberAccountPage: React.FC = () => {
                       type="button"
                       onClick={() =>
                         navigate(
-                          effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership'
+                          effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
                         )
                       }
                       className="shrink-0 rounded-xl bg-[#E32636] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
@@ -3805,7 +4308,7 @@ export const MemberAccountPage: React.FC = () => {
                 onRequestCheckIn={() => void handlePerformMemberCheckIn('online')}
                 onRequestDepart={() => void handlePerformMemberDeparture('member_dashboard')}
                 onRequestRenew={() =>
-                  navigate(effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership')
+                  navigate(effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership')
                 }
                 onPlanUpdated={() => setCalendarRefreshTick((t) => t + 1)}
               />
@@ -3881,64 +4384,166 @@ export const MemberAccountPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB: WORKOUTS */}
+          {/* TAB: WORKOUTS (Plans, Exercise Library & Group Classes) */}
           {activeTab === 'workouts' && (
-            membershipAccessAllowed ? (
-              <MemberWorkoutsHub
-                currentMemberUid={user?.uid}
-                currentMemberName={profile?.displayName || user?.displayName || 'Gym Athlete'}
-                assignedTrainerId={membership?.assignedTrainerId}
-              />
-            ) : (
-              <div className="rounded-2xl border border-[#5C1A20] bg-[#140A0B] p-7 sm:p-9 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DC2626]/40 bg-[#220B0D] text-[#EF4444]">
-                      <Lock className="h-5 w-5" />
+            <div className="space-y-6">
+              <div className="flex flex-wrap gap-2 border-b border-[#1E1E1E] pb-4">
+                {[
+                  { id: 'plans' as const, label: 'Assigned Plans & Logger', route: '/member/workouts' },
+                  { id: 'library' as const, label: `Exercise Library (${gymContentItems.length})` },
+                  { id: 'classes' as const, label: 'Group Classes', route: '/member/classes' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setWorkoutsSubTab(tab.id);
+                      if (tab.route && currentPath !== tab.route) {
+                        navigate(tab.route);
+                      }
+                    }}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                      workoutsSubTab === tab.id
+                        ? 'bg-[#E32636] text-white'
+                        : 'border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {workoutsSubTab === 'plans' &&
+                (membershipAccessAllowed ? (
+                  <MemberWorkoutsHub
+                    currentMemberUid={user?.uid}
+                    currentMemberName={profile?.displayName || user?.displayName || 'Gym Athlete'}
+                    assignedTrainerId={membership?.assignedTrainerId}
+                  />
+                ) : (
+                  <div className="rounded-2xl border border-[#5C1A20] bg-[#140A0B] p-7 sm:p-9 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DC2626]/40 bg-[#220B0D] text-[#EF4444]">
+                          <Lock className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF4444]">
+                            TRAINING PROGRAMS LOCKED ({membershipStatusLabel})
+                          </p>
+                          <h2 className="font-display text-2xl font-bold uppercase text-white">
+                            Active Membership Required
+                          </h2>
+                        </div>
+                      </div>
+                      <span
+                        className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                          effectiveMembershipStatus
+                        )}`}
+                      >
+                        {membershipStatusLabel}
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF4444]">
-                        TRAINING PROGRAMS LOCKED ({membershipStatusLabel})
-                      </p>
-                      <h2 className="font-display text-2xl font-bold uppercase text-white">
-                        Active Membership Required
-                      </h2>
+                    <p className="text-xs sm:text-sm text-[#FCA5A5] leading-relaxed max-w-2xl">
+                      {accessBlockedReason}
+                    </p>
+                    <div className="flex flex-wrap gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
+                          )
+                        }
+                        className="rounded-xl bg-[#E32636] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                      >
+                        {effectiveMembershipStatus === 'suspended' ? 'Contact Front Desk' : 'Renew Membership'}
+                      </button>
                     </div>
                   </div>
-                  <span
-                    className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(effectiveMembershipStatus)}`}
-                  >
-                    {membershipStatusLabel}
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-[#FCA5A5] leading-relaxed max-w-2xl">
-                  {accessBlockedReason}
-                </p>
-                <div className="flex flex-wrap gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate(effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership')
-                    }
-                    className="rounded-xl bg-[#E32636] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
-                  >
-                    {effectiveMembershipStatus === 'suspended' ? 'Contact Front Desk' : 'Renew Membership'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/membership')}
-                    className="rounded-xl border border-[#2C2C2C] bg-[#161616] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-white cursor-pointer"
-                  >
-                    View Membership &amp; History
-                  </button>
-                </div>
-              </div>
-            )
-          )}
+                ))}
 
-          {/* TAB: CLASSES */}
-          {activeTab === 'classes' && (
-            <div className="space-y-6">
+              {workoutsSubTab === 'library' && (
+                <div className="space-y-6">
+                  <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                          COACH CURATED FORM &amp; TECHNIQUE
+                        </p>
+                        <h2 className="font-display text-2xl font-bold uppercase text-white mt-0.5">
+                          Exercise &amp; Guide Library
+                        </h2>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(['all', 'exercise', 'video', 'guide'] as const).map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setLibraryFilter(cat)}
+                            className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer ${
+                              libraryFilter === cat
+                                ? 'bg-[#E32636] text-white'
+                                : 'border border-[#2A2A2A] bg-[#0B0B0B] text-[#A1A1A1] hover:text-white'
+                            }`}
+                          >
+                            {cat === 'all' ? 'All Items' : cat}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {gymContentItems
+                      .filter((item) => libraryFilter === 'all' || item.type === libraryFilter)
+                      .map((item) => (
+                        <article
+                          key={item.contentId}
+                          className="rounded-2xl border border-[#262626] bg-[#121212] p-5 space-y-4 flex flex-col justify-between"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                              <span className="inline-flex items-center gap-1.5 text-[#E32636]">
+                                {item.type === 'video' ? (
+                                  <Video className="h-3.5 w-3.5" />
+                                ) : (
+                                  <BookOpen className="h-3.5 w-3.5" />
+                                )}
+                                <span>
+                                  {item.category} &middot; {item.targetMuscleGroup || item.difficultyLevel || 'Club'}
+                                </span>
+                              </span>
+                              <span className="text-[#8E8E8E]">{item.authorName}</span>
+                            </div>
+                            <h3 className="font-display text-lg font-bold uppercase text-white">
+                              {item.title}
+                            </h3>
+                            {item.videoUrl ? (
+                              <SmartVideoPlayer
+                                src={item.videoUrl}
+                                poster={item.coverImage}
+                                title={item.title}
+                              />
+                            ) : item.imageUrl || item.coverImage ? (
+                              <SmartMediaImage
+                                src={item.imageUrl || item.coverImage}
+                                alt={item.title}
+                                className="h-44 w-full rounded-xl object-cover border border-[#1E1E1E]"
+                              />
+                            ) : null}
+                            <p className="text-xs text-[#D4D4D4] leading-relaxed whitespace-pre-line">
+                              {item.description || item.writtenContent || ''}
+                            </p>
+                          </div>
+                        </article>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {workoutsSubTab === 'classes' && (
+                <div className="space-y-6">
               {/* Group Classes Access Eligibility Policy Banner */}
               <div
                 className={`rounded-2xl border p-6 space-y-3 ${
@@ -4343,77 +4948,39 @@ export const MemberAccountPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          )}
-
-          {/* TAB: PAYMENTS */}
-          {activeTab === 'payments' && (
-            <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 max-w-3xl space-y-6">
-              <div className="border-b border-[#202020] pb-5">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                  BILLING &amp; ORDERS
-                </p>
-                <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
-                  Payment History
-                </h2>
-              </div>
-
-              {orders.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#262626] bg-[#0A0A0A] p-8 text-center space-y-3">
-                  <Receipt className="mx-auto h-6 w-6 text-[#E32636]" />
-                  <p className="font-display text-lg font-semibold uppercase text-white">No Payment Records Found</p>
-                  <p className="mx-auto max-w-md text-xs text-[#A1A1A1] leading-relaxed">
-                    Membership orders completed through secure checkout or at the club front desk will appear here.
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-[#1E1E1E]">
-                  {orders.map((ord) => (
-                    <div key={ord.orderId} className="py-4 flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <p className="font-display text-base font-bold uppercase text-white">{ord.planName}</p>
-                        <p className="text-xs text-[#A1A1A1] tabular-nums">
-                          {ord.priceDisplay} &middot; Method: {ord.paymentMethod.replace('_', ' ')}
-                          {ord.razorpayPaymentId ? ` · Pay ID: ${ord.razorpayPaymentId}` : ''}
-                          {ord.autoPayConsent ? ' · AutoPay Opt-In' : ''}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2.5">
-                        {ord.status === 'verified' && (
-                          <button
-                            type="button"
-                            onClick={() => downloadOrderReceipt(ord)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
-                          >
-                            <Download className="h-3.5 w-3.5 text-[#E32636]" />
-                            <span>Receipt</span>
-                          </button>
-                        )}
-                        <span
-                          className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
-                            ord.status === 'verified'
-                              ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                              : ord.status === 'pending_verification'
-                              ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                              : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                          }`}
-                        >
-                          {ord.status.replace('_', ' ')}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
               )}
             </div>
           )}
 
-          {/* TAB: SUPPORT */}
-          {activeTab === 'support' && <MemberSupportHub />}
-
-          {/* TAB: SETTINGS & SUPPORT */}
-          {activeTab === 'settings' && (
+          {/* TAB: ACCOUNT & SUPPORT (Accessed from Profile Icon / Account Menu) */}
+          {activeTab === 'account' && (
             <div className="space-y-6 max-w-3xl">
-              <form onSubmit={handleSaveProfileAndHealth} className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
+              <div className="flex flex-wrap gap-2 border-b border-[#1E1E1E] pb-4">
+                {[
+                  { id: 'profile' as const, label: 'Profile & Health', route: '/member/profile' },
+                  { id: 'support' as const, label: 'Help & Support', route: '/member/support' },
+                  { id: 'security' as const, label: 'Login Security', route: '/member/security' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setAccountSubTab(tab.id);
+                      if (currentPath !== tab.route) navigate(tab.route);
+                    }}
+                    className={`rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                      accountSubTab === tab.id
+                        ? 'bg-[#E32636] text-white'
+                        : 'border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {accountSubTab === 'profile' && (
+                <form onSubmit={handleSaveProfileAndHealth} className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
                 <div className="border-b border-[#202020] pb-5">
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
                     ACCOUNT SETTINGS
@@ -4568,116 +5135,11 @@ export const MemberAccountPage: React.FC = () => {
                   {saving ? 'Saving Settings...' : 'Save Settings'}
                 </button>
               </form>
+              )}
 
-              {/* Membership Claim / Desk Receipt Linking */}
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
-                <div className="border-b border-[#202020] pb-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                    OFFLINE REGISTRATION
-                  </p>
-                  <h3 className="font-display text-xl font-bold uppercase text-white mt-0.5">
-                    Claim Desk Receipt / Membership ID
-                  </h3>
-                  <p className="text-xs text-[#9E9E9E] mt-1">
-                    If you paid at the gym reception desk, submit your Member ID or Desk Receipt code here to link your offline membership to this online account.
-                  </p>
-                </div>
+              {accountSubTab === 'support' && <MemberSupportHub />}
 
-                {claimMessage && (
-                  <div className="rounded-xl border border-emerald-800 bg-emerald-950/40 p-4 text-xs text-emerald-400">
-                    {claimMessage}
-                  </div>
-                )}
-                {claimError && (
-                  <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5]">
-                    {claimError}
-                  </div>
-                )}
-
-                <form onSubmit={handleClaimSubmit} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
-                        Member ID / Desk Receipt No.
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={claimMemberId}
-                        onChange={(e) => setClaimMemberId(e.target.value)}
-                        placeholder="e.g. GR-9821 or Receipt #1042"
-                        className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
-                        Full Name on Receipt
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={claimName}
-                        onChange={(e) => setClaimName(e.target.value)}
-                        placeholder="Your full name"
-                        className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
-                        Contact Phone
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        value={claimPhone || phone}
-                        onChange={(e) => setClaimPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
-                        className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={claimSubmitting}
-                    className="rounded-xl bg-[#262626] hover:bg-[#333333] border border-[#383838] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {claimSubmitting ? 'Submitting Claim...' : 'Submit Membership Claim'}
-                  </button>
-                </form>
-
-                {membershipClaims.length > 0 && (
-                  <div className="border-t border-[#202020] pt-4 space-y-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
-                      Submitted Claim History
-                    </p>
-                    <div className="divide-y divide-[#1E1E1E] text-xs">
-                      {membershipClaims.map((claim) => (
-                        <div key={claim.claimId} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="font-semibold text-white">ID / Receipt: {claim.memberId}</p>
-                            <p className="text-[#8E8E8E] text-[11px]">Submitted {new Date(claim.submittedAtIso).toLocaleDateString()}</p>
-                            {claim.reviewNotes && (
-                              <p className="text-[#FBBF24] text-[11px] mt-1">Staff Note: {claim.reviewNotes}</p>
-                            )}
-                          </div>
-                          <div>
-                            <span className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
-                              claim.status === 'approved' ? 'bg-[#064E3B] text-[#34D399]' :
-                              claim.status === 'rejected' ? 'bg-[#451417] text-[#FCA5A5]' :
-                              claim.status === 'needs_info' ? 'bg-[#78350F] text-[#FDE68A]' :
-                              'bg-[#1F2937] text-[#9CA3AF]'
-                            }`}>
-                              {claim.status === 'needs_info' ? 'Needs Info' : claim.status}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Active Sessions & Security */}
+              {accountSubTab === 'security' && (
               <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-4 shadow-xl">
                 <div className="flex items-center justify-between border-b border-[#202020] pb-4">
                   <div>
@@ -4733,6 +5195,7 @@ export const MemberAccountPage: React.FC = () => {
                   })}
                 </div>
               </div>
+              )}
             </div>
           )}
         </div>
@@ -4741,7 +5204,7 @@ export const MemberAccountPage: React.FC = () => {
         <footer className="mt-auto border-t border-[#1C1C1C] bg-[#0B0B0B] py-8 px-6 lg:px-10 text-xs text-[#8E8E8E]">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="font-display font-bold uppercase text-white">GYM REVOLUTION</span>
+              <span className="font-display font-bold uppercase text-white">{businessProfile.gymName}</span>
               <span>&copy; 2025 All rights reserved.</span>
             </div>
             <div className="flex items-center gap-6">
@@ -4757,11 +5220,11 @@ export const MemberAccountPage: React.FC = () => {
                 onClick={() => navigate('/member/membership')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
-                Membership Terms
+                Membership &amp; Payments
               </button>
               <button
                 type="button"
-                onClick={() => navigate('/member/profile')}
+                onClick={() => navigate('/member/security')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
                 Account Security
@@ -4770,6 +5233,36 @@ export const MemberAccountPage: React.FC = () => {
           </div>
         </footer>
       </main>
+
+      {rulesModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Gym Rules & Guidelines"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto"
+          onClick={() => setRulesModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#2B2B2B] bg-[#0B0B0B] p-4 sm:p-6 shadow-2xl my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#202020] pb-3 mb-4">
+              <p className="font-display text-sm font-bold uppercase tracking-wider text-white">
+                Club Rules, Timings &amp; Floor Guidelines
+              </p>
+              <button
+                type="button"
+                onClick={() => setRulesModalOpen(false)}
+                aria-label="Close Gym Rules & Guidelines"
+                className="rounded-lg border border-[#303030] bg-[#161616] p-1.5 text-[#A1A1A1] hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <GymRulesSection compact />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
