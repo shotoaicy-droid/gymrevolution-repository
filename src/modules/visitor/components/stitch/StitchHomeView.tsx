@@ -131,7 +131,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const { user, profile, waiverAgreement } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const { publishedContent } = useWebsiteContent();
-  const { effectivePlans } = useManagedMembershipPlans({ onlyPublicVisible: true });
+  const {
+    effectivePlans,
+    loading: plansLoading,
+    error: plansError,
+  } = useManagedMembershipPlans({ onlyPublicVisible: true });
 
   const content = overrideContent || publishedContent;
   const vis = content.sectionVisibility;
@@ -139,6 +143,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
 
   // Enquiry Form State (Section 14)
   const [enqName, setEnqName] = useState('');
+  const [enqEmail, setEnqEmail] = useState('');
   const [enqPhone, setEnqPhone] = useState('');
   const [enqPlanKey, setEnqPlanKey] = useState('');
   const [enqMessage, setEnqMessage] = useState('');
@@ -146,32 +151,34 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const [enqError, setEnqError] = useState('');
   const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (profile) {
+      setEnqName((prev) => prev || profile.displayName || '');
+      setEnqEmail((prev) => prev || profile.email || '');
+      setEnqPhone((prev) => prev || profile.phone || '');
+    }
+  }, [profile]);
+
   // Gallery Lightbox State (Section 11)
   const [activeGalleryItem, setActiveGalleryItem] = useState<WebsiteGalleryItem | null>(null);
 
+  // Dynamic membership plan options strictly retrieved from live Firestore records
   const enquiryPlanOptions = useMemo(() => {
-    const dynamic = effectivePlans.map((p) => ({
+    return effectivePlans.map((p) => ({
       key: p.id,
-      label: `${p.tierName} (${p.priceDisplay}${p.priceSuffix ? ` ${p.priceSuffix}` : ''})`,
       planId: p.id,
+      planName: p.tierName,
+      priceDisplay: p.priceDisplay,
+      durationLabel: p.durationLabel,
+      label: `${p.tierName} (${p.priceDisplay}${p.durationLabel ? ` · ${p.durationLabel}` : ''})`,
     }));
-    return [
-      ...dynamic,
-      { key: 'quarterly_half', label: 'Quarterly / Half-Yearly (Front Desk Rate)', planId: '' },
-      { key: 'personal_training', label: 'Personal 1-on-1 Coaching', planId: '' },
-      { key: 'trial_visit', label: 'Trial Visit & Facility Tour', planId: '' },
-      { key: 'general_enquiry', label: 'Other / General Question', planId: '' },
-    ];
   }, [effectivePlans]);
 
   const selectedEnquiryOption = useMemo(() => {
+    if (enquiryPlanOptions.length === 0) return null;
     return (
       enquiryPlanOptions.find((opt) => opt.key === enqPlanKey) ||
-      enquiryPlanOptions[0] || {
-        key: 'general_enquiry',
-        label: 'General Membership Enquiry',
-        planId: '',
-      }
+      enquiryPlanOptions[0]
     );
   }, [enquiryPlanOptions, enqPlanKey]);
 
@@ -248,6 +255,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
     }
 
     const cleanName = enqName.trim();
+    const cleanEmail = enqEmail.trim();
     const cleanPhone = enqPhone.trim();
     const cleanMsg = enqMessage.trim();
 
@@ -259,23 +267,34 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       setEnqError('Please enter a valid contact phone number.');
       return;
     }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEnqError('Please enter a valid email address.');
+      return;
+    }
 
     setEnqError('');
     setEnqSubmitting(true);
     const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
+    const interestText = selectedEnquiryOption
+      ? selectedEnquiryOption.label
+      : 'General Membership Enquiry';
+
     const payload: Record<string, unknown> = {
       enquiryId,
       name: cleanName.slice(0, 80),
       phone: cleanPhone.slice(0, 24),
-      interest: (selectedEnquiryOption.label || 'General Membership Enquiry').slice(0, 120),
+      interest: interestText.slice(0, 120),
       source: 'Homepage Enquiry Form',
       status: 'new',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    if (selectedEnquiryOption.planId) {
-      payload.interestedPlanId = selectedEnquiryOption.planId;
+    if (cleanEmail) {
+      payload.email = cleanEmail.slice(0, 160);
+    }
+    if (selectedEnquiryOption?.planId) {
+      payload.interestedPlanId = selectedEnquiryOption.planId.slice(0, 64);
     }
     if (cleanMsg) {
       payload.message = cleanMsg.slice(0, 600);
@@ -285,9 +304,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       await setDoc(doc(db, 'enquiries', enquiryId), payload);
       setEnqSubmittedId(enquiryId);
       setEnqName('');
+      setEnqEmail('');
       setEnqPhone('');
       setEnqMessage('');
-    } catch {
+    } catch (err) {
+      console.error('Error submitting enquiry:', err);
       setEnqError('Unable to submit right now. Please call or WhatsApp our front desk.');
     } finally {
       setEnqSubmitting(false);
@@ -982,119 +1003,148 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   {s.membership.subtitle}
                 </p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-                {effectivePlans.map((plan) => {
-                  const isRestricted = isPlanRestrictedByLadiesBatch(plan.id, policies);
-                  const isHighlighted = Boolean(plan.highlighted);
-                  return (
+              {plansLoading && effectivePlans.length === 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {[1, 2, 3].map((n) => (
                     <div
-                      key={plan.id}
-                      className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 ${
-                        isHighlighted
-                          ? 'border-2 border-[#DC2626] shadow-2xl hover:border-[#EF4444]'
-                          : 'border border-outline-variant/30 hover:border-outline-variant/60 shadow-xl'
-                      }`}
+                      key={n}
+                      className="rounded-xl border border-outline-variant/30 bg-surface-container/60 p-6 animate-pulse space-y-4"
                     >
-                      {plan.topBadge && (
-                        <div className="absolute -top-3.5 left-6 bg-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
-                          {plan.topBadge}
-                        </div>
-                      )}
-                      <div>
-                        <div
-                          className={`flex items-center justify-between mb-4 ${
-                            plan.topBadge ? 'pt-1' : ''
-                          }`}
-                        >
-                          <span
-                            className={`font-label-sm text-label-sm uppercase tracking-wider ${
-                              isHighlighted
-                                ? 'text-[#DC2626] font-semibold'
-                                : 'text-on-surface-variant'
+                      <div className="h-4 w-24 bg-surface-container-high rounded" />
+                      <div className="h-7 w-48 bg-surface-container-high rounded" />
+                      <div className="h-4 w-full bg-surface-container-high rounded" />
+                      <div className="h-10 w-32 bg-surface-container-high rounded" />
+                      <div className="h-20 w-full bg-surface-container-high rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : plansError && effectivePlans.length === 0 ? (
+                <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-8 text-center space-y-3">
+                  <p className="font-headline-sm uppercase text-white">Unable to Load Membership Plans</p>
+                  <p className="text-xs text-[#FCA5A5] max-w-md mx-auto">{plansError}</p>
+                </div>
+              ) : effectivePlans.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-outline-variant/40 bg-surface-container/40 p-10 text-center space-y-3">
+                  <p className="font-headline-sm uppercase text-white">No Public Membership Plans Available</p>
+                  <p className="text-xs text-on-surface-variant max-w-md mx-auto">
+                    Membership tiers are currently being updated by gym management. Please call or WhatsApp our front desk for active rates and enrollment.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
+                  {effectivePlans.map((plan) => {
+                    const isRestricted = isPlanRestrictedByLadiesBatch(plan.id, policies);
+                    const isHighlighted = Boolean(plan.highlighted);
+                    return (
+                      <div
+                        key={plan.id}
+                        className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 ${
+                          isHighlighted
+                            ? 'border-2 border-[#DC2626] shadow-2xl hover:border-[#EF4444]'
+                            : 'border border-outline-variant/30 hover:border-outline-variant/60 shadow-xl'
+                        }`}
+                      >
+                        {plan.topBadge && (
+                          <div className="absolute -top-3.5 left-6 bg-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
+                            {plan.topBadge}
+                          </div>
+                        )}
+                        <div>
+                          <div
+                            className={`flex items-center justify-between mb-4 ${
+                              plan.topBadge ? 'pt-1' : ''
                             }`}
                           >
-                            {plan.tierLabel}
-                          </span>
-                          <span
-                            className={`px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm ${
-                              isHighlighted
-                                ? 'text-[#DC2626] border border-[#DC2626]/30'
-                                : 'text-on-surface-variant border border-outline-variant/30'
-                            }`}
-                          >
-                            {plan.termBadge}
-                          </span>
-                        </div>
-                        <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
-                          {plan.tierName}
-                        </h3>
-                        <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
-                          {plan.description}
-                        </p>
-                        <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                          <span className="font-headline-xl text-headline-xl text-white font-bold">
-                            {plan.priceDisplay}
-                          </span>
-                          {plan.priceSuffix && (
-                            <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
-                              {plan.priceSuffix}
-                            </span>
-                          )}
-                        </div>
-                        <ul className="space-y-3 mb-8">
-                          {plan.features.map((feat) => (
-                            <li
-                              key={feat}
-                              className={`flex items-start gap-space-sm text-body-sm ${
-                                isHighlighted ? 'text-white' : 'text-on-surface-variant'
+                            <span
+                              className={`font-label-sm text-label-sm uppercase tracking-wider ${
+                                isHighlighted
+                                  ? 'text-[#DC2626] font-semibold'
+                                  : 'text-on-surface-variant'
                               }`}
                             >
-                              <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                                {isHighlighted ? 'check_circle' : 'check'}
-                              </span>
-                              <span>{feat}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        {isRestricted ? (
-                          <div className="mb-6 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
-                            <span className="font-bold uppercase tracking-wider text-[#DC2626] block text-[10px]">
-                              {policies.ladiesRestriction.title}
+                              {plan.tierLabel}
                             </span>
-                            <span className="text-on-surface-variant">
-                              Valid strictly during ({policies.ladiesRestriction.windowLabel}).
+                            <span
+                              className={`px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm ${
+                                isHighlighted
+                                  ? 'text-[#DC2626] border border-[#DC2626]/30'
+                                  : 'text-on-surface-variant border border-outline-variant/30'
+                              }`}
+                            >
+                              {plan.termBadge}
                             </span>
                           </div>
-                        ) : (
-                          plan.availabilityNote && (
-                            <div className="mb-6 rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface-variant">
-                              {plan.availabilityNote}
+                          <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
+                            {plan.tierName}
+                          </h3>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
+                            {plan.description}
+                          </p>
+                          <div className="mb-6 pb-6 border-b border-outline-variant/30">
+                            <span className="font-headline-xl text-headline-xl text-white font-bold">
+                              {plan.priceDisplay}
+                            </span>
+                            {plan.priceSuffix && (
+                              <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
+                                {plan.priceSuffix}
+                              </span>
+                            )}
+                          </div>
+                          <ul className="space-y-3 mb-8">
+                            {plan.features.map((feat) => (
+                              <li
+                                key={feat}
+                                className={`flex items-start gap-space-sm text-body-sm ${
+                                  isHighlighted ? 'text-white' : 'text-on-surface-variant'
+                                }`}
+                              >
+                                <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
+                                  {isHighlighted ? 'check_circle' : 'check'}
+                                </span>
+                                <span>{feat}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          {isRestricted ? (
+                            <div className="mb-6 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
+                              <span className="font-bold uppercase tracking-wider text-[#DC2626] block text-[10px]">
+                                {policies.ladiesRestriction.title}
+                              </span>
+                              <span className="text-on-surface-variant">
+                                Valid strictly during ({policies.ladiesRestriction.windowLabel}).
+                              </span>
                             </div>
-                          )
-                        )}
+                          ) : (
+                            plan.availabilityNote && (
+                              <div className="mb-6 rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface-variant">
+                                {plan.availabilityNote}
+                              </div>
+                            )
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <a
+                            className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
+                            href="#contact"
+                            onClick={() => {
+                              if (!editorMode) setEnqPlanKey(plan.id);
+                            }}
+                          >
+                            Enquire Plan
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleJoinPlan(plan.id)}
+                            className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
+                          >
+                            Join Now
+                          </button>
+                        </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <a
-                          className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                          href="#contact"
-                          onClick={() => {
-                            if (!editorMode) setEnqPlanKey(plan.id);
-                          }}
-                        >
-                          Enquire Plan
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => handleJoinPlan(plan.id)}
-                          className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                        >
-                          Join Now
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="mt-12 bg-surface-container-lowest/80 border border-outline-variant/30 p-space-md rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">
                 <div className="flex items-center gap-space-md text-on-surface-variant">
                   <span className="material-symbols-outlined text-[#DC2626] text-[22px] shrink-0">
@@ -1813,19 +1863,68 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       </div>
                       <div>
                         <label className="block font-label-sm text-label-sm uppercase tracking-wider text-white mb-2">
-                          Interested Membership Plan
+                          Email Address (Optional)
                         </label>
-                        <select
+                        <input
                           className="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-4 py-3 text-white font-body-md focus:outline-none hover:border-outline-variant focus:border-[#DC2626] transition-colors"
-                          value={selectedEnquiryOption.key}
-                          onChange={(e) => setEnqPlanKey(e.target.value)}
-                        >
-                          {enquiryPlanOptions.map((opt) => (
-                            <option key={opt.key} value={opt.key}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder="rahul@example.com"
+                          type="email"
+                          value={enqEmail}
+                          onChange={(e) => {
+                            setEnqEmail(e.target.value);
+                            if (enqSubmittedId) setEnqSubmittedId(null);
+                            if (enqError) setEnqError('');
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="block font-label-sm text-label-sm uppercase tracking-wider text-white">
+                            Interested Membership Plan
+                          </label>
+                          {plansLoading && (
+                            <span className="text-[11px] text-[#A3A3A3] flex items-center gap-1.5 animate-pulse">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]" />
+                              Syncing plans...
+                            </span>
+                          )}
+                        </div>
+
+                        {plansError ? (
+                          <div className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5] mb-2">
+                            {plansError}
+                          </div>
+                        ) : null}
+
+                        {enquiryPlanOptions.length === 0 && !plansLoading ? (
+                          <div className="rounded-lg border border-dashed border-outline-variant/40 bg-surface-container-lowest p-3.5 text-xs text-on-surface-variant">
+                            <p className="font-semibold text-white mb-0.5">
+                              No membership plans currently available online
+                            </p>
+                            <p>
+                              Plans are being updated by gym management. You can still submit your inquiry or contact our front desk directly.
+                            </p>
+                          </div>
+                        ) : (
+                          <select
+                            className="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-4 py-3 text-white font-body-md focus:outline-none hover:border-outline-variant focus:border-[#DC2626] transition-colors disabled:opacity-60"
+                            value={selectedEnquiryOption ? selectedEnquiryOption.key : ''}
+                            onChange={(e) => setEnqPlanKey(e.target.value)}
+                            disabled={plansLoading || enquiryPlanOptions.length === 0}
+                          >
+                            {plansLoading && enquiryPlanOptions.length === 0 ? (
+                              <option value="" disabled>
+                                Loading membership plans from live system...
+                              </option>
+                            ) : (
+                              enquiryPlanOptions.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        )}
                       </div>
                       <div>
                         <label className="block font-label-sm text-label-sm uppercase tracking-wider text-white mb-2">

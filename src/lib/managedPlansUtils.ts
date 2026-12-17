@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { ExtendedMembershipPlan, MEMBERSHIP_PLANS } from '../data/membershipData';
+import { ExtendedMembershipPlan } from '../data/membershipData';
 import { db } from './firebase';
 import { ManagedMembershipPlan } from '../types/platform';
 
@@ -25,87 +25,89 @@ export function readStoredManagedPlans(): ManagedMembershipPlan[] {
   return [];
 }
 
+export function managedPlanToExtendedPlan(
+  m: ManagedMembershipPlan,
+  _idx: number = 0
+): ExtendedMembershipPlan {
+  const isFemalePass = Boolean(m.ladiesRestrictedTiming || m.planId === 'plan-female-annual');
+  const isAnnual = Boolean(
+    m.planId === 'plan-annual' || m.tierName.toLowerCase().includes('annual')
+  );
+
+  const dur = (m.durationLabel || '').toLowerCase();
+  const priceSuffix =
+    dur.includes('year') || dur.includes('annual') || dur.includes('365')
+      ? '/year'
+      : dur.includes('month')
+      ? '/mo'
+      : '';
+
+  return {
+    id: m.planId,
+    tierName: m.tierName,
+    durationLabel: m.durationLabel,
+    priceDisplay: m.priceDisplay,
+    amountInr: typeof m.amountInr === 'number' ? m.amountInr : 0,
+    billingNote: m.applicableConditions || m.description || m.durationLabel,
+    highlighted: isAnnual,
+    category: m.category || 'individual',
+    termBadge: (m.durationLabel || 'MEMBERSHIP').toUpperCase(),
+    tierLabel: isAnnual
+      ? 'BEST VALUE'
+      : m.category === 'group'
+      ? 'GROUP PASS'
+      : 'CLUB MEMBERSHIP',
+    topBadge: isAnnual ? 'MOST POPULAR' : isFemalePass ? 'LIMITED PROMOTIONAL OFFER' : undefined,
+    description: m.description || '',
+    priceSubLabel: isAnnual
+      ? 'ANNUAL COMMITMENT VALUE'
+      : m.category === 'group'
+      ? 'GROUP ACCESS TIER'
+      : 'CLUB MEMBERSHIP',
+    priceSuffix,
+    peopleCovered: m.category === 'group' ? (m.planId === 'plan-group' ? 4 : 2) : 1,
+    availabilityNote: m.ladiesRestrictedTiming
+      ? m.restrictedWindowLabel || m.applicableConditions || 'Restricted timing apply'
+      : m.applicableConditions,
+    features:
+      Array.isArray(m.features) && m.features.length > 0
+        ? m.features
+        : ['Full gym floor access', 'Floor staff guidance'],
+    ctaLabel: 'Choose Plan',
+    isSample: false,
+  };
+}
+
 export function mergeManagedPlansWithDefaults(
   managedOverrides: ManagedMembershipPlan[],
   options?: { onlyPublicVisible?: boolean }
 ): ExtendedMembershipPlan[] {
   const onlyPublic = Boolean(options?.onlyPublicVisible);
 
-  const mergedDefaults: Array<{ plan: ExtendedMembershipPlan; sortOrder: number }> = MEMBERSHIP_PLANS.flatMap((base, idx) => {
-    const override = managedOverrides.find((m) => m.planId === base.id);
-    if (!override) return [{ plan: base, sortOrder: idx }];
-    if (override.active === false) return [];
-    if (onlyPublic && override.publicVisible === false) return [];
-    return [
-      {
-        plan: {
-          ...base,
-          tierName: override.tierName || base.tierName,
-          durationLabel: override.durationLabel || base.durationLabel,
-          priceDisplay: override.priceDisplay || base.priceDisplay,
-          amountInr: typeof override.amountInr === 'number' ? override.amountInr : base.amountInr,
-          category: override.category || base.category,
-          description: override.description || base.description,
-          features:
-            Array.isArray(override.features) && override.features.length > 0
-              ? override.features
-              : base.features,
-          availabilityNote: override.ladiesRestrictedTiming
-            ? override.restrictedWindowLabel || override.applicableConditions || base.availabilityNote
-            : override.applicableConditions || base.availabilityNote,
-        },
-        sortOrder: typeof override.sortOrder === 'number' ? override.sortOrder : idx,
-      },
-    ];
-  });
+  if (managedOverrides.length > 0) {
+    return managedOverrides
+      .filter((m) => m.active !== false && (!onlyPublic || m.publicVisible !== false))
+      .sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100))
+      .map((m, idx) => managedPlanToExtendedPlan(m, idx));
+  }
 
-  const customPlans: Array<{ plan: ExtendedMembershipPlan; sortOrder: number }> = managedOverrides
-    .filter(
-      (m) =>
-        m.active !== false &&
-        (!onlyPublic || m.publicVisible !== false) &&
-        !MEMBERSHIP_PLANS.some((b) => b.id === m.planId)
-    )
-    .map((m, idx) => ({
-      plan: {
-        id: m.planId,
-        tierName: m.tierName,
-        durationLabel: m.durationLabel,
-        priceDisplay: m.priceDisplay,
-        amountInr: m.amountInr,
-        billingNote: m.applicableConditions || m.description || m.durationLabel,
-        highlighted: false,
-        category: m.category || 'individual',
-        termBadge: m.durationLabel.toUpperCase(),
-        tierLabel: m.category === 'group' ? 'GROUP PASS' : 'CLUB MEMBERSHIP',
-        description: m.description,
-        priceSubLabel: m.category === 'group' ? 'GROUP ACCESS TIER' : 'CLUB MEMBERSHIP',
-        priceSuffix: '',
-        peopleCovered: m.category === 'group' ? 2 : 1,
-        availabilityNote: m.ladiesRestrictedTiming
-          ? m.restrictedWindowLabel || m.applicableConditions
-          : m.applicableConditions,
-        features:
-          m.features && m.features.length > 0
-            ? m.features
-            : ['Full gym floor access', 'Floor staff guidance'],
-        ctaLabel: 'Choose Plan',
-        isSample: false,
-      },
-      sortOrder: typeof m.sortOrder === 'number' ? m.sortOrder : 100 + idx,
-    }));
-
-  return [...mergedDefaults, ...customPlans]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((entry) => entry.plan);
+  return [];
 }
 
-export function useManagedMembershipPlans(options?: { onlyPublicVisible?: boolean }): {
+export interface UseManagedMembershipPlansResult {
   managedOverrides: ManagedMembershipPlan[];
   effectivePlans: ExtendedMembershipPlan[];
-} {
+  loading: boolean;
+  error: string | null;
+}
+
+export function useManagedMembershipPlans(options?: {
+  onlyPublicVisible?: boolean;
+}): UseManagedMembershipPlansResult {
   const [managedOverrides, setManagedOverrides] =
     useState<ManagedMembershipPlan[]>(readStoredManagedPlans);
+  const [loading, setLoading] = useState<boolean>(() => readStoredManagedPlans().length === 0);
+  const [error, setError] = useState<string | null>(null);
   const onlyPublicVisible = Boolean(options?.onlyPublicVisible);
 
   useEffect(() => {
@@ -113,6 +115,7 @@ export function useManagedMembershipPlans(options?: { onlyPublicVisible?: boolea
       const custom = e as CustomEvent<ManagedMembershipPlan[]>;
       if (Array.isArray(custom.detail)) {
         setManagedOverrides(custom.detail);
+        setLoading(false);
       }
     };
     window.addEventListener(PLANS_CHANGE_EVENT, handlePlansChange);
@@ -120,17 +123,45 @@ export function useManagedMembershipPlans(options?: { onlyPublicVisible?: boolea
     const unsub = onSnapshot(
       collection(db, 'membershipPlans'),
       (snap) => {
-        if (snap.empty) return;
-        const rows = snap.docs.map((d) => d.data() as ManagedMembershipPlan);
+        const rows: ManagedMembershipPlan[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            planId: String(data.planId || d.id),
+            tierName: String(data.tierName || 'Membership Plan'),
+            durationLabel: String(data.durationLabel || ''),
+            durationDays: typeof data.durationDays === 'number' ? data.durationDays : undefined,
+            priceDisplay: String(data.priceDisplay || '₹0'),
+            amountInr: typeof data.amountInr === 'number' ? data.amountInr : 0,
+            category: data.category === 'group' ? 'group' : 'individual',
+            description: String(data.description || ''),
+            features: Array.isArray(data.features) ? data.features.map(String) : [],
+            applicableConditions: data.applicableConditions
+              ? String(data.applicableConditions)
+              : undefined,
+            ladiesRestrictedTiming: Boolean(data.ladiesRestrictedTiming),
+            restrictedWindowLabel: data.restrictedWindowLabel
+              ? String(data.restrictedWindowLabel)
+              : undefined,
+            active: data.active !== false,
+            publicVisible: data.publicVisible !== false,
+            sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : undefined,
+            updatedAtIso: data.updatedAtIso ? String(data.updatedAtIso) : undefined,
+          };
+        });
+
         setManagedOverrides(rows);
+        setLoading(false);
+        setError(null);
         try {
           window.localStorage.setItem(PLANS_STORAGE_KEY, JSON.stringify(rows));
         } catch {
           // Ignore storage write errors
         }
       },
-      () => {
-        // Fall back gracefully to local stored plans & static defaults
+      (err) => {
+        console.error('Error fetching membership plans from Firestore:', err);
+        setError('Unable to load live membership plans from server.');
+        setLoading(false);
       }
     );
 
@@ -145,5 +176,5 @@ export function useManagedMembershipPlans(options?: { onlyPublicVisible?: boolea
     [managedOverrides, onlyPublicVisible]
   );
 
-  return { managedOverrides, effectivePlans };
+  return { managedOverrides, effectivePlans, loading, error };
 }

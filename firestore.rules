@@ -2947,7 +2947,7 @@ service cloud.firestore {
     // 13. Weekly Group Class Timetable (Public view, Owner / authorized Manager edit)
     match /classSchedule/{sessionId} {
       allow get: if isValidId(sessionId);
-      allow list: if resource.data.id is string;
+      allow list: if true;
 
       allow create, update: if isValidId(sessionId)
         && (isOwnerRole() || isManagerWith('manageClasses', true))
@@ -3165,7 +3165,7 @@ service cloud.firestore {
     // 17. Editable Membership Plans (Public catalog read, Owner / authorized Manager write)
     match /membershipPlans/{planId} {
       allow get: if isValidId(planId);
-      allow list: if resource.data.planId is string;
+      allow list: if true;
 
       allow create, update: if isValidId(planId)
         && (isOwnerRole() || isManagerWith('manageMemberships', true))
