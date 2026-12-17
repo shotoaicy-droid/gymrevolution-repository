@@ -1844,6 +1844,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 createdAtIso:
                   d.createdAt && typeof d.createdAt.toDate === 'function'
                     ? d.createdAt.toDate().toISOString()
+                    : docSnap.metadata.hasPendingWrites
+                    ? new Date().toISOString()
                     : '',
                 updatedAtIso:
                   d.updatedAt && typeof d.updatedAt.toDate === 'function'

@@ -73,6 +73,7 @@ function normalizePath(pathname: string): VisitorRoute | null {
 export interface InquiryPreset {
   mode: 'trial' | 'membership' | 'general';
   subjectLabel?: string;
+  planId?: string;
 }
 
 interface RouterContextValue {

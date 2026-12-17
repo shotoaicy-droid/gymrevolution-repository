@@ -24,10 +24,12 @@ export const ENQUIRY_STATUS_OPTIONS: Array<{ id: EnquiryStatus; label: string }>
 export const ENQUIRY_SOURCES: string[] = [
   'Walk-In',
   'Phone Call',
-  'Website Inquiry Modal',
-  'Website Trial Modal',
+  'Homepage Enquiry Form',
   'Website Contact Form',
   'Website Contact Trial',
+  'Website Inquiry Modal',
+  'Website Trial Modal',
+  'Website Pricing Modal',
   'Referral',
   'Social / Other',
 ];

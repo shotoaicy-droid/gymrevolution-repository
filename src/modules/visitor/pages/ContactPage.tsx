@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarOff, CheckCircle2, Clock, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { PageHero } from '../../../components/layout/PageHero';
@@ -11,21 +11,36 @@ import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
 
 type FormMode = 'inquiry' | 'trial';
 
+interface InterestOption {
+  value: string;
+  label: string;
+  planId?: string;
+}
+
 export const ContactPage: React.FC = () => {
   const { profile } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
-  const { effectivePlans } = useManagedMembershipPlans({ onlyPublicVisible: true });
+  const { effectivePlans, loading: plansLoading } = useManagedMembershipPlans({
+    onlyPublicVisible: true,
+  });
 
-  const interestOptions = useMemo(() => {
-    const planOptions = effectivePlans.map((p) => `${p.tierName} (${p.priceDisplay})`);
+  const interestOptions: InterestOption[] = useMemo(() => {
+    const planOptions: InterestOption[] = effectivePlans.map((p) => {
+      const label = `${p.tierName} (${p.priceDisplay})`;
+      return { value: label, label, planId: p.id };
+    });
     return [
       ...planOptions,
-      'Trial Visit & Facility Tour',
-      'Personal Training / General Inquiry',
+      { value: 'Trial Visit & Facility Tour', label: 'Trial Visit & Facility Tour' },
+      {
+        value: 'Personal Training / General Inquiry',
+        label: 'Personal Training / General Inquiry',
+      },
     ];
   }, [effectivePlans]);
 
-  const defaultInquiryInterest = interestOptions[0] || 'Personal Training / General Inquiry';
+  const defaultInquiryInterest =
+    interestOptions[0]?.value || 'Personal Training / General Inquiry';
 
   const [formMode, setFormMode] = useState<FormMode>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -47,6 +62,9 @@ export const ContactPage: React.FC = () => {
     name: string;
   } | null>(null);
 
+  const submitLockRef = useRef(false);
+  const hasEditedInterestRef = useRef(false);
+
   useEffect(() => {
     if (profile) {
       setName((prev) => prev || profile.displayName || '');
@@ -55,11 +73,25 @@ export const ContactPage: React.FC = () => {
     }
   }, [profile]);
 
+  useEffect(() => {
+    if (formMode === 'inquiry' && !hasEditedInterestRef.current && interestOptions.length > 0) {
+      setInterestPlan(interestOptions[0].value);
+    }
+  }, [formMode, interestOptions]);
+
+  const selectedInterestOption = useMemo(
+    () => interestOptions.find((opt) => opt.value === interestPlan),
+    [interestOptions, interestPlan]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || submitLockRef.current) return;
+
     const cleanName = name.trim();
     const cleanEmail = email.trim();
     const cleanPhone = phone.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
 
     if (cleanName.length < 2) {
       setErrorMsg('Please enter your name.');
@@ -69,7 +101,7 @@ export const ContactPage: React.FC = () => {
       setErrorMsg('Please enter a valid email address.');
       return;
     }
-    if (cleanPhone.length < 7) {
+    if (cleanPhone.length < 7 || phoneDigits.length < 7) {
       setErrorMsg('Please provide a valid phone number.');
       return;
     }
@@ -79,6 +111,7 @@ export const ContactPage: React.FC = () => {
     }
 
     setErrorMsg('');
+    submitLockRef.current = true;
     setSubmitting(true);
     const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const combinedMessage = [
@@ -88,23 +121,38 @@ export const ContactPage: React.FC = () => {
       .filter(Boolean)
       .join(' | ');
 
+    const payload: Record<string, unknown> = {
+      enquiryId,
+      name: cleanName.slice(0, 80),
+      phone: cleanPhone.slice(0, 24),
+      email: cleanEmail.slice(0, 160),
+      interest: (
+        interestPlan || (formMode === 'trial' ? 'Trial Visit Request' : 'General Inquiry')
+      ).slice(0, 120),
+      source: formMode === 'trial' ? 'Website Contact Trial' : 'Website Contact Form',
+      status: 'new',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (selectedInterestOption?.planId) {
+      payload.interestedPlanId = selectedInterestOption.planId.slice(0, 64);
+    }
+    if (combinedMessage) {
+      payload.message = combinedMessage.slice(0, 600);
+    }
+
     try {
-      await setDoc(doc(db, 'enquiries', enquiryId), {
-        enquiryId,
-        name: cleanName.slice(0, 80),
-        phone: cleanPhone.slice(0, 24),
-        email: cleanEmail.slice(0, 160),
-        interest: (interestPlan || (formMode === 'trial' ? 'Trial Visit Request' : 'General Inquiry')).slice(0, 120),
-        source: formMode === 'trial' ? 'Website Contact Trial' : 'Website Contact Form',
-        message: combinedMessage ? combinedMessage.slice(0, 600) : undefined,
-        status: 'new',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'enquiries', enquiryId), payload);
       setSubmittedSummary({ refId: enquiryId, mode: formMode, name: cleanName });
+      setName('');
+      setEmail('');
+      setPhone('');
+      setPreferredWindow('');
+      setMessage('');
     } catch {
       setErrorMsg('Unable to submit your enquiry right now. Please try again or call the front desk.');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -290,6 +338,7 @@ export const ContactPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setFormMode('inquiry');
+                      hasEditedInterestRef.current = false;
                       setInterestPlan(defaultInquiryInterest);
                       setSubmittedSummary(null);
                       setErrorMsg('');
@@ -306,6 +355,7 @@ export const ContactPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setFormMode('trial');
+                      hasEditedInterestRef.current = false;
                       setInterestPlan('Trial Visit & Facility Tour');
                       setSubmittedSummary(null);
                       setErrorMsg('');
@@ -362,7 +412,10 @@ export const ContactPage: React.FC = () => {
                       type="text"
                       required
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (errorMsg) setErrorMsg('');
+                      }}
                       placeholder="Enter your full name"
                       className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
                     />
@@ -378,7 +431,10 @@ export const ContactPage: React.FC = () => {
                         type="email"
                         required
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (errorMsg) setErrorMsg('');
+                        }}
                         placeholder="you@example.com"
                         className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
                       />
@@ -392,7 +448,10 @@ export const ContactPage: React.FC = () => {
                         type="tel"
                         required
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={(e) => {
+                          setPhone(e.target.value);
+                          if (errorMsg) setErrorMsg('');
+                        }}
                         placeholder="+91 00000 00000"
                         className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
                       />
@@ -400,18 +459,26 @@ export const ContactPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="contact-interest" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
-                      Interested Membership Plan / Topic
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="contact-interest" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8]">
+                        Interested Membership Plan / Topic
+                      </label>
+                      {plansLoading && (
+                        <span className="text-[11px] text-[#8E8E8E]">Syncing plans...</span>
+                      )}
+                    </div>
                     <select
                       id="contact-interest"
                       value={interestPlan}
-                      onChange={(e) => setInterestPlan(e.target.value)}
+                      onChange={(e) => {
+                        hasEditedInterestRef.current = true;
+                        setInterestPlan(e.target.value);
+                      }}
                       className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] focus:outline-none focus:border-[#E32636]"
                     >
                       {interestOptions.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
                         </option>
                       ))}
                     </select>
@@ -445,7 +512,10 @@ export const ContactPage: React.FC = () => {
                       id="contact-message"
                       rows={4}
                       value={message}
-                      onChange={(e) => setMessage(e.target.value)}
+                      onChange={(e) => {
+                        setMessage(e.target.value);
+                        if (errorMsg) setErrorMsg('');
+                      }}
                       placeholder={
                         formMode === 'trial'
                           ? 'Let the team know if you want a facility tour, class trial, or coach intro.'

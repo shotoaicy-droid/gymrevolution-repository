@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
@@ -14,12 +14,17 @@ export const InquiryModal: React.FC = () => {
   const [goalNote, setGoalNote] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
+  const [submittedSummary, setSubmittedSummary] = useState<{
+    refId: string;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     if (inquiryModal) {
       setErrorMsg('');
-      setSubmittedRef(null);
+      setSubmittedSummary(null);
+      submitLockRef.current = false;
       if (profile) {
         setFullName((prev) => prev || profile.displayName || '');
         setEmail((prev) => prev || profile.email || '');
@@ -56,9 +61,13 @@ export const InquiryModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || submitLockRef.current) return;
+
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim();
     const trimmedPhone = phone.trim();
+    const trimmedNote = goalNote.trim();
+    const phoneDigits = trimmedPhone.replace(/\D/g, '');
 
     if (trimmedName.length < 2) {
       setErrorMsg('Please enter your full name.');
@@ -68,12 +77,13 @@ export const InquiryModal: React.FC = () => {
       setErrorMsg('Please enter a valid email address.');
       return;
     }
-    if (trimmedPhone.length < 7) {
+    if (trimmedPhone.length < 7 || phoneDigits.length < 7) {
       setErrorMsg('Please enter a valid phone number.');
       return;
     }
 
     setErrorMsg('');
+    submitLockRef.current = true;
     setSubmitting(true);
     const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     const sourceLabel =
@@ -83,23 +93,35 @@ export const InquiryModal: React.FC = () => {
         ? 'Website Pricing Modal'
         : 'Website Inquiry Modal';
 
+    const payload: Record<string, unknown> = {
+      enquiryId,
+      name: trimmedName.slice(0, 80),
+      phone: trimmedPhone.slice(0, 24),
+      email: trimmedEmail.slice(0, 160),
+      interest: (inquiryModal.subjectLabel || heading).slice(0, 120),
+      source: sourceLabel,
+      status: 'new',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (inquiryModal.planId) {
+      payload.interestedPlanId = inquiryModal.planId.slice(0, 64);
+    }
+    if (trimmedNote) {
+      payload.message = trimmedNote.slice(0, 600);
+    }
+
     try {
-      await setDoc(doc(db, 'enquiries', enquiryId), {
-        enquiryId,
-        name: trimmedName.slice(0, 80),
-        phone: trimmedPhone.slice(0, 24),
-        email: trimmedEmail.slice(0, 160),
-        interest: (inquiryModal.subjectLabel || heading).slice(0, 120),
-        source: sourceLabel,
-        message: goalNote.trim().slice(0, 600),
-        status: 'new',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setSubmittedRef(enquiryId);
+      await setDoc(doc(db, 'enquiries', enquiryId), payload);
+      setSubmittedSummary({ refId: enquiryId, name: trimmedName });
+      setFullName('');
+      setEmail('');
+      setPhone('');
+      setGoalNote('');
     } catch {
       setErrorMsg('Unable to submit your enquiry right now. Please try again.');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -138,17 +160,17 @@ export const InquiryModal: React.FC = () => {
           </button>
         </div>
 
-        {submittedRef ? (
+        {submittedSummary ? (
           <div className="py-6 space-y-4">
             <div className="flex items-start gap-3 rounded-lg border border-[#E32636] bg-[#090909] p-4">
               <CheckCircle2 className="w-5 h-5 text-[#E32636] shrink-0 mt-0.5" />
               <div className="text-sm text-[#B8B8B8] space-y-1">
                 <p className="font-semibold uppercase tracking-wide text-[#FFFFFF]">
-                  Enquiry logged ({submittedRef})
+                  Enquiry logged ({submittedSummary.refId})
                 </p>
                 <p>
-                  Thank you, {fullName}. Your enquiry has been sent to the GYM REVOLUTION front
-                  desk team. We will contact you shortly.
+                  Thank you, {submittedSummary.name}. Your enquiry has been sent to the GYM
+                  REVOLUTION front desk team. We will contact you shortly.
                 </p>
               </div>
             </div>
@@ -180,7 +202,10 @@ export const InquiryModal: React.FC = () => {
                 type="text"
                 required
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (errorMsg) setErrorMsg('');
+                }}
                 placeholder="Your full name"
                 className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
               />
@@ -196,7 +221,10 @@ export const InquiryModal: React.FC = () => {
                   type="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
                   placeholder="you@example.com"
                   className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
                 />
@@ -210,7 +238,10 @@ export const InquiryModal: React.FC = () => {
                   type="tel"
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
                   placeholder="+91 00000 00000"
                   className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
                 />
@@ -225,7 +256,10 @@ export const InquiryModal: React.FC = () => {
                 id="modal-notes"
                 rows={3}
                 value={goalNote}
-                onChange={(e) => setGoalNote(e.target.value)}
+                onChange={(e) => {
+                  setGoalNote(e.target.value);
+                  if (errorMsg) setErrorMsg('');
+                }}
                 placeholder="Share what you would like to focus on or your preferred time to visit."
                 className="w-full rounded-lg border border-[#303030] bg-[#090909] p-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
               />

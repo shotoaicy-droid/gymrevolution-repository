@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, Pencil, Play, X } from 'lucide-react';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../../components/ui/SmartVideoPlayer';
@@ -148,6 +148,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const [enqPlanKey, setEnqPlanKey] = useState('');
   const [enqMessage, setEnqMessage] = useState('');
   const [enqSubmitting, setEnqSubmitting] = useState(false);
+  const enqSubmitLockRef = useRef(false);
   const [enqError, setEnqError] = useState('');
   const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
 
@@ -253,17 +254,19 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       setEnqSubmittedId('editor_preview');
       return;
     }
+    if (enqSubmitting || enqSubmitLockRef.current) return;
 
     const cleanName = enqName.trim();
     const cleanEmail = enqEmail.trim();
     const cleanPhone = enqPhone.trim();
     const cleanMsg = enqMessage.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
 
     if (cleanName.length < 2) {
       setEnqError('Please enter your full name.');
       return;
     }
-    if (cleanPhone.length < 6) {
+    if (cleanPhone.length < 7 || phoneDigits.length < 7) {
       setEnqError('Please enter a valid contact phone number.');
       return;
     }
@@ -273,6 +276,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
     }
 
     setEnqError('');
+    enqSubmitLockRef.current = true;
     setEnqSubmitting(true);
     const enquiryId = `enq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
@@ -311,6 +315,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       console.error('Error submitting enquiry:', err);
       setEnqError('Unable to submit right now. Please call or WhatsApp our front desk.');
     } finally {
+      enqSubmitLockRef.current = false;
       setEnqSubmitting(false);
     }
   };
@@ -1909,7 +1914,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           <select
                             className="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-4 py-3 text-white font-body-md focus:outline-none hover:border-outline-variant focus:border-[#DC2626] transition-colors disabled:opacity-60"
                             value={selectedEnquiryOption ? selectedEnquiryOption.key : ''}
-                            onChange={(e) => setEnqPlanKey(e.target.value)}
+                            onChange={(e) => {
+                              setEnqPlanKey(e.target.value);
+                              if (enqSubmittedId) setEnqSubmittedId(null);
+                              if (enqError) setEnqError('');
+                            }}
                             disabled={plansLoading || enquiryPlanOptions.length === 0}
                           >
                             {plansLoading && enquiryPlanOptions.length === 0 ? (
@@ -1934,7 +1943,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           className="w-full bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-4 py-3 text-white font-body-md focus:outline-none hover:border-outline-variant focus:border-[#DC2626] transition-colors h-32"
                           placeholder="Tell us about your fitness targets, preferred batch timings, or any questions..."
                           value={enqMessage}
-                          onChange={(e) => setEnqMessage(e.target.value)}
+                          onChange={(e) => {
+                            setEnqMessage(e.target.value);
+                            if (enqSubmittedId) setEnqSubmittedId(null);
+                            if (enqError) setEnqError('');
+                          }}
                         />
                       </div>
                       {enqError && (
