@@ -28,6 +28,7 @@ import {
   isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
 import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
+import { isOpenOrderStatus } from '../../../../lib/paymentService';
 import { MembershipOrder, StaffDutyAttendanceRecord } from '../../../../types/platform';
 import {
   formatInr,
@@ -40,7 +41,12 @@ interface ReceptionistDashboardViewProps extends StaffPortalSharedProps {
   staffDutyRecords: StaffDutyAttendanceRecord[];
   onDeskCheckIn: (member: MemberDirectoryRow) => Promise<boolean | void>;
   onRecordMemberDeparture: (memberUid: string, recordId?: string) => Promise<boolean | void>;
-  onVerifyOrder: (order: MembershipOrder, decision: 'verified' | 'cancelled') => Promise<void>;
+  onVerifyOrder: (
+    order: MembershipOrder,
+    decision: 'verified' | 'rejected' | 'cancelled',
+    verifiedUtr?: string,
+    rejectedReason?: string
+  ) => Promise<void>;
   onOpenReceptionQrDestination?: () => void;
 }
 
@@ -84,7 +90,7 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
   const pendingExpectedToday = expectedPlans.filter((p) => p.status === 'expected').length;
 
   const onDutyStaff = staffDutyRecords.filter((r) => r.status === 'on_duty');
-  const pendingOrders = orders.filter((o) => o.status === 'pending_verification');
+  const pendingOrders = orders.filter((o) => isOpenOrderStatus(o.status));
   const openEnquiries = enquiries.filter(
     (e) =>
       e.status === 'new' ||

@@ -32,10 +32,18 @@ function getReceiptBadgeStyle(status: MembershipOrder['status']): {
       return { label: 'Verified Paid', bg: '#064E3B', color: '#6EE7B7', border: '#047857' };
     case 'refunded':
       return { label: 'Refunded', bg: '#3B0D14', color: '#FCA5A5', border: '#7F1D1D' };
+    case 'rejected':
+      return { label: 'Rejected', bg: '#3B0D14', color: '#FCA5A5', border: '#7F1D1D' };
     case 'failed':
       return { label: 'Payment Failed', bg: '#3B0D14', color: '#FCA5A5', border: '#7F1D1D' };
+    case 'expired':
+      return { label: 'Expired', bg: '#262626', color: '#D4D4D4', border: '#404040' };
     case 'cancelled':
       return { label: 'Cancelled', bg: '#262626', color: '#D4D4D4', border: '#404040' };
+    case 'initiated':
+      return { label: 'Initiated', bg: '#452704', color: '#FCD34D', border: '#92400E' };
+    case 'awaiting_member_submission':
+      return { label: 'Awaiting Submission', bg: '#452704', color: '#FCD34D', border: '#92400E' };
     default:
       return { label: 'Pending Verification', bg: '#452704', color: '#FCD34D', border: '#92400E' };
   }

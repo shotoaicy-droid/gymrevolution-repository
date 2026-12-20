@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -16,6 +16,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  XCircle,
 } from 'lucide-react';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
@@ -24,11 +25,15 @@ import { db } from '../../../lib/firebase';
 import {
   buildAppSpecificUpiUri,
   buildUpiPaymentUri,
+  cancelOrderOnBackend,
   DEFAULT_UPI_PAYMENT_SETTINGS,
   fetchBackendOrderStatus,
   fetchOwnerUpiConfig,
+  formatOrderStatusLabel,
   isValidUpiId,
   isValidUpiUtr,
+  markUpiAwaitingSubmissionOnBackend,
+  normalizeOrderStatus,
   submitUpiProofOnBackend,
 } from '../../../lib/paymentService';
 import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
@@ -38,6 +43,7 @@ export const CheckoutPendingPage: React.FC = () => {
   const { navigate, clearSelectedPlan } = useRouter();
   const [checking, setChecking] = useState(false);
   const [submittingProof, setSubmittingProof] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [order, setOrder] = useState<MembershipOrder | null>(null);
   const [upiConfig, setUpiConfig] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -46,6 +52,7 @@ export const CheckoutPendingPage: React.FC = () => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const awaitingMarkedRef = useRef<string>('');
 
   const reconcileFromBackend = useCallback(
     async (targetOrder: MembershipOrder): Promise<boolean> => {
@@ -58,13 +65,19 @@ export const CheckoutPendingPage: React.FC = () => {
           navigate('/checkout/success');
           return true;
         }
-        if (bStatus === 'failed' || bStatus === 'cancelled') {
+        if (bStatus === 'failed' || bStatus === 'cancelled' || bStatus === 'rejected' || bStatus === 'expired') {
           try {
-            if (backend.order.failureReason) {
-              sessionStorage.setItem(
-                'gymrev_last_failure_reason',
-                String(backend.order.failureReason)
-              );
+            sessionStorage.setItem('gymrev_last_failure_status', bStatus);
+            const reasonText =
+              backend.order.rejectedReason ||
+              backend.order.failureReason ||
+              (bStatus === 'expired'
+                ? 'This UPI payment session expired before UTR submission.'
+                : bStatus === 'rejected'
+                ? 'Payment proof could not be verified by staff.'
+                : '');
+            if (reasonText) {
+              sessionStorage.setItem('gymrev_last_failure_reason', String(reasonText));
             }
           } catch {
             // Ignore storage failure
@@ -127,14 +140,16 @@ export const CheckoutPendingPage: React.FC = () => {
           amountInr: Number(d.amountInr || 0),
           paymentMethod: d.paymentMethod || 'upi',
           autoPayConsent: Boolean(d.autoPayConsent),
-          status: (d.status as MembershipOrder['status']) || 'pending_verification',
+          status: normalizeOrderStatus(d.status),
           paymentId: d.paymentId ? String(d.paymentId) : undefined,
           transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
           upiId: d.upiId ? String(d.upiId) : undefined,
           beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
           upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
+          expiresAtIso: d.expiresAtIso ? String(d.expiresAtIso) : undefined,
           referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
           failureReason: d.failureReason ? String(d.failureReason) : undefined,
+          rejectedReason: d.rejectedReason ? String(d.rejectedReason) : undefined,
           createdAtIso: d.createdAt?.toDate
             ? d.createdAt.toDate().toISOString()
             : d.createdAtIso || new Date().toISOString(),
@@ -151,10 +166,19 @@ export const CheckoutPendingPage: React.FC = () => {
           navigate('/checkout/success');
           return;
         }
-        if (st === 'failed' || st === 'cancelled') {
+        if (st === 'failed' || st === 'cancelled' || st === 'rejected' || st === 'expired') {
           try {
-            if (parsedOrder.failureReason) {
-              sessionStorage.setItem('gymrev_last_failure_reason', parsedOrder.failureReason);
+            sessionStorage.setItem('gymrev_last_failure_status', st);
+            const reasonText =
+              parsedOrder.rejectedReason ||
+              parsedOrder.failureReason ||
+              (st === 'expired'
+                ? 'This UPI payment session expired before UTR submission.'
+                : st === 'rejected'
+                ? 'Payment proof could not be verified by staff.'
+                : '');
+            if (reasonText) {
+              sessionStorage.setItem('gymrev_last_failure_reason', reasonText);
             }
           } catch {
             // Ignore
@@ -172,6 +196,22 @@ export const CheckoutPendingPage: React.FC = () => {
 
     return () => unsub();
   }, [user, navigate, clearSelectedPlan, reconcileFromBackend, utrInput]);
+
+  // Move 'initiated' Direct UPI order into 'awaiting_member_submission' once payment screen loads
+  useEffect(() => {
+    if (!user || !order) return;
+    if (order.paymentMethod !== 'upi' || order.status !== 'initiated') return;
+    if (awaitingMarkedRef.current === order.orderId) return;
+    awaitingMarkedRef.current = order.orderId;
+    void markUpiAwaitingSubmissionOnBackend({
+      orderId: order.orderId,
+      uid: user.uid,
+    }).then((res) => {
+      if (res.success && res.status) {
+        setOrder((prev) => (prev ? { ...prev, status: res.status! } : prev));
+      }
+    });
+  }, [user, order?.orderId, order?.paymentMethod, order?.status]);
 
   const effectiveUpiId = useMemo(() => {
     const candidate = order?.upiId || upiConfig.upiId || '';
@@ -311,7 +351,12 @@ export const CheckoutPendingPage: React.FC = () => {
           navigate('/checkout/success');
           return;
         }
-        if (st === 'failed' || st === 'cancelled') {
+        if (st === 'failed' || st === 'cancelled' || st === 'rejected' || st === 'expired') {
+          try {
+            sessionStorage.setItem('gymrev_last_failure_status', st);
+          } catch {
+            // Ignore
+          }
           navigate('/checkout/failed');
           return;
         }
@@ -322,12 +367,43 @@ export const CheckoutPendingPage: React.FC = () => {
           ? 'Payment is awaiting confirmation by our front-desk team.'
           : order.referenceNumber
           ? 'Your UTR has been logged and is awaiting verification by GYM REVOLUTION staff.'
-          : 'Complete the UPI transfer using the QR code or UPI ID above, then submit your 12-digit UTR reference.'
+          : 'Complete the UPI transfer using the UPI app intent or QR code above, then submit your 12-digit UTR reference.'
       );
     } catch {
       setErrorMsg('Unable to reach verification server right now.');
     } finally {
       setChecking(false);
+    }
+  };
+
+  const handleCancelPaymentAttempt = async () => {
+    if (!order || !user || cancelling) return;
+    setCancelling(true);
+    setErrorMsg(null);
+    try {
+      const res = await cancelOrderOnBackend({
+        orderId: order.orderId,
+        uid: user.uid,
+        reason: 'Cancelled by member before verification',
+      });
+      if (!res.success) {
+        setErrorMsg(res.error || 'Unable to cancel this payment attempt right now.');
+        return;
+      }
+      try {
+        sessionStorage.setItem('gymrev_last_failure_status', 'cancelled');
+        sessionStorage.setItem(
+          'gymrev_last_failure_reason',
+          'You cancelled this Direct UPI payment attempt. No membership charges were processed.'
+        );
+      } catch {
+        // Ignore
+      }
+      navigate('/checkout/failed');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to cancel payment attempt.');
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -394,12 +470,20 @@ export const CheckoutPendingPage: React.FC = () => {
                 </div>
               </div>
             )}
-            <div className="flex justify-between">
+            <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
               <span className="text-[#8E8E8E]">Verification Status</span>
               <span className="font-semibold uppercase text-[#FCD34D]">
-                {utrSubmitted ? 'UTR Submitted (Pending Review)' : 'Awaiting Payment'}
+                {formatOrderStatusLabel(order.status)}
               </span>
             </div>
+            {order.expiresAtIso && (
+              <div className="flex justify-between">
+                <span className="text-[#8E8E8E]">Payment Window Expires</span>
+                <span className="font-mono text-[#D4D4D8]">
+                  {new Date(order.expiresAtIso).toLocaleString()}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -591,13 +675,25 @@ export const CheckoutPendingPage: React.FC = () => {
         <div className="space-y-3">
           <button
             type="button"
-            disabled={checking || submittingProof}
+            disabled={checking || submittingProof || cancelling}
             onClick={() => void handleVerifyStatus()}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] py-4 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
             <span>{checking ? 'Checking Verification Status...' : 'Check Verification Status'}</span>
           </button>
+
+          {order && (
+            <button
+              type="button"
+              disabled={cancelling || checking || submittingProof}
+              onClick={() => void handleCancelPaymentAttempt()}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#2C2C2C] bg-[#161616] hover:border-[#DC2626] py-3 font-display text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <XCircle className="h-4 w-4 text-[#EF4444]" />
+              <span>{cancelling ? 'Cancelling Attempt...' : 'Cancel Payment Attempt'}</span>
+            </button>
+          )}
 
           <button
             type="button"

@@ -12,10 +12,12 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { fsErrorToHttp, fsGetDoc, SERVER_TIMESTAMP, buildUpdateWrite, fsCommit } from './server/firestoreRest.ts';
 import {
+  cancelUpiOrderPersistent,
   createDirectUpiOrderPersistent,
   fetchPaymentLedgerPersistent,
   getOrderStatusPersistent,
   getUpiConfigPersistent,
+  markUpiAwaitingSubmissionPersistent,
   recordOfflinePaymentPersistent,
   recordRefundOrAdjustmentPersistent,
   submitUpiPaymentProofPersistent,
@@ -85,7 +87,7 @@ app.get('/api/upi/config', async (req: Request, res: Response) => {
  */
 app.post('/api/upi/create-payment', async (req: Request, res: Response) => {
   try {
-    const { uid, planId, memberName, memberContact, paymentMethod, autoPayConsent, branchId } = req.body || {};
+    const { uid, planId, memberName, memberContact, paymentMethod, autoPayConsent, allowNewAttempt, branchId } = req.body || {};
     if (!uid || typeof uid !== 'string') {
       return res.status(400).json({ error: 'Missing or invalid user id (uid)' });
     }
@@ -101,6 +103,7 @@ app.post('/api/upi/create-payment', async (req: Request, res: Response) => {
       memberContact: String(memberContact || ''),
       paymentMethod: String(paymentMethod || 'upi'),
       autoPayConsent: Boolean(autoPayConsent),
+      allowNewAttempt: Boolean(allowNewAttempt),
       branchId: typeof branchId === 'string' ? branchId : undefined,
     });
     return res.status(outcome.statusCode).json(outcome.body);
@@ -108,6 +111,55 @@ app.post('/api/upi/create-payment', async (req: Request, res: Response) => {
     console.error('[Create Direct UPI Order Error]', err);
     const mapped = fsErrorToHttp(err);
     return res.status(mapped.statusCode).json({ error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+/**
+ * 2b. TRANSITION INITIATED DIRECT UPI ORDER -> AWAITING MEMBER SUBMISSION
+ */
+app.post('/api/upi/mark-awaiting', async (req: Request, res: Response) => {
+  try {
+    const { orderId, uid } = req.body || {};
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'Missing orderId.' });
+    }
+    const actorRes = await resolveRequestActor(req, { actorUid: typeof uid === 'string' ? uid : undefined });
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, error: actorRes.error, errorCode: actorRes.errorCode });
+    }
+    const result = await markUpiAwaitingSubmissionPersistent({
+      actor: actorRes.actor,
+      orderId: String(orderId),
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+/**
+ * 2c. CANCEL AN ACTIVE DIRECT UPI / RECEPTION PAYMENT ATTEMPT
+ */
+app.post('/api/upi/cancel', async (req: Request, res: Response) => {
+  try {
+    const { orderId, uid, reason } = req.body || {};
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'Missing orderId.' });
+    }
+    const actorRes = await resolveRequestActor(req, { actorUid: typeof uid === 'string' ? uid : undefined });
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, error: actorRes.error, errorCode: actorRes.errorCode });
+    }
+    const result = await cancelUpiOrderPersistent({
+      actor: actorRes.actor,
+      orderId: String(orderId),
+      reason: typeof reason === 'string' ? reason : undefined,
+    });
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
   }
 });
 
@@ -943,7 +995,12 @@ app.post('/api/memberships/record-failed-payment', async (req: Request, res: Res
     const actorRes = await resolveRequestActor(req, { actorUid: String(uid) });
     if (actorRes.ok && actorRes.actor.idToken) {
       const orderDoc = await fsGetDoc('membershipOrders', String(orderId), actorRes.actor.idToken).catch(() => null);
-      if (orderDoc && orderDoc.data.status === 'pending_verification') {
+      if (
+        orderDoc &&
+        (orderDoc.data.status === 'initiated' ||
+          orderDoc.data.status === 'awaiting_member_submission' ||
+          orderDoc.data.status === 'pending_verification')
+      ) {
         await fsCommit(
           [
             buildUpdateWrite(
@@ -1505,6 +1562,7 @@ app.post('/api/payments/verify-online', async (req: Request, res: Response) => {
     const {
       orderId,
       decision,
+      rejectedReason,
       referenceNumber,
       notes,
       actorUid,
@@ -1534,11 +1592,18 @@ app.post('/api/payments/verify-online', async (req: Request, res: Response) => {
     if (!safeOrderId) {
       return res.status(400).json({ success: false, error: 'Missing orderId for verification.' });
     }
+    const normalizedDecision: 'verified' | 'rejected' | 'cancelled' =
+      decision === 'rejected'
+        ? 'rejected'
+        : decision === 'cancelled'
+        ? 'cancelled'
+        : 'verified';
     const result = await verifyOrCancelOrderByStaffPersistent({
       actor: actorRes.actor,
       actorName: sanitizeShortText(actorName, 80) || actorRes.actor.role,
       orderId: safeOrderId,
-      decision: decision === 'cancelled' ? 'cancelled' : 'verified',
+      decision: normalizedDecision,
+      rejectedReason: typeof rejectedReason === 'string' ? rejectedReason : undefined,
       referenceNumber: typeof referenceNumber === 'string' ? referenceNumber : undefined,
       notes: typeof notes === 'string' ? notes : undefined,
     });

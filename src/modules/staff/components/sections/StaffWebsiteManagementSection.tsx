@@ -61,8 +61,34 @@ import {
   StitchHomeView,
   WebsiteContentShortcutTab,
 } from '../../../visitor/components/stitch/StitchHomeView';
+import { AboutPage } from '../../../visitor/pages/AboutPage';
+import { ContactPage } from '../../../visitor/pages/ContactPage';
+import { GalleryPage } from '../../../visitor/pages/GalleryPage';
+import { MembershipPage } from '../../../visitor/pages/MembershipPage';
+import { ProgramsPage } from '../../../visitor/pages/ProgramsPage';
+import { SchedulePage } from '../../../visitor/pages/SchedulePage';
 import { StaffPortalSharedProps } from '../../types/staffPortal';
+import { AboutPageEditFocus, AboutPageEditorModal } from './AboutPageEditorModal';
 import { WebsiteSectionEditorModal } from './WebsiteSectionEditorModal';
+
+type EditorPreviewPage =
+  | '/'
+  | '/about'
+  | '/programs'
+  | '/membership'
+  | '/schedule'
+  | '/gallery'
+  | '/contact';
+
+const EDITOR_PUBLIC_PAGES: Array<{ route: EditorPreviewPage; label: string }> = [
+  { route: '/', label: 'Home' },
+  { route: '/about', label: 'About' },
+  { route: '/programs', label: 'Programs' },
+  { route: '/membership', label: 'Membership' },
+  { route: '/schedule', label: 'Schedule' },
+  { route: '/gallery', label: 'Gallery' },
+  { route: '/contact', label: 'Contact' },
+];
 
 type WebsiteHubTab =
   | 'overview'
@@ -149,7 +175,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   // Visual Editor controls
   const [editorPreviewSource, setEditorPreviewSource] = useState<'draft' | 'published'>('draft');
   const [editorViewport, setEditorViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [editorPreviewPage, setEditorPreviewPage] = useState<EditorPreviewPage>('/');
   const [editingSectionKey, setEditingSectionKey] = useState<WebsiteSectionKey | null>(null);
+  const [aboutModalFocus, setAboutModalFocus] = useState<AboutPageEditFocus | null>(null);
 
   // Programs CRUD modal state
   const [programModalOpen, setProgramModalOpen] = useState(false);
@@ -169,6 +197,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   const [progUploadProgress, setProgUploadProgress] = useState(0);
   const [progUploadError, setProgUploadError] = useState('');
   const progFileRef = useRef<HTMLInputElement | null>(null);
+  const [progCategoryFilter, setProgCategoryFilter] = useState<
+    'All' | WebsiteProgramItem['category']
+  >('All');
 
   // Gallery state
   const [galleryTitle, setGalleryTitle] = useState('');
@@ -185,6 +216,10 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   const [editingGalleryItem, setEditingGalleryItem] = useState<WebsiteGalleryItem | null>(null);
   const [galleryItemToDelete, setGalleryItemToDelete] = useState<WebsiteGalleryItem | null>(null);
   const [galleryDeleteBusy, setGalleryDeleteBusy] = useState(false);
+  const [galleryCategoryFilter, setGalleryCategoryFilter] = useState<GalleryCategory>('All');
+  const [galleryVisibilityFilter, setGalleryVisibilityFilter] = useState<
+    'all' | 'visible' | 'hidden'
+  >('all');
 
   // Testimonials CRUD state
   const [testimonialModalOpen, setTestimonialModalOpen] = useState(false);
@@ -200,6 +235,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   const [testUploading, setTestUploading] = useState(false);
   const [testUploadError, setTestUploadError] = useState('');
   const testPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const [testimonialStatusFilter, setTestimonialStatusFilter] = useState<
+    'all' | 'published' | 'draft'
+  >('all');
 
   // About & Contact synced Business Profile + Operating Hours
   const [profileForm, setProfileForm] = useState<BusinessProfileSettings>(businessProfile);
@@ -335,6 +373,42 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       },
     }));
     onSetStatus('Section updated in working draft. Save Draft or Publish Live when ready.');
+  };
+
+  const handleApplyAboutPageChange = (nextAboutPage: WebsiteContentBundle['aboutPage']) => {
+    updateDraftBundle((prev) => ({
+      ...prev,
+      aboutPage: nextAboutPage,
+    }));
+    onSetStatus('About & Facility details updated in working draft. Save Draft or Publish Live when ready.');
+  };
+
+  const handleNavigateEditorPage = (route: string) => {
+    const valid = EDITOR_PUBLIC_PAGES.some((p) => p.route === route);
+    if (valid) {
+      setEditorPreviewPage(route as EditorPreviewPage);
+    }
+  };
+
+  const handlePreviewClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    const anchor = (e.target as HTMLElement | null)?.closest('a');
+    if (!anchor) return;
+    const rawHref = anchor.getAttribute('href') || '';
+    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('tel:') || rawHref.startsWith('mailto:')) {
+      return;
+    }
+    if (rawHref.startsWith('/')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const matched = EDITOR_PUBLIC_PAGES.find((pg) => pg.route === rawHref);
+      if (matched) {
+        setEditorPreviewPage(matched.route);
+        setActiveTab('editor');
+      } else {
+        setEditorPreviewPage('/');
+        setActiveTab('editor');
+      }
+    }
   };
 
   const handleShortcutTab = (tab: WebsiteContentShortcutTab) => {
@@ -638,9 +712,47 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   // --- About & Contact handlers ---
   const handleSaveBusinessAndHours = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = profileForm.gymName.trim();
+    const cleanPhone = profileForm.contactNumber.trim();
+    const cleanEmail = profileForm.email.trim();
+    const cleanAddress = profileForm.address.trim();
+    const cleanDescription = profileForm.description.trim();
+
+    if (cleanName.length < 2) {
+      onSetError('Gym business name must be at least 2 characters.');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      onSetError('Please enter a valid primary contact phone number.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      onSetError('Please enter a valid business email address.');
+      return;
+    }
+    if (cleanAddress.length < 5) {
+      onSetError('Please provide the complete gym facility address.');
+      return;
+    }
+    if (cleanDescription.length < 10) {
+      onSetError('Please enter a gym description (minimum 10 characters).');
+      return;
+    }
+
     setSavingBusinessContact(true);
     try {
-      await saveBusinessProfile(profileForm, currentStaffUid, currentStaffName);
+      await saveBusinessProfile(
+        {
+          ...profileForm,
+          gymName: cleanName,
+          contactNumber: cleanPhone,
+          email: cleanEmail,
+          address: cleanAddress,
+          description: cleanDescription,
+        },
+        currentStaffUid,
+        currentStaffName
+      );
       await savePolicies(
         {
           ...policies,
@@ -649,7 +761,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
         currentStaffUid,
         currentStaffName
       );
-      onSetStatus('Saved contact info, links, and opening hours across website & club settings.');
+      onSetStatus(
+        'Saved gym description, contact details, social links, and opening hours across website & club settings.'
+      );
     } catch (err) {
       onSetError(err instanceof Error ? err.message : 'Unable to save business contact settings.');
     } finally {
@@ -692,6 +806,33 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       workingDraft.testimonials.filter((t) => t.status === 'published' && t.visible !== false).length,
     [workingDraft.testimonials]
   );
+
+  const filteredDraftPrograms = useMemo(() => {
+    if (progCategoryFilter === 'All') return workingDraft.programs;
+    return workingDraft.programs.filter((p) => p.category === progCategoryFilter);
+  }, [workingDraft.programs, progCategoryFilter]);
+
+  const filteredGalleryItems = useMemo(() => {
+    return workingDraft.galleryItems.filter((item) => {
+      const catMatch =
+        galleryCategoryFilter === 'All' || item.category === galleryCategoryFilter;
+      const isVisible = item.visible !== false;
+      const visMatch =
+        galleryVisibilityFilter === 'all' ||
+        (galleryVisibilityFilter === 'visible' && isVisible) ||
+        (galleryVisibilityFilter === 'hidden' && !isVisible);
+      return catMatch && visMatch;
+    });
+  }, [workingDraft.galleryItems, galleryCategoryFilter, galleryVisibilityFilter]);
+
+  const filteredTestimonials = useMemo(() => {
+    return workingDraft.testimonials.filter((item) => {
+      const isPublished = item.status === 'published' && item.visible !== false;
+      if (testimonialStatusFilter === 'published') return isPublished;
+      if (testimonialStatusFilter === 'draft') return !isPublished;
+      return true;
+    });
+  }, [workingDraft.testimonials, testimonialStatusFilter]);
 
   const hasPendingToPublish = hasLocalEdits || draftMeta.hasUnpublishedChanges;
 
@@ -918,9 +1059,19 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 </div>
               </div>
 
-              <div className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#242424] bg-[#0A0A0C]">
+              <div
+                onClickCapture={handlePreviewClickCapture}
+                className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#242424] bg-[#0A0A0C]"
+              >
                 <div className="origin-top-left scale-[0.72] w-[138.8%]">
-                  <StitchHomeView overrideContent={publishedContent} editorMode={false} />
+                  <StitchHomeView
+                    overrideContent={publishedContent}
+                    editorMode={false}
+                    onNavigateEditorPage={(route) => {
+                      handleNavigateEditorPage(route);
+                      setActiveTab('editor');
+                    }}
+                  />
                 </div>
               </div>
             </div>
@@ -1009,89 +1160,149 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       )}
 
       {/* =====================================================================
-          2. VISUAL WEBSITE EDITOR (ACTUAL EXISTING HOMEPAGE)
+          2. VISUAL WEBSITE EDITOR (ACTUAL EXISTING PUBLIC WEBSITE + PAGES)
       ====================================================================== */}
       {activeTab === 'editor' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">
-                Previewing:
-              </span>
-              <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setEditorPreviewSource('draft')}
-                  className={`rounded-md px-3 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
-                    editorPreviewSource === 'draft'
-                      ? 'bg-[#E11D2E] text-white'
-                      : 'text-[#8E8E8E] hover:text-white'
-                  }`}
-                >
-                  Working Draft
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditorPreviewSource('published')}
-                  className={`rounded-md px-3 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
-                    editorPreviewSource === 'published'
-                      ? 'bg-[#E11D2E] text-white'
-                      : 'text-[#8E8E8E] hover:text-white'
-                  }`}
-                >
-                  Published Live
-                </button>
+          <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  Previewing:
+                </span>
+                <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditorPreviewSource('draft')}
+                    className={`rounded-md px-3 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
+                      editorPreviewSource === 'draft'
+                        ? 'bg-[#E11D2E] text-white'
+                        : 'text-[#8E8E8E] hover:text-white'
+                    }`}
+                  >
+                    Working Draft
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditorPreviewSource('published')}
+                    className={`rounded-md px-3 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
+                      editorPreviewSource === 'published'
+                        ? 'bg-[#E11D2E] text-white'
+                        : 'text-[#8E8E8E] hover:text-white'
+                    }`}
+                  >
+                    Published Live
+                  </button>
+                </div>
+                <span className="text-[11px] text-[#7A7A7A]">
+                  {editorPreviewSource === 'draft'
+                    ? 'Draft edits preview only here until Published Live.'
+                    : 'Showing exact content currently visible to public visitors.'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {editorPreviewPage === '/' ? (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const key = e.target.value as WebsiteSectionKey;
+                      if (key) {
+                        setEditorPreviewSource('draft');
+                        setEditingSectionKey(key);
+                      }
+                    }}
+                    className="h-9 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-xs text-white"
+                  >
+                    <option value="">Quick Edit Section...</option>
+                    {WEBSITE_SECTION_META.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        {m.label} ({workingDraft.sectionVisibility[m.key] === false ? 'Hidden' : 'Visible'})
+                      </option>
+                    ))}
+                  </select>
+                ) : editorPreviewPage === '/about' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditorPreviewSource('draft');
+                      setAboutModalFocus('all');
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span>Edit About Page Sections</span>
+                  </button>
+                ) : null}
+
+                <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
+                  {(
+                    [
+                      { id: 'desktop', label: 'Desktop', icon: Monitor },
+                      { id: 'tablet', label: 'Tablet', icon: Tablet },
+                      { id: 'mobile', label: 'Mobile', icon: Smartphone },
+                    ] as const
+                  ).map((vp) => {
+                    const Icon = vp.icon;
+                    return (
+                      <button
+                        key={vp.id}
+                        type="button"
+                        onClick={() => setEditorViewport(vp.id)}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
+                          editorViewport === vp.id
+                            ? 'bg-[#262626] text-white'
+                            : 'text-[#8E8E8E] hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">{vp.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value=""
-                onChange={(e) => {
-                  const key = e.target.value as WebsiteSectionKey;
-                  if (key) setEditingSectionKey(key);
-                }}
-                className="h-9 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-xs text-white"
-              >
-                <option value="">Quick Edit Section...</option>
-                {WEBSITE_SECTION_META.map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label} ({workingDraft.sectionVisibility[m.key] === false ? 'Hidden' : 'Visible'})
-                  </option>
-                ))}
-              </select>
-
-              <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
-                {(
-                  [
-                    { id: 'desktop', label: 'Desktop', icon: Monitor },
-                    { id: 'tablet', label: 'Tablet', icon: Tablet },
-                    { id: 'mobile', label: 'Mobile', icon: Smartphone },
-                  ] as const
-                ).map((vp) => {
-                  const Icon = vp.icon;
+            {/* Public Page Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1E1E1E] pt-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mr-1">
+                  Public Page:
+                </span>
+                {EDITOR_PUBLIC_PAGES.map((pg) => {
+                  const active = editorPreviewPage === pg.route;
                   return (
                     <button
-                      key={vp.id}
+                      key={pg.route}
                       type="button"
-                      onClick={() => setEditorViewport(vp.id)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
-                        editorViewport === vp.id
-                          ? 'bg-[#262626] text-white'
-                          : 'text-[#8E8E8E] hover:text-white'
+                      onClick={() => setEditorPreviewPage(pg.route)}
+                      className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#E11D2E] text-white'
+                          : 'border border-[#242424] bg-[#0B0B0B] text-[#A3A3A3] hover:text-white'
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">{vp.label}</span>
+                      {pg.label}
                     </button>
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={() => navigate(editorPreviewPage)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-[#EF3340]" />
+                <span>Open Live Page ({editorPreviewPage})</span>
+              </button>
             </div>
           </div>
 
           <div className="rounded-2xl border border-[#242424] bg-[#070709] p-3 sm:p-5 flex justify-center overflow-x-auto">
             <div
+              onClickCapture={handlePreviewClickCapture}
               className={`border border-[#262626] rounded-xl overflow-hidden bg-[#0A0A0C] shadow-2xl transition-all ${
                 editorViewport === 'mobile'
                   ? 'w-[390px]'
@@ -1100,13 +1311,123 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   : 'w-full'
               }`}
             >
-              <StitchHomeView
-                editorMode={editorPreviewSource === 'draft'}
-                overrideContent={editorPreviewBundle}
-                onEditSection={(key) => setEditingSectionKey(key)}
-                onToggleSectionVisibility={(key) => handleToggleSectionVisibility(key)}
-                onOpenContentTab={handleShortcutTab}
-              />
+              {/* Simulated Browser Website Header inside Preview */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202026] bg-[#101014] px-4 py-2.5">
+                <div className="flex items-center gap-2 text-xs text-[#9E9E9E]">
+                  <Globe className="h-3.5 w-3.5 text-[#E11D2E]" />
+                  <span className="font-mono text-[11px] text-[#D4D4D4]">
+                    gymrevolution.in{editorPreviewPage === '/' ? '' : editorPreviewPage}
+                  </span>
+                  <span className="rounded border border-[#2A2A32] bg-[#18181E] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5E5E5]">
+                    {editorPreviewSource === 'draft' ? 'Draft Edit Mode' : 'Live Snapshot'}
+                  </span>
+                </div>
+                <div className="hidden md:flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                  {EDITOR_PUBLIC_PAGES.map((pg) => (
+                    <button
+                      key={pg.route}
+                      type="button"
+                      onClick={() => setEditorPreviewPage(pg.route)}
+                      className={`hover:text-white cursor-pointer ${
+                        editorPreviewPage === pg.route ? 'text-[#EF3340]' : ''
+                      }`}
+                    >
+                      {pg.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {editorPreviewPage === '/' && (
+                <StitchHomeView
+                  editorMode={editorPreviewSource === 'draft'}
+                  overrideContent={editorPreviewBundle}
+                  onEditSection={(key) => {
+                    setEditorPreviewSource('draft');
+                    setEditingSectionKey(key);
+                  }}
+                  onToggleSectionVisibility={(key) => handleToggleSectionVisibility(key)}
+                  onOpenContentTab={handleShortcutTab}
+                  onNavigateEditorPage={handleNavigateEditorPage}
+                />
+              )}
+
+              {editorPreviewPage === '/about' && (
+                <AboutPage
+                  editorMode={editorPreviewSource === 'draft'}
+                  overrideContent={editorPreviewBundle}
+                  onEditAboutSection={(focus) => {
+                    setEditorPreviewSource('draft');
+                    setAboutModalFocus(focus);
+                  }}
+                  onOpenContentTab={handleShortcutTab}
+                  onNavigateEditorPage={handleNavigateEditorPage}
+                />
+              )}
+
+              {editorPreviewPage === '/programs' && (
+                <ProgramsPage
+                  editorMode={editorPreviewSource === 'draft'}
+                  overrideContent={editorPreviewBundle}
+                  onEditSection={(key) => {
+                    setEditorPreviewSource('draft');
+                    setEditingSectionKey(key);
+                  }}
+                  onEditAboutSection={(focus) => {
+                    setEditorPreviewSource('draft');
+                    setAboutModalFocus(focus);
+                  }}
+                  onOpenContentTab={handleShortcutTab}
+                  onNavigateEditorPage={handleNavigateEditorPage}
+                />
+              )}
+
+              {editorPreviewPage === '/membership' && (
+                <MembershipPage
+                  editorMode={editorPreviewSource === 'draft'}
+                  onEditSection={(key) => {
+                    setEditorPreviewSource('draft');
+                    setEditingSectionKey(key);
+                  }}
+                  onOpenContentTab={handleShortcutTab}
+                  onNavigateEditorPage={handleNavigateEditorPage}
+                />
+              )}
+
+              {editorPreviewPage === '/schedule' && (
+                <SchedulePage
+                  editorMode={editorPreviewSource === 'draft'}
+                  onEditSection={(key) => {
+                    setEditorPreviewSource('draft');
+                    setEditingSectionKey(key);
+                  }}
+                  onOpenContentTab={handleShortcutTab}
+                  onNavigateEditorPage={handleNavigateEditorPage}
+                />
+              )}
+
+              {editorPreviewPage === '/gallery' && (
+                <GalleryPage
+                  editorMode={editorPreviewSource === 'draft'}
+                  overrideContent={editorPreviewBundle}
+                  onEditSection={(key) => {
+                    setEditorPreviewSource('draft');
+                    setEditingSectionKey(key);
+                  }}
+                  onOpenContentTab={handleShortcutTab}
+                />
+              )}
+
+              {editorPreviewPage === '/contact' && (
+                <ContactPage
+                  editorMode={editorPreviewSource === 'draft'}
+                  onEditSection={(key) => {
+                    setEditorPreviewSource('draft');
+                    setEditingSectionKey(key);
+                  }}
+                  onOpenContentTab={handleShortcutTab}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -1213,7 +1534,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
         <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] pb-4">
             <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+              <h3 className="font-display text-lg font-bold uppercase text-white tabular-nums">
                 Training Programs ({workingDraft.programs.length})
               </h3>
               <p className="text-xs text-[#8E8E8E]">
@@ -1230,100 +1551,157 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {workingDraft.programs.map((prog) => (
-              <div
-                key={prog.id}
-                className={`rounded-xl border overflow-hidden flex flex-col justify-between ${
-                  prog.visible !== false
-                    ? 'border-[#262626] bg-[#0B0B0B]'
-                    : 'border-[#3B181C] bg-[#110A0B] opacity-75'
-                }`}
-              >
-                <div>
-                  <div className="relative h-40 w-full bg-[#151515]">
-                    <img
-                      src={resolveWebsiteAssetUrl(prog.imageUrl)}
-                      alt={prog.imageAlt}
-                      className="h-full w-full object-cover"
-                    />
-                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                      <span className="rounded bg-black/80 border border-white/15 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
-                        {prog.category}
-                      </span>
-                      {prog.featuredOnHome && (
-                        <span className="rounded bg-[#E11D2E] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
-                          Home Featured
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="p-4 space-y-1.5">
-                    <h4 className="font-display text-base font-bold uppercase text-white">
-                      {prog.title}
-                    </h4>
-                    <p className="text-xs text-[#A3A3A3] line-clamp-3">{prog.summary}</p>
-                    <p className="text-[11px] text-[#7A7A7A] pt-1">
-                      <strong className="text-[#D4D4D4]">Equipment:</strong> {prog.equipmentFocus}
-                    </p>
-                  </div>
-                </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(['All', ...PROGRAM_CATEGORIES] as const).map((category) => {
+              const count =
+                category === 'All'
+                  ? workingDraft.programs.length
+                  : workingDraft.programs.filter((p) => p.category === category).length;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setProgCategoryFilter(category)}
+                  className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer tabular-nums ${
+                    progCategoryFilter === category
+                      ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
+                      : 'border-[#242424] bg-[#0B0B0B] text-[#9E9E9E] hover:text-white'
+                  }`}
+                >
+                  {category} ({count})
+                </button>
+              );
+            })}
+          </div>
 
-                <div className="border-t border-[#1D1D1D] p-3 flex flex-wrap items-center justify-between gap-2">
+          {filteredDraftPrograms.length === 0 ? (
+            <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2.5">
+              <Dumbbell className="h-8 w-8 text-[#525252] mx-auto" />
+              <p className="text-sm font-semibold text-white">
+                {workingDraft.programs.length === 0
+                  ? 'No Training Programs Configured Yet'
+                  : `No Programs in "${progCategoryFilter}"`}
+              </p>
+              <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+                {workingDraft.programs.length === 0
+                  ? 'Add your first training track with description, equipment focus, and photography to showcase on the website.'
+                  : 'Switch category filters or add a new program under this training discipline.'}
+              </p>
+              <div className="pt-1 flex items-center justify-center gap-2">
+                {progCategoryFilter !== 'All' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const nextBundle: WebsiteContentBundle = {
-                        ...workingDraft,
-                        programs: workingDraft.programs.map((p) =>
-                          p.id === prog.id ? { ...p, visible: p.visible === false } : p
-                        ),
-                      };
-                      void persistDraftNow(
-                        nextBundle,
-                        `${prog.title} marked ${prog.visible === false ? 'visible' : 'hidden'}.`
-                      );
-                    }}
-                    className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[10px] font-bold uppercase cursor-pointer ${
-                      prog.visible !== false
-                        ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                        : 'border-[#3A3A3A] bg-[#181818] text-[#9E9E9E]'
-                    }`}
+                    onClick={() => setProgCategoryFilter('All')}
+                    className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-3.5 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
                   >
-                    {prog.visible !== false ? (
-                      <>
-                        <Eye className="h-3 w-3" />
-                        <span>Visible</span>
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="h-3 w-3" />
-                        <span>Hidden</span>
-                      </>
-                    )}
+                    Show All Categories
                   </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openAddProgramModal}
+                  className="rounded-lg bg-[#E11D2E] px-3.5 py-2 text-[11px] font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                >
+                  Add Training Program
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredDraftPrograms.map((prog) => (
+                <div
+                  key={prog.id}
+                  className={`rounded-xl border overflow-hidden flex flex-col justify-between ${
+                    prog.visible !== false
+                      ? 'border-[#262626] bg-[#0B0B0B]'
+                      : 'border-[#3B181C] bg-[#110A0B] opacity-75'
+                  }`}
+                >
+                  <div>
+                    <div className="relative h-40 w-full bg-[#151515]">
+                      <img
+                        src={resolveWebsiteAssetUrl(prog.imageUrl)}
+                        alt={prog.imageAlt}
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                        <span className="rounded bg-black/80 border border-white/15 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                          {prog.category}
+                        </span>
+                        {prog.featuredOnHome && (
+                          <span className="rounded bg-[#E11D2E] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                            Home Featured
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-4 space-y-1.5">
+                      <h4 className="font-display text-base font-bold uppercase text-white">
+                        {prog.title}
+                      </h4>
+                      <p className="text-xs text-[#A3A3A3] line-clamp-3">{prog.summary}</p>
+                      <p className="text-[11px] text-[#7A7A7A] pt-1">
+                        <strong className="text-[#D4D4D4]">Equipment:</strong> {prog.equipmentFocus}
+                      </p>
+                    </div>
+                  </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="border-t border-[#1D1D1D] p-3 flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => openEditProgramModal(prog)}
-                      className="inline-flex h-8 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      onClick={() => {
+                        const nextBundle: WebsiteContentBundle = {
+                          ...workingDraft,
+                          programs: workingDraft.programs.map((p) =>
+                            p.id === prog.id ? { ...p, visible: p.visible === false } : p
+                          ),
+                        };
+                        void persistDraftNow(
+                          nextBundle,
+                          `${prog.title} marked ${prog.visible === false ? 'visible' : 'hidden'}.`
+                        );
+                      }}
+                      className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[10px] font-bold uppercase cursor-pointer ${
+                        prog.visible !== false
+                          ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                          : 'border-[#3A3A3A] bg-[#181818] text-[#9E9E9E]'
+                      }`}
                     >
-                      <Edit3 className="h-3 w-3 text-[#EF3340]" />
-                      <span>Edit</span>
+                      {prog.visible !== false ? (
+                        <>
+                          <Eye className="h-3 w-3" />
+                          <span>Visible</span>
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="h-3 w-3" />
+                          <span>Hidden</span>
+                        </>
+                      )}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteProgram(prog)}
-                      className="inline-flex h-8 items-center gap-1 rounded border border-[#3E1A1E] bg-[#1C0A0D] px-2.5 text-[10px] font-semibold uppercase text-[#FCA5A5] cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditProgramModal(prog)}
+                        className="inline-flex h-8 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      >
+                        <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteProgram(prog)}
+                        className="inline-flex h-8 items-center gap-1 rounded border border-[#3E1A1E] bg-[#1C0A0D] px-2.5 text-[10px] font-semibold uppercase text-[#FCA5A5] cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1493,16 +1871,77 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           </div>
 
           <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-            <h3 className="font-display text-lg font-bold uppercase text-white">
-              Gallery Items ({workingDraft.galleryItems.length})
-            </h3>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#202020] pb-4">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white tabular-nums">
+                  Gallery Library ({workingDraft.galleryItems.length})
+                </h3>
+                <p className="text-xs text-[#8E8E8E]">
+                  Filter by facility zone or visibility status, edit captions, or remove outdated media.
+                </p>
+              </div>
+              {workingDraft.galleryItems.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <select
+                    aria-label="Filter gallery by category"
+                    value={galleryCategoryFilter}
+                    onChange={(e) => setGalleryCategoryFilter(e.target.value as GalleryCategory)}
+                    className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-semibold uppercase"
+                  >
+                    <option value="All">All Zones ({workingDraft.galleryItems.length})</option>
+                    {GALLERY_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c} ({workingDraft.galleryItems.filter((g) => g.category === c).length})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
+                    {(['all', 'visible', 'hidden'] as const).map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setGalleryVisibilityFilter(status)}
+                        className={`rounded-md px-2.5 py-1 font-semibold uppercase cursor-pointer ${
+                          galleryVisibilityFilter === status
+                            ? 'bg-[#E11D2E] text-white'
+                            : 'text-[#8E8E8E] hover:text-white'
+                        }`}
+                      >
+                        {status}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {workingDraft.galleryItems.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E]">
-                No gallery items uploaded yet. The live homepage gallery block stays hidden until you upload and publish real gym photos or videos.
-              </p>
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2">
+                <ImageIcon className="h-8 w-8 text-[#525252] mx-auto" />
+                <p className="text-sm font-semibold text-white">No Gallery Media Uploaded Yet</p>
+                <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+                  The live homepage gallery block stays hidden until you upload and publish real gym photos or videos above.
+                </p>
+              </div>
+            ) : filteredGalleryItems.length === 0 ? (
+              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-3">
+                <p className="text-sm font-semibold text-white">
+                  No gallery items match the current zone or visibility filter
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGalleryCategoryFilter('All');
+                    setGalleryVisibilityFilter('all');
+                  }}
+                  className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-4 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+                >
+                  Reset Gallery Filters
+                </button>
+              </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {workingDraft.galleryItems.map((item) => (
+                {filteredGalleryItems.map((item) => (
                   <div
                     key={item.id}
                     className={`rounded-xl border overflow-hidden flex flex-col justify-between ${
@@ -1534,13 +1973,18 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                             className="h-full w-full object-cover"
                           />
                         )}
-                        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                        <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
                           <span className="rounded bg-black/80 border border-white/15 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                             {item.category}
                           </span>
                           {item.mediaType === 'video' && (
                             <span className="inline-flex items-center gap-1 rounded bg-[#E11D2E] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                               <Play className="h-2.5 w-2.5" /> Video
+                            </span>
+                          )}
+                          {item.featuredWide && (
+                            <span className="rounded bg-[#1E3A5F] border border-[#3B82F6]/40 px-2 py-0.5 text-[10px] font-bold uppercase text-[#BFDBFE]">
+                              Wide Card
                             </span>
                           )}
                         </div>
@@ -1613,7 +2057,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
         <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] pb-4">
             <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+              <h3 className="font-display text-lg font-bold uppercase text-white tabular-nums">
                 Member Testimonials ({workingDraft.testimonials.length})
               </h3>
               <p className="text-xs text-[#8E8E8E]">
@@ -1631,6 +2075,36 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             </button>
           </div>
 
+          {workingDraft.testimonials.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {(
+                [
+                  { id: 'all', label: `All (${workingDraft.testimonials.length})` },
+                  { id: 'published', label: `Published Live (${publishedTestimonialsCount})` },
+                  {
+                    id: 'draft',
+                    label: `Draft / Hidden (${
+                      workingDraft.testimonials.length - publishedTestimonialsCount
+                    })`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTestimonialStatusFilter(tab.id)}
+                  className={`rounded-lg border px-3 py-1.5 font-semibold uppercase tracking-wide cursor-pointer tabular-nums ${
+                    testimonialStatusFilter === tab.id
+                      ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
+                      : 'border-[#242424] bg-[#0B0B0B] text-[#9E9E9E] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {workingDraft.testimonials.length === 0 ? (
             <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2">
               <MessageSquareQuote className="h-8 w-8 text-[#525252] mx-auto" />
@@ -1639,9 +2113,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 No fabricated reviews exist on your site. Add authentic feedback from real Gym Revolution members whenever ready.
               </p>
             </div>
+          ) : filteredTestimonials.length === 0 ? (
+            <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-white">
+                No testimonials match this status filter
+              </p>
+              <button
+                type="button"
+                onClick={() => setTestimonialStatusFilter('all')}
+                className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-4 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+              >
+                Show All Testimonials
+              </button>
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {workingDraft.testimonials.map((t) => (
+              {filteredTestimonials.map((t) => (
                 <div
                   key={t.id}
                   className="rounded-xl border border-[#262626] bg-[#0B0B0B] p-4 space-y-3 flex flex-col justify-between"
@@ -1839,6 +2326,19 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Club Tagline / Subtitle
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={profileForm.tagline}
+                  onChange={(e) => setProfileForm({ ...profileForm, tagline: e.target.value })}
+                  placeholder="Strength, Conditioning & Fitness Club · Ahmedabad"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                   Instagram Handle
                 </label>
                 <input
@@ -1863,19 +2363,62 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
                 />
               </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Facebook Page URL
+                </label>
+                <input
+                  type="url"
+                  value={profileForm.facebookUrl || ''}
+                  onChange={(e) => setProfileForm({ ...profileForm, facebookUrl: e.target.value })}
+                  placeholder="https://facebook.com/gymrevolution"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Official Website URL
+                </label>
+                <input
+                  type="url"
+                  value={profileForm.websiteUrl || ''}
+                  onChange={(e) => setProfileForm({ ...profileForm, websiteUrl: e.target.value })}
+                  placeholder="https://gymrevolution.in"
+                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                Primary Gym Address
-              </label>
-              <textarea
-                rows={2}
-                required
-                value={profileForm.address}
-                onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
-                className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
-              />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Gym Description &amp; Public Bio (Footer &amp; Contact) *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={800}
+                  value={profileForm.description}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, description: e.target.value })
+                  }
+                  placeholder="Describe Gym Revolution's training philosophy, coaching standard, and community focus..."
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  Primary Gym Address *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={400}
+                  value={profileForm.address}
+                  onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                />
+              </div>
             </div>
 
             <div className="border-t border-[#202020] pt-4 space-y-3">
@@ -1914,14 +2457,24 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   Updates here save into your website draft and publish to the /about &amp; /programs pages.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleSaveDraftClick()}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#1A1A1A] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF3340] cursor-pointer"
-              >
-                <Save className="h-3.5 w-3.5 text-[#EF3340]" />
-                <span>Save About Draft</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAboutModalFocus('all')}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#2C2C2C] bg-[#161616] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-[#EF3340]" />
+                  <span>Edit Philosophy, Zones &amp; Equipment</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveDraftClick()}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#1A1A1A] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                >
+                  <Save className="h-3.5 w-3.5 text-[#EF3340]" />
+                  <span>Save About Draft</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2049,6 +2602,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
         onClose={() => setEditingSectionKey(null)}
         onApplySectionChange={handleApplySectionChange}
         onOpenRelatedTab={(tab) => setActiveTab(tab)}
+      />
+
+      <AboutPageEditorModal
+        open={aboutModalFocus !== null}
+        focusSection={aboutModalFocus || 'story'}
+        aboutPage={workingDraft.aboutPage}
+        onClose={() => setAboutModalFocus(null)}
+        onApply={handleApplyAboutPageChange}
       />
 
       {/* Program Add/Edit Modal */}

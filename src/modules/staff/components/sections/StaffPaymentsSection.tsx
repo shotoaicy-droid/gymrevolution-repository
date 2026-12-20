@@ -34,6 +34,7 @@ import { downloadOrderReceipt } from '../../../../lib/receiptGenerator';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { WhatsAppMessageModal } from '../../../../components/ui/WhatsAppMessageModal';
 import { generateVerifiedReceiptWhatsAppMessage } from '../../../../lib/whatsappService';
+import { formatOrderStatusLabel, isOpenOrderStatus } from '../../../../lib/paymentService';
 import {
   MembershipOrder,
   PaymentAdjustmentType,
@@ -48,8 +49,9 @@ interface StaffPaymentsSectionProps extends StaffPortalSharedProps {
   paymentAuditLogs: PaymentAuditRecord[];
   onVerifyOrder: (
     order: MembershipOrder,
-    decision: 'verified' | 'cancelled',
-    verifiedUtr?: string
+    decision: 'verified' | 'rejected' | 'cancelled',
+    verifiedUtr?: string,
+    rejectedReason?: string
   ) => Promise<void>;
   onRecordOfflinePayment: (input: {
     uid: string;
@@ -162,7 +164,17 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   const [activeTab, setActiveTab] = useState<PaymentTab>('transactions');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<
-    'all' | 'pending_verification' | 'verified' | 'failed' | 'refunded' | 'cancelled'
+    | 'all'
+    | 'open'
+    | 'initiated'
+    | 'awaiting_member_submission'
+    | 'pending_verification'
+    | 'verified'
+    | 'rejected'
+    | 'failed'
+    | 'expired'
+    | 'refunded'
+    | 'cancelled'
   >('all');
   const [methodFilter, setMethodFilter] = useState<string>('all');
   const [planFilter, setPlanFilter] = useState<string>('all');
@@ -180,6 +192,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   const [refundOrder, setRefundOrder] = useState<MembershipOrder | null>(null);
   const [verifyModalOrder, setVerifyModalOrder] = useState<MembershipOrder | null>(null);
   const [verifyUtrInput, setVerifyUtrInput] = useState('');
+  const [rejectModalOrder, setRejectModalOrder] = useState<MembershipOrder | null>(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState('');
   const { businessProfile } = useGymPolicies();
 
   // WhatsApp Verified Receipt Modal State
@@ -327,9 +341,11 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       }
     }
 
-    const pendingOrders = orders.filter((o) => o.status === 'pending_verification');
+    const pendingOrders = orders.filter((o) => isOpenOrderStatus(o.status));
     const pendingAmount = pendingOrders.reduce((s, o) => s + Number(o.amountInr || 0), 0);
-    const failedOrders = orders.filter((o) => o.status === 'failed');
+    const failedOrders = orders.filter(
+      (o) => o.status === 'failed' || o.status === 'rejected' || o.status === 'expired'
+    );
     const failedAmount = failedOrders.reduce((s, o) => s + Number(o.amountInr || 0), 0);
 
     return {
@@ -387,7 +403,11 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((o) => {
-      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      if (statusFilter === 'open') {
+        if (!isOpenOrderStatus(o.status)) return false;
+      } else if (statusFilter !== 'all' && o.status !== statusFilter) {
+        return false;
+      }
       if (methodFilter !== 'all' && o.paymentMethod !== methodFilter) return false;
       if (planFilter !== 'all' && o.planId !== planFilter) return false;
 
@@ -536,7 +556,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       .filter((o) => o.status === 'verified' || o.status === 'refunded')
       .reduce((s, o) => s + Number(o.amountInr || 0), 0);
     const pendingAmt = memberOrders
-      .filter((o) => o.status === 'pending_verification')
+      .filter((o) => isOpenOrderStatus(o.status))
       .reduce((s, o) => s + Number(o.amountInr || 0), 0);
     const refundedAmt = memberAdj
       .filter((t) => t.amountInr < 0)
@@ -569,10 +589,18 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
     );
   }
 
-  const handleDecision = async (order: MembershipOrder, decision: 'verified' | 'cancelled') => {
+  const handleDecision = async (
+    order: MembershipOrder,
+    decision: 'verified' | 'rejected' | 'cancelled'
+  ) => {
     if (decision === 'verified' && order.paymentMethod === 'upi') {
       setVerifyModalOrder(order);
       setVerifyUtrInput(order.referenceNumber || '');
+      return;
+    }
+    if (decision === 'rejected') {
+      setRejectModalOrder(order);
+      setRejectReasonInput('Payment proof could not be matched with gym bank statement');
       return;
     }
     setBusyOrderId(order.orderId);
@@ -593,6 +621,22 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       await onVerifyOrder(target, 'verified', cleanedUtr || undefined);
       setVerifyModalOrder(null);
       setVerifyUtrInput('');
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
+  const handleConfirmRejectModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectModalOrder) return;
+    const target = rejectModalOrder;
+    const cleanedReason =
+      rejectReasonInput.trim() || 'Payment proof could not be matched with bank statement';
+    setBusyOrderId(target.orderId);
+    try {
+      await onVerifyOrder(target, 'rejected', undefined, cleanedReason);
+      setRejectModalOrder(null);
+      setRejectReasonInput('');
     } finally {
       setBusyOrderId('');
     }
@@ -767,8 +811,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
         getOrderDateKey(o),
         o.amountInr,
         o.refundedAmountInr || 0,
-        o.status,
-        o.recordedByName || (o.source === 'online_checkout' ? 'Direct UPI Online' : 'System'),
+        formatOrderStatusLabel(o.status),
+        o.verifiedByName || o.recordedByName || (o.source === 'online_checkout' ? 'Direct UPI Online' : 'System'),
       ])
     );
   };
@@ -886,13 +930,13 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
         <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-4 space-y-1">
           <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5]">
-            Failed Payments
+            Rejected / Failed / Expired
           </p>
           <p className="font-display text-2xl font-bold text-[#EF4444] tabular-nums">
             {formatInr(kpis.failedAmount)}
           </p>
           <p className="text-[10px] text-[#B91C1C]">
-            {kpis.failedCount} declined attempts
+            {kpis.failedCount} declined or expired attempts
           </p>
         </div>
 
@@ -1029,12 +1073,24 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             {[
               { id: 'all', label: `All (${orders.length})` },
               {
+                id: 'open',
+                label: `Open / Pending UPI (${orders.filter((o) => isOpenOrderStatus(o.status)).length})`,
+              },
+              {
+                id: 'pending_verification',
+                label: `Pending Verification (${orders.filter((o) => o.status === 'pending_verification').length})`,
+              },
+              {
                 id: 'verified',
                 label: `Verified (${orders.filter((o) => o.status === 'verified').length})`,
               },
               {
-                id: 'pending_verification',
-                label: `Pending (${orders.filter((o) => o.status === 'pending_verification').length})`,
+                id: 'rejected',
+                label: `Rejected (${orders.filter((o) => o.status === 'rejected').length})`,
+              },
+              {
+                id: 'expired',
+                label: `Expired (${orders.filter((o) => o.status === 'expired').length})`,
               },
               {
                 id: 'failed',
@@ -1182,20 +1238,27 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                             className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
                               order.status === 'verified'
                                 ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                                : order.status === 'pending_verification'
+                                : isOpenOrderStatus(order.status)
                                 ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                                : order.status === 'failed' || order.status === 'refunded'
+                                : order.status === 'rejected' ||
+                                  order.status === 'failed' ||
+                                  order.status === 'expired' ||
+                                  order.status === 'refunded'
                                 ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
                                 : 'border-[#333333] bg-[#1B1B1B] text-[#A3A3A3]'
                             }`}
                           >
-                            {order.status.replace('_', ' ')}
+                            {formatOrderStatusLabel(order.status)}
                           </span>
-                          {order.status === 'failed' && order.failureReason && (
-                            <p className="text-[10px] text-[#F87171] mt-1 max-w-[140px] truncate" title={order.failureReason}>
-                              {order.failureReason}
-                            </p>
-                          )}
+                          {(order.rejectedReason || order.failureReason) &&
+                            (order.status === 'rejected' || order.status === 'failed' || order.status === 'expired') && (
+                              <p
+                                className="text-[10px] text-[#F87171] mt-1 max-w-[150px] truncate"
+                                title={order.rejectedReason || order.failureReason}
+                              >
+                                {order.rejectedReason || order.failureReason}
+                              </p>
+                            )}
                         </td>
 
                         <td className="py-3 px-4 align-top">
@@ -1211,7 +1274,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
                         <td className="py-3 px-4 align-top text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            {order.status === 'pending_verification' && canRecordOrVerify && (
+                            {isOpenOrderStatus(order.status) && canRecordOrVerify && (
                               <>
                                 <button
                                   type="button"
@@ -1222,6 +1285,16 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                                 >
                                   <CheckCircle2 className="h-3 w-3" />
                                   <span>Verify</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyOrderId === order.orderId}
+                                  onClick={() => void handleDecision(order, 'rejected')}
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#5C1A20] bg-[#1C0A0C] px-2 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#EF4444] cursor-pointer"
+                                  title="Reject Payment"
+                                >
+                                  <AlertTriangle className="h-3 w-3" />
+                                  <span>Reject</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1512,9 +1585,11 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <td className="py-3 px-4">
                         <span
                           className={`inline-block rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            log.action.includes('refund') || log.action.includes('failed')
+                            log.action.includes('refund') ||
+                            log.action.includes('failed') ||
+                            log.action.includes('rejected')
                               ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                              : log.action.includes('cancelled')
+                              : log.action.includes('cancelled') || log.action.includes('expired')
                               ? 'border-[#333333] bg-[#1B1B1B] text-[#A3A3A3]'
                               : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
                           }`}
@@ -1841,19 +1916,49 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   </span>
                 </div>
               )}
+              {detailOrder.verifiedByName && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Verified By</span>
+                  <span className="text-[#6EE7B7]">
+                    {detailOrder.verifiedByName} ({detailOrder.verifiedByRole || 'staff'})
+                    {detailOrder.verifiedAtIso
+                      ? ` · ${new Date(detailOrder.verifiedAtIso).toLocaleString()}`
+                      : ''}
+                  </span>
+                </div>
+              )}
+              {detailOrder.rejectedByName && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Rejected By</span>
+                  <span className="text-[#FCA5A5]">
+                    {detailOrder.rejectedByName}
+                    {detailOrder.rejectedAtIso
+                      ? ` · ${new Date(detailOrder.rejectedAtIso).toLocaleString()}`
+                      : ''}
+                  </span>
+                </div>
+              )}
+              {detailOrder.expiresAtIso && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#8E8E8E]">Session Expiry</span>
+                  <span className="font-mono text-[#D4D4D8]">
+                    {new Date(detailOrder.expiresAtIso).toLocaleString()}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between gap-4">
                 <span className="text-[#8E8E8E]">Status</span>
                 <span className="uppercase font-bold text-[#EF3340]">
-                  {detailOrder.status.replace('_', ' ')}
+                  {formatOrderStatusLabel(detailOrder.status)}
                 </span>
               </div>
-              {detailOrder.failureReason && (
+              {(detailOrder.rejectedReason || detailOrder.failureReason) && (
                 <div className="rounded border border-[#5C1A20] bg-[#1C0A0C] p-2.5 text-[#FCA5A5]">
-                  <strong>Failure Reason:</strong> {detailOrder.failureReason}
+                  <strong>Reason / Note:</strong> {detailOrder.rejectedReason || detailOrder.failureReason}
                 </div>
               )}
               <div className="flex justify-between border-t border-[#222222] pt-2.5 mt-2">
-                <span className="font-bold uppercase text-white">Order Amount</span>
+                <span className="font-bold uppercase text-white">Order Amount (INR)</span>
                 <span className="font-display text-lg font-bold text-white tabular-nums">
                   {formatInr(detailOrder.amountInr)}
                 </span>
@@ -1949,7 +2054,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     </button>
                   </>
                 )}
-                {detailOrder.status === 'pending_verification' && (
+                {isOpenOrderStatus(detailOrder.status) && (
                   <div className="flex items-center gap-1.5 rounded-lg border border-[#3B290B] bg-[#1A1205] px-3 py-1.5 text-[11px] text-[#FCD34D]">
                     <AlertTriangle className="h-3.5 w-3.5 text-[#F59E0B] shrink-0" />
                     <span>WhatsApp receipt unlocks after payment verification</span>
@@ -2309,6 +2414,95 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     {busyOrderId === verifyModalOrder.orderId
                       ? 'Verifying...'
                       : 'Confirm Bank Receipt & Activate'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: REJECT DIRECT UPI / FRONT-DESK PAYMENT */}
+      {rejectModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#111111] p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-[#EF4444]" />
+                  <span>Reject Payment Attempt</span>
+                </h3>
+                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                  Mark this payment as rejected if funds did not arrive in the gym bank statement.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setRejectModalOrder(null);
+                  setRejectReasonInput('');
+                }}
+                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#8E8E8E]">Member</span>
+                <span className="font-semibold text-white">{rejectModalOrder.memberName}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#8E8E8E]">Plan &amp; Amount</span>
+                <span className="font-mono font-bold text-[#FCA5A5]">
+                  {rejectModalOrder.planName} &middot; {formatInr(rejectModalOrder.amountInr)}
+                </span>
+              </div>
+              {rejectModalOrder.referenceNumber && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#8E8E8E]">Submitted UTR</span>
+                  <span className="font-mono text-white">{rejectModalOrder.referenceNumber}</span>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleConfirmRejectModal} className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  Rejection Reason (Logged to Member &amp; Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={240}
+                  value={rejectReasonInput}
+                  onChange={(e) => setRejectReasonInput(e.target.value)}
+                  placeholder="e.g. UTR not found in ICICI statement / wrong amount"
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRejectModalOrder(null);
+                    setRejectReasonInput('');
+                  }}
+                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyOrderId === rejectModalOrder.orderId}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  <span>
+                    {busyOrderId === rejectModalOrder.orderId ? 'Rejecting...' : 'Confirm Reject Payment'}
                   </span>
                 </button>
               </div>

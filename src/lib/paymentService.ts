@@ -26,6 +26,7 @@ import {
 import {
   MembershipLifecycleStatus,
   MembershipOrder,
+  MembershipOrderStatus,
   PaymentAdjustmentType,
   PaymentAuditRecord,
   PaymentMethodType,
@@ -34,6 +35,63 @@ import {
   StaffPortalRole,
   UpiPaymentSettings,
 } from '../types/platform';
+
+export const OPEN_DIRECT_UPI_STATUSES: MembershipOrderStatus[] = [
+  'initiated',
+  'awaiting_member_submission',
+  'pending_verification',
+];
+
+export function isOpenOrderStatus(status?: string): boolean {
+  return (
+    status === 'initiated' ||
+    status === 'awaiting_member_submission' ||
+    status === 'pending_verification'
+  );
+}
+
+export function normalizeOrderStatus(raw: unknown): MembershipOrderStatus {
+  const st = typeof raw === 'string' ? raw.trim() : '';
+  switch (st) {
+    case 'initiated':
+    case 'awaiting_member_submission':
+    case 'pending_verification':
+    case 'verified':
+    case 'rejected':
+    case 'cancelled':
+    case 'expired':
+    case 'failed':
+    case 'refunded':
+      return st;
+    default:
+      return 'pending_verification';
+  }
+}
+
+export function formatOrderStatusLabel(status?: string): string {
+  switch (status) {
+    case 'initiated':
+      return 'Initiated';
+    case 'awaiting_member_submission':
+      return 'Awaiting Member Submission';
+    case 'pending_verification':
+      return 'Pending Verification';
+    case 'verified':
+      return 'Verified';
+    case 'rejected':
+      return 'Rejected';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'expired':
+      return 'Expired';
+    case 'refunded':
+      return 'Refunded';
+    case 'failed':
+      return 'Failed';
+    default:
+      return (status || 'Pending').replace(/_/g, ' ');
+  }
+}
 
 export type CheckoutPaymentMethod = 'upi' | 'front_desk';
 
@@ -114,6 +172,7 @@ export const DEFAULT_UPI_PAYMENT_SETTINGS: UpiPaymentSettings = {
 export interface DirectUpiOrderResponse {
   success: boolean;
   persistedInFirestore?: boolean;
+  deduplicated?: boolean;
   orderId: string;
   paymentId: string;
   transactionRef: string;
@@ -128,7 +187,9 @@ export interface DirectUpiOrderResponse {
   planName: string;
   durationLabel: string;
   createdAtIso: string;
-  verificationStatus: 'pending_verification' | 'verified';
+  expiresAtIso?: string;
+  status?: MembershipOrderStatus;
+  verificationStatus: MembershipOrderStatus;
   order?: MembershipOrder;
 }
 
@@ -250,6 +311,7 @@ export async function createDirectUpiBackendOrder(input: {
   memberContact: string;
   paymentMethod: CheckoutPaymentMethod;
   autoPayConsent?: boolean;
+  allowNewAttempt?: boolean;
   currentStatus?: MembershipLifecycleStatus;
   currentStartDateIso?: string;
   currentExpiryDateIso?: string;
@@ -267,6 +329,51 @@ export async function createDirectUpiBackendOrder(input: {
     throw new Error(res.data?.error || res.errorMessage || `Payment order creation failed (HTTP ${res.status})`);
   }
 
+  return res.data;
+}
+
+export async function markUpiAwaitingSubmissionOnBackend(input: {
+  orderId: string;
+  uid: string;
+}): Promise<{ success: boolean; status?: MembershipOrderStatus; order?: MembershipOrder }> {
+  const res = await fetchWithTimeout<{
+    success: boolean;
+    status?: MembershipOrderStatus;
+    order?: MembershipOrder;
+  }>('/api/upi/mark-awaiting', {
+    method: 'POST',
+    body: JSON.stringify(input),
+    timeoutMs: 8000,
+  });
+
+  if (!res.ok) {
+    return { success: false };
+  }
+  return res.data;
+}
+
+export async function cancelOrderOnBackend(input: {
+  orderId: string;
+  uid: string;
+  reason?: string;
+}): Promise<{ success: boolean; status?: MembershipOrderStatus; error?: string; order?: MembershipOrder }> {
+  const res = await fetchWithTimeout<{
+    success: boolean;
+    status?: MembershipOrderStatus;
+    error?: string;
+    order?: MembershipOrder;
+  }>('/api/upi/cancel', {
+    method: 'POST',
+    body: JSON.stringify(input),
+    timeoutMs: 10000,
+  });
+
+  if (!res.ok) {
+    return {
+      success: false,
+      error: res.data?.error || res.errorMessage || 'Unable to cancel payment request.',
+    };
+  }
   return res.data;
 }
 
@@ -335,7 +442,8 @@ export async function fetchServerPaymentsLedgerApi(actor?: {
 
 export async function verifyOnlineOrderWithBackendApi(input: {
   orderId: string;
-  decision?: 'verified' | 'cancelled';
+  decision?: 'verified' | 'rejected' | 'cancelled';
+  rejectedReason?: string;
   referenceNumber?: string;
   notes?: string;
   planId?: string;
@@ -491,15 +599,25 @@ export async function findExistingPendingOrder(
     ordersRef,
     where('uid', '==', uid),
     where('planId', '==', planId),
-    where('status', '==', 'pending_verification')
+    where('status', 'in', ['initiated', 'awaiting_member_submission', 'pending_verification'])
   );
 
   try {
     const snap = await getDocs(q);
     if (snap.empty) return null;
+    const nowMs = Date.now();
     const matched = snap.docs.find((d) => {
-      if (!paymentMethod) return true;
-      return d.data().paymentMethod === paymentMethod;
+      const data = d.data();
+      if (paymentMethod && data.paymentMethod !== paymentMethod) return false;
+      const st = normalizeOrderStatus(data.status);
+      if (
+        (st === 'initiated' || st === 'awaiting_member_submission') &&
+        typeof data.expiresAtIso === 'string' &&
+        Date.parse(data.expiresAtIso) <= nowMs
+      ) {
+        return false;
+      }
+      return true;
     });
     if (!matched) return null;
     const data = matched.data();
@@ -513,14 +631,16 @@ export async function findExistingPendingOrder(
       durationLabel: String(data.durationLabel || ''),
       priceDisplay: String(data.priceDisplay || ''),
       amountInr: Number(data.amountInr || 0),
+      currency: 'INR',
       paymentMethod: (data.paymentMethod as CheckoutPaymentMethod) || 'front_desk',
       autoPayConsent: Boolean(data.autoPayConsent),
-      status: (data.status as MembershipOrder['status']) || 'pending_verification',
+      status: normalizeOrderStatus(data.status),
       paymentId: data.paymentId ? String(data.paymentId) : undefined,
       transactionRef: data.transactionRef ? String(data.transactionRef) : undefined,
       upiId: data.upiId ? String(data.upiId) : undefined,
       beneficiaryName: data.beneficiaryName ? String(data.beneficiaryName) : undefined,
       upiSubmittedAtIso: data.upiSubmittedAtIso ? String(data.upiSubmittedAtIso) : undefined,
+      expiresAtIso: data.expiresAtIso ? String(data.expiresAtIso) : undefined,
       referenceNumber: data.referenceNumber ? String(data.referenceNumber) : undefined,
       receiptNumber: data.receiptNumber ? String(data.receiptNumber) : undefined,
       notes: data.notes ? String(data.notes) : undefined,
@@ -591,6 +711,7 @@ export async function submitMembershipOrder(input: {
       memberContact: safeContact,
       paymentMethod: input.paymentMethod,
       autoPayConsent: Boolean(input.autoPayConsent),
+      allowNewAttempt: Boolean(input.allowNewAttempt),
       currentStatus: effectiveExistingStatus,
       currentStartDateIso: existingMemData?.startDateIso ? String(existingMemData.startDateIso) : undefined,
       currentExpiryDateIso: existingMemData?.expiryDateIso ? String(existingMemData.expiryDateIso) : undefined,
@@ -611,8 +732,11 @@ export async function submitMembershipOrder(input: {
   }
 
   if (upiDetails?.persistedInFirestore) {
+    const resolvedStatus = normalizeOrderStatus(
+      upiDetails.status || upiDetails.verificationStatus || (input.paymentMethod === 'upi' ? 'initiated' : 'pending_verification')
+    );
     return {
-      deduplicated: false,
+      deduplicated: Boolean(upiDetails.deduplicated),
       directUpiDetails: upiDetails,
       order: {
         orderId,
@@ -624,13 +748,15 @@ export async function submitMembershipOrder(input: {
         durationLabel: upiDetails.durationLabel || input.plan.durationLabel,
         priceDisplay: input.plan.priceDisplay,
         amountInr: upiDetails.amountInr ?? safeAmount,
+        currency: 'INR',
         paymentMethod: input.paymentMethod,
         autoPayConsent: Boolean(input.autoPayConsent),
-        status: 'pending_verification',
+        status: resolvedStatus,
         paymentId,
         transactionRef,
         upiId: upiDetails.upiId,
         beneficiaryName: upiDetails.beneficiaryName,
+        expiresAtIso: upiDetails.expiresAtIso,
         createdAtIso: upiDetails.createdAtIso || new Date().toISOString(),
       },
     };
@@ -764,16 +890,28 @@ export async function fetchOrderStatusFromServer(orderId: string): Promise<Membe
       durationLabel: String(data.durationLabel || ''),
       priceDisplay: String(data.priceDisplay || ''),
       amountInr: Number(data.amountInr || 0),
+      currency: 'INR',
       paymentMethod: (data.paymentMethod as CheckoutPaymentMethod) || 'front_desk',
       autoPayConsent: Boolean(data.autoPayConsent),
-      status: (data.status as MembershipOrder['status']) || 'pending_verification',
+      status: normalizeOrderStatus(data.status),
       paymentId: data.paymentId ? String(data.paymentId) : undefined,
       transactionRef: data.transactionRef ? String(data.transactionRef) : undefined,
       upiId: data.upiId ? String(data.upiId) : undefined,
       beneficiaryName: data.beneficiaryName ? String(data.beneficiaryName) : undefined,
       upiSubmittedAtIso: data.upiSubmittedAtIso ? String(data.upiSubmittedAtIso) : undefined,
+      expiresAtIso: data.expiresAtIso ? String(data.expiresAtIso) : undefined,
+      verifiedByUid: data.verifiedByUid ? String(data.verifiedByUid) : undefined,
+      verifiedByName: data.verifiedByName ? String(data.verifiedByName) : undefined,
+      verifiedByRole: data.verifiedByRole ? String(data.verifiedByRole) : undefined,
+      verifiedAtIso: data.verifiedAtIso ? String(data.verifiedAtIso) : undefined,
+      verificationNotes: data.verificationNotes ? String(data.verificationNotes) : undefined,
+      rejectedByUid: data.rejectedByUid ? String(data.rejectedByUid) : undefined,
+      rejectedByName: data.rejectedByName ? String(data.rejectedByName) : undefined,
+      rejectedAtIso: data.rejectedAtIso ? String(data.rejectedAtIso) : undefined,
+      rejectedReason: data.rejectedReason ? String(data.rejectedReason) : undefined,
       referenceNumber: data.referenceNumber ? String(data.referenceNumber) : undefined,
       receiptNumber: data.receiptNumber ? String(data.receiptNumber) : undefined,
+      failureReason: data.failureReason ? String(data.failureReason) : undefined,
       notes: data.notes ? String(data.notes) : undefined,
       createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
     };

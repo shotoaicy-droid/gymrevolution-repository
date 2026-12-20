@@ -1,16 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { db } from '../../lib/firebase';
+import { useManagedMembershipPlans } from '../../lib/managedPlansUtils';
+
+interface ModalInterestOption {
+  value: string;
+  label: string;
+  planId?: string;
+}
 
 export const InquiryModal: React.FC = () => {
   const { inquiryModal, closeInquiryModal } = useRouter();
   const { profile } = useAuth();
+  const { effectivePlans, loading: plansLoading } = useManagedMembershipPlans({
+    onlyPublicVisible: true,
+  });
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [selectedInterest, setSelectedInterest] = useState('');
   const [goalNote, setGoalNote] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -20,25 +32,55 @@ export const InquiryModal: React.FC = () => {
     name: string;
   } | null>(null);
 
+  const interestOptions: ModalInterestOption[] = useMemo(() => {
+    const planOptions: ModalInterestOption[] = effectivePlans.map((p) => {
+      const label = `${p.tierName} (${p.priceDisplay})`;
+      return { value: label, label, planId: p.id };
+    });
+    return [
+      ...planOptions,
+      { value: 'Trial Visit & Facility Tour', label: 'Trial Visit & Facility Tour' },
+      { value: 'Personal Training / General Inquiry', label: 'Personal Training / General Inquiry' },
+    ];
+  }, [effectivePlans]);
+
   useEffect(() => {
-    if (inquiryModal) {
-      setErrorMsg('');
-      setSubmittedSummary(null);
-      submitLockRef.current = false;
-      if (profile) {
-        setFullName((prev) => prev || profile.displayName || '');
-        setEmail((prev) => prev || profile.email || '');
-        setPhone((prev) => prev || profile.phone || '');
-      }
-      setGoalNote(
-        inquiryModal.subjectLabel
-          ? `Interested in: ${inquiryModal.subjectLabel}`
-          : profile?.preferredGoal
-          ? `Interested in: ${profile.preferredGoal}`
-          : ''
-      );
+    if (!inquiryModal) return;
+    setErrorMsg('');
+    setSubmittedSummary(null);
+    submitLockRef.current = false;
+
+    if (profile) {
+      setFullName((prev) => prev || profile.displayName || '');
+      setEmail((prev) => prev || profile.email || '');
+      setPhone((prev) => prev || profile.phone || '');
     }
-  }, [inquiryModal, profile]);
+
+    if (inquiryModal.planId) {
+      const matched = effectivePlans.find((p) => p.id === inquiryModal.planId);
+      if (matched) {
+        setSelectedInterest(`${matched.tierName} (${matched.priceDisplay})`);
+      } else {
+        setSelectedInterest(inquiryModal.subjectLabel || 'Personal Training / General Inquiry');
+      }
+    } else if (inquiryModal.mode === 'trial') {
+      setSelectedInterest(inquiryModal.subjectLabel || 'Trial Visit & Facility Tour');
+    } else if (inquiryModal.subjectLabel) {
+      setSelectedInterest(inquiryModal.subjectLabel);
+    } else if (effectivePlans.length > 0) {
+      setSelectedInterest(`${effectivePlans[0].tierName} (${effectivePlans[0].priceDisplay})`);
+    } else {
+      setSelectedInterest('Personal Training / General Inquiry');
+    }
+
+    setGoalNote(
+      inquiryModal.subjectLabel
+        ? `Interested in: ${inquiryModal.subjectLabel}`
+        : profile?.preferredGoal
+        ? `Interested in: ${profile.preferredGoal}`
+        : ''
+    );
+  }, [inquiryModal, profile, effectivePlans]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -59,6 +101,13 @@ export const InquiryModal: React.FC = () => {
       ? 'Membership Inquiry'
       : 'Send an Inquiry';
 
+  const matchedOption = interestOptions.find((opt) => opt.value === selectedInterest);
+  const resolvedPlanId =
+    matchedOption?.planId ||
+    (!matchedOption && inquiryModal.planId && selectedInterest === inquiryModal.subjectLabel
+      ? inquiryModal.planId
+      : undefined);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || submitLockRef.current) return;
@@ -73,7 +122,7 @@ export const InquiryModal: React.FC = () => {
       setErrorMsg('Please enter your full name.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setErrorMsg('Please enter a valid email address.');
       return;
     }
@@ -97,15 +146,17 @@ export const InquiryModal: React.FC = () => {
       enquiryId,
       name: trimmedName.slice(0, 80),
       phone: trimmedPhone.slice(0, 24),
-      email: trimmedEmail.slice(0, 160),
-      interest: (inquiryModal.subjectLabel || heading).slice(0, 120),
+      interest: (selectedInterest || inquiryModal.subjectLabel || heading).slice(0, 120),
       source: sourceLabel,
       status: 'new',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    if (inquiryModal.planId) {
-      payload.interestedPlanId = inquiryModal.planId.slice(0, 64);
+    if (trimmedEmail) {
+      payload.email = trimmedEmail.slice(0, 160);
+    }
+    if (resolvedPlanId) {
+      payload.interestedPlanId = resolvedPlanId.slice(0, 64);
     }
     if (trimmedNote) {
       payload.message = trimmedNote.slice(0, 600);
@@ -135,7 +186,7 @@ export const InquiryModal: React.FC = () => {
       onClick={closeInquiryModal}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#171717] p-6 sm:p-8 shadow-2xl"
+        className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#171717] p-6 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-[#303030] pb-4">
@@ -195,7 +246,7 @@ export const InquiryModal: React.FC = () => {
 
             <div>
               <label htmlFor="modal-name" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
-                Full Name
+                Full Name *
               </label>
               <input
                 id="modal-name"
@@ -213,25 +264,8 @@ export const InquiryModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="modal-email" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
-                  Email Address
-                </label>
-                <input
-                  id="modal-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (errorMsg) setErrorMsg('');
-                  }}
-                  placeholder="you@example.com"
-                  className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
-                />
-              </div>
-              <div>
                 <label htmlFor="modal-phone" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
-                  Phone Number
+                  Phone Number *
                 </label>
                 <input
                   id="modal-phone"
@@ -246,7 +280,61 @@ export const InquiryModal: React.FC = () => {
                   className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
                 />
               </div>
+              <div>
+                <label htmlFor="modal-email" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                  Email Address (Optional)
+                </label>
+                <input
+                  id="modal-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder="you@example.com"
+                  className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#737373] focus:outline-none focus:border-[#E32636]"
+                />
+              </div>
             </div>
+
+            {inquiryModal.mode !== 'trial' && (
+              <div>
+                <label htmlFor="modal-interest" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">
+                  Interested Plan / Topic
+                </label>
+                {plansLoading && effectivePlans.length === 0 ? (
+                  <div className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 flex items-center text-xs text-[#9E9E9E]">
+                    Loading available membership plans...
+                  </div>
+                ) : (
+                  <select
+                    id="modal-interest"
+                    value={selectedInterest}
+                    onChange={(e) => {
+                      setSelectedInterest(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    className="w-full h-11 rounded-lg border border-[#303030] bg-[#090909] px-3.5 text-sm text-[#FFFFFF] focus:outline-none focus:border-[#E32636]"
+                  >
+                    {interestOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    {selectedInterest &&
+                      !interestOptions.some((opt) => opt.value === selectedInterest) && (
+                        <option value={selectedInterest}>{selectedInterest}</option>
+                      )}
+                  </select>
+                )}
+                {!plansLoading && effectivePlans.length === 0 && (
+                  <p className="mt-1.5 text-[11px] text-[#9E9E9E]">
+                    No membership plans are currently published online. Submit your inquiry below and our front desk will share options.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div>
               <label htmlFor="modal-notes" className="block text-xs font-medium uppercase tracking-wide text-[#B8B8B8] mb-1.5">

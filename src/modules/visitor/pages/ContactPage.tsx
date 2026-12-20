@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarOff, CheckCircle2, Clock, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import { PageHero } from '../../../components/layout/PageHero';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
@@ -8,6 +9,7 @@ import { OPERATING_DAY_ROWS } from '../../../data/gymPolicies';
 import { buildPhoneHref } from '../../../lib/businessSettingsUtils';
 import { db } from '../../../lib/firebase';
 import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
+import { WebsiteSectionKey } from '../../../types/website';
 
 type FormMode = 'inquiry' | 'trial';
 
@@ -17,7 +19,17 @@ interface InterestOption {
   planId?: string;
 }
 
-export const ContactPage: React.FC = () => {
+interface ContactPageProps {
+  editorMode?: boolean;
+  onEditSection?: (key: WebsiteSectionKey) => void;
+  onOpenContentTab?: (tab: 'about_contact') => void;
+}
+
+export const ContactPage: React.FC<ContactPageProps> = ({
+  editorMode = false,
+  onEditSection,
+  onOpenContentTab,
+}) => {
   const { profile } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const { effectivePlans, loading: plansLoading } = useManagedMembershipPlans({
@@ -110,6 +122,16 @@ export const ContactPage: React.FC = () => {
       return;
     }
 
+    if (editorMode) {
+      setErrorMsg('');
+      setSubmittedSummary({
+        refId: 'editor_preview',
+        mode: formMode,
+        name: cleanName,
+      });
+      return;
+    }
+
     setErrorMsg('');
     submitLockRef.current = true;
     setSubmitting(true);
@@ -167,6 +189,17 @@ export const ContactPage: React.FC = () => {
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Contact Details, Hours & Enquiry Page"
+            actionLabel="Edit Contact Details & Hours"
+            onEdit={() => onOpenContentTab?.('about_contact')}
+            secondaryAction={
+              onEditSection
+                ? { label: 'Edit Contact Form Copy', onClick: () => onEditSection('contact') }
+                : undefined
+            }
+          />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
             {/* Left Column: Live Business Contact Info, Operating Hours & Special Closures */}
             <div className="lg:col-span-5 space-y-6">
@@ -221,6 +254,48 @@ export const ContactPage: React.FC = () => {
                     </p>
                   </div>
                 </div>
+
+                {(businessProfile.instagramUrl ||
+                  (businessProfile.facebookUrl &&
+                    businessProfile.facebookUrl !== 'https://www.facebook.com/') ||
+                  businessProfile.websiteUrl) && (
+                  <div className="pt-3 border-t border-[#262626] flex flex-wrap items-center gap-2">
+                    {businessProfile.instagramUrl && (
+                      <a
+                        href={businessProfile.instagramUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#303030] bg-[#0B0B0B] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#E32636] transition-colors"
+                      >
+                        <span>{businessProfile.instagramHandle || 'Instagram'}</span>
+                        <ExternalLink className="h-3 w-3 text-[#E32636]" />
+                      </a>
+                    )}
+                    {businessProfile.facebookUrl &&
+                      businessProfile.facebookUrl !== 'https://www.facebook.com/' && (
+                        <a
+                          href={businessProfile.facebookUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#303030] bg-[#0B0B0B] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#E32636] transition-colors"
+                        >
+                          <span>Facebook</span>
+                          <ExternalLink className="h-3 w-3 text-[#E32636]" />
+                        </a>
+                      )}
+                    {businessProfile.websiteUrl && (
+                      <a
+                        href={businessProfile.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#303030] bg-[#0B0B0B] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#E32636] transition-colors"
+                      >
+                        <span>Website</span>
+                        <ExternalLink className="h-3 w-3 text-[#E32636]" />
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl border border-[#303030] bg-[#171717] p-6 space-y-4">

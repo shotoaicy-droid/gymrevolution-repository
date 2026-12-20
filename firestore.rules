@@ -90,6 +90,36 @@ service cloud.firestore {
       return isManager() && getManagerPerm(key, defaultVal);
     }
 
+    function isPaymentVerifier() {
+      return hasVerifiedEmail()
+        && (
+          request.auth.token.email == 'vikramakhade10@gmail.com'
+          || (
+            hasRoleDoc()
+            && getRoleDoc().active == true
+            && (
+              getRoleDoc().role in ['owner', 'admin', 'receptionist', 'staff']
+              || (getRoleDoc().role == 'manager' && getManagerPerm('verifyPayments', false))
+            )
+          )
+        );
+    }
+
+    function isPaymentViewer() {
+      return hasVerifiedEmail()
+        && (
+          request.auth.token.email == 'vikramakhade10@gmail.com'
+          || (
+            hasRoleDoc()
+            && getRoleDoc().active == true
+            && (
+              getRoleDoc().role in ['owner', 'admin', 'receptionist', 'staff']
+              || (getRoleDoc().role == 'manager' && getManagerPerm('viewPayments', true))
+            )
+          )
+        );
+    }
+
     function isAssignedTrainerForMember(memberUid) {
       return isTrainer()
         && isValidId(memberUid)
@@ -358,6 +388,7 @@ service cloud.firestore {
           'durationLabel',
           'priceDisplay',
           'amountInr',
+          'currency',
           'paymentMethod',
           'autoPayConsent',
           'status',
@@ -367,14 +398,22 @@ service cloud.firestore {
           'upiId',
           'beneficiaryName',
           'upiSubmittedAtIso',
-          'razorpayOrderId',
-          'razorpayPaymentId',
+          'expiresAtIso',
           'paymentDateIso',
           'referenceNumber',
           'receiptNumber',
           'recordedByUid',
           'recordedByName',
           'recordedByRole',
+          'verifiedByUid',
+          'verifiedByName',
+          'verifiedByRole',
+          'verifiedAtIso',
+          'verificationNotes',
+          'rejectedByUid',
+          'rejectedByName',
+          'rejectedAtIso',
+          'rejectedReason',
           'source',
           'failureReason',
           'refundedAmountInr',
@@ -395,24 +434,33 @@ service cloud.firestore {
         && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
         && data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 64
         && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000
-        && data.paymentMethod in ['upi', 'card_gateway', 'front_desk', 'cash', 'card', 'bank_transfer']
+        && (!('currency' in data) || data.currency == 'INR')
+        && data.paymentMethod in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer']
         && data.autoPayConsent is bool
-        && data.status in ['pending_verification', 'verified', 'cancelled', 'failed', 'refunded']
+        && data.status in ['initiated', 'awaiting_member_submission', 'pending_verification', 'verified', 'rejected', 'cancelled', 'expired', 'failed', 'refunded']
         && (!('isBalanceSettlement' in data) || data.isBalanceSettlement is bool)
         && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
         && (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 64))
         && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 100))
         && (!('beneficiaryName' in data) || (data.beneficiaryName is string && data.beneficiaryName.size() <= 100))
         && (!('upiSubmittedAtIso' in data) || (data.upiSubmittedAtIso is string && data.upiSubmittedAtIso.size() <= 40))
-        && (!('razorpayOrderId' in data) || (data.razorpayOrderId is string && data.razorpayOrderId.size() <= 128))
-        && (!('razorpayPaymentId' in data) || (data.razorpayPaymentId is string && data.razorpayPaymentId.size() <= 128))
+        && (!('expiresAtIso' in data) || (data.expiresAtIso is string && data.expiresAtIso.size() <= 40))
         && (!('paymentDateIso' in data) || (data.paymentDateIso is string && data.paymentDateIso.size() <= 40))
         && (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120))
         && (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 64))
         && (!('recordedByUid' in data) || (data.recordedByUid is string && data.recordedByUid.size() <= 128))
         && (!('recordedByName' in data) || (data.recordedByName is string && data.recordedByName.size() <= 80))
         && (!('recordedByRole' in data) || (data.recordedByRole is string && data.recordedByRole.size() <= 32))
-        && (!('source' in data) || data.source in ['online_checkout', 'staff_offline', 'webhook'])
+        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128))
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 80))
+        && (!('verifiedByRole' in data) || (data.verifiedByRole is string && data.verifiedByRole.size() <= 32))
+        && (!('verifiedAtIso' in data) || (data.verifiedAtIso is string && data.verifiedAtIso.size() <= 40))
+        && (!('verificationNotes' in data) || (data.verificationNotes is string && data.verificationNotes.size() <= 240))
+        && (!('rejectedByUid' in data) || (data.rejectedByUid is string && data.rejectedByUid.size() <= 128))
+        && (!('rejectedByName' in data) || (data.rejectedByName is string && data.rejectedByName.size() <= 80))
+        && (!('rejectedAtIso' in data) || (data.rejectedAtIso is string && data.rejectedAtIso.size() <= 40))
+        && (!('rejectedReason' in data) || (data.rejectedReason is string && data.rejectedReason.size() <= 240))
+        && (!('source' in data) || data.source in ['online_checkout', 'staff_offline', 'historical_gateway'])
         && (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 240))
         && (!('refundedAmountInr' in data) || (data.refundedAmountInr is number && data.refundedAmountInr >= 0 && data.refundedAmountInr <= 10000000))
         && (!('refundedAtIso' in data) || (data.refundedAtIso is string && data.refundedAtIso.size() <= 40))
@@ -443,23 +491,27 @@ service cloud.firestore {
           'planId',
           'planName',
           'amountInr',
+          'currency',
           'status',
           'method',
           'paymentDateIso',
           'referenceNumber',
           'transactionRef',
-          'razorpayOrderId',
-          'razorpayPaymentId',
+          'upiId',
           'receiptNumber',
           'recordedByUid',
           'recordedByName',
           'recordedByRole',
+          'verifiedByUid',
+          'verifiedByName',
+          'verifiedByRole',
+          'verifiedAtIso',
+          'verificationMethod',
           'source',
           'parentPaymentId',
           'adjustmentType',
           'reason',
           'notes',
-          'signatureVerified',
           'createdAtIso',
           'branchId',
           'createdAt'
@@ -471,23 +523,27 @@ service cloud.firestore {
         && data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64
         && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
         && data.amountInr is number && data.amountInr >= -10000000 && data.amountInr <= 10000000
+        && (!('currency' in data) || data.currency == 'INR')
         && data.status in ['captured', 'pending', 'failed', 'refunded', 'partially_refunded', 'adjustment']
-        && (!('method' in data) || data.method in ['upi', 'card_gateway', 'front_desk', 'cash', 'card', 'bank_transfer'])
+        && (!('method' in data) || data.method in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer'])
         && (!('paymentDateIso' in data) || (data.paymentDateIso is string && data.paymentDateIso.size() <= 40))
         && (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120))
         && (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 64))
-        && (!('razorpayOrderId' in data) || (data.razorpayOrderId is string && data.razorpayOrderId.size() <= 128))
-        && (!('razorpayPaymentId' in data) || (data.razorpayPaymentId is string && data.razorpayPaymentId.size() <= 128))
+        && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 100))
         && (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 64))
         && (!('recordedByUid' in data) || (data.recordedByUid is string && data.recordedByUid.size() <= 128))
         && (!('recordedByName' in data) || (data.recordedByName is string && data.recordedByName.size() <= 80))
         && (!('recordedByRole' in data) || (data.recordedByRole is string && data.recordedByRole.size() <= 32))
-        && (!('source' in data) || data.source in ['online_checkout', 'staff_offline', 'webhook', 'refund_adjustment'])
+        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128))
+        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 80))
+        && (!('verifiedByRole' in data) || (data.verifiedByRole is string && data.verifiedByRole.size() <= 32))
+        && (!('verifiedAtIso' in data) || (data.verifiedAtIso is string && data.verifiedAtIso.size() <= 40))
+        && (!('verificationMethod' in data) || data.verificationMethod in ['direct_upi_staff_verified', 'staff_offline_counter', 'historical_gateway'])
+        && (!('source' in data) || data.source in ['online_checkout', 'staff_offline', 'historical_gateway', 'refund_adjustment'])
         && (!('parentPaymentId' in data) || (data.parentPaymentId is string && isValidId(data.parentPaymentId)))
         && (!('adjustmentType' in data) || data.adjustmentType in ['refund', 'partial_refund', 'correction_credit', 'correction_debit'])
         && (!('reason' in data) || (data.reason is string && data.reason.size() <= 240))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && (!('signatureVerified' in data) || data.signatureVerified is bool)
         && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
         && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp;
@@ -528,10 +584,15 @@ service cloud.firestore {
         ])
         && data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
         && data.action in [
+          'upi_intent_initiated',
+          'upi_awaiting_submission',
+          'upi_proof_submitted',
           'offline_payment_recorded',
           'online_payment_verified',
           'pending_order_verified',
+          'payment_rejected',
           'order_cancelled',
+          'payment_expired',
           'payment_failed',
           'refund_recorded',
           'adjustment_recorded'
@@ -541,7 +602,7 @@ service cloud.firestore {
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.amountInr is number && data.amountInr >= -10000000 && data.amountInr <= 10000000
-        && (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'card_gateway', 'front_desk', 'cash', 'card', 'bank_transfer'])
+        && (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer'])
         && (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120))
         && (!('paymentDateIso' in data) || (data.paymentDateIso is string && data.paymentDateIso.size() <= 40))
         && data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128
@@ -1940,7 +2001,7 @@ service cloud.firestore {
         && data.category in ['Rent', 'Electricity', 'Staff salaries', 'Equipment', 'Maintenance', 'Cleaning', 'Marketing', 'Other']
         && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 50000000
         && data.dateIso is string && data.dateIso.size() >= 4 && data.dateIso.size() <= 32
-        && data.paymentMethod in ['upi', 'card_gateway', 'front_desk', 'cash', 'card', 'bank_transfer']
+        && data.paymentMethod in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer']
         && (!('description' in data) || (data.description is string && data.description.size() <= 600))
         && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 600))
         && (!('linkedMovementId' in data) || (data.linkedMovementId is string && isValidId(data.linkedMovementId)))
@@ -2447,14 +2508,10 @@ service cloud.firestore {
     match /membershipOrders/{orderId} {
       allow get: if isValidId(orderId)
         && (
-          isOwnerRole()
-          || isManagerWith('viewPayments', true)
-          || isReceptionist()
+          isPaymentViewer()
           || (isSignedIn() && existing().uid == request.auth.uid)
         );
-      allow list: if isOwnerRole()
-        || isManagerWith('viewPayments', true)
-        || isReceptionist()
+      allow list: if isPaymentViewer()
         || (isSignedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if isVerified()
@@ -2463,11 +2520,12 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          (incoming().uid == request.auth.uid && incoming().status == 'pending_verification')
+          (incoming().uid == request.auth.uid && incoming().status in ['initiated', 'pending_verification'])
           || (
-            (isOwnerRole() || isManagerWith('verifyPayments', false) || isReceptionist())
+            isPaymentVerifier()
             && incoming().status in ['pending_verification', 'verified']
             && (!('recordedByUid' in incoming()) || incoming().recordedByUid == request.auth.uid)
+            && (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == request.auth.uid)
           )
         );
 
@@ -2482,38 +2540,61 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            existing().status == 'pending_verification'
-            && incoming().status in ['verified', 'cancelled', 'failed']
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status',
-              'paymentId',
-              'referenceNumber',
-              'razorpayPaymentId',
-              'failureReason',
-              'receiptNumber',
-              'notes',
-              'updatedAt'
-            ])
+            isVerified()
+            && existing().uid == request.auth.uid
+            && existing().status in ['initiated', 'awaiting_member_submission', 'pending_verification']
             && (
-              (isOwnerRole() || isManagerWith('verifyPayments', false) || isReceptionist())
+              (
+                existing().status == 'initiated'
+                && incoming().status == 'awaiting_member_submission'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
               || (
-                isVerified()
-                && existing().uid == request.auth.uid
-                && incoming().status in ['failed', 'cancelled']
+                incoming().status == 'pending_verification'
+                && ('referenceNumber' in incoming())
+                && incoming().referenceNumber is string
+                && incoming().referenceNumber.size() >= 6
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status',
+                  'referenceNumber',
+                  'upiSubmittedAtIso',
+                  'notes',
+                  'updatedAt'
+                ])
+              )
+              || (
+                incoming().status in ['cancelled', 'expired', 'failed']
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status',
+                  'paymentId',
+                  'failureReason',
+                  'notes',
+                  'updatedAt'
+                ])
               )
             )
           )
           || (
-            existing().status == 'pending_verification'
-            && incoming().status == 'pending_verification'
-            && isVerified()
-            && existing().uid == request.auth.uid
-            && ('referenceNumber' in incoming())
-            && incoming().referenceNumber is string
-            && incoming().referenceNumber.size() >= 6
+            isPaymentVerifier()
+            && existing().status in ['initiated', 'awaiting_member_submission', 'pending_verification']
+            && incoming().status in ['verified', 'rejected', 'cancelled', 'expired', 'failed']
+            && (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == request.auth.uid)
+            && (!('rejectedByUid' in incoming()) || incoming().rejectedByUid == request.auth.uid)
             && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'paymentId',
               'referenceNumber',
-              'upiSubmittedAtIso',
+              'failureReason',
+              'receiptNumber',
+              'verifiedByUid',
+              'verifiedByName',
+              'verifiedByRole',
+              'verifiedAtIso',
+              'verificationNotes',
+              'rejectedByUid',
+              'rejectedByName',
+              'rejectedAtIso',
+              'rejectedReason',
               'notes',
               'updatedAt'
             ])
@@ -2540,14 +2621,10 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow get: if isValidId(paymentId)
         && (
-          isOwnerRole()
-          || isManagerWith('viewPayments', true)
-          || isReceptionist()
+          isPaymentViewer()
           || (isSignedIn() && existing().uid == request.auth.uid)
         );
-      allow list: if isOwnerRole()
-        || isManagerWith('viewPayments', true)
-        || isReceptionist()
+      allow list: if isPaymentViewer()
         || (isSignedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if isVerified()
@@ -2556,9 +2633,10 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && (
           (
-            (isOwnerRole() || isManagerWith('verifyPayments', false) || isReceptionist())
+            isPaymentVerifier()
             && incoming().status in ['captured', 'failed', 'pending']
             && (!('recordedByUid' in incoming()) || incoming().recordedByUid == request.auth.uid)
+            && (!('verifiedByUid' in incoming()) || incoming().verifiedByUid == request.auth.uid)
           )
           || (
             (isOwnerRole() || isManagerWith('verifyPayments', false))
@@ -2575,27 +2653,38 @@ service cloud.firestore {
 
     // 8c. Immutable Financial Audit Logs
     match /paymentAuditLogs/{auditId} {
-      allow get, list: if isOwnerRole()
-        || isManagerWith('viewPayments', true)
-        || isReceptionist();
+      allow get, list: if isPaymentViewer();
 
-      allow create: if (isOwnerRole() || isManagerWith('verifyPayments', false) || isReceptionist())
-        && isValidId(auditId)
+      allow create: if isValidId(auditId)
         && isValidPaymentAuditLog(incoming(), auditId)
         && incoming().performedByUid == request.auth.uid
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (
+          isPaymentVerifier()
+          || (
+            isVerified()
+            && incoming().uid == request.auth.uid
+            && incoming().performedByRole == 'member'
+            && incoming().amountInr >= 0
+            && incoming().action in [
+              'upi_intent_initiated',
+              'upi_awaiting_submission',
+              'upi_proof_submitted',
+              'order_cancelled',
+              'payment_expired'
+            ]
+          )
+        );
 
       allow update, delete: if false;
     }
 
     // 8d. Atomic Reference Number Locks (Prevents Duplicate Offline Entries)
     match /paymentReferenceLocks/{refKey} {
-      allow get: if isOwnerRole()
-        || isManagerWith('viewPayments', true)
-        || isReceptionist();
+      allow get: if isPaymentViewer();
       allow list: if false;
 
-      allow create: if (isOwnerRole() || isManagerWith('verifyPayments', false) || isReceptionist())
+      allow create: if isPaymentVerifier()
         && isValidId(refKey)
         && isValidPaymentReferenceLock(incoming(), refKey)
         && incoming().recordedByUid == request.auth.uid

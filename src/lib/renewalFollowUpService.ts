@@ -56,9 +56,21 @@ export function computeMemberBalanceSummary(
   paymentTransactions: PaymentTransactionRecord[],
   managedPlans: ManagedMembershipPlan[]
 ): MemberBalanceSummary {
-  const memberOrders = orders.filter((o) => o.uid === member.uid && o.status !== 'cancelled' && o.status !== 'failed');
+  const memberOrders = orders.filter(
+    (o) =>
+      o.uid === member.uid &&
+      o.status !== 'cancelled' &&
+      o.status !== 'failed' &&
+      o.status !== 'rejected' &&
+      o.status !== 'expired'
+  );
   const verifiedOrders = memberOrders.filter((o) => o.status === 'verified');
-  const pendingOrders = memberOrders.filter((o) => o.status === 'pending_verification');
+  const pendingOrders = memberOrders.filter(
+    (o) =>
+      o.status === 'initiated' ||
+      o.status === 'awaiting_member_submission' ||
+      o.status === 'pending_verification'
+  );
 
   const matchedPlan = managedPlans.find((p) => p.planId === member.planId);
   const planDefaultFee = matchedPlan?.amountInr || (member.priceDisplay ? Number(member.priceDisplay.replace(/[^0-9]/g, '')) : 5999);

@@ -69,6 +69,7 @@ import {
 } from '../../../data/scheduleData';
 import { generateIdempotencyKey } from '../../../lib/apiClient';
 import { OperationType, db, handleFirestoreError } from '../../../lib/firebase';
+import { formatOrderStatusLabel, isOpenOrderStatus, normalizeOrderStatus } from '../../../lib/paymentService';
 import {
   acceptSeatPromotionApi,
   bookGroupClassApi,
@@ -671,21 +672,20 @@ export const MemberAccountPage: React.FC = () => {
               amountInr: Number(d.amountInr || 0),
               paymentMethod: d.paymentMethod || 'front_desk',
               autoPayConsent: Boolean(d.autoPayConsent),
-              status:
-                d.status === 'verified' ||
-                d.status === 'cancelled' ||
-                d.status === 'failed' ||
-                d.status === 'refunded'
-                  ? d.status
-                  : 'pending_verification',
+              status: normalizeOrderStatus(d.status),
               paymentId: d.paymentId ? String(d.paymentId) : undefined,
               transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
               upiId: d.upiId ? String(d.upiId) : undefined,
               beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
               upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
+              expiresAtIso: d.expiresAtIso ? String(d.expiresAtIso) : undefined,
               paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
               receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
               referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
+              verifiedByName: d.verifiedByName ? String(d.verifiedByName) : undefined,
+              verifiedAtIso: d.verifiedAtIso ? String(d.verifiedAtIso) : undefined,
+              rejectedReason: d.rejectedReason ? String(d.rejectedReason) : undefined,
+              failureReason: d.failureReason ? String(d.failureReason) : undefined,
               refundedAmountInr:
                 typeof d.refundedAmountInr === 'number' ? d.refundedAmountInr : undefined,
               notes: d.notes ? String(d.notes) : undefined,
@@ -1116,14 +1116,20 @@ export const MemberAccountPage: React.FC = () => {
 
       orders.slice(0, 4).forEach((ord) => {
         const ts = ord.createdAtIso ? new Date(ord.createdAtIso).getTime() : nowMs - 60000;
-        if (ord.status === 'pending_verification') {
+        if (isOpenOrderStatus(ord.status)) {
           items.push({
             id: `mem_ord_pending_${ord.orderId}`,
-            title: `Payment Awaiting Confirmation: ${ord.planName}`,
-            detail: `${ord.priceDisplay} (${ord.paymentMethod.replace('_', ' ')}) is being verified by front-desk staff.`,
+            title:
+              ord.status === 'pending_verification'
+                ? `Payment Awaiting Confirmation: ${ord.planName}`
+                : `Complete Direct UPI Payment: ${ord.planName}`,
+            detail:
+              ord.status === 'pending_verification'
+                ? `${ord.priceDisplay} (${ord.paymentMethod.replace('_', ' ')}) is being verified by front-desk staff.`
+                : `${ord.priceDisplay} UPI session is open (${formatOrderStatusLabel(ord.status)}). Submit your UTR once paid.`,
             category: 'payment',
             priority: 'important',
-            timestampLabel: 'Pending',
+            timestampLabel: formatOrderStatusLabel(ord.status),
             sortTime: ts,
             targetRoute: '/member/payments',
           });
@@ -1137,6 +1143,31 @@ export const MemberAccountPage: React.FC = () => {
             timestampLabel: 'Verified',
             sortTime: ts,
             targetRoute: '/member/membership',
+          });
+        } else if (ord.status === 'rejected') {
+          items.push({
+            id: `mem_ord_rejected_${ord.orderId}`,
+            title: `Payment Rejected: ${ord.planName}`,
+            detail:
+              ord.rejectedReason ||
+              ord.failureReason ||
+              `Payment ${ord.orderId} (${ord.priceDisplay}) could not be verified. Contact reception or retry.`,
+            category: 'payment',
+            priority: 'important',
+            timestampLabel: 'Rejected',
+            sortTime: ts,
+            targetRoute: '/member/payments',
+          });
+        } else if (ord.status === 'expired') {
+          items.push({
+            id: `mem_ord_expired_${ord.orderId}`,
+            title: `Payment Window Expired: ${ord.planName}`,
+            detail: `Payment session ${ord.orderId} (${ord.priceDisplay}) expired before completion.`,
+            category: 'payment',
+            priority: 'normal',
+            timestampLabel: 'Expired',
+            sortTime: ts,
+            targetRoute: '/member/payments',
           });
         } else if (ord.status === 'cancelled') {
           items.push({
@@ -3316,7 +3347,7 @@ export const MemberAccountPage: React.FC = () => {
           {/* TAB: MEMBERSHIP & PAYMENTS */}
           {activeTab === 'membership_payments' && (() => {
             const pendingVerificationInr = orders
-              .filter((o) => o.status === 'pending_verification')
+              .filter((o) => isOpenOrderStatus(o.status))
               .reduce((sum, o) => sum + (Number(o.amountInr) || 0), 0);
             const verifiedTotalInr = orders
               .filter((o) => o.status === 'verified')
@@ -3694,6 +3725,11 @@ export const MemberAccountPage: React.FC = () => {
                                   Recorded: {new Date(ord.paymentDateIso || ord.createdAtIso).toLocaleString()}
                                 </p>
                               )}
+                              {(ord.rejectedReason || ord.failureReason) && (
+                                <p className="text-[11px] text-[#FCA5A5]">
+                                  Note: {ord.rejectedReason || ord.failureReason}
+                                </p>
+                              )}
                             </div>
                             <div className="flex items-center gap-2.5">
                               {ord.status === 'verified' && (
@@ -3710,12 +3746,12 @@ export const MemberAccountPage: React.FC = () => {
                                 className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
                                   ord.status === 'verified'
                                     ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                                    : ord.status === 'pending_verification'
+                                    : isOpenOrderStatus(ord.status)
                                     ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
                                     : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
                                 }`}
                               >
-                                {ord.status.replace('_', ' ')}
+                                {formatOrderStatusLabel(ord.status)}
                               </span>
                             </div>
                           </div>

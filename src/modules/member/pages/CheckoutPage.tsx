@@ -33,8 +33,11 @@ import {
   fetchOrderStatusFromServer,
   fetchOwnerUpiConfig,
   findExistingPendingOrder,
+  formatOrderStatusLabel,
   getUpiCapabilities,
+  isOpenOrderStatus,
   isValidUpiId,
+  normalizeOrderStatus,
   submitMembershipOrder,
 } from '../../../lib/paymentService';
 import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
@@ -154,12 +157,15 @@ export const CheckoutPage: React.FC = () => {
       (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
-        const nextStatus = (data.status as MembershipOrder['status']) || 'pending_verification';
+        const nextStatus = normalizeOrderStatus(data.status);
         setActiveOrder((prev) =>
           prev
             ? {
                 ...prev,
                 status: nextStatus,
+                failureReason: data.failureReason ? String(data.failureReason) : prev.failureReason,
+                rejectedReason: data.rejectedReason ? String(data.rejectedReason) : prev.rejectedReason,
+                expiresAtIso: data.expiresAtIso ? String(data.expiresAtIso) : prev.expiresAtIso,
               }
             : prev
         );
@@ -317,12 +323,22 @@ export const CheckoutPage: React.FC = () => {
       const latest = await fetchOrderStatusFromServer(activeOrder.orderId);
       if (latest) {
         setActiveOrder(latest);
-        if (latest.status === 'pending_verification') {
+        if (isOpenOrderStatus(latest.status)) {
           setStatusNote(
-            'Payment confirmation is still pending verification. Your membership remains inactive until verified.'
+            latest.status === 'pending_verification'
+              ? 'Payment confirmation is pending staff verification against the bank statement. Your membership remains inactive until verified.'
+              : 'Direct UPI payment session is open. Complete the UPI transfer and submit your 12-digit UTR for verification.'
           );
         } else if (latest.status === 'verified') {
           clearSelectedPlan();
+        } else if (latest.status === 'rejected') {
+          setStatusNote(
+            latest.rejectedReason ||
+              latest.failureReason ||
+              'Payment proof could not be verified by staff. You can retry with a fresh payment attempt.'
+          );
+        } else if (latest.status === 'expired') {
+          setStatusNote('This payment attempt expired before verification. Start a fresh payment attempt below.');
         }
       } else {
         setStatusNote('Order record not found on server. Please contact reception for assistance.');
@@ -569,8 +585,11 @@ export const CheckoutPage: React.FC = () => {
                 </button>
               </div>
             </div>
-          ) : activeOrder.status === 'cancelled' || activeOrder.status === 'failed' ? (
-            /* PAYMENT FAILED / CANCELLED */
+          ) : activeOrder.status === 'cancelled' ||
+            activeOrder.status === 'failed' ||
+            activeOrder.status === 'rejected' ||
+            activeOrder.status === 'expired' ? (
+            /* PAYMENT FAILED / REJECTED / EXPIRED / CANCELLED */
             <div className="rounded-xl border border-[#45181D] bg-[#121212] p-7 sm:p-10 space-y-6">
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-[#DC2626]/40 bg-[#220B0D] text-[#EF4444] shrink-0">
@@ -578,15 +597,26 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF4444]">
-                    Transaction Declined or Cancelled
+                    {activeOrder.status === 'rejected'
+                      ? 'Verification Rejected by Staff'
+                      : activeOrder.status === 'expired'
+                      ? 'Payment Session Expired'
+                      : 'Transaction Declined or Cancelled'}
                   </p>
                   <h1 className="mt-1 font-display text-3xl font-bold uppercase text-[#FFFFFF]">
-                    PAYMENT NOT COMPLETED
+                    {activeOrder.status === 'rejected'
+                      ? 'PAYMENT REJECTED'
+                      : activeOrder.status === 'expired'
+                      ? 'PAYMENT EXPIRED'
+                      : 'PAYMENT NOT COMPLETED'}
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
                     Payment reference <span className="font-mono text-[#FFFFFF]">{activeOrder.orderId}</span>{' '}
-                    was not verified or was cancelled. Your membership remains inactive and no
-                    verified charge is active.
+                    ({formatOrderStatusLabel(activeOrder.status)}).{' '}
+                    {activeOrder.rejectedReason || activeOrder.failureReason
+                      ? `${activeOrder.rejectedReason || activeOrder.failureReason} `
+                      : ''}
+                    Your membership remains inactive and no verified charge is active.
                   </p>
                 </div>
               </div>
@@ -610,7 +640,7 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            /* PAYMENT PENDING */
+            /* PAYMENT PENDING / INITIATED / AWAITING SUBMISSION */
             <div className="rounded-xl border border-[#27272A] bg-[#121212] p-7 sm:p-10 space-y-6">
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-[#5A181D] bg-[#220B0D] text-[#EF4444] shrink-0">
@@ -618,14 +648,14 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF4444]">
-                    Awaiting Payment Verification
+                    Status: {formatOrderStatusLabel(activeOrder.status)}
                   </p>
                   <h1 className="mt-1 font-display text-3xl font-bold uppercase text-[#FFFFFF]">
                     PAYMENT PENDING
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#A1A1AA]">
                     {activeOrder.paymentMethod === 'upi'
-                      ? 'Complete the Direct UPI transfer using the dynamic QR code or UPI ID and submit your UTR / transaction reference. Your membership activates after staff verification.'
+                      ? 'Complete the Direct UPI transfer using your UPI app or dynamic QR code and submit your UTR / transaction reference. Your membership activates only after staff verification.'
                       : 'Payment confirmation is currently pending at the GYM REVOLUTION reception desk. Your membership remains inactive until verified.'}
                   </p>
                 </div>

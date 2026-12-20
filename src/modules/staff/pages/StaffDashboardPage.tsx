@@ -36,6 +36,8 @@ import { db, handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { generateIdempotencyKey } from '../../../lib/apiClient';
 import {
   fetchServerPaymentsLedgerApi,
+  isOpenOrderStatus,
+  normalizeOrderStatus,
   recordOfflinePaymentOnBackendApi,
   recordRefundOrAdjustmentOnBackendApi,
   verifyOnlineOrderWithBackendApi,
@@ -405,7 +407,6 @@ const PREVIEW_PAYMENTS: PaymentTransactionRecord[] = [
     upiId: 'gymrevolution@icici',
     receiptNumber: 'REC-PRE101',
     source: 'online_checkout',
-    signatureVerified: true,
     createdAtIso: new Date(Date.now() - 10 * 86400000).toISOString(),
   },
   {
@@ -425,7 +426,6 @@ const PREVIEW_PAYMENTS: PaymentTransactionRecord[] = [
     recordedByName: 'Vikram Khade (Preview Owner)',
     recordedByRole: 'owner',
     source: 'staff_offline',
-    signatureVerified: true,
     createdAtIso: new Date().toISOString(),
   },
 ];
@@ -1519,7 +1519,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             snap.forEach((docSnap) => {
               const d = docSnap.data();
               const rawStr = String(d.paymentMethod || 'upi');
-              const rawMethod = (rawStr === 'card_gateway' ? 'card' : rawStr) as PaymentMethodType;
+              const rawMethod = (rawStr === 'card' || rawStr === 'cash' || rawStr === 'upi' || rawStr === 'front_desk' || rawStr === 'bank_transfer'
+                ? rawStr
+                : 'card') as PaymentMethodType;
               rows.push({
                 orderId: String(d.orderId || docSnap.id),
                 uid: String(d.uid || ''),
@@ -1530,29 +1532,38 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 durationLabel: String(d.durationLabel || ''),
                 priceDisplay: String(d.priceDisplay || ''),
                 amountInr: Number(d.amountInr || 0),
+                currency: 'INR',
                 paymentMethod: validMethods.includes(rawMethod) ? rawMethod : 'upi',
                 autoPayConsent: Boolean(d.autoPayConsent),
-                status:
-                  d.status === 'verified' ||
-                  d.status === 'cancelled' ||
-                  d.status === 'failed' ||
-                  d.status === 'refunded'
-                    ? d.status
-                    : 'pending_verification',
+                status: normalizeOrderStatus(d.status),
                 paymentId: d.paymentId ? String(d.paymentId) : undefined,
                 transactionRef: d.transactionRef ? String(d.transactionRef) : undefined,
                 upiId: d.upiId ? String(d.upiId) : undefined,
                 beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
                 upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
+                expiresAtIso: d.expiresAtIso ? String(d.expiresAtIso) : undefined,
                 paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
                 referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
                 receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
                 recordedByUid: d.recordedByUid ? String(d.recordedByUid) : undefined,
                 recordedByName: d.recordedByName ? String(d.recordedByName) : undefined,
                 recordedByRole: d.recordedByRole ? String(d.recordedByRole) : undefined,
+                verifiedByUid: d.verifiedByUid ? String(d.verifiedByUid) : undefined,
+                verifiedByName: d.verifiedByName ? String(d.verifiedByName) : undefined,
+                verifiedByRole: d.verifiedByRole ? String(d.verifiedByRole) : undefined,
+                verifiedAtIso: d.verifiedAtIso ? String(d.verifiedAtIso) : undefined,
+                verificationNotes: d.verificationNotes ? String(d.verificationNotes) : undefined,
+                rejectedByUid: d.rejectedByUid ? String(d.rejectedByUid) : undefined,
+                rejectedByName: d.rejectedByName ? String(d.rejectedByName) : undefined,
+                rejectedAtIso: d.rejectedAtIso ? String(d.rejectedAtIso) : undefined,
+                rejectedReason: d.rejectedReason ? String(d.rejectedReason) : undefined,
                 source:
-                  d.source === 'online_checkout' || d.source === 'staff_offline' || d.source === 'webhook'
+                  d.source === 'online_checkout' ||
+                  d.source === 'staff_offline' ||
+                  d.source === 'historical_gateway'
                     ? d.source
+                    : d.source
+                    ? 'historical_gateway'
                     : undefined,
                 failureReason: d.failureReason ? String(d.failureReason) : undefined,
                 refundedAmountInr:
@@ -1597,6 +1608,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 planId: String(d.planId || ''),
                 planName: String(d.planName || ''),
                 amountInr: Number(d.amountInr || 0),
+                currency: 'INR',
                 status:
                   d.status === 'captured' ||
                   d.status === 'pending' ||
@@ -1620,15 +1632,24 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 source:
                   d.source === 'online_checkout' ||
                   d.source === 'staff_offline' ||
-                  d.source === 'webhook' ||
+                  d.source === 'historical_gateway' ||
                   d.source === 'refund_adjustment'
                     ? d.source
+                    : d.source
+                    ? 'historical_gateway'
                     : undefined,
                 parentPaymentId: d.parentPaymentId ? String(d.parentPaymentId) : undefined,
                 adjustmentType: d.adjustmentType as PaymentAdjustmentType | undefined,
                 reason: d.reason ? String(d.reason) : undefined,
                 notes: d.notes ? String(d.notes) : undefined,
-                signatureVerified: Boolean(d.signatureVerified),
+                verificationMethod:
+                  d.verificationMethod === 'direct_upi_staff_verified' ||
+                  d.verificationMethod === 'staff_offline_counter' ||
+                  d.verificationMethod === 'historical_gateway'
+                    ? d.verificationMethod
+                    : d.verificationMethod
+                    ? 'historical_gateway'
+                    : undefined,
                 branchId: d.branchId ? String(d.branchId) : undefined,
                 createdAtIso: createdIso,
               });
@@ -2741,7 +2762,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
     if (staffPermissions.viewPayments) {
       orders
-        .filter((o) => o.status === 'pending_verification')
+        .filter((o) => isOpenOrderStatus(o.status))
         .slice(0, 5)
         .forEach((o) => {
           items.push({
@@ -2750,7 +2771,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             detail: `${o.planName} (${o.priceDisplay}) via ${o.paymentMethod.replace('_', ' ')}`,
             category: 'payment',
             priority: 'important',
-            timestampLabel: 'Pending',
+            timestampLabel: o.status === 'pending_verification' ? 'Verify' : 'Open',
             targetSection: 'payments',
           });
         });
@@ -3595,8 +3616,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   const handleOrderDecision = async (
     order: MembershipOrder,
-    decision: 'verified' | 'cancelled',
-    verifiedUtr?: string
+    decision: 'verified' | 'rejected' | 'cancelled',
+    verifiedUtr?: string,
+    rejectedReason?: string
   ) => {
     if (!staffPermissions.verifyPayments && staffRole !== 'owner') {
       showError('Your role does not currently have payment verification permission.');
@@ -3618,12 +3640,16 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     let verifiedReceiptNo =
       order.receiptNumber || `REC-${verifiedPaymentId.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`;
     const resolvedReference = (verifiedUtr || order.referenceNumber || '').trim() || undefined;
+    const cleanRejectReason =
+      (rejectedReason || '').trim() ||
+      (decision === 'rejected' ? 'Payment proof rejected after bank verification check' : '');
 
     const isOnlineUpiOrder = order.paymentMethod === 'upi' && order.source === 'online_checkout';
 
     const backendCheck = await verifyOnlineOrderWithBackendApi({
       orderId: order.orderId,
       decision,
+      rejectedReason: cleanRejectReason || undefined,
       referenceNumber: resolvedReference,
       planId: order.planId,
       planName: order.planName,
@@ -3643,6 +3669,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         backendCheck.error ||
           (decision === 'verified'
             ? 'Payment could not be verified on the server.'
+            : decision === 'rejected'
+            ? 'Payment rejection could not be persisted on the server.'
             : 'Order cancellation could not be persisted on the server.')
       );
       return;
@@ -3670,6 +3698,20 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 paymentId: decision === 'verified' ? verifiedPaymentId : o.paymentId,
                 referenceNumber: resolvedReference || o.referenceNumber,
                 receiptNumber: decision === 'verified' ? verifiedReceiptNo : o.receiptNumber,
+                verifiedByUid: decision === 'verified' ? staffUid : o.verifiedByUid,
+                verifiedByName: decision === 'verified' ? staffDisplayName : o.verifiedByName,
+                verifiedByRole: decision === 'verified' ? staffRole : o.verifiedByRole,
+                verifiedAtIso: decision === 'verified' ? nowIso : o.verifiedAtIso,
+                rejectedByUid: decision === 'rejected' ? staffUid : o.rejectedByUid,
+                rejectedByName: decision === 'rejected' ? staffDisplayName : o.rejectedByName,
+                rejectedAtIso: decision === 'rejected' ? nowIso : o.rejectedAtIso,
+                rejectedReason: decision === 'rejected' ? cleanRejectReason : o.rejectedReason,
+                failureReason:
+                  decision === 'rejected'
+                    ? cleanRejectReason
+                    : decision === 'cancelled'
+                    ? o.failureReason || 'Cancelled by staff'
+                    : o.failureReason,
               }
             : o
         )
@@ -3722,16 +3764,17 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             planId: order.planId,
             planName: order.planName,
             amountInr: order.amountInr,
+            currency: 'INR',
             status: 'captured',
             method: order.paymentMethod,
             paymentDateIso: nowIso.slice(0, 10),
-            referenceNumber: order.referenceNumber || verifiedPaymentId,
+            referenceNumber: resolvedReference || verifiedPaymentId,
             receiptNumber: verifiedReceiptNo,
             recordedByUid: staffUid,
             recordedByName: staffDisplayName,
             recordedByRole: staffRole,
             source: order.source || 'staff_offline',
-            signatureVerified: true,
+            verificationMethod: order.paymentMethod === 'upi' ? 'direct_upi_utr' : 'staff_counter',
             createdAtIso: nowIso,
           },
           ...prev.filter((p) => p.orderId !== order.orderId || p.status !== 'captured'),
@@ -3760,19 +3803,29 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       setPaymentAuditLogs((prev) => [
         backendCheck.audit || {
           auditId,
-          action: decision === 'verified' ? 'pending_order_verified' : 'order_cancelled',
+          action:
+            decision === 'verified'
+              ? 'pending_order_verified'
+              : decision === 'rejected'
+              ? 'payment_rejected'
+              : 'order_cancelled',
           orderId: order.orderId,
           paymentId: decision === 'verified' ? verifiedPaymentId : undefined,
           uid: order.uid,
           memberName: order.memberName,
           amountInr: order.amountInr,
           paymentMethod: order.paymentMethod,
-          referenceNumber: order.referenceNumber || verifiedPaymentId,
+          referenceNumber: resolvedReference || verifiedPaymentId,
           paymentDateIso: nowIso.slice(0, 10),
           performedByUid: staffUid,
           performedByName: staffDisplayName,
           performedByRole: staffRole,
-          reason: decision === 'verified' ? 'Pending order confirmed' : 'Pending order cancelled',
+          reason:
+            decision === 'verified'
+              ? 'Pending order confirmed'
+              : decision === 'rejected'
+              ? cleanRejectReason
+              : 'Pending order cancelled',
           createdAtIso: nowIso,
         },
         ...prev,
@@ -3780,6 +3833,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       showStatus(
         decision === 'verified'
           ? `Payment confirmed & membership activated for ${order.memberName}${hasLiveBackendStaff ? '.' : ' (Preview).'}`
+          : decision === 'rejected'
+          ? `Payment rejected for ${order.memberName}${hasLiveBackendStaff ? '.' : ' (Preview).'}`
           : `Order ${order.orderId} marked as cancelled${hasLiveBackendStaff ? '.' : ' (Preview).'}`
       );
       return;
@@ -3805,9 +3860,21 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       if (decision === 'verified') {
         orderPatch.paymentId = verifiedPaymentId;
         orderPatch.receiptNumber = verifiedReceiptNo;
+        orderPatch.verifiedByUid = user.uid;
+        orderPatch.verifiedByName = staffDisplayName.slice(0, 80);
+        orderPatch.verifiedByRole = staffRole;
+        orderPatch.verifiedAtIso = nowIso;
         if (resolvedReference) {
           orderPatch.referenceNumber = resolvedReference;
         }
+      } else if (decision === 'rejected') {
+        orderPatch.rejectedByUid = user.uid;
+        orderPatch.rejectedByName = staffDisplayName.slice(0, 80);
+        orderPatch.rejectedAtIso = nowIso;
+        orderPatch.rejectedReason = cleanRejectReason;
+        orderPatch.failureReason = cleanRejectReason;
+      } else if (decision === 'cancelled') {
+        orderPatch.failureReason = cleanRejectReason || 'Cancelled by staff';
       }
       batch.update(doc(db, 'membershipOrders', order.orderId), orderPatch);
 
@@ -3823,6 +3890,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               planId: order.planId,
               planName: order.planName,
               amountInr: order.amountInr,
+              currency: 'INR',
               status: 'captured',
               method: order.paymentMethod,
               paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
@@ -3834,7 +3902,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               recordedByName: staffDisplayName.slice(0, 80),
               recordedByRole: staffRole,
               source: order.source || 'staff_offline',
-              signatureVerified: true,
+              verificationMethod: order.paymentMethod === 'upi' ? 'direct_upi_utr' : 'staff_counter',
               createdAtIso: nowIso,
               createdAt: serverTimestamp(),
             })
@@ -3916,14 +3984,19 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         doc(db, 'paymentAuditLogs', auditId),
         stripUndefined({
           auditId,
-          action: decision === 'verified' ? 'pending_order_verified' : 'order_cancelled',
+          action:
+            decision === 'verified'
+              ? 'pending_order_verified'
+              : decision === 'rejected'
+              ? 'payment_rejected'
+              : 'order_cancelled',
           orderId: order.orderId,
           paymentId: decision === 'verified' ? verifiedPaymentId : undefined,
           uid: order.uid,
           memberName: order.memberName.slice(0, 80),
           amountInr: order.amountInr,
           paymentMethod: order.paymentMethod,
-          referenceNumber: order.referenceNumber || (decision === 'verified' ? verifiedPaymentId : undefined),
+          referenceNumber: resolvedReference || (decision === 'verified' ? verifiedPaymentId : undefined),
           paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
           performedByUid: user.uid,
           performedByName: staffDisplayName.slice(0, 80),
@@ -3931,6 +4004,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           reason:
             decision === 'verified'
               ? 'Pending payment confirmed and verified'
+              : decision === 'rejected'
+              ? cleanRejectReason
               : 'Pending payment order cancelled by staff',
           createdAtIso: nowIso,
           createdAt: serverTimestamp(),
@@ -3941,6 +4016,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       showStatus(
         decision === 'verified'
           ? `Payment confirmed & membership activated for ${order.memberName}.`
+          : decision === 'rejected'
+          ? `Payment rejected for ${order.memberName}.`
           : `Order ${order.orderId} marked as cancelled.`
       );
     } catch {
@@ -7103,7 +7180,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       recordedByRole: staffRole,
       source: 'staff_offline',
       notes: input.notes?.trim().slice(0, 240) || undefined,
-      signatureVerified: true,
+      verificationMethod: 'staff_offline_counter',
       createdAtIso: nowIso,
     };
 
@@ -7356,7 +7433,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       adjustmentType: input.adjustmentType,
       reason: input.reason.trim().slice(0, 240),
       notes: input.notes?.trim().slice(0, 240) || undefined,
-      signatureVerified: true,
+      verificationMethod: 'staff_offline_counter',
       createdAtIso: nowIso,
     };
 
@@ -7468,19 +7545,31 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             amountInr: Number(raw.amountInr || 0),
             paymentMethod: (raw.paymentMethod as PaymentMethodType) || 'upi',
             autoPayConsent: false,
-            status: raw.status || 'pending_verification',
+            status: normalizeOrderStatus(raw.status),
             paymentId: raw.paymentId,
             transactionRef: raw.transactionRef,
             upiId: raw.upiId,
             beneficiaryName: raw.beneficiaryName,
             upiSubmittedAtIso: raw.upiSubmittedAtIso,
+            expiresAtIso: raw.expiresAtIso,
             paymentDateIso: raw.paymentDateIso,
             referenceNumber: raw.referenceNumber,
             receiptNumber: raw.receiptNumber,
             recordedByUid: raw.recordedByUid,
             recordedByName: raw.recordedByName,
             recordedByRole: raw.recordedByRole,
-            source: raw.source,
+            verifiedByUid: raw.verifiedByUid,
+            verifiedByName: raw.verifiedByName,
+            verifiedByRole: raw.verifiedByRole,
+            verifiedAtIso: raw.verifiedAtIso,
+            rejectedByUid: raw.rejectedByUid,
+            rejectedByName: raw.rejectedByName,
+            rejectedAtIso: raw.rejectedAtIso,
+            rejectedReason: raw.rejectedReason,
+            source:
+              raw.source === 'webhook'
+                ? 'historical_gateway'
+                : raw.source,
             failureReason: raw.failureReason,
             refundedAmountInr: raw.refundedAmountInr,
             refundedAtIso: raw.refundedAtIso,
@@ -7507,6 +7596,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             planId: String(raw.planId || ''),
             planName: String(raw.planName || 'Membership'),
             amountInr: Number(raw.amountInr || 0),
+            currency: 'INR',
             status: raw.status || 'captured',
             method: (raw.method as PaymentMethodType) || 'upi',
             paymentDateIso: String(raw.paymentDateIso || String(raw.createdAt || '').slice(0, 10)),
@@ -7517,12 +7607,15 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             recordedByUid: raw.recordedByUid,
             recordedByName: raw.recordedByName,
             recordedByRole: raw.recordedByRole,
-            source: raw.source,
+            source:
+              raw.source === 'webhook'
+                ? 'historical_gateway'
+                : raw.source,
             parentPaymentId: raw.parentPaymentId,
             adjustmentType: raw.adjustmentType,
             reason: raw.reason || raw.errorDescription,
             notes: raw.notes,
-            signatureVerified: Boolean(raw.signatureVerified),
+            verificationMethod: raw.verificationMethod,
             createdAtIso: String(raw.createdAt || raw.createdAtIso || new Date().toISOString()),
           };
           map.set(mapped.paymentId, mapped);

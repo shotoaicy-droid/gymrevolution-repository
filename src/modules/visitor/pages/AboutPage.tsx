@@ -1,16 +1,36 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import { PageHero } from '../../../components/layout/PageHero';
 import { SafeImage } from '../../../components/ui/SafeImage';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { RouteLink, useRouter } from '../../../context/RouterContext';
 import { useWebsiteContent } from '../../../context/WebsiteContentContext';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
+import { WebsiteContentBundle } from '../../../types/website';
 
-export const AboutPage: React.FC = () => {
+interface AboutPageProps {
+  editorMode?: boolean;
+  overrideContent?: WebsiteContentBundle;
+  onEditAboutSection?: (
+    focus: 'story' | 'philosophy' | 'zones' | 'pillars' | 'equipment'
+  ) => void;
+  onOpenContentTab?: (tab: 'about_contact' | 'gallery') => void;
+  onNavigateEditorPage?: (route: string) => void;
+}
+
+export const AboutPage: React.FC<AboutPageProps> = ({
+  editorMode = false,
+  overrideContent,
+  onEditAboutSection,
+  onOpenContentTab,
+  onNavigateEditorPage,
+}) => {
   const { openInquiryModal } = useRouter();
   const { businessProfile } = useGymPolicies();
   const { publishedContent } = useWebsiteContent();
-  const aboutPage = publishedContent.aboutPage;
+  const content = overrideContent || publishedContent;
+  const aboutPage = content.aboutPage;
 
   return (
     <div>
@@ -22,6 +42,17 @@ export const AboutPage: React.FC = () => {
 
       <section className="py-12 sm:py-16 border-b border-[#303030] bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="About Page Hero & Gym Story"
+            actionLabel="Edit Story & Photo"
+            onEdit={() => onEditAboutSection?.('story')}
+            secondaryAction={
+              onOpenContentTab
+                ? { label: 'Business Profile', onClick: () => onOpenContentTab('about_contact') }
+                : undefined
+            }
+          />
           {/* Gym Story Split */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center">
@@ -39,25 +70,39 @@ export const AboutPage: React.FC = () => {
               <div className="mt-7 flex flex-wrap gap-4">
                 <button
                   type="button"
-                  onClick={() =>
-                    openInquiryModal({ mode: 'trial', subjectLabel: 'Guided Facility Tour' })
-                  }
+                  onClick={() => {
+                    if (editorMode) {
+                      onNavigateEditorPage?.('/contact');
+                      return;
+                    }
+                    openInquiryModal({ mode: 'trial', subjectLabel: 'Guided Facility Tour' });
+                  }}
                   className="rounded-md bg-[#E32636] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer"
                 >
                   Request Facility Tour
                 </button>
-                <RouteLink
-                  to="/programs"
-                  className="rounded-md border border-[#303030] bg-[#171717] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors"
-                >
-                  Explore Programs
-                </RouteLink>
+                {onNavigateEditorPage ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateEditorPage('/programs')}
+                    className="rounded-md border border-[#303030] bg-[#171717] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors cursor-pointer"
+                  >
+                    Explore Programs
+                  </button>
+                ) : (
+                  <RouteLink
+                    to="/programs"
+                    className="rounded-md border border-[#303030] bg-[#171717] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors"
+                  >
+                    Explore Programs
+                  </RouteLink>
+                )}
               </div>
             </div>
 
             <div className="lg:col-span-6 overflow-hidden rounded-xl border border-[#303030] bg-[#171717]">
               <SafeImage
-                src={aboutPage.environmentImageUrl}
+                src={resolveWebsiteAssetUrl(aboutPage.environmentImageUrl)}
                 alt={aboutPage.environmentImageAlt || businessProfile.gymName}
                 className="h-full min-h-[300px] w-full object-cover"
               />
@@ -69,6 +114,12 @@ export const AboutPage: React.FC = () => {
       {/* Philosophy */}
       <section className="py-16 sm:py-20 border-b border-[#303030] bg-[#171717]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Coaching & Training Philosophy"
+            actionLabel="Edit Philosophy"
+            onEdit={() => onEditAboutSection?.('philosophy')}
+          />
           <div className="max-w-2xl mb-10">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E32636]">
               Coaching Approach
@@ -98,6 +149,17 @@ export const AboutPage: React.FC = () => {
       {/* Facilities & Environment */}
       <section className="py-16 sm:py-20 border-b border-[#303030] bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Training Floor & Facility Zones"
+            actionLabel="Edit Zones"
+            onEdit={() => onEditAboutSection?.('zones')}
+            secondaryAction={
+              onOpenContentTab
+                ? { label: 'Manage Gallery', onClick: () => onOpenContentTab('gallery') }
+                : undefined
+            }
+          />
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E32636]">
@@ -107,12 +169,22 @@ export const AboutPage: React.FC = () => {
                 {aboutPage.facilityZonesTitle || 'Training Floor Breakdown'}
               </h2>
             </div>
-            <RouteLink
-              to="/gallery"
-              className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-[#FFFFFF] transition-colors"
-            >
-              View Photos in Gallery &rarr;
-            </RouteLink>
+            {onNavigateEditorPage ? (
+              <button
+                type="button"
+                onClick={() => onNavigateEditorPage('/gallery')}
+                className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+              >
+                View Photos in Gallery &rarr;
+              </button>
+            ) : (
+              <RouteLink
+                to="/gallery"
+                className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-[#FFFFFF] transition-colors"
+              >
+                View Photos in Gallery &rarr;
+              </RouteLink>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -137,6 +209,12 @@ export const AboutPage: React.FC = () => {
       {/* Why Choose This Gym */}
       <section className="py-16 sm:py-20 bg-[#171717]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Why Choose Gym Revolution Pillars"
+            actionLabel="Edit Pillars"
+            onEdit={() => onEditAboutSection?.('pillars')}
+          />
           <div className="max-w-2xl mb-10">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E32636]">
               Why Choose Us

@@ -20,6 +20,7 @@ import {
   FileEdit,
   Globe,
   History,
+  Layers,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -47,6 +48,7 @@ import {
   inferPlanDurationDaysClient,
   MembershipLifecycleStateResponse,
 } from '../../../../lib/membershipLifecycleService';
+import { formatOrderStatusLabel, isOpenOrderStatus } from '../../../../lib/paymentService';
 import {
   classifyRenewalQueueEntry,
   computeMemberBalanceSummary,
@@ -126,7 +128,12 @@ interface StaffMembershipsSectionProps extends StaffPortalSharedProps {
     startDateIso?: string;
     expiryDateIso?: string;
   }) => Promise<{ success: boolean; orderId?: string; error?: string }>;
-  onVerifyOrder?: (order: MembershipOrder, decision: 'verified' | 'cancelled') => Promise<void>;
+  onVerifyOrder?: (
+    order: MembershipOrder,
+    decision: 'verified' | 'rejected' | 'cancelled',
+    verifiedUtr?: string,
+    rejectedReason?: string
+  ) => Promise<void>;
   onOpenMemberProfile?: (memberUid: string) => void;
   viewMode?: 'full' | 'renewals_expiries' | 'catalog_rules';
 }
@@ -461,7 +468,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       const memberOrders = [...orders.filter((o) => o.uid === m.uid)].sort(
         (a, b) => new Date(b.createdAtIso).getTime() - new Date(a.createdAtIso).getTime()
       );
-      const pendingOrder = memberOrders.find((o) => o.status === 'pending_verification') || null;
+      const pendingOrder = memberOrders.find((o) => isOpenOrderStatus(o.status)) || null;
       const latestVerifiedOrder = memberOrders.find((o) => o.status === 'verified') || null;
       const latestOrder = memberOrders[0] || null;
 
@@ -470,7 +477,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       let paymentDetail = 'No payment recorded';
 
       if (pendingOrder) {
-        paymentStatusLabel = 'Pending Verification';
+        paymentStatusLabel = formatOrderStatusLabel(pendingOrder.status);
         paymentTone = 'pending';
         paymentDetail = `${formatInr(pendingOrder.amountInr)} · ${pendingOrder.paymentMethod
           .replace('_', ' ')
@@ -534,7 +541,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
     const expiredCount = enrichedMembers.filter(
       (r) => r.authoritativeStatus === 'expired'
     ).length;
-    const pendingOrdersCount = orders.filter((o) => o.status === 'pending_verification').length;
+    const pendingOrdersCount = orders.filter((o) => isOpenOrderStatus(o.status)).length;
     const pendingMembershipCount = enrichedMembers.filter(
       (r) => r.authoritativeStatus === 'pending_verification' || Boolean(r.pendingOrder)
     ).length;
@@ -1454,6 +1461,43 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           </div>
         </div>
 
+        {filteredPlans.length === 0 ? (
+          <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2.5">
+            <Layers className="h-8 w-8 text-[#525252] mx-auto" />
+            <p className="text-sm font-semibold text-white">
+              {planFilter === 'archived'
+                ? 'No Archived Plans Yet'
+                : planFilter === 'active'
+                ? 'No Active Membership Plans'
+                : 'No Membership Plans Configured'}
+            </p>
+            <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+              {planFilter === 'all'
+                ? 'Create your first membership tier to make plans available across staff enrollment and the public website.'
+                : 'Switch lifecycle filters above or add a new membership plan.'}
+            </p>
+            <div className="pt-1 flex items-center justify-center gap-2">
+              {planFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setPlanFilter('all')}
+                  className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-3.5 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+                >
+                  View All Plans
+                </button>
+              )}
+              {canManageLifecycle && (
+                <button
+                  type="button"
+                  onClick={openCreatePlanModal}
+                  className="rounded-lg bg-[#E11D2E] px-3.5 py-2 text-[11px] font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                >
+                  Add New Plan
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredPlans.map((plan) => {
             const subscriberCount = members.filter(
@@ -1638,6 +1682,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             );
           })}
         </div>
+        )}
       </section>
       )}
 

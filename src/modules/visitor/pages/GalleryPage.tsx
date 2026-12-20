@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Maximize2, Play, Video, X } from 'lucide-react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import { PageHero } from '../../../components/layout/PageHero';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../components/ui/SmartVideoPlayer';
 import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { db } from '../../../lib/firebase';
 import { GalleryCategory, GymContentRecord } from '../../../types/platform';
+import { WebsiteContentBundle } from '../../../types/website';
 
 const GALLERY_CATEGORIES: GalleryCategory[] = [
   'All',
@@ -27,11 +29,26 @@ interface NormalizedGalleryCard {
   featuredWide?: boolean;
 }
 
-export const GalleryPage: React.FC = () => {
-  const { publishedContent } = useWebsiteContent();
+interface GalleryPageProps {
+  editorMode?: boolean;
+  overrideContent?: WebsiteContentBundle;
+  onEditSection?: (key: 'gallery') => void;
+  onOpenContentTab?: (tab: 'gallery') => void;
+}
+
+export const GalleryPage: React.FC<GalleryPageProps> = ({
+  editorMode = false,
+  overrideContent,
+  onEditSection,
+  onOpenContentTab,
+}) => {
+  const { publishedContent, loading: websiteLoading } = useWebsiteContent();
+  const content = overrideContent || publishedContent;
   const [activeCategory, setActiveCategory] = useState<GalleryCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [studioMedia, setStudioMedia] = useState<GymContentRecord[]>([]);
+  const [studioLoading, setStudioLoading] = useState<boolean>(true);
+  const [studioError, setStudioError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -51,17 +68,23 @@ export const GalleryPage: React.FC = () => {
                 Boolean(item.videoUrl || item.imageUrl || item.coverImage)
             );
           setStudioMedia(items);
+          setStudioLoading(false);
+          setStudioError(null);
         },
-        () => {}
+        () => {
+          setStudioLoading(false);
+          setStudioError('Unable to load additional studio highlights right now.');
+        }
       );
       return () => unsub();
     } catch {
+      setStudioLoading(false);
       return undefined;
     }
   }, []);
 
   const combinedItems = useMemo<NormalizedGalleryCard[]>(() => {
-    const cmsItems: NormalizedGalleryCard[] = publishedContent.galleryItems
+    const cmsItems: NormalizedGalleryCard[] = content.galleryItems
       .filter((item) => item.visible !== false && Boolean(item.mediaUrl))
       .map((item) => ({
         id: item.id,
@@ -85,7 +108,7 @@ export const GalleryPage: React.FC = () => {
     }));
 
     return [...cmsItems, ...studioItems];
-  }, [publishedContent.galleryItems, studioMedia]);
+  }, [content.galleryItems, studioMedia]);
 
   const filteredItems = useMemo(() => {
     if (activeCategory === 'All') return combinedItems;
@@ -132,6 +155,17 @@ export const GalleryPage: React.FC = () => {
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Photo & Video Facility Gallery"
+            actionLabel="Manage Gallery Media"
+            onEdit={() => onOpenContentTab?.('gallery')}
+            secondaryAction={
+              onEditSection
+                ? { label: 'Edit Gallery Heading', onClick: () => onEditSection('gallery') }
+                : undefined
+            }
+          />
           <div
             className="flex flex-wrap gap-2 mb-10"
             role="group"
@@ -159,7 +193,28 @@ export const GalleryPage: React.FC = () => {
             })}
           </div>
 
-          {filteredItems.length === 0 ? (
+          {studioError && (
+            <div className="mb-6 rounded-xl border border-[#7F1D1D] bg-[#1B0A0C] px-4 py-3 text-xs text-[#FCA5A5]">
+              {studioError}
+            </div>
+          )}
+
+          {(websiteLoading || studioLoading) && filteredItems.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="rounded-xl border border-[#303030] bg-[#171717] overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-[16/10] w-full bg-[#242424]" />
+                  <div className="p-5 space-y-2">
+                    <div className="h-3 w-20 rounded bg-[#303030]" />
+                    <div className="h-5 w-40 rounded bg-[#303030]" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredItems.length === 0 ? (
             <div className="rounded-xl border border-[#303030] bg-[#171717] p-12 text-center space-y-3">
               <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#303030] bg-[#090909] text-[#E32636]">
                 <ImageIcon className="h-5 w-5" />

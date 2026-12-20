@@ -12,6 +12,7 @@ import {
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
+import { uploadWebsiteImageToCloud } from '../../../lib/videoMedia';
 
 const GOAL_OPTIONS = [
   'Strength Training',
@@ -128,11 +129,13 @@ export const ProfileCompletionPage: React.FC = () => {
       return;
     }
     try {
-      const dataUrl = await resizeImageToDataUrl(file);
-      setPhotoURL(dataUrl);
       setErrorMsg(null);
-    } catch {
-      setErrorMsg('Could not process that image. Try a smaller photo.');
+      const res = await uploadWebsiteImageToCloud(file, { maxWidth: 400 });
+      if (res?.mediaUrl) {
+        setPhotoURL(res.mediaUrl);
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not upload image to Firebase Storage. Please try again.');
     }
   };
 

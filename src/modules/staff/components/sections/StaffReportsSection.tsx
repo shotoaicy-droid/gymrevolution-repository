@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ExpenseCategory, ExpenseRecord, PaymentTransactionRecord } from '../../../../types/platform';
+import { isOpenOrderStatus } from '../../../../lib/paymentService';
 import { formatInr, StaffPortalSharedProps } from '../../types/staffPortal';
 
 interface StaffReportsSectionProps extends StaffPortalSharedProps {
@@ -122,7 +123,7 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
   }, [expenses, datePreset, customFrom, customTo, todayIso, thisMonthPrefix, thisYearPrefix]);
 
   const verifiedOrders = filteredOrders.filter((o) => o.status === 'verified');
-  const pendingOrders = filteredOrders.filter((o) => o.status === 'pending_verification');
+  const pendingOrders = filteredOrders.filter((o) => isOpenOrderStatus(o.status));
   const refundedOrders = filteredOrders.filter((o) => o.status === 'refunded');
 
   const totalCollectedRevenue = verifiedOrders.reduce((s, o) => s + (o.amountInr || 0), 0);

@@ -32,6 +32,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { formatAttendanceMethodLabel } from '../../../../lib/membershipLifecycleService';
+import { isOpenOrderStatus } from '../../../../lib/paymentService';
 import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { formatInr, isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
 import { StaffCrowdModule } from '../StaffCrowdModule';
@@ -184,8 +185,8 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
 
   const totalLifetimeRevenueInr = verifiedOrders.reduce((sum, o) => sum + (o.amountInr || 0), 0);
 
-  // 6. Pending Member Payments (unverified orders or pending verification)
-  const pendingOrdersList = orders.filter((o) => o.status === 'pending_verification');
+  // 6. Pending Member Payments (open Direct UPI or pending verification orders)
+  const pendingOrdersList = orders.filter((o) => isOpenOrderStatus(o.status));
   const pendingRevenueInr = pendingOrdersList.reduce((sum, o) => sum + (o.amountInr || 0), 0);
 
   // 7. Memberships Expiring Soon

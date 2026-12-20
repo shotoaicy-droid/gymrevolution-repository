@@ -33,6 +33,7 @@ interface StitchHomeViewProps {
   onEditSection?: (key: WebsiteSectionKey) => void;
   onToggleSectionVisibility?: (key: WebsiteSectionKey) => void;
   onOpenContentTab?: (tab: WebsiteContentShortcutTab) => void;
+  onNavigateEditorPage?: (route: string) => void;
 }
 
 interface EditorChromeProps {
@@ -126,6 +127,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   onEditSection,
   onToggleSectionVisibility,
   onOpenContentTab,
+  onNavigateEditorPage,
 }) => {
   const { navigate, setSelectedPlan } = useRouter();
   const { user, profile, waiverAgreement } = useAuth();
@@ -202,9 +204,15 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const navigateActionLink = (link?: string) => {
     const target = (link || '').trim();
     if (!target) return;
-    if (editorMode) return;
     if (target.startsWith('#')) {
       scrollToSectionById(target.slice(1));
+      return;
+    }
+    if (editorMode || onNavigateEditorPage) {
+      const supportedPreviewRoutes = ['/', '/about', '/programs', '/membership', '/schedule', '/gallery', '/contact'];
+      if (supportedPreviewRoutes.includes(target)) {
+        onNavigateEditorPage?.(target);
+      }
       return;
     }
     if (target.startsWith('http://') || target.startsWith('https://')) {
@@ -393,8 +401,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (editorMode) return;
-                      if (s.hero.primaryCtaLink === '/signup' && user) {
+                      if (!editorMode && s.hero.primaryCtaLink === '/signup' && user) {
                         navigate('/membership');
                         return;
                       }
@@ -674,40 +681,64 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
-                {homePrograms.map((program) => (
-                  <div
-                    key={program.id}
-                    className="relative rounded-xl overflow-hidden border border-outline-variant/30 group shadow-xl min-h-[220px] sm:min-h-[280px] flex flex-col justify-between p-4 sm:p-space-lg transition-all duration-200 hover:border-[#DC2626]/70"
-                  >
-                    <img
-                      alt={program.imageAlt || program.title}
-                      className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.38] contrast-[1.15] group-hover:scale-105 transition-transform duration-500"
-                      src={resolveWebsiteAssetUrl(program.imageUrl)}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/35 pointer-events-none" />
-                    <div className="relative z-10">
-                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10 flex items-center justify-center shrink-0 mb-3 sm:mb-6 text-[#DC2626]">
-                        <span className="material-symbols-outlined text-[18px] sm:text-[22px]">
-                          {program.icon || 'fitness_center'}
+              {homePrograms.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-outline-variant/40 bg-surface-container p-8 text-center space-y-3">
+                  <p className="font-headline-sm text-headline-sm uppercase text-white">
+                    {editorMode
+                      ? 'No Visible Training Programs Selected for Homepage'
+                      : 'Training Programs Being Updated'}
+                  </p>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant max-w-lg mx-auto">
+                    {editorMode
+                      ? 'Add or enable training programs inside Website Management → Programs to display cards here.'
+                      : 'Check the Programs page or contact the front desk for current floor coaching tracks.'}
+                  </p>
+                  {editorMode && onOpenContentTab && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenContentTab('programs')}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-4 py-2 text-xs font-bold uppercase text-white cursor-pointer"
+                    >
+                      Open Programs Manager
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
+                  {homePrograms.map((program) => (
+                    <div
+                      key={program.id}
+                      className="relative rounded-xl overflow-hidden border border-outline-variant/30 group shadow-xl min-h-[220px] sm:min-h-[280px] flex flex-col justify-between p-4 sm:p-space-lg transition-all duration-200 hover:border-[#DC2626]/70"
+                    >
+                      <img
+                        alt={program.imageAlt || program.title}
+                        className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.38] contrast-[1.15] group-hover:scale-105 transition-transform duration-500"
+                        src={resolveWebsiteAssetUrl(program.imageUrl)}
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/35 pointer-events-none" />
+                      <div className="relative z-10">
+                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10 flex items-center justify-center shrink-0 mb-3 sm:mb-6 text-[#DC2626]">
+                          <span className="material-symbols-outlined text-[18px] sm:text-[22px]">
+                            {program.icon || 'fitness_center'}
+                          </span>
+                        </div>
+                        <h3 className="font-headline-sm text-sm sm:text-headline-sm uppercase text-white tracking-wide mb-1 sm:mb-2 font-bold">
+                          {program.title}
+                        </h3>
+                        <p className="text-[11px] sm:text-body-sm text-gray-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
+                          {program.summary}
+                        </p>
+                      </div>
+                      <div className="relative z-10 pt-3 sm:pt-4 border-t border-white/15 flex items-center justify-between text-[10px] sm:text-label-sm uppercase tracking-wider text-gray-300">
+                        <span>{program.tag || program.category}</span>
+                        <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
+                          arrow_forward
                         </span>
                       </div>
-                      <h3 className="font-headline-sm text-sm sm:text-headline-sm uppercase text-white tracking-wide mb-1 sm:mb-2 font-bold">
-                        {program.title}
-                      </h3>
-                      <p className="text-[11px] sm:text-body-sm text-gray-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
-                        {program.summary}
-                      </p>
                     </div>
-                    <div className="relative z-10 pt-3 sm:pt-4 border-t border-white/15 flex items-center justify-between text-[10px] sm:text-label-sm uppercase tracking-wider text-gray-300">
-                      <span>{program.tag || program.category}</span>
-                      <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
-                        arrow_forward
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-20 pt-16 border-t border-outline-variant/30">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
@@ -1485,10 +1516,16 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     {s.gallery.subtitle}
                   </p>
                 </div>
-                {liveGalleryItems.length > 0 && !editorMode && (
+                {liveGalleryItems.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => navigate('/gallery')}
+                    onClick={() => {
+                      if (editorMode || onNavigateEditorPage) {
+                        onNavigateEditorPage?.('/gallery');
+                        return;
+                      }
+                      navigate('/gallery');
+                    }}
                     className="shrink-0 font-label-md text-label-md uppercase text-white hover:text-[#DC2626] transition-colors flex items-center gap-space-xs cursor-pointer"
                   >
                     <span>View Full Gallery</span>
@@ -1803,6 +1840,27 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           </div>
                         </a>
                       )}
+                      {businessProfile.facebookUrl &&
+                        businessProfile.facebookUrl !== 'https://www.facebook.com/' && (
+                          <a
+                            className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
+                            href={businessProfile.facebookUrl}
+                            rel="noopener noreferrer"
+                            target="_blank"
+                          >
+                            <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
+                              <span className="material-symbols-outlined text-[20px]">public</span>
+                            </div>
+                            <div>
+                              <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+                                Official Facebook Page
+                              </p>
+                              <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
+                                Follow Gym Updates
+                              </p>
+                            </div>
+                          </a>
+                        )}
                       <div className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md">
                         <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626]">
                           <span className="material-symbols-outlined text-[20px]">mail</span>
@@ -2321,6 +2379,18 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       <span className="material-symbols-outlined text-[20px]">photo_camera</span>
                     </a>
                   )}
+                  {businessProfile.facebookUrl &&
+                    businessProfile.facebookUrl !== 'https://www.facebook.com/' && (
+                      <a
+                        aria-label="Follow on Facebook"
+                        className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
+                        href={businessProfile.facebookUrl}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        <span className="material-symbols-outlined text-[20px]">public</span>
+                      </a>
+                    )}
                 </div>
               </div>
               <div className="lg:col-span-2 space-y-4">
@@ -2451,7 +2521,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!editorMode) navigate('/contact');
+                    if (editorMode || onNavigateEditorPage) {
+                      onNavigateEditorPage?.('/contact');
+                      return;
+                    }
+                    navigate('/contact');
                   }}
                   className="hover:text-white transition-colors uppercase cursor-pointer"
                 >

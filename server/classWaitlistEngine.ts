@@ -41,6 +41,7 @@ export interface EngineClassConfig {
   status: 'active' | 'cancelled';
   description: string;
   isSample: boolean;
+  publicVisible: boolean;
 }
 
 export interface EngineBookingRecord {
@@ -89,6 +90,7 @@ interface FirestoreClassScheduleDoc {
   status?: 'active' | 'cancelled';
   description?: string;
   isSample?: boolean;
+  publicVisible?: boolean;
   branchId?: string;
   updatedBy?: string;
   updatedAt?: string;
@@ -139,6 +141,7 @@ function defaultSessionsMap(): Map<string, EngineClassConfig> {
       status: s.status === 'cancelled' ? 'cancelled' : 'active',
       description: s.description || '',
       isSample: Boolean(s.isSample),
+      publicVisible: s.publicVisible !== false,
     });
   }
   return map;
@@ -167,6 +170,7 @@ function mapScheduleDocToConfig(
     status: d.status === 'cancelled' ? 'cancelled' : 'active',
     description: String(d.description || ''),
     isSample: Boolean(d.isSample),
+    publicVisible: d.publicVisible !== false,
   };
 }
 
@@ -782,6 +786,7 @@ class ClassWaitlistEngine {
               status: s.status === 'cancelled' ? 'cancelled' : 'active',
               description: clipStr(s.description, 600, ''),
               isSample: Boolean(s.isSample),
+              publicVisible: s.publicVisible !== false,
               updatedBy: actorUid,
               updatedAt: SERVER_TIMESTAMP,
             },
@@ -879,6 +884,7 @@ class ClassWaitlistEngine {
         status: session.status === 'cancelled' ? 'cancelled' : 'active',
         description: clipStr(session.description, 600, ''),
         isSample: Boolean(session.isSample),
+        publicVisible: session.publicVisible !== false,
       };
 
       const writes: FirestoreCommitWrite[] = [
@@ -896,6 +902,7 @@ class ClassWaitlistEngine {
           status: next.status,
           description: next.description,
           isSample: next.isSample,
+          publicVisible: next.publicVisible,
           updatedBy: auth.actorUid,
           updatedAt: SERVER_TIMESTAMP,
         }),
@@ -2010,6 +2017,7 @@ class ClassWaitlistEngine {
           status: 'cancelled',
           description: cls.description,
           isSample: cls.isSample,
+          publicVisible: cls.publicVisible,
           updatedBy: actorUid,
           updatedAt: SERVER_TIMESTAMP,
         }),
@@ -2159,6 +2167,7 @@ class ClassWaitlistEngine {
           status: updatedCls.status,
           description: updatedCls.description,
           isSample: updatedCls.isSample,
+          publicVisible: updatedCls.publicVisible,
           updatedBy: actorUid,
           updatedAt: SERVER_TIMESTAMP,
         }),

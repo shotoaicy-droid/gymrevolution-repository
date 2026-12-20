@@ -1,4 +1,4 @@
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import {
   DEFAULT_WEBSITE_CONTENT,
@@ -177,7 +177,8 @@ export async function publishWebsiteLiveDoc(
   const publicBundle = buildPublicWebsitePayload(normalizedDraft);
   const cleanName = staffName.slice(0, 80) || 'Owner';
 
-  // Step 1: Write published snapshot FIRST. If this fails, previous live site remains untouched.
+  // Atomic batch write: both websitePublic/live and websiteAdmin/draft commit together.
+  // If any validation or network check fails, previous websitePublic/live stays completely untouched.
   const publicWritePayload = stripUndefinedDeep({
     ...publicBundle,
     docId: 'live' as const,
@@ -188,9 +189,6 @@ export async function publishWebsiteLiveDoc(
     updatedAt: serverTimestamp(),
   });
 
-  await setDoc(doc(db, 'websitePublic', 'live'), publicWritePayload);
-
-  // Step 2: Sync draft record so Owner status reflects clean published state.
   const adminWritePayload = stripUndefinedDeep({
     ...normalizedDraft,
     docId: 'draft' as const,
@@ -204,7 +202,10 @@ export async function publishWebsiteLiveDoc(
     updatedAt: serverTimestamp(),
   });
 
-  await setDoc(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'websitePublic', 'live'), publicWritePayload);
+  batch.set(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
+  await batch.commit();
   cachePublicWebsite(publicBundle, nowIso);
 
   return {
@@ -229,3 +230,43 @@ export async function publishWebsiteLiveDoc(
     },
   };
 }
+
+export async function resetWebsiteDraftToLiveDoc(
+  publishedSnapshot: WebsiteContentBundle,
+  staffUid: string,
+  staffName: string,
+  publishedMeta?: { lastPublishedAtIso?: string; lastPublishedBy?: string }
+): Promise<WebsiteAdminDoc> {
+  const nowIso = new Date().toISOString();
+  const normalized = normalizeWebsiteBundle(publishedSnapshot);
+  const cleanName = staffName.slice(0, 80) || 'Owner';
+
+  const adminWritePayload = stripUndefinedDeep({
+    ...normalized,
+    docId: 'draft' as const,
+    status: 'published' as const,
+    hasUnpublishedChanges: false,
+    lastUpdatedAtIso: nowIso,
+    lastUpdatedBy: staffUid,
+    lastUpdatedByName: cleanName,
+    lastPublishedAtIso: publishedMeta?.lastPublishedAtIso,
+    lastPublishedBy: publishedMeta?.lastPublishedBy || staffUid,
+    updatedAt: serverTimestamp(),
+  });
+
+  // Only updates websiteAdmin/draft; websitePublic/live stays completely untouched.
+  await setDoc(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
+
+  return {
+    ...normalized,
+    docId: 'draft',
+    status: 'published',
+    hasUnpublishedChanges: false,
+    lastUpdatedAtIso: nowIso,
+    lastUpdatedBy: staffUid,
+    lastUpdatedByName: cleanName,
+    lastPublishedAtIso: publishedMeta?.lastPublishedAtIso,
+    lastPublishedBy: publishedMeta?.lastPublishedBy || staffUid,
+  };
+}
+

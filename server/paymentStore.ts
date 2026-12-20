@@ -33,6 +33,17 @@ export type BackendPaymentMethod =
   | 'card'
   | 'bank_transfer';
 
+export type BackendOrderStatus =
+  | 'initiated'
+  | 'awaiting_member_submission'
+  | 'pending_verification'
+  | 'verified'
+  | 'rejected'
+  | 'cancelled'
+  | 'expired'
+  | 'failed'
+  | 'refunded';
+
 export interface BackendUpiConfig {
   enabled: boolean;
   upiId: string;
@@ -47,6 +58,7 @@ export interface BackendOrderRecord {
   upiId?: string;
   beneficiaryName?: string;
   upiSubmittedAtIso?: string;
+  expiresAtIso?: string;
   uid: string;
   memberName: string;
   memberContact: string;
@@ -56,17 +68,26 @@ export interface BackendOrderRecord {
   priceDisplay: string;
   amountInr: number;
   amountPaise: number;
-  currency: string;
+  currency: 'INR';
   paymentMethod: BackendPaymentMethod;
   autoPayConsent?: boolean;
-  status: 'pending_verification' | 'verified' | 'failed' | 'refunded' | 'cancelled';
+  status: BackendOrderStatus;
   paymentDateIso?: string;
   referenceNumber?: string;
   receiptNumber?: string;
   recordedByUid?: string;
   recordedByName?: string;
   recordedByRole?: string;
-  source?: 'online_checkout' | 'staff_offline' | 'webhook';
+  verifiedByUid?: string;
+  verifiedByName?: string;
+  verifiedByRole?: string;
+  verifiedAtIso?: string;
+  verificationNotes?: string;
+  rejectedByUid?: string;
+  rejectedByName?: string;
+  rejectedAtIso?: string;
+  rejectedReason?: string;
+  source?: 'online_checkout' | 'staff_offline' | 'historical_gateway';
   failureReason?: string;
   refundedAmountInr?: number;
   refundedAtIso?: string;
@@ -89,7 +110,7 @@ export interface BackendPaymentRecord {
   planId: string;
   planName?: string;
   amountInr: number;
-  currency: string;
+  currency: 'INR';
   status: 'captured' | 'pending' | 'failed' | 'refunded' | 'partially_refunded' | 'adjustment';
   method: string;
   paymentDateIso?: string;
@@ -98,13 +119,17 @@ export interface BackendPaymentRecord {
   recordedByUid?: string;
   recordedByName?: string;
   recordedByRole?: string;
-  source?: 'online_checkout' | 'staff_offline' | 'webhook' | 'refund_adjustment';
+  verifiedByUid?: string;
+  verifiedByName?: string;
+  verifiedByRole?: string;
+  verifiedAtIso?: string;
+  verificationMethod?: 'direct_upi_staff_verified' | 'staff_offline_counter' | 'historical_gateway';
+  source?: 'online_checkout' | 'staff_offline' | 'historical_gateway' | 'refund_adjustment';
   parentPaymentId?: string;
   adjustmentType?: 'refund' | 'partial_refund' | 'correction_credit' | 'correction_debit';
   reason?: string;
   notes?: string;
   branchId?: string;
-  signatureVerified: boolean;
   errorCode?: string;
   errorDescription?: string;
   createdAt: string;
@@ -114,10 +139,15 @@ export interface BackendPaymentRecord {
 export interface BackendPaymentAuditRecord {
   auditId: string;
   action:
+    | 'upi_intent_initiated'
+    | 'upi_awaiting_submission'
+    | 'upi_proof_submitted'
     | 'offline_payment_recorded'
     | 'online_payment_verified'
     | 'pending_order_verified'
+    | 'payment_rejected'
     | 'order_cancelled'
+    | 'payment_expired'
     | 'payment_failed'
     | 'refund_recorded'
     | 'adjustment_recorded';
@@ -144,6 +174,43 @@ const ALLOWED_PAYMENT_METHODS: BackendPaymentMethod[] = [
   'card',
   'bank_transfer',
 ];
+
+const DIRECT_UPI_TTL_MS = 30 * 60 * 1000;
+const FRONT_DESK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<BackendOrderStatus, BackendOrderStatus[]> = {
+  initiated: ['awaiting_member_submission', 'pending_verification', 'verified', 'rejected', 'cancelled', 'expired'],
+  awaiting_member_submission: ['pending_verification', 'verified', 'rejected', 'cancelled', 'expired'],
+  pending_verification: ['verified', 'rejected', 'cancelled', 'failed'],
+  verified: ['refunded'],
+  rejected: [],
+  cancelled: [],
+  expired: [],
+  failed: [],
+  refunded: [],
+};
+
+export function canTransitionOrderStatus(from: BackendOrderStatus, to: BackendOrderStatus): boolean {
+  if (from === to) return true;
+  return (ALLOWED_ORDER_STATUS_TRANSITIONS[from] || []).includes(to);
+}
+
+export function isOrderOpenStatus(status: BackendOrderStatus): boolean {
+  return (
+    status === 'initiated' ||
+    status === 'awaiting_member_submission' ||
+    status === 'pending_verification'
+  );
+}
+
+export function isOrderExpiredBeforeSubmission(order: Pick<BackendOrderRecord, 'status' | 'expiresAtIso'>, nowMs = Date.now()): boolean {
+  if (order.status !== 'initiated' && order.status !== 'awaiting_member_submission') {
+    return false;
+  }
+  if (!order.expiresAtIso) return false;
+  const expMs = Date.parse(order.expiresAtIso);
+  return Number.isFinite(expMs) && expMs <= nowMs;
+}
 
 export function sanitizeShortText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
@@ -200,6 +267,47 @@ function normalizeValidPaymentMethod(raw: unknown, fallback: BackendPaymentMetho
   return fallback;
 }
 
+function normalizeOrderSource(raw: unknown): 'online_checkout' | 'staff_offline' | 'historical_gateway' | undefined {
+  const val = typeof raw === 'string' ? raw.trim() : '';
+  if (val === 'online_checkout' || val === 'staff_offline' || val === 'historical_gateway') return val;
+  if (val === 'webhook') return 'historical_gateway';
+  return undefined;
+}
+
+function normalizePaymentSource(
+  raw: unknown
+): 'online_checkout' | 'staff_offline' | 'historical_gateway' | 'refund_adjustment' | undefined {
+  const val = typeof raw === 'string' ? raw.trim() : '';
+  if (
+    val === 'online_checkout' ||
+    val === 'staff_offline' ||
+    val === 'historical_gateway' ||
+    val === 'refund_adjustment'
+  ) {
+    return val;
+  }
+  if (val === 'webhook') return 'historical_gateway';
+  return undefined;
+}
+
+function normalizeOrderStatus(raw: unknown): BackendOrderStatus {
+  const val = typeof raw === 'string' ? raw.trim() : '';
+  switch (val) {
+    case 'initiated':
+    case 'awaiting_member_submission':
+    case 'pending_verification':
+    case 'verified':
+    case 'rejected':
+    case 'cancelled':
+    case 'expired':
+    case 'failed':
+    case 'refunded':
+      return val;
+    default:
+      return 'pending_verification';
+  }
+}
+
 function stripUndefinedFields(obj: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
@@ -227,6 +335,7 @@ export function mapOrderDocToRecord(doc: FirestoreDocResult<Record<string, any>>
     upiId: d.upiId ? String(d.upiId) : undefined,
     beneficiaryName: d.beneficiaryName ? String(d.beneficiaryName) : undefined,
     upiSubmittedAtIso: d.upiSubmittedAtIso ? String(d.upiSubmittedAtIso) : undefined,
+    expiresAtIso: d.expiresAtIso ? String(d.expiresAtIso) : undefined,
     uid: String(d.uid || ''),
     memberName: String(d.memberName || 'Member'),
     memberContact: String(d.memberContact || ''),
@@ -239,14 +348,23 @@ export function mapOrderDocToRecord(doc: FirestoreDocResult<Record<string, any>>
     currency: 'INR',
     paymentMethod: normalizeValidPaymentMethod(d.paymentMethod, 'upi'),
     autoPayConsent: Boolean(d.autoPayConsent),
-    status: (d.status || 'pending_verification') as BackendOrderRecord['status'],
+    status: normalizeOrderStatus(d.status),
     paymentDateIso: d.paymentDateIso ? String(d.paymentDateIso) : undefined,
     referenceNumber: d.referenceNumber ? String(d.referenceNumber) : undefined,
     receiptNumber: d.receiptNumber ? String(d.receiptNumber) : undefined,
     recordedByUid: d.recordedByUid ? String(d.recordedByUid) : undefined,
     recordedByName: d.recordedByName ? String(d.recordedByName) : undefined,
     recordedByRole: d.recordedByRole ? String(d.recordedByRole) : undefined,
-    source: d.source as BackendOrderRecord['source'],
+    verifiedByUid: d.verifiedByUid ? String(d.verifiedByUid) : undefined,
+    verifiedByName: d.verifiedByName ? String(d.verifiedByName) : undefined,
+    verifiedByRole: d.verifiedByRole ? String(d.verifiedByRole) : undefined,
+    verifiedAtIso: d.verifiedAtIso ? String(d.verifiedAtIso) : undefined,
+    verificationNotes: d.verificationNotes ? String(d.verificationNotes) : undefined,
+    rejectedByUid: d.rejectedByUid ? String(d.rejectedByUid) : undefined,
+    rejectedByName: d.rejectedByName ? String(d.rejectedByName) : undefined,
+    rejectedAtIso: d.rejectedAtIso ? String(d.rejectedAtIso) : undefined,
+    rejectedReason: d.rejectedReason ? String(d.rejectedReason) : undefined,
+    source: normalizeOrderSource(d.source),
     failureReason: d.failureReason ? String(d.failureReason) : undefined,
     refundedAmountInr: typeof d.refundedAmountInr === 'number' ? d.refundedAmountInr : undefined,
     refundedAtIso: d.refundedAtIso ? String(d.refundedAtIso) : undefined,
@@ -255,6 +373,7 @@ export function mapOrderDocToRecord(doc: FirestoreDocResult<Record<string, any>>
     branchId: d.branchId ? String(d.branchId) : undefined,
     createdAt,
     updatedAt,
+    verifiedAt: d.verifiedAtIso ? String(d.verifiedAtIso) : undefined,
   };
 }
 
@@ -281,13 +400,24 @@ export function mapPaymentDocToRecord(doc: FirestoreDocResult<Record<string, any
     recordedByUid: d.recordedByUid ? String(d.recordedByUid) : undefined,
     recordedByName: d.recordedByName ? String(d.recordedByName) : undefined,
     recordedByRole: d.recordedByRole ? String(d.recordedByRole) : undefined,
-    source: d.source as BackendPaymentRecord['source'],
+    verifiedByUid: d.verifiedByUid ? String(d.verifiedByUid) : undefined,
+    verifiedByName: d.verifiedByName ? String(d.verifiedByName) : undefined,
+    verifiedByRole: d.verifiedByRole ? String(d.verifiedByRole) : undefined,
+    verifiedAtIso: d.verifiedAtIso ? String(d.verifiedAtIso) : undefined,
+    verificationMethod:
+      d.verificationMethod === 'direct_upi_staff_verified' ||
+      d.verificationMethod === 'staff_offline_counter' ||
+      d.verificationMethod === 'historical_gateway'
+        ? d.verificationMethod
+        : d.source === 'webhook'
+        ? 'historical_gateway'
+        : undefined,
+    source: normalizePaymentSource(d.source),
     parentPaymentId: d.parentPaymentId ? String(d.parentPaymentId) : undefined,
     adjustmentType: d.adjustmentType as BackendPaymentRecord['adjustmentType'],
     reason: d.reason ? String(d.reason) : undefined,
     notes: d.notes ? String(d.notes) : undefined,
     branchId: d.branchId ? String(d.branchId) : undefined,
-    signatureVerified: Boolean(d.signatureVerified),
     createdAt,
     updatedAt: createdAt,
   };
@@ -557,9 +687,20 @@ export async function createDirectUpiOrderPersistent(params: {
   memberContact: string;
   paymentMethod: string;
   autoPayConsent?: boolean;
+  allowNewAttempt?: boolean;
   branchId?: string;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
-  const { actor, uid, planId, memberName, memberContact, paymentMethod, autoPayConsent, branchId } = params;
+  const {
+    actor,
+    uid,
+    planId,
+    memberName,
+    memberContact,
+    paymentMethod,
+    autoPayConsent,
+    allowNewAttempt,
+    branchId,
+  } = params;
 
   if (!actor.idToken) {
     return {
@@ -602,12 +743,91 @@ export async function createDirectUpiOrderPersistent(params: {
     };
   }
 
+  // Server-side duplicate protection: return active non-expired open order for same user+plan+method
+  if (!allowNewAttempt) {
+    const existingMemberOrders = await fsRunQuery<Record<string, any>>(
+      {
+        from: [{ collectionId: 'membershipOrders' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'uid' },
+            op: 'EQUAL',
+            value: { stringValue: targetUid },
+          },
+        },
+        limit: 25,
+      },
+      actor.idToken
+    ).catch(() => []);
+
+    const nowMs = Date.now();
+    const reusable = existingMemberOrders
+      .map(mapOrderDocToRecord)
+      .find(
+        (o) =>
+          o.planId === plan.planId &&
+          o.paymentMethod === safeMethod &&
+          isOrderOpenStatus(o.status) &&
+          !isOrderExpiredBeforeSubmission(o, nowMs)
+      );
+
+    if (reusable) {
+      const reusableDescription =
+        upiConfig && upiConfig.enabled
+          ? sanitizeShortText(`${upiConfig.description} - ${reusable.planName}`, 80)
+          : '';
+      const reusableUri =
+        safeMethod === 'upi' && (reusable.upiId || upiConfig?.upiId) && reusable.transactionRef
+          ? buildUpiPaymentUri({
+              upiId: reusable.upiId || upiConfig?.upiId || '',
+              beneficiaryName: reusable.beneficiaryName || upiConfig?.beneficiaryName || 'GYM REVOLUTION',
+              amountInr: reusable.amountInr,
+              transactionRef: reusable.transactionRef,
+              description: reusableDescription || `${reusable.planName} Membership`,
+            })
+          : undefined;
+
+      return {
+        statusCode: 200,
+        body: {
+          success: true,
+          persistedInFirestore: true,
+          deduplicated: true,
+          orderId: reusable.orderId,
+          paymentId: reusable.paymentId,
+          transactionRef: reusable.transactionRef,
+          upiId: reusable.upiId,
+          beneficiaryName: reusable.beneficiaryName,
+          description: reusableDescription || upiConfig?.description || 'GYM REVOLUTION Membership',
+          upiUri: reusableUri,
+          amount: reusable.amountPaise,
+          amountInr: reusable.amountInr,
+          currency: 'INR',
+          planId: reusable.planId,
+          planName: reusable.planName,
+          durationLabel: reusable.durationLabel,
+          createdAtIso: reusable.createdAt,
+          expiresAtIso: reusable.expiresAtIso,
+          status: reusable.status,
+          verificationStatus: reusable.status,
+          order: reusable,
+        },
+      };
+    }
+  }
+
   const amountInr = plan.amountInr;
   const amountPaise = Math.round(amountInr * 100);
-  const nowIso = new Date().toISOString();
-  const orderId = `ord_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  const paymentId = `pay_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
-  const transactionRef = `GR${Date.now().toString(36).toUpperCase()}${crypto
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAtIso = new Date(
+    nowMs + (safeMethod === 'upi' ? DIRECT_UPI_TTL_MS : FRONT_DESK_TTL_MS)
+  ).toISOString();
+  const initialStatus: BackendOrderStatus = safeMethod === 'upi' ? 'initiated' : 'pending_verification';
+
+  const orderId = `ord_${nowMs.toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  const paymentId = `pay_${nowMs.toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  const transactionRef = `GR${nowMs.toString(36).toUpperCase()}${crypto
     .randomBytes(3)
     .toString('hex')
     .toUpperCase()}`;
@@ -635,6 +855,7 @@ export async function createDirectUpiOrderPersistent(params: {
     transactionRef,
     upiId: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.upiId : undefined,
     beneficiaryName: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.beneficiaryName : undefined,
+    expiresAtIso,
     uid: targetUid,
     memberName: safeName,
     memberContact: safeContact,
@@ -643,9 +864,10 @@ export async function createDirectUpiOrderPersistent(params: {
     durationLabel: sanitizeShortText(plan.durationLabel, 64),
     priceDisplay: sanitizeShortText(plan.priceDisplay, 64),
     amountInr,
+    currency: 'INR',
     paymentMethod: safeMethod,
     autoPayConsent: Boolean(autoPayConsent),
-    status: 'pending_verification',
+    status: initialStatus,
     source: safeMethod === 'front_desk' ? 'staff_offline' : 'online_checkout',
     createdAtIso: nowIso,
     branchId: branchId ? sanitizeShortText(branchId, 128) : undefined,
@@ -653,16 +875,48 @@ export async function createDirectUpiOrderPersistent(params: {
     updatedAt: SERVER_TIMESTAMP,
   });
 
+  const auditId = `aud_${nowMs.toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
   const writes: FirestoreCommitWrite[] = [
     buildSetWrite('membershipOrders', orderId, orderDocPayload, { exists: false }),
+    buildSetWrite(
+      'paymentAuditLogs',
+      auditId,
+      stripUndefinedFields({
+        auditId,
+        action: safeMethod === 'upi' ? 'upi_intent_initiated' : 'pending_order_verified',
+        orderId,
+        paymentId,
+        uid: targetUid,
+        memberName: safeName,
+        amountInr,
+        paymentMethod: safeMethod,
+        referenceNumber: transactionRef,
+        paymentDateIso: nowIso.slice(0, 10),
+        performedByUid: actor.uid,
+        performedByName: safeName,
+        performedByRole: actor.role || 'member',
+        reason:
+          safeMethod === 'upi'
+            ? 'Direct UPI payment attempt initiated'
+            : 'Front-desk payment order created',
+        createdAtIso: nowIso,
+        createdAt: SERVER_TIMESTAMP,
+      }),
+      { exists: false }
+    ),
   ];
+
+  // Fix: only write audit for upi_intent_initiated; front-desk creation is handled below without misleading action
+  if (safeMethod !== 'upi') {
+    writes.pop();
+  }
 
   // Mark membership pending_verification only if no active/expiring_soon pass currently exists
   const memStatus = existingMemDoc?.data?.status as MembershipLifecycleStatus | undefined;
   const memExpiryMs = Number(existingMemDoc?.data?.expiryAtMs || 0);
   const hasUnexpired =
     (memStatus === 'active' || memStatus === 'expiring_soon') &&
-    (memExpiryMs <= 0 || memExpiryMs > Date.now());
+    (memExpiryMs <= 0 || memExpiryMs > nowMs);
 
   if (!existingMemDoc) {
     writes.push(
@@ -712,6 +966,7 @@ export async function createDirectUpiOrderPersistent(params: {
     transactionRef,
     upiId: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.upiId : undefined,
     beneficiaryName: safeMethod === 'upi' && upiConfig?.enabled ? upiConfig.beneficiaryName : undefined,
+    expiresAtIso,
     uid: targetUid,
     memberName: safeName,
     memberContact: safeContact,
@@ -724,7 +979,7 @@ export async function createDirectUpiOrderPersistent(params: {
     currency: 'INR',
     paymentMethod: safeMethod,
     autoPayConsent: Boolean(autoPayConsent),
-    status: 'pending_verification',
+    status: initialStatus,
     source: safeMethod === 'front_desk' ? 'staff_offline' : 'online_checkout',
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -735,6 +990,7 @@ export async function createDirectUpiOrderPersistent(params: {
     body: {
       success: true,
       persistedInFirestore: true,
+      deduplicated: false,
       orderId,
       paymentId,
       transactionRef,
@@ -749,8 +1005,187 @@ export async function createDirectUpiOrderPersistent(params: {
       planName: plan.tierName,
       durationLabel: plan.durationLabel,
       createdAtIso: nowIso,
-      verificationStatus: 'pending_verification',
+      expiresAtIso,
+      status: initialStatus,
+      verificationStatus: initialStatus,
       order: orderRecord,
+    },
+  };
+}
+
+export async function markUpiAwaitingSubmissionPersistent(params: {
+  actor: VerifiedActorContext;
+  orderId: string;
+}): Promise<{ statusCode: number; body: Record<string, any> }> {
+  const { actor, orderId } = params;
+  if (!actor.idToken) {
+    return { statusCode: 401, body: { success: false, error: 'Firebase session token required.' } };
+  }
+
+  const safeOrderId = assertValidDocId(orderId, 'orderId');
+  const orderDoc = await fsGetDoc<Record<string, any>>('membershipOrders', safeOrderId, actor.idToken);
+  if (!orderDoc) {
+    return { statusCode: 404, body: { success: false, error: 'Payment order not found.' } };
+  }
+  const order = mapOrderDocToRecord(orderDoc);
+  const isStaff = isStaffRole(actor.role, ['owner', 'manager', 'receptionist']);
+  if (!isStaff && order.uid !== actor.uid) {
+    return { statusCode: 403, body: { success: false, error: 'Order does not belong to authenticated user.' } };
+  }
+
+  const nowIso = new Date().toISOString();
+  if (isOrderExpiredBeforeSubmission(order)) {
+    await fsCommit(
+      [
+        buildUpdateWrite(
+          'membershipOrders',
+          safeOrderId,
+          {
+            status: 'expired',
+            failureReason: 'Payment attempt expired before UTR submission.',
+            updatedAt: SERVER_TIMESTAMP,
+          },
+          orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+        ),
+      ],
+      actor.idToken
+    ).catch(() => undefined);
+    return {
+      statusCode: 409,
+      body: {
+        success: false,
+        status: 'expired',
+        errorCode: 'ORDER_EXPIRED',
+        error: 'This UPI payment attempt has expired. Please start a fresh payment.',
+      },
+    };
+  }
+
+  if (order.status !== 'initiated') {
+    return {
+      statusCode: 200,
+      body: {
+        success: true,
+        status: order.status,
+        order,
+      },
+    };
+  }
+
+  await fsCommit(
+    [
+      buildUpdateWrite(
+        'membershipOrders',
+        safeOrderId,
+        {
+          status: 'awaiting_member_submission',
+          updatedAt: SERVER_TIMESTAMP,
+        },
+        orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+      ),
+    ],
+    actor.idToken
+  );
+
+  return {
+    statusCode: 200,
+    body: {
+      success: true,
+      status: 'awaiting_member_submission',
+      order: {
+        ...order,
+        status: 'awaiting_member_submission',
+        updatedAt: nowIso,
+      },
+    },
+  };
+}
+
+export async function cancelUpiOrderPersistent(params: {
+  actor: VerifiedActorContext;
+  orderId: string;
+  reason?: string;
+}): Promise<{ statusCode: number; body: Record<string, any> }> {
+  const { actor, orderId, reason } = params;
+  if (!actor.idToken) {
+    return { statusCode: 401, body: { success: false, error: 'Firebase session token required.' } };
+  }
+
+  const safeOrderId = assertValidDocId(orderId, 'orderId');
+  const orderDoc = await fsGetDoc<Record<string, any>>('membershipOrders', safeOrderId, actor.idToken);
+  if (!orderDoc) {
+    return { statusCode: 404, body: { success: false, error: 'Payment order not found.' } };
+  }
+  const order = mapOrderDocToRecord(orderDoc);
+  const isStaff = isStaffRole(actor.role, ['owner', 'manager', 'receptionist']);
+  if (!isStaff && order.uid !== actor.uid) {
+    return { statusCode: 403, body: { success: false, error: 'Order does not belong to authenticated user.' } };
+  }
+
+  if (!canTransitionOrderStatus(order.status, 'cancelled')) {
+    return {
+      statusCode: 409,
+      body: {
+        success: false,
+        error: `Cannot cancel a payment already in "${order.status}" status.`,
+      },
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const safeReason = sanitizeShortText(reason, 240) || 'Cancelled by member during UPI checkout';
+  const auditId = `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+
+  await fsCommit(
+    [
+      buildUpdateWrite(
+        'membershipOrders',
+        safeOrderId,
+        stripUndefinedFields({
+          status: 'cancelled',
+          failureReason: safeReason,
+          updatedAt: SERVER_TIMESTAMP,
+        }),
+        orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+      ),
+      buildSetWrite(
+        'paymentAuditLogs',
+        auditId,
+        stripUndefinedFields({
+          auditId,
+          action: 'order_cancelled',
+          orderId: safeOrderId,
+          paymentId: order.paymentId,
+          uid: order.uid,
+          memberName: sanitizeShortText(order.memberName, 80) || 'Member',
+          amountInr: order.amountInr,
+          paymentMethod: order.paymentMethod,
+          referenceNumber: order.referenceNumber || order.transactionRef,
+          paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
+          performedByUid: actor.uid,
+          performedByName: sanitizeShortText(order.memberName, 80) || actor.role || 'Member',
+          performedByRole: isStaff ? actor.role : 'member',
+          reason: safeReason,
+          createdAtIso: nowIso,
+          createdAt: SERVER_TIMESTAMP,
+        }),
+        { exists: false }
+      ),
+    ],
+    actor.idToken
+  );
+
+  return {
+    statusCode: 200,
+    body: {
+      success: true,
+      status: 'cancelled',
+      order: {
+        ...order,
+        status: 'cancelled',
+        failureReason: safeReason,
+        updatedAt: nowIso,
+      },
     },
   };
 }
@@ -805,7 +1240,34 @@ export async function submitUpiPaymentProofPersistent(params: {
       },
     };
   }
-  if (order.status !== 'pending_verification') {
+
+  if (isOrderExpiredBeforeSubmission(order)) {
+    await fsCommit(
+      [
+        buildUpdateWrite(
+          'membershipOrders',
+          safeOrderId,
+          {
+            status: 'expired',
+            failureReason: 'Payment window expired before UTR reference submission.',
+            updatedAt: SERVER_TIMESTAMP,
+          },
+          orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+        ),
+      ],
+      actor.idToken
+    ).catch(() => undefined);
+    return {
+      statusCode: 409,
+      body: {
+        success: false,
+        errorCode: 'ORDER_EXPIRED',
+        error: 'This Direct UPI payment request expired. Please start a fresh payment attempt.',
+      },
+    };
+  }
+
+  if (!canTransitionOrderStatus(order.status, 'pending_verification')) {
     return {
       statusCode: 409,
       body: { success: false, error: `Cannot submit UPI reference for an order in "${order.status}" status.` },
@@ -828,18 +1290,44 @@ export async function submitUpiPaymentProofPersistent(params: {
   }
 
   const nowIso = new Date().toISOString();
+  const auditId = `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
   await fsCommit(
     [
       buildUpdateWrite(
         'membershipOrders',
         safeOrderId,
         stripUndefinedFields({
+          status: 'pending_verification',
           referenceNumber: safeRef,
           upiSubmittedAtIso: nowIso,
           notes: safeNotes || 'Member submitted UPI UTR; awaiting staff verification',
           updatedAt: SERVER_TIMESTAMP,
         }),
         orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+      ),
+      buildSetWrite(
+        'paymentAuditLogs',
+        auditId,
+        stripUndefinedFields({
+          auditId,
+          action: 'upi_proof_submitted',
+          orderId: safeOrderId,
+          paymentId: order.paymentId,
+          uid: order.uid,
+          memberName: sanitizeShortText(order.memberName, 80) || 'Member',
+          amountInr: order.amountInr,
+          paymentMethod: order.paymentMethod,
+          referenceNumber: safeRef,
+          paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
+          performedByUid: actor.uid,
+          performedByName: sanitizeShortText(order.memberName, 80) || actor.role || 'Member',
+          performedByRole: isStaff ? actor.role : 'member',
+          reason: 'Member submitted Direct UPI UTR reference for verification',
+          notes: safeNotes || undefined,
+          createdAtIso: nowIso,
+          createdAt: SERVER_TIMESTAMP,
+        }),
+        { exists: false }
       ),
     ],
     actor.idToken
@@ -858,6 +1346,7 @@ export async function submitUpiPaymentProofPersistent(params: {
       upiSubmittedAtIso: nowIso,
       order: {
         ...order,
+        status: 'pending_verification',
         referenceNumber: safeRef,
         upiSubmittedAtIso: nowIso,
         updatedAt: nowIso,
@@ -884,7 +1373,37 @@ export async function getOrderStatusPersistent(params: {
       body: { exists: false, message: 'Order not found in persistent ledger.' },
     };
   }
-  const order = mapOrderDocToRecord(orderDoc);
+  let order = mapOrderDocToRecord(orderDoc);
+  const isStaff = isStaffRole(actor.role, ['owner', 'manager', 'receptionist']);
+  if (!isStaff && order.uid !== actor.uid) {
+    return { statusCode: 403, body: { exists: false, isVerified: false, error: 'Unauthorized order access.' } };
+  }
+
+  if (isOrderExpiredBeforeSubmission(order)) {
+    const nowIso = new Date().toISOString();
+    await fsCommit(
+      [
+        buildUpdateWrite(
+          'membershipOrders',
+          safeOrderId,
+          {
+            status: 'expired',
+            failureReason: 'Payment attempt expired before UTR submission.',
+            updatedAt: SERVER_TIMESTAMP,
+          },
+          orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+        ),
+      ],
+      actor.idToken
+    ).catch(() => undefined);
+    order = {
+      ...order,
+      status: 'expired',
+      failureReason: 'Payment attempt expired before UTR submission.',
+      updatedAt: nowIso,
+    };
+  }
+
   const upiConfig = order.paymentMethod === 'upi' ? await getUpiConfigPersistent(actor.idToken) : null;
   const upiUri =
     order.paymentMethod === 'upi' && (order.upiId || upiConfig?.upiId) && order.transactionRef
@@ -978,7 +1497,8 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
   actor: VerifiedActorContext;
   actorName: string;
   orderId: string;
-  decision?: 'verified' | 'cancelled';
+  decision?: 'verified' | 'rejected' | 'cancelled';
+  rejectedReason?: string;
   referenceNumber?: string;
   notes?: string;
 }): Promise<{ statusCode: number; body: Record<string, any> }> {
@@ -987,6 +1507,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
     actorName,
     orderId,
     decision = 'verified',
+    rejectedReason,
     referenceNumber,
     notes,
   } = params;
@@ -1000,17 +1521,119 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
   if (!orderDoc) {
     return { statusCode: 404, body: { success: false, error: `Order "${safeOrderId}" not found.` } };
   }
-  const order = mapOrderDocToRecord(orderDoc);
+  let order = mapOrderDocToRecord(orderDoc);
   if (!canActorAccessBranch(actor, order.branchId)) {
     return { statusCode: 403, body: { success: false, errorCode: 'BRANCH_ACCESS_DENIED', error: 'Access denied for target branch.' } };
   }
 
   const nowIso = new Date().toISOString();
   const safeNotes = sanitizeShortText(notes, 240);
+  const safeRejectReason = sanitizeShortText(rejectedReason || notes, 240);
   const staffDisplayName = sanitizeShortText(actorName, 80) || actor.role;
 
+  if (isOrderExpiredBeforeSubmission(order)) {
+    await fsCommit(
+      [
+        buildUpdateWrite(
+          'membershipOrders',
+          safeOrderId,
+          {
+            status: 'expired',
+            failureReason: 'Payment attempt expired before completion.',
+            updatedAt: SERVER_TIMESTAMP,
+          },
+          orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+        ),
+      ],
+      actor.idToken
+    ).catch(() => undefined);
+    return {
+      statusCode: 409,
+      body: {
+        success: false,
+        errorCode: 'ORDER_EXPIRED',
+        error: 'Cannot verify or modify an expired Direct UPI payment attempt.',
+      },
+    };
+  }
+
+  if (decision === 'rejected') {
+    if (!canTransitionOrderStatus(order.status, 'rejected')) {
+      return {
+        statusCode: 409,
+        body: { success: false, error: `Cannot reject order in "${order.status}" status.` },
+      };
+    }
+    const auditId = `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+    const reasonText = safeRejectReason || 'Payment not verified against club bank statement';
+    await fsCommit(
+      [
+        buildUpdateWrite(
+          'membershipOrders',
+          safeOrderId,
+          stripUndefinedFields({
+            status: 'rejected',
+            rejectedByUid: actor.uid,
+            rejectedByName: staffDisplayName,
+            rejectedAtIso: nowIso,
+            rejectedReason: reasonText,
+            failureReason: reasonText,
+            verificationNotes: safeNotes || undefined,
+            notes: safeNotes || order.notes || undefined,
+            updatedAt: SERVER_TIMESTAMP,
+          }),
+          orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+        ),
+        buildSetWrite(
+          'paymentAuditLogs',
+          auditId,
+          stripUndefinedFields({
+            auditId,
+            action: 'payment_rejected',
+            orderId: safeOrderId,
+            paymentId: order.paymentId,
+            uid: order.uid,
+            memberName: sanitizeShortText(order.memberName, 80) || 'Member',
+            amountInr: order.amountInr,
+            paymentMethod: order.paymentMethod,
+            referenceNumber: order.referenceNumber || order.transactionRef,
+            paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
+            performedByUid: actor.uid,
+            performedByName: staffDisplayName,
+            performedByRole: actor.role,
+            reason: reasonText,
+            notes: safeNotes || undefined,
+            createdAtIso: nowIso,
+            createdAt: SERVER_TIMESTAMP,
+          }),
+          { exists: false }
+        ),
+      ],
+      actor.idToken
+    );
+
+    return {
+      statusCode: 200,
+      body: {
+        success: true,
+        persistedInFirestore: true,
+        order: {
+          ...order,
+          status: 'rejected',
+          rejectedByUid: actor.uid,
+          rejectedByName: staffDisplayName,
+          rejectedAtIso: nowIso,
+          rejectedReason: reasonText,
+          failureReason: reasonText,
+          verificationNotes: safeNotes || undefined,
+          updatedAt: nowIso,
+        },
+      },
+    };
+  }
+
   if (decision === 'cancelled') {
-    if (order.status !== 'pending_verification') {
+    if (!canTransitionOrderStatus(order.status, 'cancelled')) {
       return {
         statusCode: 409,
         body: { success: false, error: `Cannot cancel order in "${order.status}" status.` },
@@ -1036,6 +1659,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
             auditId,
             action: 'order_cancelled',
             orderId: safeOrderId,
+            paymentId: order.paymentId,
             uid: order.uid,
             memberName: sanitizeShortText(order.memberName, 80) || 'Member',
             amountInr: order.amountInr,
@@ -1085,7 +1709,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
     };
   }
 
-  if (order.status !== 'pending_verification') {
+  if (!canTransitionOrderStatus(order.status, 'verified')) {
     return {
       statusCode: 409,
       body: { success: false, error: `Cannot verify an order in "${order.status}" status.` },
@@ -1094,6 +1718,10 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
 
   const isDirectUpiOnlineOrder = order.paymentMethod === 'upi' && order.source !== 'staff_offline';
   const source: 'online_checkout' | 'staff_offline' = isDirectUpiOnlineOrder ? 'online_checkout' : 'staff_offline';
+  const verificationMethod: BackendPaymentRecord['verificationMethod'] = isDirectUpiOnlineOrder
+    ? 'direct_upi_staff_verified'
+    : 'staff_offline_counter';
+
   const paymentId =
     order.paymentId && order.paymentId !== safeOrderId && isValidFirestoreDocId(order.paymentId)
       ? order.paymentId
@@ -1172,6 +1800,11 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
         paymentId,
         referenceNumber: safeRef,
         receiptNumber,
+        verifiedByUid: actor.uid,
+        verifiedByName: staffDisplayName,
+        verifiedByRole: actor.role,
+        verifiedAtIso: nowIso,
+        verificationNotes: safeNotes || undefined,
         notes: safeNotes || order.notes || undefined,
         updatedAt: SERVER_TIMESTAMP,
       }),
@@ -1183,7 +1816,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
       auditId,
       stripUndefinedFields({
         auditId,
-        action: 'pending_order_verified',
+        action: isDirectUpiOnlineOrder ? 'online_payment_verified' : 'pending_order_verified',
         orderId: safeOrderId,
         paymentId,
         uid: order.uid,
@@ -1246,10 +1879,14 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
       recordedByUid: actor.uid,
       recordedByName: staffDisplayName,
       recordedByRole: actor.role,
+      verifiedByUid: actor.uid,
+      verifiedByName: staffDisplayName,
+      verifiedByRole: actor.role,
+      verifiedAtIso: nowIso,
+      verificationMethod,
       source,
       notes: safeNotes || undefined,
       branchId: order.branchId,
-      signatureVerified: true,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -1265,6 +1902,7 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
           planId: order.planId,
           planName: order.planName,
           amountInr: order.amountInr,
+          currency: 'INR',
           status: 'captured',
           method: order.paymentMethod,
           paymentDateIso: order.paymentDateIso || nowIso.slice(0, 10),
@@ -1274,9 +1912,13 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
           recordedByUid: actor.uid,
           recordedByName: staffDisplayName,
           recordedByRole: actor.role,
+          verifiedByUid: actor.uid,
+          verifiedByName: staffDisplayName,
+          verifiedByRole: actor.role,
+          verifiedAtIso: nowIso,
+          verificationMethod,
           source,
           notes: safeNotes || undefined,
-          signatureVerified: true,
           createdAtIso: nowIso,
           branchId: order.branchId,
           createdAt: SERVER_TIMESTAMP,
@@ -1307,6 +1949,11 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
         paymentId,
         receiptNumber,
         referenceNumber: safeRef,
+        verifiedByUid: actor.uid,
+        verifiedByName: staffDisplayName,
+        verifiedByRole: actor.role,
+        verifiedAtIso: nowIso,
+        verificationNotes: safeNotes || undefined,
         updatedAt: nowIso,
       },
       payment: payRecord,
@@ -1562,6 +2209,7 @@ export async function recordOfflinePaymentPersistent(params: {
     durationLabel: safeDurationLabel,
     priceDisplay: safePriceDisplay,
     amountInr: numericAmount,
+    currency: 'INR',
     paymentMethod: safeMethod,
     autoPayConsent: false,
     status: 'verified',
@@ -1572,6 +2220,10 @@ export async function recordOfflinePaymentPersistent(params: {
     recordedByUid: actor.uid,
     recordedByName: staffName,
     recordedByRole: actor.role,
+    verifiedByUid: actor.uid,
+    verifiedByName: staffName,
+    verifiedByRole: actor.role,
+    verifiedAtIso: nowIso,
     source: 'staff_offline',
     notes: safeNotes || undefined,
     createdAtIso: nowIso,
@@ -1588,6 +2240,7 @@ export async function recordOfflinePaymentPersistent(params: {
     planId: safePlanId,
     planName: safePlanName,
     amountInr: numericAmount,
+    currency: 'INR',
     status: 'captured',
     method: safeMethod,
     paymentDateIso: safeDateIso,
@@ -1596,9 +2249,13 @@ export async function recordOfflinePaymentPersistent(params: {
     recordedByUid: actor.uid,
     recordedByName: staffName,
     recordedByRole: actor.role,
+    verifiedByUid: actor.uid,
+    verifiedByName: staffName,
+    verifiedByRole: actor.role,
+    verifiedAtIso: nowIso,
+    verificationMethod: 'staff_offline_counter',
     source: 'staff_offline',
     notes: safeNotes || undefined,
-    signatureVerified: true,
     createdAtIso: nowIso,
     branchId: branchId ? sanitizeShortText(branchId, 128) : undefined,
     createdAt: SERVER_TIMESTAMP,
@@ -1653,6 +2310,10 @@ export async function recordOfflinePaymentPersistent(params: {
     recordedByUid: actor.uid,
     recordedByName: staffName,
     recordedByRole: actor.role,
+    verifiedByUid: actor.uid,
+    verifiedByName: staffName,
+    verifiedByRole: actor.role,
+    verifiedAtIso: nowIso,
     source: 'staff_offline',
     notes: safeNotes || undefined,
     branchId,
@@ -1680,10 +2341,14 @@ export async function recordOfflinePaymentPersistent(params: {
     recordedByUid: actor.uid,
     recordedByName: staffName,
     recordedByRole: actor.role,
+    verifiedByUid: actor.uid,
+    verifiedByName: staffName,
+    verifiedByRole: actor.role,
+    verifiedAtIso: nowIso,
+    verificationMethod: 'staff_offline_counter',
     source: 'staff_offline',
     notes: safeNotes || undefined,
     branchId,
-    signatureVerified: true,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
@@ -1815,7 +2480,15 @@ export async function recordRefundOrAdjustmentPersistent(params: {
   if (!canActorAccessBranch(actor, order.branchId)) {
     return { statusCode: 403, body: { success: false, errorCode: 'BRANCH_ACCESS_DENIED', error: 'Access denied for target branch.' } };
   }
-  if (order.status === 'pending_verification' || order.status === 'failed' || order.status === 'cancelled') {
+  if (
+    order.status === 'initiated' ||
+    order.status === 'awaiting_member_submission' ||
+    order.status === 'pending_verification' ||
+    order.status === 'rejected' ||
+    order.status === 'failed' ||
+    order.status === 'cancelled' ||
+    order.status === 'expired'
+  ) {
     return { statusCode: 400, body: { success: false, error: `Cannot refund or adjust an order in "${order.status}" status.` } };
   }
 
@@ -1875,6 +2548,7 @@ export async function recordRefundOrAdjustmentPersistent(params: {
         planId: order.planId,
         planName: order.planName,
         amountInr: signedAmount,
+        currency: 'INR',
         status: adjStatus,
         method: order.paymentMethod,
         paymentDateIso: nowIso.slice(0, 10),
@@ -1884,12 +2558,16 @@ export async function recordRefundOrAdjustmentPersistent(params: {
         recordedByUid: actor.uid,
         recordedByName: staffName,
         recordedByRole: actor.role,
+        verifiedByUid: actor.uid,
+        verifiedByName: staffName,
+        verifiedByRole: actor.role,
+        verifiedAtIso: nowIso,
+        verificationMethod: 'staff_offline_counter',
         source: 'refund_adjustment',
         parentPaymentId: isValidFirestoreDocId(targetParentPayId) ? targetParentPayId : safeOrderId,
         adjustmentType,
         reason: safeReason,
         notes: safeNotes || undefined,
-        signatureVerified: true,
         createdAtIso: nowIso,
         branchId: order.branchId,
         createdAt: SERVER_TIMESTAMP,
@@ -1961,13 +2639,17 @@ export async function recordRefundOrAdjustmentPersistent(params: {
     recordedByUid: actor.uid,
     recordedByName: staffName,
     recordedByRole: actor.role,
+    verifiedByUid: actor.uid,
+    verifiedByName: staffName,
+    verifiedByRole: actor.role,
+    verifiedAtIso: nowIso,
+    verificationMethod: 'staff_offline_counter',
     source: 'refund_adjustment',
     parentPaymentId: targetParentPayId,
     adjustmentType,
     reason: safeReason,
     notes: safeNotes || undefined,
     branchId: order.branchId,
-    signatureVerified: true,
     createdAt: nowIso,
     updatedAt: nowIso,
   };

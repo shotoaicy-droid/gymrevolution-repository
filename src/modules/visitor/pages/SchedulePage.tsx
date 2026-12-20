@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { Clock, Users } from 'lucide-react';
+import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import { PageHero } from '../../../components/layout/PageHero';
 import { useRouter } from '../../../context/RouterContext';
 import {
@@ -12,6 +13,7 @@ import {
 import { db } from '../../../lib/firebase';
 import { fetchClassWaitlistState } from '../../../lib/classWaitlistService';
 import { ClassLiveSummary, ScheduleCategory, ScheduleSession } from '../../../types/platform';
+import { WebsiteSectionKey } from '../../../types/website';
 
 const CATEGORY_FILTERS: ScheduleCategory[] = [
   'All',
@@ -20,9 +22,25 @@ const CATEGORY_FILTERS: ScheduleCategory[] = [
   'Combat & Mobility',
 ];
 
-export const SchedulePage: React.FC = () => {
+interface SchedulePageProps {
+  editorMode?: boolean;
+  onEditSection?: (key: WebsiteSectionKey) => void;
+  onOpenContentTab?: (tab: 'schedule') => void;
+  onNavigateEditorPage?: (route: string) => void;
+}
+
+export const SchedulePage: React.FC<SchedulePageProps> = ({
+  editorMode = false,
+  onEditSection,
+  onOpenContentTab,
+  onNavigateEditorPage,
+}) => {
   const { openInquiryModal } = useRouter();
   const [sessions, setSessions] = useState<ScheduleSession[]>(getStoredScheduleSessions);
+  const [scheduleLoading, setScheduleLoading] = useState<boolean>(
+    () => getStoredScheduleSessions().length === 0
+  );
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ScheduleCategory>('All');
   const [selectedDay, setSelectedDay] = useState<ScheduleSession['day'] | 'All'>('All');
   const [liveSummaries, setLiveSummaries] = useState<ClassLiveSummary[]>([]);
@@ -35,6 +53,7 @@ export const SchedulePage: React.FC = () => {
       const customEvent = e as CustomEvent<ScheduleSession[]>;
       if (customEvent.detail) {
         setSessions(customEvent.detail);
+        setScheduleLoading(false);
       }
     };
     window.addEventListener(SCHEDULE_CHANGE_EVENT, handleScheduleChange);
@@ -42,6 +61,8 @@ export const SchedulePage: React.FC = () => {
     const unsub = onSnapshot(
       collection(db, 'classSchedule'),
       (snap) => {
+        setScheduleLoading(false);
+        setScheduleError(null);
         if (snap.empty) return;
         const remote: ScheduleSession[] = snap.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -69,7 +90,8 @@ export const SchedulePage: React.FC = () => {
         }
       },
       () => {
-        // Fall back to locally persisted schedule sessions
+        setScheduleLoading(false);
+        setScheduleError('Unable to refresh live class schedule right now. Showing last synced schedule.');
       }
     );
 
@@ -98,6 +120,17 @@ export const SchedulePage: React.FC = () => {
 
       <section className="py-14 sm:py-20 bg-[#090909]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Live Weekly Class Schedule (Synced with Schedule Manager)"
+            actionLabel="Manage Schedule Batches"
+            onEdit={() => onOpenContentTab?.('schedule')}
+            secondaryAction={
+              onEditSection
+                ? { label: 'Edit Studio Cards', onClick: () => onEditSection('classes') }
+                : undefined
+            }
+          />
           {/* Controls */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 border-b border-[#303030] pb-6 mb-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by training category">
@@ -149,6 +182,12 @@ export const SchedulePage: React.FC = () => {
             </div>
           </div>
 
+          {scheduleError && (
+            <div className="mb-6 rounded-xl border border-[#7F1D1D] bg-[#1B0A0C] px-4 py-3 text-xs text-[#FCA5A5]">
+              {scheduleError}
+            </div>
+          )}
+
           {/* Weekly Timetable Matrix Overview (Desktop) */}
           <div className="hidden lg:block mb-12 overflow-x-auto rounded-xl border border-[#303030] bg-[#171717]">
             <table className="w-full text-left border-collapse">
@@ -196,12 +235,16 @@ export const SchedulePage: React.FC = () => {
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    if (editorMode) {
+                                      onNavigateEditorPage?.('/contact');
+                                      return;
+                                    }
                                     openInquiryModal({
                                       mode: 'trial',
                                       subjectLabel: `${item.className} (${item.day})`,
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className="mt-3 w-full rounded bg-[#171717] border border-[#303030] py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#E32636] hover:border-[#E32636] transition-colors cursor-pointer"
                                 >
                                   Request Trial
@@ -220,25 +263,42 @@ export const SchedulePage: React.FC = () => {
 
           {/* Detailed Session Cards (All Screens) */}
           <div>
-            <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF] mb-6">
+            <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF] mb-6 tabular-nums">
               Session Breakdown ({filteredSessions.length})
             </h2>
 
-            {filteredSessions.length === 0 ? (
+            {scheduleLoading && filteredSessions.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {[1, 2, 3, 4].map((n) => (
+                  <div
+                    key={n}
+                    className="rounded-xl border border-[#303030] bg-[#171717] p-6 animate-pulse space-y-3"
+                  >
+                    <div className="h-3 w-28 rounded bg-[#303030]" />
+                    <div className="h-6 w-48 rounded bg-[#303030]" />
+                    <div className="h-4 w-full rounded bg-[#262626]" />
+                  </div>
+                ))}
+              </div>
+            ) : filteredSessions.length === 0 ? (
               <div className="rounded-xl border border-[#303030] bg-[#171717] p-8 text-center">
                 <p className="text-sm text-[#B8B8B8]">
-                  No sessions match the selected filters.
+                  {publicSessions.length === 0
+                    ? 'No public group classes are currently scheduled. Check back soon or contact reception.'
+                    : 'No sessions match the selected filters.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCategory('All');
-                    setSelectedDay('All');
-                  }}
-                  className="mt-4 rounded-md border border-[#303030] bg-[#090909] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] cursor-pointer"
-                >
-                  Reset Filters
-                </button>
+                {(selectedCategory !== 'All' || selectedDay !== 'All') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('All');
+                      setSelectedDay('All');
+                    }}
+                    className="mt-4 rounded-md border border-[#303030] bg-[#090909] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -290,12 +350,16 @@ export const SchedulePage: React.FC = () => {
                         <button
                           type="button"
                           disabled={isCancelled}
-                          onClick={() =>
+                          onClick={() => {
+                            if (editorMode) {
+                              onNavigateEditorPage?.('/contact');
+                              return;
+                            }
                             openInquiryModal({
                               mode: 'trial',
                               subjectLabel: `${session.className} (${session.day})`,
-                            })
-                          }
+                            });
+                          }}
                           className="rounded-md bg-[#E32636] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           {isCancelled ? 'Session Cancelled' : 'Book Trial Visit'}

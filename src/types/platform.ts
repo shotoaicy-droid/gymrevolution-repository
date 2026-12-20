@@ -321,6 +321,19 @@ export interface UpiPaymentSettings {
   updatedAtIso?: string;
 }
 
+export type MembershipOrderStatus =
+  | 'initiated'
+  | 'awaiting_member_submission'
+  | 'pending_verification'
+  | 'verified'
+  | 'rejected'
+  | 'cancelled'
+  | 'expired'
+  | 'failed'
+  | 'refunded';
+
+export type OrderSourceType = 'online_checkout' | 'staff_offline' | 'historical_gateway';
+
 export interface MembershipOrder {
   orderId: string;
   uid: string;
@@ -331,22 +344,33 @@ export interface MembershipOrder {
   durationLabel: string;
   priceDisplay: string;
   amountInr: number;
+  currency?: 'INR';
   paymentMethod: PaymentMethodType;
   autoPayConsent: boolean;
-  status: 'pending_verification' | 'verified' | 'cancelled' | 'failed' | 'refunded';
+  status: MembershipOrderStatus;
   isBalanceSettlement?: boolean;
   paymentId?: string;
   transactionRef?: string;
   upiId?: string;
   beneficiaryName?: string;
   upiSubmittedAtIso?: string;
+  expiresAtIso?: string;
   paymentDateIso?: string;
   referenceNumber?: string;
   receiptNumber?: string;
   recordedByUid?: string;
   recordedByName?: string;
   recordedByRole?: string;
-  source?: 'online_checkout' | 'staff_offline' | 'webhook';
+  verifiedByUid?: string;
+  verifiedByName?: string;
+  verifiedByRole?: string;
+  verifiedAtIso?: string;
+  verificationNotes?: string;
+  rejectedByUid?: string;
+  rejectedByName?: string;
+  rejectedAtIso?: string;
+  rejectedReason?: string;
+  source?: OrderSourceType;
   failureReason?: string;
   refundedAmountInr?: number;
   refundedAtIso?: string;
@@ -378,6 +402,7 @@ export interface PaymentTransactionRecord {
   planId: string;
   planName: string;
   amountInr: number;
+  currency?: 'INR';
   status: PaymentTransactionStatus;
   method: PaymentMethodType;
   paymentDateIso: string;
@@ -388,21 +413,30 @@ export interface PaymentTransactionRecord {
   recordedByUid?: string;
   recordedByName?: string;
   recordedByRole?: string;
-  source?: 'online_checkout' | 'staff_offline' | 'webhook' | 'refund_adjustment';
+  verifiedByUid?: string;
+  verifiedByName?: string;
+  verifiedByRole?: string;
+  verifiedAtIso?: string;
+  verificationMethod?: 'direct_upi_staff_verified' | 'staff_offline_counter' | 'historical_gateway';
+  source?: 'online_checkout' | 'staff_offline' | 'historical_gateway' | 'refund_adjustment';
   parentPaymentId?: string;
   adjustmentType?: PaymentAdjustmentType;
   reason?: string;
   notes?: string;
-  signatureVerified?: boolean;
   createdAtIso: string;
   branchId?: string;
 }
 
 export type PaymentAuditAction =
+  | 'upi_intent_initiated'
+  | 'upi_awaiting_submission'
+  | 'upi_proof_submitted'
   | 'offline_payment_recorded'
   | 'online_payment_verified'
   | 'pending_order_verified'
+  | 'payment_rejected'
   | 'order_cancelled'
+  | 'payment_expired'
   | 'payment_failed'
   | 'refund_recorded'
   | 'adjustment_recorded';

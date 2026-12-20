@@ -76,6 +76,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
   );
   const [dayFilter, setDayFilter] = useState('All');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingClassSession, setEditingClassSession] = useState<ScheduleSession | null>(null);
   const [classToRemove, setClassToRemove] = useState<ScheduleSession | null>(null);
   const [classToCancelSession, setClassToCancelSession] = useState<ScheduleSession | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -201,18 +202,88 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
     }
   }, [inspectedClassId]);
 
-  const handleAddClass = async (e: React.FormEvent) => {
+  const openCreateClassModal = () => {
+    setEditingClassSession(null);
+    setNewTitle('');
+    setNewCategory('Conditioning');
+    setNewDay('Monday');
+    setNewTimeLabel('6:30 PM – 7:30 PM');
+    setNewCoach('Certified Coach');
+    setNewDuration('60 min');
+    setNewCapacity('20');
+    setNewPromoWindowSeconds('900');
+    setNewDescription('');
+    setNewPublicVisible(true);
+    setCreateOpen(true);
+  };
+
+  const openEditClassModal = (cls: ScheduleSession) => {
+    const live = classSummaries.find((s) => s.classId === cls.id);
+    const maxCap = live?.maxCapacity ?? parseScheduleCapacity(cls.sampleCapacityLabel, cls.maxCapacity);
+    const promoWin = live?.promotionWindowSeconds ?? cls.promotionWindowSeconds ?? 900;
+    setEditingClassSession(cls);
+    setNewTitle(cls.className);
+    setNewCategory(cls.category);
+    setNewDay(cls.day);
+    setNewTimeLabel(cls.slotLabel);
+    setNewCoach(cls.trainerLabel);
+    setNewDuration(cls.durationLabel);
+    setNewCapacity(String(maxCap));
+    setNewPromoWindowSeconds(String(promoWin));
+    setNewDescription(cls.description || '');
+    setNewPublicVisible(cls.publicVisible !== false);
+    setCreateOpen(true);
+  };
+
+  const handleSaveClassForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffPermissions.manageClasses) {
       onSetError('Your role does not currently include class schedule management permission.');
       return;
     }
-    if (!newTitle.trim()) {
-      onSetError('Please enter a class title.');
+    if (!newTitle.trim() || !newTimeLabel.trim()) {
+      onSetError('Please enter both a class title and time slot.');
       return;
     }
     const parsedCap = Math.max(1, Number.parseInt(newCapacity, 10) || 20);
     const parsedWin = Math.max(10, Number.parseInt(newPromoWindowSeconds, 10) || 900);
+
+    if (editingClassSession) {
+      const updatedSession: ScheduleSession = {
+        ...editingClassSession,
+        className: newTitle.trim(),
+        category: newCategory,
+        day: newDay,
+        slotLabel: newTimeLabel.trim(),
+        trainerLabel: newCoach.trim() || 'Gym Revolution Staff',
+        durationLabel: newDuration.trim() || '60 min',
+        sampleCapacityLabel: `${parsedCap} spots`,
+        maxCapacity: parsedCap,
+        promotionWindowSeconds: parsedWin,
+        description:
+          newDescription.trim() || 'High-energy studio fitness session at Gym Revolution.',
+        publicVisible: newPublicVisible,
+      };
+      const nextClasses = classes.map((c) => (c.id === updatedSession.id ? updatedSession : c));
+      setClasses(nextClasses);
+      saveStoredScheduleSessions(nextClasses);
+      if (onUpdateScheduleClass) {
+        await onUpdateScheduleClass(updatedSession);
+      }
+      await staffUpdateClassSettingsApi({
+        classId: updatedSession.id,
+        maxCapacity: parsedCap,
+        promotionWindowSeconds: parsedWin,
+        actorUid: currentStaffUid,
+        actorRole: staffRole,
+      });
+      setCreateOpen(false);
+      setEditingClassSession(null);
+      onSetStatus(`Updated "${updatedSession.className}" (${updatedSession.day} · ${updatedSession.slotLabel}).`);
+      await refreshEngineNow();
+      return;
+    }
+
     const item: ScheduleSession = {
       id: `cls_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
       className: newTitle.trim(),
@@ -535,7 +606,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setCreateOpen(true)}
+              onClick={openCreateClassModal}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -727,6 +798,13 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
                     {staffPermissions.manageClasses && (
                       <>
+                        <button
+                          type="button"
+                          onClick={() => openEditClassModal(cls)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF3340] cursor-pointer"
+                        >
+                          <span>Edit Details</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => void handleTogglePublicVisible(cls)}
@@ -1126,25 +1204,32 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
         </div>
       )}
 
-      {/* Add Class Modal */}
+      {/* Add / Edit Class Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#202020] pb-3">
               <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                <Plus className="h-4 w-4 text-[#EF3340]" />
-                <span>Add Studio Class Slot</span>
+                {editingClassSession ? (
+                  <Settings className="h-4 w-4 text-[#EF3340]" />
+                ) : (
+                  <Plus className="h-4 w-4 text-[#EF3340]" />
+                )}
+                <span>{editingClassSession ? 'Edit Studio Class Slot' : 'Add Studio Class Slot'}</span>
               </h3>
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setEditingClassSession(null);
+                }}
                 className="text-[#8E8E8E] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleAddClass} className="space-y-3.5 text-xs">
+            <form onSubmit={handleSaveClassForm} className="space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Class Title</label>
                 <input
@@ -1271,7 +1356,10 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               <div className="flex justify-end gap-2.5 pt-3 border-t border-[#202020]">
                 <button
                   type="button"
-                  onClick={() => setCreateOpen(false)}
+                  onClick={() => {
+                    setCreateOpen(false);
+                    setEditingClassSession(null);
+                  }}
                   className="h-10 rounded-xl border border-[#262626] bg-[#171717] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
@@ -1280,7 +1368,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   type="submit"
                   className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
                 >
-                  Add Class to Schedule
+                  {editingClassSession ? 'Save Class Changes' : 'Add Class to Schedule'}
                 </button>
               </div>
             </form>

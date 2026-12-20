@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { getStoredScheduleSessions } from '../../../../data/scheduleData';
 import { formatAttendanceMethodLabel } from '../../../../lib/membershipLifecycleService';
+import { isOpenOrderStatus } from '../../../../lib/paymentService';
 import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { formatInr, isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
 import { StaffCrowdModule } from '../StaffCrowdModule';
@@ -60,7 +61,7 @@ export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = ({
       e.status === 'interested' ||
       e.status === 'trial_scheduled'
   ).length;
-  const pendingOrders = orders.filter((o) => o.status === 'pending_verification').length;
+  const pendingOrders = orders.filter((o) => isOpenOrderStatus(o.status)).length;
   const monthlyRevenue = orders
     .filter((o) => o.status === 'verified' && o.createdAtIso)
     .filter((o) => {

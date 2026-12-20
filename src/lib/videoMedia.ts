@@ -409,59 +409,43 @@ export async function uploadVideoFromDevice(
   if (file.size > maxBytes) {
     throw new Error('Please choose a video smaller than 150 MB.');
   }
+  if (!auth.currentUser) {
+    throw new Error('Please sign in with an authorized account before uploading videos to cloud storage.');
+  }
 
   const ext = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'mp4';
   const id = `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const idbKey = `idb://${id}`;
 
-  options?.onStage?.('Saving video...');
+  options?.onStage?.('Extracting preview frame...');
   options?.onProgress?.(15);
 
-  await saveMediaBlobToIdb(idbKey, file);
-
   let thumbnailUrl: string | undefined;
+  let thumbnailStoragePath: string | undefined;
   try {
-    options?.onStage?.('Extracting preview frame...');
     const thumbBlob = await captureVideoThumbnailBlob(file);
     if (thumbBlob) {
-      const thumbKey = `idb://img_${id}`;
-      await saveMediaBlobToIdb(thumbKey, thumbBlob);
-      thumbnailUrl = thumbKey;
+      thumbnailStoragePath = `gym-media/thumbnails/${id}.jpg`;
+      thumbnailUrl = await uploadBlobStrictToCloud(thumbnailStoragePath, thumbBlob, 'image/jpeg');
     }
   } catch {
-    // Non-fatal if browser cannot extract video frame
+    // Non-fatal if thumbnail generation fails
   }
 
-  options?.onStage?.(auth.currentUser ? 'Uploading to cloud media...' : 'Finalizing local video...');
+  options?.onStage?.('Uploading video to cloud storage...');
   options?.onProgress?.(40);
 
-  const cloudUrl = await tryCloudStorageUpload(
-    `gym-media/videos/${id}.${ext}`,
+  const storagePath = `gym-media/videos/${id}.${ext}`;
+  const mediaUrl = await uploadBlobStrictToCloud(
+    storagePath,
     file,
     file.type || 'video/mp4',
     (pct) => options?.onProgress?.(Math.max(40, pct))
   );
 
-  const finalUrl = cloudUrl && cloudUrl.length <= 600 ? cloudUrl : idbKey;
-
-  if (cloudUrl && thumbnailUrl?.startsWith('idb://')) {
-    const thumbBlob = await getMediaBlobFromIdb(thumbnailUrl);
-    if (thumbBlob) {
-      const cloudThumb = await tryCloudStorageUpload(
-        `gym-media/thumbnails/${id}.jpg`,
-        thumbBlob,
-        'image/jpeg'
-      );
-      if (cloudThumb && cloudThumb.length <= 600) {
-        thumbnailUrl = cloudThumb;
-      }
-    }
-  }
-
   options?.onProgress?.(100);
 
   pushLocalUploadedVideoIndex({
-    mediaUrl: finalUrl,
+    mediaUrl,
     fileName: file.name,
     sizeBytes: file.size,
     thumbnailUrl,
@@ -469,9 +453,9 @@ export async function uploadVideoFromDevice(
   });
 
   return {
-    mediaUrl: finalUrl,
+    mediaUrl,
     thumbnailUrl,
-    source: cloudUrl && cloudUrl.length <= 600 ? 'cloud' : 'local',
+    source: 'cloud',
     fileName: file.name,
     sizeBytes: file.size,
   };
@@ -495,10 +479,12 @@ export async function uploadResourceFileFromDevice(
   if (file.size > 25 * 1024 * 1024) {
     throw new Error('Please choose a resource file smaller than 25 MB.');
   }
+  if (!auth.currentUser) {
+    throw new Error('Please sign in before uploading resource files to cloud storage.');
+  }
 
   const safeBase = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64) || 'resource.pdf';
   const id = `res_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const idbKey = `idb://${id}`;
   const isImage = file.type.startsWith('image/');
 
   options?.onProgress?.(15);
@@ -508,7 +494,6 @@ export async function uploadResourceFileFromDevice(
     ? 'image/jpeg'
     : file.type || (safeBase.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
 
-  await saveMediaBlobToIdb(idbKey, blobToStore);
   options?.onProgress?.(45);
 
   const vis = options?.visibility || 'all';
@@ -517,16 +502,15 @@ export async function uploadResourceFileFromDevice(
       ? `gym-media/public-resources/${id}_${safeBase}`
       : `gym-media/restricted-resources/${vis}/${id}_${safeBase}`;
 
-  const cloudUrl = await tryCloudStorageUpload(cloudPath, blobToStore, mimeType, (pct) =>
+  const mediaUrl = await uploadBlobStrictToCloud(cloudPath, blobToStore, mimeType, (pct) =>
     options?.onProgress?.(Math.max(45, pct))
   );
 
-  const finalUrl = cloudUrl && cloudUrl.length <= 600 ? cloudUrl : idbKey;
   options?.onProgress?.(100);
 
   return {
-    mediaUrl: finalUrl,
-    source: cloudUrl && cloudUrl.length <= 600 ? 'cloud' : 'local',
+    mediaUrl,
+    source: 'cloud',
     fileName: file.name.slice(0, 160),
     mimeType: mimeType.slice(0, 120),
     sizeBytes: blobToStore.size,
@@ -587,13 +571,14 @@ export async function uploadImageFromDevice(
   if (file.size > 25 * 1024 * 1024) {
     throw new Error('Please choose an image smaller than 25 MB.');
   }
+  if (!auth.currentUser) {
+    throw new Error('Please sign in before uploading images to cloud storage.');
+  }
 
   const id = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  const idbKey = `idb://${id}`;
   options?.onProgress?.(20);
 
   const compressed = await compressImageBlob(file);
-  await saveMediaBlobToIdb(idbKey, compressed);
   options?.onProgress?.(55);
 
   const vis = options?.visibility || 'all';
@@ -602,19 +587,18 @@ export async function uploadImageFromDevice(
       ? `gym-media/images/${id}.jpg`
       : `gym-media/restricted-resources/${vis}/${id}.jpg`;
 
-  const cloudUrl = await tryCloudStorageUpload(
+  const mediaUrl = await uploadBlobStrictToCloud(
     cloudPath,
     compressed,
     'image/jpeg',
     (pct) => options?.onProgress?.(Math.max(55, pct))
   );
 
-  const finalUrl = cloudUrl && cloudUrl.length <= 600 ? cloudUrl : idbKey;
   options?.onProgress?.(100);
 
   return {
-    mediaUrl: finalUrl,
-    source: cloudUrl && cloudUrl.length <= 600 ? 'cloud' : 'local',
+    mediaUrl,
+    source: 'cloud',
     fileName: file.name,
     sizeBytes: compressed.size,
   };

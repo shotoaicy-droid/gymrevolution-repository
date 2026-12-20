@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
 import { db } from '../lib/firebase';
@@ -8,6 +8,7 @@ import {
   normalizeWebsiteBundle,
   publishWebsiteLiveDoc,
   readCachedPublicWebsite,
+  resetWebsiteDraftToLiveDoc,
   saveWebsiteDraftDoc,
 } from '../lib/websiteContentService';
 import {
@@ -77,6 +78,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
   });
 
   const [loading, setLoading] = useState(true);
+  const hasRemoteDraftDocRef = useRef(false);
 
   const canAccessOwnerDrafts = Boolean(
     user && isVerifiedUser && !isDemoOverride && staffRole === 'owner'
@@ -97,16 +99,13 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
             lastPublishedByName: data.lastPublishedByName,
           });
           cachePublicWebsite(normalized, data.lastPublishedAtIso);
-          setDraftMeta((prev) => {
-            if (!prev.hasRemoteDraftDoc) {
-              setDraftContent(cloneWebsiteBundle(normalized));
-              return {
-                ...prev,
-                lastPublishedAtIso: data.lastPublishedAtIso || prev.lastPublishedAtIso,
-              };
-            }
-            return prev;
-          });
+          if (!hasRemoteDraftDocRef.current) {
+            setDraftContent(cloneWebsiteBundle(normalized));
+            setDraftMeta((prev) => ({
+              ...prev,
+              lastPublishedAtIso: data.lastPublishedAtIso || prev.lastPublishedAtIso,
+            }));
+          }
         } else {
           setPublishedMeta((prev) => ({ ...prev, hasRemotePublishedDoc: false }));
         }
@@ -122,6 +121,14 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
   // 2. Owner-Only Draft Listener — NEVER attached for visitors, members, or non-owner staff
   useEffect(() => {
     if (!canAccessOwnerDrafts) {
+      hasRemoteDraftDocRef.current = false;
+      setDraftContent(cloneWebsiteBundle(publishedContent));
+      setDraftMeta({
+        hasRemoteDraftDoc: false,
+        status: 'published',
+        hasUnpublishedChanges: false,
+        lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
+      });
       return undefined;
     }
 
@@ -129,6 +136,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
       doc(db, 'websiteAdmin', 'draft'),
       (snap) => {
         if (snap.exists()) {
+          hasRemoteDraftDocRef.current = true;
           const data = snap.data() as Partial<WebsiteAdminDoc>;
           const normalized = normalizeWebsiteBundle(data);
           setDraftContent(normalized);
@@ -141,6 +149,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
             lastPublishedAtIso: data.lastPublishedAtIso || publishedMeta.lastPublishedAtIso,
           });
         } else {
+          hasRemoteDraftDocRef.current = false;
           setDraftMeta((prev) => ({
             ...prev,
             hasRemoteDraftDoc: false,
@@ -153,7 +162,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
     );
 
     return () => unsub();
-  }, [canAccessOwnerDrafts, publishedMeta.lastPublishedAtIso]);
+  }, [canAccessOwnerDrafts, publishedContent, publishedMeta.lastPublishedAtIso]);
 
   const saveDraft = useCallback(
     async (nextBundle: WebsiteContentBundle): Promise<{ success: boolean; error?: string }> => {
@@ -270,7 +279,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
   const discardDraftChanges = useCallback(async (): Promise<{ success: boolean; error?: string }> => {
     const reverted = cloneWebsiteBundle(publishedContent);
     setDraftContent(reverted);
-    if (!canAccessOwnerDrafts) {
+    if (!canAccessOwnerDrafts || !user) {
       setDraftMeta((prev) => ({
         ...prev,
         status: 'published',
@@ -279,8 +288,19 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
       return { success: true };
     }
     try {
-      const staffName = profile?.displayName || user?.displayName || 'Owner';
-      await publishWebsiteLiveDoc(reverted, user!.uid, staffName);
+      const staffName = profile?.displayName || user.displayName || user.email || 'Owner';
+      const adminDoc = await resetWebsiteDraftToLiveDoc(reverted, user.uid, staffName, {
+        lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
+        lastPublishedBy: user.uid,
+      });
+      setDraftMeta({
+        hasRemoteDraftDoc: true,
+        status: 'published',
+        hasUnpublishedChanges: false,
+        lastUpdatedAtIso: adminDoc.lastUpdatedAtIso,
+        lastUpdatedByName: adminDoc.lastUpdatedByName,
+        lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
+      });
       return { success: true };
     } catch (err) {
       return {
@@ -288,7 +308,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
         error: err instanceof Error ? err.message : 'Unable to sync reverted draft to Firestore.',
       };
     }
-  }, [publishedContent, canAccessOwnerDrafts, profile?.displayName, user]);
+  }, [publishedContent, canAccessOwnerDrafts, profile?.displayName, user, publishedMeta.lastPublishedAtIso]);
 
   return (
     <WebsiteContentContext.Provider

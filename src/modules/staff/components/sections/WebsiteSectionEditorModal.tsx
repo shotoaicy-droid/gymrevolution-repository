@@ -33,14 +33,16 @@ interface WebsiteSectionEditorModalProps {
 }
 
 const CTA_LINK_PRESETS = [
-  { label: 'Home Contact Form (#contact)', value: '#contact' },
-  { label: 'Facilities (#facilities)', value: '#facilities' },
-  { label: 'Membership Section (#membership)', value: '#membership' },
-  { label: 'Member Sign Up (/signup)', value: '/signup' },
-  { label: 'Programs Page (/programs)', value: '/programs' },
-  { label: 'Class Schedule (/schedule)', value: '/schedule' },
-  { label: 'Gallery Page (/gallery)', value: '/gallery' },
-  { label: 'About Page (/about)', value: '/about' },
+  { label: 'Homepage Contact Form (#contact)', value: '#contact' },
+  { label: 'Homepage Facilities (#facilities)', value: '#facilities' },
+  { label: 'Homepage Membership Tiers (#membership)', value: '#membership' },
+  { label: 'Member Sign Up Page (/signup)', value: '/signup' },
+  { label: 'Membership Plans Page (/membership)', value: '/membership' },
+  { label: 'Training Programs Page (/programs)', value: '/programs' },
+  { label: 'Class Schedule Page (/schedule)', value: '/schedule' },
+  { label: 'Photo & Video Gallery (/gallery)', value: '/gallery' },
+  { label: 'About Us Page (/about)', value: '/about' },
+  { label: 'Contact & Trial Page (/contact)', value: '/contact' },
 ];
 
 interface CloudImagePickerProps {
@@ -173,34 +175,60 @@ const CtaFieldGroup: React.FC<CtaFieldProps> = ({
   ctaLink,
   onLabelChange,
   onLinkChange,
-}) => (
-  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5">
-    <div>
-      <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
-        {labelPrefix} Button Text
-      </label>
-      <input
-        type="text"
-        value={ctaLabel}
-        onChange={(e) => onLabelChange(e.target.value)}
-        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-xs text-white"
-      />
+}) => {
+  const matchedPreset = CTA_LINK_PRESETS.some((p) => p.value === ctaLink);
+  const [forceCustom, setForceCustom] = useState(false);
+  const isCustom = forceCustom || !matchedPreset;
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5">
+      <div>
+        <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
+          {labelPrefix} Button Text
+        </label>
+        <input
+          type="text"
+          value={ctaLabel}
+          onChange={(e) => onLabelChange(e.target.value)}
+          className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-xs text-white"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
+          {labelPrefix} Button Destination
+        </label>
+        <select
+          value={isCustom ? '__custom__' : ctaLink}
+          onChange={(e) => {
+            if (e.target.value === '__custom__') {
+              setForceCustom(true);
+            } else {
+              setForceCustom(false);
+              onLinkChange(e.target.value);
+            }
+          }}
+          className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-xs text-white"
+        >
+          {CTA_LINK_PRESETS.map((preset) => (
+            <option key={preset.value} value={preset.value}>
+              {preset.label}
+            </option>
+          ))}
+          <option value="__custom__">Custom destination / URL...</option>
+        </select>
+        {isCustom && (
+          <input
+            type="text"
+            value={ctaLink}
+            onChange={(e) => onLinkChange(e.target.value)}
+            placeholder="e.g. #contact, /membership, or https://..."
+            className="w-full h-8 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-[11px] text-[#D4D4D4]"
+          />
+        )}
+      </div>
     </div>
-    <div>
-      <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
-        {labelPrefix} Link / Anchor
-      </label>
-      <input
-        type="text"
-        list="website-cta-presets"
-        value={ctaLink}
-        onChange={(e) => onLinkChange(e.target.value)}
-        placeholder="#contact or /signup"
-        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-xs text-white font-mono"
-      />
-    </div>
-  </div>
-);
+  );
+};
 
 export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps> = ({
   sectionKey,
@@ -263,14 +291,6 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-      <datalist id="website-cta-presets">
-        {CTA_LINK_PRESETS.map((p) => (
-          <option key={p.value} value={p.value}>
-            {p.label}
-          </option>
-        ))}
-      </datalist>
-
       <div className="w-full max-w-3xl rounded-2xl border border-[#2A2A2A] bg-[#111111] shadow-2xl overflow-hidden my-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
           <div>
@@ -798,6 +818,13 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                             ),
                           })
                         )}
+                        {renderField('Credentials / Certification', t.credentials, (v) =>
+                          upd({
+                            items: s.items.map((x, i) =>
+                              i === idx ? { ...x, credentials: v } : x
+                            ),
+                          })
+                        )}
                         {renderField('Footer Tag', t.footerTag, (v) =>
                           upd({
                             items: s.items.map((x, i) =>
@@ -1135,14 +1162,22 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                             ),
                           })
                         )}
-                        {renderField('CTA Text', offer.ctaLabel, (v) =>
-                          upd({
-                            items: s.items.map((x, i) =>
-                              i === idx ? { ...x, ctaLabel: v } : x
-                            ),
-                          })
-                        )}
                       </div>
+                      <CtaFieldGroup
+                        labelPrefix="Offer Action"
+                        ctaLabel={offer.ctaLabel}
+                        ctaLink={offer.ctaLink}
+                        onLabelChange={(v) =>
+                          upd({
+                            items: s.items.map((x, i) => (i === idx ? { ...x, ctaLabel: v } : x)),
+                          })
+                        }
+                        onLinkChange={(v) =>
+                          upd({
+                            items: s.items.map((x, i) => (i === idx ? { ...x, ctaLink: v } : x)),
+                          })
+                        }
+                      />
                       {renderField('Description', offer.description, (v) =>
                         upd({
                           items: s.items.map((x, i) =>

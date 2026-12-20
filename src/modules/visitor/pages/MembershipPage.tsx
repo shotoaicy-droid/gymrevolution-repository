@@ -15,6 +15,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
@@ -27,6 +28,7 @@ import {
   MEMBERSHIP_PROMOTIONS,
 } from '../../../data/membershipData';
 import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
+import { WebsiteSectionKey } from '../../../types/website';
 
 type TierFilter = 'all' | 'individual' | 'group';
 
@@ -45,11 +47,27 @@ const BENEFIT_ICONS: Record<string, React.ReactNode> = {
   'steam-bath': <Flame className="h-4 w-4" />,
 };
 
-export const MembershipPage: React.FC = () => {
+interface MembershipPageProps {
+  editorMode?: boolean;
+  onEditSection?: (key: WebsiteSectionKey) => void;
+  onOpenContentTab?: (tab: 'plans' | 'about_contact') => void;
+  onNavigateEditorPage?: (route: string) => void;
+}
+
+export const MembershipPage: React.FC<MembershipPageProps> = ({
+  editorMode = false,
+  onEditSection,
+  onOpenContentTab,
+  onNavigateEditorPage,
+}) => {
   const { openInquiryModal, setSelectedPlan, navigate } = useRouter();
   const { user, profile, waiverAgreement } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
-  const { effectivePlans } = useManagedMembershipPlans({ onlyPublicVisible: true });
+  const {
+    effectivePlans,
+    loading: plansLoading,
+    error: plansError,
+  } = useManagedMembershipPlans({ onlyPublicVisible: true });
 
   const [filter, setFilter] = useState<TierFilter>('all');
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
@@ -66,6 +84,10 @@ export const MembershipPage: React.FC = () => {
   };
 
   const handleChoosePlan = (plan: ExtendedMembershipPlan) => {
+    if (editorMode) {
+      onOpenContentTab?.('plans');
+      return;
+    }
     setSelectedPlan({
       id: plan.id,
       tierName: plan.tierName,
@@ -178,6 +200,17 @@ export const MembershipPage: React.FC = () => {
         className="scroll-mt-24 border-b border-[#1E1E1E] bg-[#090909] py-16 sm:py-20"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <EditorSectionOverlay
+            editorMode={editorMode}
+            label="Live Membership Plans (Synced with Membership Manager)"
+            actionLabel="Manage Plans & Pricing"
+            onEdit={() => onOpenContentTab?.('plans')}
+            secondaryAction={
+              onEditSection
+                ? { label: 'Edit Homepage Membership Copy', onClick: () => onEditSection('membership') }
+                : undefined
+            }
+          />
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#DC2626]">
@@ -240,9 +273,56 @@ export const MembershipPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Plan Cards Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-            {filteredPlans.map((plan) => {
+          {/* Plan Cards Grid with Loading / Error / Empty States */}
+          {plansLoading && effectivePlans.length === 0 ? (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="rounded-xl border border-[#27272A] bg-[#141414] p-7 animate-pulse space-y-4"
+                >
+                  <div className="h-4 w-24 rounded bg-[#27272A]" />
+                  <div className="h-7 w-48 rounded bg-[#27272A]" />
+                  <div className="h-4 w-full rounded bg-[#27272A]" />
+                  <div className="h-16 w-full rounded bg-[#0B0B0B]" />
+                  <div className="h-24 w-full rounded bg-[#1B1B1F]" />
+                </div>
+              ))}
+            </div>
+          ) : plansError && effectivePlans.length === 0 ? (
+            <div className="rounded-xl border border-[#7F1D1D] bg-[#1B0A0C] p-8 text-center space-y-2">
+              <p className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+                Unable to Load Membership Plans
+              </p>
+              <p className="text-xs text-[#FCA5A5] max-w-md mx-auto">
+                {plansError} Please refresh the page or contact our front desk for live rates.
+              </p>
+            </div>
+          ) : filteredPlans.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#2E2E34] bg-[#121212] p-10 text-center space-y-3">
+              <p className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+                {effectivePlans.length === 0
+                  ? 'No Public Membership Plans Available'
+                  : 'No Plans Match Selected Tier Filter'}
+              </p>
+              <p className="text-xs text-[#A1A1AA] max-w-md mx-auto">
+                {effectivePlans.length === 0
+                  ? 'Membership packages are currently being updated by gym management. Contact our reception for current rates.'
+                  : 'Try viewing all tiers to see every currently published membership package.'}
+              </p>
+              {filter !== 'all' && effectivePlans.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilter('all')}
+                  className="rounded border border-[#2E2E34] bg-[#1F1F24] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer"
+                >
+                  Show All Membership Tiers
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+              {filteredPlans.map((plan) => {
               const isWide = Boolean(plan.wideSplit);
 
               if (isWide) {
@@ -402,7 +482,8 @@ export const MembershipPage: React.FC = () => {
                 </div>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -601,12 +682,16 @@ export const MembershipPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                if (editorMode) {
+                  onNavigateEditorPage?.('/contact');
+                  return;
+                }
                 openInquiryModal({
                   mode: 'membership',
                   subjectLabel: 'Membership Plans Inquiry',
-                })
-              }
+                });
+              }}
               className="inline-flex items-center justify-center gap-2 rounded border border-[#2E2E34] bg-[#19191D] hover:border-[#FFFFFF] px-6 py-3.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors cursor-pointer"
             >
               <Phone className="h-3.5 w-3.5" />
