@@ -155,6 +155,12 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
 
   const [facilitiesExpanded, setFacilitiesExpanded] = useState(false);
+  const [openFaqIds, setOpenFaqIds] = useState<string[]>([]);
+  const toggleFaq = (id: string) => {
+    setOpenFaqIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
   const trainingCarouselRef = useRef<HTMLDivElement>(null);
   const membershipCarouselRef = useRef<HTMLDivElement>(null);
   const benefitsCarouselRef = useRef<HTMLDivElement>(null);
@@ -1389,91 +1395,282 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
           </section>
         )}
 
-        {/* SECTION 9: SPECIAL OFFERS */}
-        {(editorMode || vis.offers) && (
-          <section
-            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
-              'offers'
-            )}`}
-            id="offers"
-          >
-            <EditorSectionChrome
-              sectionKey="offers"
-              label="Seasonal Offers"
-              visible={vis.offers}
-              editorMode={editorMode}
-              onEditSection={onEditSection}
-              onToggleSectionVisibility={onToggleSectionVisibility}
-            />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.offers.eyebrow} ]
-                  </span>
-                </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.offers.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                  {s.offers.subtitle}
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {s.offers.items.map((offer) => (
-                  <div
-                    key={offer.id}
-                    className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between relative overflow-hidden group shadow-xl hover:border-outline-variant transition-all"
-                  >
-                    <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-[#DC2626]/10 rounded-full blur-2xl pointer-events-none" />
-                    <div>
-                      <div className="flex items-center justify-between mb-4">
-                        <span className="px-2.5 py-1 rounded bg-[#DC2626]/10 text-[10px] uppercase font-label-sm text-[#DC2626] border border-[#DC2626]/30">
-                          {offer.badge}
-                        </span>
-                        <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                          {offer.durationBadge}
-                        </span>
-                      </div>
-                      <h3 className="font-headline-lg text-headline-sm md:text-headline-lg uppercase text-white mb-2">
-                        {offer.title}
-                      </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant mb-6 leading-relaxed">
-                        {offer.description}
-                      </p>
-                      <div className="mb-6 pb-6 border-b border-outline-variant/30 flex items-baseline gap-space-sm">
-                        <span className="font-headline-xl text-headline-xl text-white font-bold">
-                          {offer.priceDisplay}
-                        </span>
-                        <span className="font-body-md text-body-md text-on-surface-variant">
-                          {offer.priceSuffix}
-                        </span>
-                      </div>
-                      <ul className="space-y-2 mb-8 font-body-sm text-body-sm text-on-surface-variant">
-                        {offer.features.map((feat, fIdx) => (
-                          <li key={fIdx} className="flex items-center gap-space-sm">
-                            <span className="material-symbols-outlined text-[#DC2626] text-[16px]">
-                              done_all
-                            </span>
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => navigateActionLink(offer.ctaLink || '#contact')}
-                      className="w-full inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-label-md uppercase py-3 rounded-lg tracking-wider transition-all duration-150 cursor-pointer"
+        {/* SECTION 9: SPECIAL OFFERS (PERIODIC PROMOTIONS) */}
+        {(editorMode || vis.offers) && (() => {
+          const offerItems = s.offers.items || [];
+          const hasFlankingPair = offerItems.length >= 2;
+          const leftOffer = hasFlankingPair ? offerItems[0] : offerItems[0] || null;
+          const rightOffer = hasFlankingPair ? offerItems[1] : null;
+          const extraOffers = hasFlankingPair ? offerItems.slice(2) : [];
+
+          const renderPromoCard = (
+            offer: (typeof offerItems)[number],
+            variant: 'standard' | 'featured',
+            tiltClass = ''
+          ) => {
+            const isFeatured = variant === 'featured';
+            return (
+              <div
+                key={offer.id}
+                className={`relative flex flex-col justify-between rounded-xl border p-6 sm:p-7 overflow-hidden group transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isFeatured
+                    ? 'bg-[#1F1B1B] border-[#DC2626]/45 shadow-[0_30px_70px_-24px_rgba(0,0,0,0.92),0_0_40px_-24px_rgba(220,38,38,0.45)] hover:border-[#DC2626]/80'
+                    : 'bg-[#1A1919] border-white/10 shadow-[0_28px_65px_-24px_rgba(0,0,0,0.88)] hover:border-white/25'
+                } ${tiltClass}`}
+              >
+                {/* Top hairline accent */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
+                    isFeatured
+                      ? 'bg-gradient-to-r from-[#DC2626] via-[#EF4444] to-transparent'
+                      : 'bg-gradient-to-r from-white/30 via-[#DC2626]/60 to-transparent'
+                  }`}
+                />
+                {/* Ambient corner glow */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -right-10 -bottom-10 h-36 w-36 rounded-full blur-3xl transition-opacity duration-300 ${
+                    isFeatured
+                      ? 'bg-[#DC2626]/18 opacity-80 group-hover:opacity-100'
+                      : 'bg-[#DC2626]/10 opacity-60 group-hover:opacity-100'
+                  }`}
+                />
+
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] uppercase font-label-sm tracking-wider border ${
+                        isFeatured
+                          ? 'bg-[#DC2626]/15 text-[#EF4444] border-[#DC2626]/40'
+                          : 'bg-[#DC2626]/10 text-[#DC2626] border-[#DC2626]/25'
+                      }`}
                     >
-                      {offer.ctaLabel}
-                    </button>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
+                      {offer.badge}
+                    </span>
+                    <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0">
+                      {offer.durationBadge}
+                    </span>
                   </div>
-                ))}
+
+                  <h3 className="font-headline-md text-headline-sm sm:text-headline-md uppercase text-white tracking-wide mb-2 leading-tight">
+                    {offer.title}
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant mb-5 leading-relaxed">
+                    {offer.description}
+                  </p>
+
+                  <div className="mb-5 pb-5 border-b border-outline-variant/30 flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
+                    <span className="font-headline-xl text-3xl sm:text-[42px] leading-none text-white font-bold tracking-tight">
+                      {offer.priceDisplay}
+                    </span>
+                    <span className="font-body-sm text-body-sm text-on-surface-variant">
+                      {offer.priceSuffix}
+                    </span>
+                  </div>
+
+                  <ul className="space-y-2.5 mb-7 font-body-sm text-body-sm text-on-surface-variant">
+                    {offer.features.map((feat, fIdx) => (
+                      <li key={fIdx} className="flex items-start gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[#DC2626] text-[16px] mt-0.5 shrink-0"
+                        >
+                          done_all
+                        </span>
+                        <span className="leading-snug">{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigateActionLink(offer.ctaLink || '#contact')}
+                  className={`relative z-10 w-full inline-flex items-center justify-center gap-2 font-label-md text-label-md uppercase py-3 rounded-lg tracking-wider transition-all duration-150 cursor-pointer ${
+                    isFeatured
+                      ? 'bg-[#DC2626] hover:bg-[#EF4444] text-white shadow-[0_10px_24px_-10px_rgba(220,38,38,0.65)]'
+                      : 'bg-[#0E0E0E] hover:bg-[#DC2626] text-white border border-white/15 hover:border-[#DC2626]'
+                  }`}
+                >
+                  <span>{offer.ctaLabel}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px] transition-transform duration-150 group-hover:translate-x-0.5">
+                    arrow_forward
+                  </span>
+                </button>
               </div>
-            </div>
-          </section>
-        )}
+            );
+          };
+
+          return (
+            <section
+              className={`w-full bg-primary-container py-24 lg:py-28 lg:pb-36 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
+                'offers'
+              )}`}
+              id="offers"
+            >
+              <EditorSectionChrome
+                sectionKey="offers"
+                label="Seasonal Offers"
+                visible={vis.offers}
+                editorMode={editorMode}
+                onEditSection={onEditSection}
+                onToggleSectionVisibility={onToggleSectionVisibility}
+              />
+
+              <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+                {/* Architectural Dark Stage Banner with Flanking Tilted Cards */}
+                <div className="relative lg:pt-6">
+                  {/* Clipped backdrop layer: tonal stage surface + dashed track arcs + radial glow */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-2xl bg-[#131313] border border-white/[0.08] overflow-hidden shadow-[0_24px_80px_-32px_rgba(0,0,0,0.9)] lg:bottom-8"
+                  >
+                    {/* Subtle crimson spotlight behind center headline */}
+                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_70%_at_50%_18%,rgba(220,38,38,0.16),transparent_70%)]" />
+                    {/* Subtle bottom vignette */}
+                    <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0A0A0A]/75 to-transparent" />
+
+                    {/* Top-left decorative dashed track arc */}
+                    <svg
+                      className="hidden sm:block absolute -top-2 left-0 w-44 h-44 lg:w-64 lg:h-52 opacity-70"
+                      viewBox="0 0 260 210"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <defs>
+                        <linearGradient id="promoTrackLeft" x1="170" y1="0" x2="0" y2="190" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+                          <stop offset="55%" stopColor="rgba(220,38,38,0.26)" />
+                          <stop offset="100%" stopColor="rgba(255,255,255,0.03)" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M170 -8 C 165 62, 108 102, -10 112"
+                        stroke="url(#promoTrackLeft)"
+                        strokeWidth="12"
+                        strokeDasharray="6 10"
+                      />
+                    </svg>
+
+                    {/* Top-right decorative dashed track arc */}
+                    <svg
+                      className="hidden sm:block absolute -top-2 right-0 w-44 h-44 lg:w-64 lg:h-52 opacity-70"
+                      viewBox="0 0 260 210"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <defs>
+                        <linearGradient id="promoTrackRight" x1="90" y1="0" x2="260" y2="190" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+                          <stop offset="55%" stopColor="rgba(220,38,38,0.26)" />
+                          <stop offset="100%" stopColor="rgba(255,255,255,0.03)" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M90 -8 C 95 62, 152 102, 270 112"
+                        stroke="url(#promoTrackRight)"
+                        strokeWidth="12"
+                        strokeDasharray="6 10"
+                      />
+                    </svg>
+                  </div>
+
+                  {/* Foreground 3-Column Stage Layout */}
+                  <div
+                    className={`relative z-10 px-5 py-10 sm:px-8 sm:py-12 lg:px-6 lg:py-14 xl:px-10 ${
+                      hasFlankingPair
+                        ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)_minmax(0,1fr)] gap-8 lg:gap-6 xl:gap-10 items-center'
+                        : leftOffer
+                        ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] gap-8 lg:gap-10 items-center max-w-5xl mx-auto'
+                        : 'flex flex-col items-center text-center'
+                    }`}
+                  >
+                    {/* Center Headline Block (shows first on mobile, center column on desktop) */}
+                    <div
+                      className={`text-center flex flex-col items-center ${
+                        hasFlankingPair
+                          ? 'order-1 lg:order-2 lg:px-2 lg:-mt-8'
+                          : leftOffer
+                          ? 'order-1 lg:items-start lg:text-left'
+                          : 'order-1 max-w-2xl'
+                      }`}
+                    >
+                      <div className="inline-flex items-center gap-space-sm mb-3">
+                        <span className="w-2 h-2 bg-[#DC2626]" />
+                        <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                          [ {s.offers.eyebrow} ]
+                        </span>
+                      </div>
+
+                      <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl lg:text-[40px] lg:leading-[44px] xl:text-[46px] xl:leading-[50px] uppercase text-white tracking-tight text-balance">
+                        {s.offers.title}
+                      </h2>
+
+                      <p className="font-body-lg text-body-md lg:text-body-md text-on-surface-variant mt-3 max-w-md leading-relaxed">
+                        {s.offers.subtitle}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => navigateActionLink('#membership')}
+                        className="mt-7 inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#DC2626] text-[#0A0A0A] hover:text-white px-7 py-3.5 font-label-md text-label-md uppercase tracking-wider transition-all duration-200 shadow-xl cursor-pointer group"
+                      >
+                        <span>Explore Plans</span>
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[18px] transition-transform duration-200 group-hover:translate-x-1"
+                        >
+                          arrow_forward
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Left Flanking Offer Card */}
+                    {leftOffer && (
+                      <div
+                        className={
+                          hasFlankingPair
+                            ? 'order-2 lg:order-1'
+                            : 'order-2 w-full max-w-md mx-auto lg:mx-0 lg:justify-self-end'
+                        }
+                      >
+                        {renderPromoCard(
+                          leftOffer,
+                          'standard',
+                          hasFlankingPair
+                            ? 'lg:-rotate-[6deg] lg:-translate-x-1 lg:translate-y-10 lg:hover:rotate-0 lg:hover:translate-x-0 lg:hover:translate-y-4 lg:hover:z-20'
+                            : 'lg:rotate-[2deg] lg:translate-y-4 lg:hover:rotate-0 lg:hover:translate-y-0'
+                        )}
+                      </div>
+                    )}
+
+                    {/* Right Flanking Offer Card */}
+                    {rightOffer && (
+                      <div className="order-3 lg:order-3">
+                        {renderPromoCard(
+                          rightOffer,
+                          'featured',
+                          'lg:rotate-[6deg] lg:translate-x-1 lg:translate-y-10 lg:hover:rotate-0 lg:hover:translate-x-0 lg:hover:translate-y-4 lg:hover:z-20'
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Extra offers if owner adds more than 2 in the CMS */}
+                {extraOffers.length > 0 && (
+                  <div className="mt-10 lg:mt-20 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {extraOffers.map((offer, idx) =>
+                      renderPromoCard(offer, idx % 2 === 1 ? 'featured' : 'standard')
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* SECTION 10: MEMBER TESTIMONIALS */}
         {showTestimonialsSection && (
@@ -1811,23 +2008,62 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   {s.faq.subtitle}
                 </p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {s.faq.items.map((item) => (
-                  <details
-                    key={item.id}
-                    className="group bg-surface-container/70 border border-outline-variant/30 rounded-xl p-6 transition-all duration-200 hover:border-outline-variant/60"
-                  >
-                    <summary className="cursor-pointer font-headline-sm text-headline-sm uppercase text-white flex items-center justify-between gap-4 list-none">
-                      <span>{item.question}</span>
-                      <span className="material-symbols-outlined text-[#DC2626] transition-transform duration-200 group-open:rotate-180 shrink-0">
-                        expand_more
-                      </span>
-                    </summary>
-                    <p className="font-body-md text-body-md text-on-surface-variant mt-4 pt-4 border-t border-outline-variant/30 leading-relaxed">
-                      {item.answer}
-                    </p>
-                  </details>
-                ))}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                {s.faq.items.map((item) => {
+                  const isOpen = openFaqIds.includes(item.id);
+                  const triggerId = `faq-trigger-${item.id}`;
+                  const panelId = `faq-panel-${item.id}`;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-xl border transition-colors duration-300 ${
+                        isOpen
+                          ? 'bg-surface-container border-[#DC2626]/45'
+                          : 'bg-surface-container/70 border-outline-variant/30 hover:border-outline-variant/60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        id={triggerId}
+                        aria-expanded={isOpen}
+                        aria-controls={panelId}
+                        onClick={() => toggleFaq(item.id)}
+                        className="w-full cursor-pointer p-6 md:min-h-[92px] font-headline-sm text-headline-sm uppercase text-white flex items-center justify-between gap-4 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#DC2626]"
+                      >
+                        <span>{item.question}</span>
+                        <span
+                          aria-hidden="true"
+                          className={`material-symbols-outlined text-[#DC2626] shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isOpen ? 'rotate-180' : 'rotate-0'
+                          }`}
+                        >
+                          expand_more
+                        </span>
+                      </button>
+                      <div
+                        id={panelId}
+                        role="region"
+                        aria-labelledby={triggerId}
+                        aria-hidden={!isOpen}
+                        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                        }`}
+                      >
+                        <div className="min-h-0 overflow-hidden">
+                          <div
+                            className={`px-6 pb-6 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              isOpen ? 'translate-y-0' : '-translate-y-2'
+                            }`}
+                          >
+                            <p className="font-body-md text-body-md text-on-surface-variant pt-4 border-t border-outline-variant/30 leading-relaxed">
+                              {item.answer}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </section>

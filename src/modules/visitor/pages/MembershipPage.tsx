@@ -667,14 +667,22 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
           <div className="space-y-2.5">
             {MEMBERSHIP_FAQS.map((faq) => {
               const isOpen = openFaqId === faq.id;
+              const triggerId = `membership-faq-trigger-${faq.id}`;
+              const panelId = `membership-faq-panel-${faq.id}`;
               return (
                 <div
                   key={faq.id}
-                  className="rounded-lg border border-[#242428] bg-[#121212] overflow-hidden"
+                  className={`rounded-lg border overflow-hidden transition-colors duration-300 ${
+                    isOpen
+                      ? 'border-[#DC2626]/45 bg-[#151517]'
+                      : 'border-[#242428] bg-[#121212] hover:border-[#34343A]'
+                  }`}
                 >
                   <button
                     type="button"
+                    id={triggerId}
                     aria-expanded={isOpen}
+                    aria-controls={panelId}
                     onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
                     className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
                   >
@@ -682,16 +690,33 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                       {faq.question}
                     </span>
                     <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-[#8E8E93] transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#DC2626]' : ''
+                      aria-hidden="true"
+                      className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isOpen ? 'rotate-180 text-[#DC2626]' : 'text-[#8E8E93]'
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="border-t border-[#202024] px-5 py-4 text-xs sm:text-sm leading-relaxed text-[#A1A1AA]">
-                      {faq.answer}
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={triggerId}
+                    aria-hidden={!isOpen}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div className="min-h-0 overflow-hidden">
+                      <div
+                        className={`px-5 pb-4 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          isOpen ? 'translate-y-0' : '-translate-y-2'
+                        }`}
+                      >
+                        <div className="border-t border-[#202024] pt-4 text-xs sm:text-sm leading-relaxed text-[#A1A1AA]">
+                          {faq.answer}
+                        </div>
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
