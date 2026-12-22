@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Camera,
   CheckCircle2,
   Lock,
   Mail,
@@ -12,7 +11,6 @@ import {
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
-import { uploadWebsiteImageToCloud } from '../../../lib/videoMedia';
 
 const GOAL_OPTIONS = [
   'Strength Training',
@@ -23,34 +21,6 @@ const GOAL_OPTIONS = [
   'Personal Training',
 ];
 
-async function resizeImageToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const size = 200;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas unsupported'));
-          return;
-        }
-        const minDim = Math.min(img.width, img.height);
-        const sx = (img.width - minDim) / 2;
-        const sy = (img.height - minDim) / 2;
-        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
-      };
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.src = String(reader.result);
-    };
-    reader.onerror = () => reject(new Error('Failed to read image'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export const ProfileCompletionPage: React.FC = () => {
   const { navigate, selectedPlan } = useRouter();
@@ -62,13 +32,13 @@ export const ProfileCompletionPage: React.FC = () => {
     loading,
     authBusy,
     resendEmailVerification,
+    refreshVerificationStatus,
     saveProfileCompletion,
     saveHealthDisclosure,
   } = useAuth();
 
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
-  const [photoURL, setPhotoURL] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [preferredGoal, setPreferredGoal] = useState('');
   const [emergencyContactName, setEmergencyContactName] = useState('');
@@ -87,7 +57,7 @@ export const ProfileCompletionPage: React.FC = () => {
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate('/signin');
+      navigate('/signin?redirect=/onboarding/profile');
     }
   }, [loading, user, navigate]);
 
@@ -95,7 +65,6 @@ export const ProfileCompletionPage: React.FC = () => {
     if (profile) {
       setDisplayName(profile.displayName || '');
       setPhone(profile.phone || '');
-      setPhotoURL(profile.photoURL || '');
       setDateOfBirth(profile.dateOfBirth || '');
       setPreferredGoal(profile.preferredGoal || '');
       setEmergencyContactName(profile.emergencyContactName || '');
@@ -121,23 +90,6 @@ export const ProfileCompletionPage: React.FC = () => {
     );
   }
 
-  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg('Please select a valid JPG, PNG, or WebP image file.');
-      return;
-    }
-    try {
-      setErrorMsg(null);
-      const res = await uploadWebsiteImageToCloud(file, { maxWidth: 400 });
-      if (res?.mediaUrl) {
-        setPhotoURL(res.mediaUrl);
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not upload image to Firebase Storage. Please try again.');
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,7 +117,6 @@ export const ProfileCompletionPage: React.FC = () => {
       await saveProfileCompletion({
         displayName: displayName.trim(),
         phone: phone.trim(),
-        photoURL,
         dateOfBirth: dateOfBirth.trim(),
         emergencyContactName: emergencyContactName.trim(),
         emergencyContactPhone: emergencyContactPhone.trim(),
@@ -208,7 +159,7 @@ export const ProfileCompletionPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate('/member')}
+            onClick={() => navigate(selectedPlan ? '/onboarding/waiver' : '/member')}
             className="inline-flex items-center gap-2 rounded-lg border border-[#303030] bg-[#141414] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -226,21 +177,38 @@ export const ProfileCompletionPage: React.FC = () => {
                 <p className="font-semibold text-[#FFFFFF]">Email Verification Required</p>
                 <p className="mt-0.5">
                   Verify the link sent to <span className="text-[#FFFFFF]">{user.email}</span> and
-                  refresh before saving your profile &amp; health records.
+                  confirm below before saving your profile &amp; health records.
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={async () => {
-                const ok = await resendEmailVerification();
-                if (ok) setVerificationSent(true);
-              }}
-              className="shrink-0 rounded-lg border border-[#EF3340] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#E11D2E] transition-colors cursor-pointer"
-            >
-              {verificationSent ? 'Link Sent' : 'Resend Email'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  const verified = await refreshVerificationStatus();
+                  if (!verified) {
+                    setErrorMsg('Email is not verified yet. Please click the verification link in your inbox (check spam) and try again.');
+                  }
+                }}
+                className="rounded-lg bg-[#E11D2E] hover:bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {authBusy ? 'Checking...' : "I've Verified"}
+              </button>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  const ok = await resendEmailVerification();
+                  if (ok) setVerificationSent(true);
+                }}
+                className="rounded-lg border border-[#EF3340] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#E11D2E] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {verificationSent ? 'Link Sent' : 'Resend Email'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -254,45 +222,6 @@ export const ProfileCompletionPage: React.FC = () => {
               </h2>
             </div>
 
-            {/* Optional Profile Photo Upload */}
-            <div className="flex flex-wrap items-center gap-4">
-              {photoURL ? (
-                <img
-                  src={photoURL}
-                  alt={displayName || 'Member avatar'}
-                  referrerPolicy="no-referrer"
-                  className="h-16 w-16 rounded-full object-cover border border-[#303030]"
-                />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#303030] bg-[#1A1A1A] text-xs font-bold uppercase text-[#8E8E8E]">
-                  Photo
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <label className="inline-flex items-center gap-2 rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-xs font-semibold text-[#FFFFFF] hover:border-[#E11D2E] transition-colors cursor-pointer">
-                  <Camera className="h-3.5 w-3.5 text-[#EF3340]" />
-                  <span>Upload Profile Photo (Optional)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoSelect}
-                    className="sr-only"
-                  />
-                </label>
-                {photoURL && (
-                  <button
-                    type="button"
-                    onClick={() => setPhotoURL('')}
-                    className="ml-3 text-[11px] text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                )}
-                <p className="text-[11px] text-[#7A7A7A]">
-                  Optional avatar used on your member profile and front-desk check-in view.
-                </p>
-              </div>
-            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>

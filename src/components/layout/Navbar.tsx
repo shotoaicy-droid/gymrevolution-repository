@@ -39,8 +39,7 @@ const PORTAL_NAV_LINKS: { label: string; route: string }[] = [
   { label: 'Membership', route: '/membership' },
 ];
 
-const STITCH_LOGO_URL =
-  'https://lh3.googleusercontent.com/aida/ALJJyrCGFjtpjYpRu1a4sU4xFzsm9WbA-iZnQuDeYJmdAhpNHx9-ZS40FPStoGlMw7f9GkqeMQILRDCL5qk69HRjaRtFZRYqt1isebuj-N8s0nVdrOBCEyN82uVwhkMb457Bt0zxHB85OuQabMSCOEwxd3lzJQfDdOrbFqfpW1He2QtS-qiqBsHrdenHXMrLIpo9d7zI8--c38MoRjcMO4nkNZg_JzLxr62PUypP31CXdgnz';
+const DEFAULT_GYM_LOGO_URL = '/assets/gr-logo-symbol.png?v=2';
 
 export const Navbar: React.FC = () => {
   const { currentPath, navigate } = useRouter();
@@ -55,6 +54,7 @@ export const Navbar: React.FC = () => {
     authError,
     clearAuthError,
     signOutUser,
+    isDemoOverride,
     setDemoRole,
   } = useAuth();
 
@@ -65,7 +65,7 @@ export const Navbar: React.FC = () => {
 
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const isHome = currentPath === '/';
-  const isMemberUser = Boolean(user && role === 'member');
+  const isMemberUser = Boolean((user || isDemoOverride) && role === 'member');
 
   useEffect(() => {
     setMobileOpen(false);
@@ -188,8 +188,8 @@ export const Navbar: React.FC = () => {
     clearAuthError();
     setMobileOpen(false);
     setProfileMenuOpen(false);
-    if (!user) {
-      navigate('/signup');
+    if (!user && !isDemoOverride) {
+      navigate('/signup?redirect=/membership');
     } else {
       navigate('/membership');
     }
@@ -198,9 +198,9 @@ export const Navbar: React.FC = () => {
   const BrandMark = () => (
     <span className="inline-flex items-center gap-3">
       <img
-        src={businessProfile.logoUrl || STITCH_LOGO_URL}
+        src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
         alt={`${businessProfile.gymName} Logo`}
-        className="h-8 w-auto object-contain shrink-0"
+        className="h-12 w-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
       />
       <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-white hidden sm:inline-block">
         {businessProfile.gymName}
@@ -301,7 +301,7 @@ export const Navbar: React.FC = () => {
           {/* Right Zone: Join Now CTA + Profile Dropdown Menu */}
           <div className="flex items-center gap-3 shrink-0">
             <a
-              href={user ? '/membership' : '/signup'}
+              href={user || isDemoOverride ? '/membership' : '/signup?redirect=/membership'}
               onClick={handleJoinNowClick}
               className="hidden md:inline-flex items-center justify-center rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] px-6 py-3 font-label-md text-label-md tracking-widest text-[#FFFFFF] uppercase transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FFFFFF]"
             >
@@ -325,18 +325,9 @@ export const Navbar: React.FC = () => {
                 }`}
               >
                 {user ? (
-                  profile?.photoURL ? (
-                    <img
-                      src={profile.photoURL}
-                      alt={displayName}
-                      referrerPolicy="no-referrer"
-                      className="h-8 w-8 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF]">
-                      {initials || 'GR'}
-                    </span>
-                  )
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF]">
+                    {initials || 'GR'}
+                  </span>
                 ) : (
                   <User className="w-4 h-4 text-[#FFFFFF]" />
                 )}
@@ -358,18 +349,9 @@ export const Navbar: React.FC = () => {
                         {/* Logged-in Member Identity Header */}
                         <div className="border-b border-[#303030] bg-[#0A0A0A] px-4 py-3.5">
                           <div className="flex items-center gap-3">
-                            {profile?.photoURL ? (
-                              <img
-                                src={profile.photoURL}
-                                alt={displayName}
-                                referrerPolicy="no-referrer"
-                                className="h-10 w-10 rounded-full object-cover border border-[#303030] shrink-0"
-                              />
-                            ) : (
-                              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF] shrink-0">
-                                {initials || 'GR'}
-                              </span>
-                            )}
+                            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF] shrink-0">
+                              {initials || 'GR'}
+                            </span>
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-[#FFFFFF] truncate">
                                 {displayName}
@@ -658,8 +640,15 @@ export const Navbar: React.FC = () => {
             >
               <div>
                 <div className="flex items-center justify-between border-b border-[#303030] pb-4">
-                  <span className="font-display text-lg font-bold tracking-wider text-[#FFFFFF] uppercase">
-                    {businessProfile.gymName}
+                  <span className="inline-flex items-center gap-2.5">
+                    <img
+                      src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
+                      alt={`${businessProfile.gymName} Logo`}
+                      className="h-11 w-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+                    />
+                    <span className="font-display text-lg font-bold tracking-wider text-[#FFFFFF] uppercase">
+                      {businessProfile.gymName}
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -718,7 +707,7 @@ export const Navbar: React.FC = () => {
 
               <div className="border-t border-[#303030] pt-5 space-y-3 mt-6">
                 <a
-                  href={user ? '/membership' : '/signup'}
+                  href={user || isDemoOverride ? '/membership' : '/signup?redirect=/membership'}
                   onClick={handleJoinNowClick}
                   className="flex w-full items-center justify-center rounded-md bg-[#DC2626] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors"
                 >

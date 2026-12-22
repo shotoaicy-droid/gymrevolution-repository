@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Mail,
   Phone,
   ShieldAlert,
   ShieldCheck,
@@ -19,6 +20,7 @@ import { OtpVerificationPanel } from '../../../components/auth/OtpVerificationPa
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import muscleFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
 import { useAuth } from '../../../context/AuthContext';
+import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { db } from '../../../lib/firebase';
 import { getStaffRoleLabel, mapRawRoleToStaffPortalRole } from '../../../lib/permissions';
@@ -69,6 +71,7 @@ const RECAPTCHA_CONTAINER_ID = 'gymrev-recaptcha-container';
 
 export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' }) => {
   const { navigate, currentPath, currentSearch, selectedPlan } = useRouter();
+  const { businessProfile } = useGymPolicies();
   const {
     user,
     profile,
@@ -91,8 +94,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     verifyPhoneOtp,
     cancelPhoneOtp,
     sendPasswordReset,
+    resendEmailVerification,
+    refreshVerificationStatus,
     acceptStaffInvitation,
     signOutUser,
+    setDemoRole,
   } = useAuth();
 
   const [tab, setTab] = useState<AuthTab>(initialTab);
@@ -127,16 +133,26 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   const [claimMemberId, setClaimMemberId] = useState('');
   const [claimEmail, setClaimEmail] = useState('');
   const [claimSubmitted, setClaimSubmitted] = useState(false);
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
 
   const [localError, setLocalError] = useState<string | null>(null);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<LegalModalType>(null);
 
   const handleClaimSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (claimSubmitting) return;
     clearAuthError();
     setLocalError(null);
     if (!claimName.trim() || !claimPhone.trim() || !claimMemberId.trim()) {
       setLocalError('Please fill in your full name, mobile number, and existing gym Member ID.');
+      return;
+    }
+    if (!user || !isVerifiedUser) {
+      setLocalError(
+        'Please sign in with a verified email account before submitting a membership claim so our staff can securely link your records.'
+      );
       return;
     }
 
@@ -147,42 +163,47 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       memberId: claimMemberId.trim().slice(0, 64),
       fullName: claimName.trim().slice(0, 80),
       phone: claimPhone.trim().slice(0, 24),
-      email: claimEmail.trim().slice(0, 160),
-      uid: user?.uid || `unauth_${Date.now().toString(36)}`,
+      email: (claimEmail.trim() || user.email || '').slice(0, 160),
+      uid: user.uid,
       status: 'pending',
       submittedAtIso,
     };
 
+    setClaimSubmitting(true);
     try {
-      const raw = window.localStorage.getItem(CLAIMS_STORAGE_KEY);
-      const existing = raw ? (JSON.parse(raw) as MembershipClaimRequest[]) : [];
-      const next = [record, ...(Array.isArray(existing) ? existing : [])];
-      window.localStorage.setItem(CLAIMS_STORAGE_KEY, JSON.stringify(next));
-      window.dispatchEvent(new CustomEvent(CLAIMS_CHANGE_EVENT, { detail: next }));
-    } catch {
-      // Ignore storage errors
-    }
+      await setDoc(doc(db, 'membershipClaims', claimId), {
+        claimId,
+        memberId: record.memberId,
+        fullName: record.fullName,
+        phone: record.phone,
+        email: record.email,
+        uid: user.uid,
+        status: 'pending',
+        submittedAtIso,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
 
-    if (user && isVerifiedUser) {
       try {
-        await setDoc(doc(db, 'membershipClaims', claimId), {
-          claimId,
-          memberId: record.memberId,
-          fullName: record.fullName,
-          phone: record.phone,
-          email: record.email,
-          uid: user.uid,
-          status: 'pending',
-          submittedAtIso,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        const raw = window.localStorage.getItem(CLAIMS_STORAGE_KEY);
+        const existing = raw ? (JSON.parse(raw) as MembershipClaimRequest[]) : [];
+        const next = [record, ...(Array.isArray(existing) ? existing : [])];
+        window.localStorage.setItem(CLAIMS_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new CustomEvent(CLAIMS_CHANGE_EVENT, { detail: next }));
       } catch {
-        // Claim still recorded locally if Firestore write is restricted
+        // Non-critical local cache sync
       }
-    }
 
-    setClaimSubmitted(true);
+      setClaimSubmitted(true);
+    } catch (err: any) {
+      setLocalError(
+        err?.code === 'permission-denied'
+          ? 'Unable to submit your claim right now due to account permissions. Please contact the front desk directly.'
+          : 'Could not save your membership claim request. Please check your connection and try again.'
+      );
+    } finally {
+      setClaimSubmitting(false);
+    }
   };
 
   useEffect(() => {
@@ -197,22 +218,25 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     setResetSent(false);
   }, [currentPath, initialTab, clearAuthError]);
 
-  // Role & Onboarding Redirect once authenticated (unless pending staff/trainer invite awaits confirmation)
+  // Role & Onboarding Redirect once authenticated (unless pending staff/trainer invite or email verification awaits confirmation)
   useEffect(() => {
     if (!user) {
       setRoleMismatchFor(null);
       return;
     }
-    if (loading || roleLoading || authBusy || pendingInvite) return;
+    if (loading || authBusy || pendingInvite) return;
+    if (tab === 'claim') return;
+    if (!isVerifiedUser) return;
 
     const redirectTarget = getSafeRedirectPath(currentSearch);
 
-    if (tab === 'signup') {
-      navigate(redirectTarget || '/membership');
-      return;
-    }
-
-    if (signInRole === 'staff_admin') {
+    // Explicit Staff / Admin toggle takes precedence unless explicitly redirecting to plans or checkout
+    if (
+      signInRole === 'staff_admin' &&
+      redirectTarget !== '/checkout' &&
+      redirectTarget !== '/membership'
+    ) {
+      if (roleLoading) return;
       if (role === 'admin' || role === 'staff') {
         navigate('/staff');
       } else {
@@ -221,8 +245,26 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
 
+    // Always display Membership Plans screen before Checkout when joining, choosing a plan, or returning from checkout/membership intent
+    if (
+      redirectTarget === '/membership' ||
+      redirectTarget === '/checkout' ||
+      selectedPlan ||
+      tab === 'signup'
+    ) {
+      navigate('/membership');
+      return;
+    }
+
+    if (roleLoading && !userPickedMemberRole) {
+      return;
+    }
+
     // If user scanned attendance QR or came with explicit attendance redirect, return them there directly
-    if (redirectTarget && (redirectTarget.startsWith('/member/attendance') || redirectTarget.startsWith('/attendance'))) {
+    if (
+      redirectTarget &&
+      (redirectTarget.startsWith('/member/attendance') || redirectTarget.startsWith('/attendance'))
+    ) {
       if (profile?.profileCompleted && profile?.waiverAccepted) {
         navigate(redirectTarget);
         return;
@@ -250,10 +292,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       navigate(redirectTarget);
       return;
     }
-    if (selectedPlan) {
-      navigate('/checkout');
-      return;
-    }
     navigate('/member');
   }, [
     loading,
@@ -265,6 +303,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     signInRole,
     userPickedMemberRole,
     pendingInvite,
+    isVerifiedUser,
     profile?.profileCompleted,
     profile?.waiverAccepted,
     selectedPlan,
@@ -294,11 +333,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     clearAuthError();
     setLocalError(null);
     const trimmedUsername = loginUsername.trim();
-    if (!trimmedUsername) {
-      setLocalError('Please enter your username.');
-      return;
-    }
-    if (!/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
+    if (trimmedUsername && !/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
       setLocalError('Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).');
       return;
     }
@@ -310,7 +345,12 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       setLocalError('Please enter your password.');
       return;
     }
-    await signInWithEmail(loginEmail, loginPassword, rememberDevice, trimmedUsername);
+    await signInWithEmail(
+      loginEmail,
+      loginPassword,
+      rememberDevice,
+      trimmedUsername || undefined
+    );
   };
 
   const handleCreateAccount = async (e: React.FormEvent) => {
@@ -338,13 +378,9 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
 
-    // Email + Password registration
+    // Email + Password registration (username is optional)
     const trimmedUsername = signupUsername.trim();
-    if (!trimmedUsername) {
-      setLocalError('Please choose a username.');
-      return;
-    }
-    if (!/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
+    if (trimmedUsername && !/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
       setLocalError('Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).');
       return;
     }
@@ -359,7 +395,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     }
     await signUpWithEmail({
       displayName: trimmedName,
-      username: trimmedUsername,
+      username: trimmedUsername || undefined,
       email: trimmedEmail,
       phone: signupPhone.trim(),
       password: signupPassword,
@@ -406,24 +442,25 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
 
   return (
     <div className="relative min-h-screen bg-[#080808] text-[#FFFFFF] overflow-x-hidden">
+      {/* Full-Screen Background Athletic Image behind both brand showcase and authentication card */}
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <img
+          src={muscleFloorImg}
+          alt="Gym Revolution athlete lifting dumbbell on the training floor"
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover object-center grayscale contrast-115 brightness-[0.55] sm:brightness-[0.6]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#080808]/90 via-[#080808]/55 to-[#080808]/65" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080808]/90 via-transparent to-[#080808]/50" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(220,38,38,0.18)_0%,transparent_52%)]" />
+      </div>
+
       {/* Invisible reCAPTCHA mount point for Firebase Phone OTP */}
       <div id={RECAPTCHA_CONTAINER_ID} />
 
-      <div className="relative z-10 grid min-h-screen grid-cols-1 lg:grid-cols-2">
+      <div className="relative z-10 grid min-h-screen grid-cols-1 md:grid-cols-2">
         {/* Left Brand & Facility Column */}
-        <div className="relative flex flex-col justify-between px-6 py-8 sm:px-10 lg:border-r lg:border-[#1B1B1B] lg:px-14 lg:py-10 xl:px-16 overflow-hidden bg-[#000000]">
-          {/* Background Athletic Image with moody dark vignette */}
-          <div className="absolute inset-0 z-0 pointer-events-none">
-            <img
-              src={muscleFloorImg}
-              alt="Gym Revolution athlete training floor"
-              className="w-full h-full object-cover object-center grayscale contrast-125 brightness-[0.42]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/80 to-[#0A0A0A]/65" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/90 via-transparent to-[#0A0A0A]/50 hidden lg:block" />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(220,38,38,0.16)_0%,transparent_50%)]" />
-          </div>
-
+        <div className="relative flex flex-col justify-between px-6 py-6 sm:px-8 md:px-10 md:py-8 lg:px-14 lg:py-10 xl:px-16">
           {/* Top Bar */}
           <div className="relative z-10 flex items-center justify-between gap-4">
             <a
@@ -434,14 +471,16 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               }}
               className="inline-flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#E11D2E]"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E11D2E] font-display text-lg font-bold tracking-tight text-[#FFFFFF] shrink-0">
-                GR
-              </span>
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Logo`}
+                className="h-12 w-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+              />
               <span className="flex flex-col leading-none">
                 <span className="font-display text-base font-bold uppercase tracking-wider text-[#FFFFFF]">
                   GYM <span className="text-[#E11D2E]">REVOLUTION</span>
                 </span>
-                <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.26em] text-[#8E8E8E]">
+                <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.26em] text-[#A1A1AA]">
                   MEMBER PORTAL
                 </span>
               </span>
@@ -450,7 +489,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
             <button
               type="button"
               onClick={() => navigate(user && role === 'member' ? '/member' : '/')}
-              className="inline-flex items-center gap-2 rounded-full border border-[#262626] bg-[#131313]/90 backdrop-blur-sm px-4 py-2 text-xs font-medium text-[#D4D4D4] hover:border-[#3F3F3F] hover:text-[#FFFFFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-[#2F2F35] bg-[#131313]/85 backdrop-blur-sm px-4 py-2 text-xs font-medium text-[#D4D4D4] hover:border-[#FFFFFF] hover:text-[#FFFFFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{user && role === 'member' ? 'Member Dashboard' : 'Back to website'}</span>
@@ -463,23 +502,23 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               STRONGER &middot; FITTER &middot; BETTER
             </p>
 
-            <h1 className="mt-4 font-display text-[40px] sm:text-[54px] xl:text-[62px] font-bold uppercase leading-[0.95] tracking-tight text-[#FFFFFF]">
+            <h1 className="mt-4 font-display text-[40px] sm:text-[54px] xl:text-[62px] font-bold uppercase leading-[0.95] tracking-tight text-[#FFFFFF] drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]">
               <span className="block">YOUR FITNESS</span>
               <span className="block">
                 JOURNEY <span className="text-[#EF3340]">STARTS HERE.</span>
               </span>
             </h1>
 
-            <p className="mt-5 max-w-[460px] text-[15px] sm:text-base leading-relaxed text-[#A1A1A1]">
+            <p className="mt-5 max-w-[460px] text-[15px] sm:text-base leading-relaxed text-[#D4D4D8]">
               Sign in or create your GYM REVOLUTION account to manage your membership, track your
               attendance calendar, book classes, and train with certified coaches.
             </p>
 
             <SelectedPlanBanner allowClear className="mt-6" />
 
-            <div className="mt-8 grid grid-cols-1 gap-6 border-t border-[#1C1C1C] pt-7 sm:grid-cols-3">
+            <div className="mt-8 grid grid-cols-1 gap-6 border-t border-[#262626]/80 pt-7 sm:grid-cols-3">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
                   FACILITY ACCESS
                 </p>
                 <p className="mt-1.5 font-display text-sm font-bold leading-snug tracking-wide text-[#FFFFFF]">
@@ -488,7 +527,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               </div>
 
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
                   OPERATING HOURS
                 </p>
                 <p className="mt-1.5 font-display text-sm font-bold tracking-wide text-[#FFFFFF] tabular-nums">
@@ -497,7 +536,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               </div>
 
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
                   QUICK SUPPORT
                 </p>
                 <a
@@ -511,13 +550,13 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
           </div>
 
           {/* Left Footer Legal Row */}
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 pt-4 text-[11px] text-[#666666]">
-            <p>&copy; 2025 GYM REVOLUTION. All rights reserved.</p>
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 pt-4 text-[11px] text-[#A1A1AA]">
+            <p>&copy; {new Date().getFullYear()} GYM REVOLUTION. All rights reserved.</p>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setLegalModal('privacy')}
-                className="hover:text-[#B8B8B8] transition-colors cursor-pointer"
+                className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
               >
                 Privacy Policy
               </button>
@@ -525,7 +564,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               <button
                 type="button"
                 onClick={() => setLegalModal('terms')}
-                className="hover:text-[#B8B8B8] transition-colors cursor-pointer"
+                className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
               >
                 Terms &amp; Conditions
               </button>
@@ -534,8 +573,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
         </div>
 
         {/* Right Auth Card Column */}
-        <div className="flex items-center justify-center px-5 py-10 sm:px-10 lg:py-12">
-          <div className="w-full max-w-[450px] rounded-2xl border border-[#222222] bg-[#111111] p-6 sm:p-8 shadow-2xl">
+        <div className="relative z-10 flex items-center justify-center px-5 py-10 sm:px-10 lg:py-12">
+          <div className="w-full max-w-[450px] rounded-2xl border border-[#2C2C32]/90 bg-[#0D0D0F]/80 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
             {/* Pending Admin-Issued Staff Invitation Prompt */}
             {user && pendingInvite ? (
               <div className="space-y-5">
@@ -609,6 +648,117 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                       await signOutUser();
                     }}
                     className="h-11 w-full rounded-xl border border-[#262626] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer disabled:opacity-50"
+                  >
+                    Sign Out &amp; Use Another Account
+                  </button>
+                </div>
+              </div>
+            ) : user && !isVerifiedUser && tab !== 'claim' ? (
+              /* Unverified Email Prompt before accessing protected onboarding/checkout */
+              <div className="space-y-5">
+                <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF3340]">
+                  <Mail className="h-4 w-4" />
+                  <span>Email Verification Required</span>
+                </div>
+                <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
+                  VERIFY YOUR EMAIL ADDRESS
+                </h2>
+                <p className="text-xs leading-relaxed text-[#A1A1A1]">
+                  We sent a verification link to{' '}
+                  <span className="font-semibold text-[#FFFFFF]">{user.email}</span>
+                  {profile?.username ? (
+                    <>
+                      {' '}
+                      for username{' '}
+                      <span className="font-mono font-semibold text-[#FFFFFF]">
+                        @{profile.username}
+                      </span>
+                    </>
+                  ) : null}
+                  . Open the email (check spam/promotions if needed), click the link, then press{' '}
+                  <span className="text-[#FFFFFF] font-medium">I&apos;ve Verified</span> below.
+                </p>
+
+                {(displayError || verificationNotice) && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5]"
+                  >
+                    {displayError || verificationNotice}
+                  </div>
+                )}
+
+                {verificationSent && !displayError && !verificationNotice && (
+                  <div className="flex items-center gap-2 rounded-lg border border-[#143820] bg-[#0A1F11] px-3.5 py-2.5 text-xs text-[#4ADE80]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>Verification email sent. Please check your inbox.</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      clearAuthError();
+                      setLocalError(null);
+                      setVerificationNotice(null);
+                      const verified = await refreshVerificationStatus();
+                      if (!verified) {
+                        setVerificationNotice(
+                          'Email is not verified yet. Please click the verification link in your inbox and try again.'
+                        );
+                      }
+                    }}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{authBusy ? 'CHECKING...' : "I'VE VERIFIED — CONTINUE"}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      clearAuthError();
+                      setLocalError(null);
+                      setVerificationNotice(null);
+                      const ok = await resendEmailVerification();
+                      if (ok) setVerificationSent(true);
+                    }}
+                    className="h-11 w-full rounded-xl border border-[#2B2B2B] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#EF3340] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {verificationSent ? 'VERIFICATION LINK RESENT' : 'RESEND VERIFICATION EMAIL'}
+                  </button>
+
+                  {getSafeRedirectPath(currentSearch) === '/membership' && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/membership')}
+                      className="h-11 w-full rounded-xl border border-[#262626] bg-[#111111] text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                    >
+                      Browse Membership Plans While Waiting
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={() => void signInWithGoogle()}
+                    className="h-11 w-full rounded-xl border border-[#262626] bg-[#111111] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:border-[#E11D2E] hover:text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Continue with Google Instead
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setVerificationSent(false);
+                      setVerificationNotice(null);
+                      await signOutUser();
+                    }}
+                    className="h-10 w-full text-xs font-medium text-[#8E8E8E] hover:text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Sign Out &amp; Use Another Account
                   </button>
@@ -706,7 +856,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             required
                             value={claimName}
                             onChange={(e) => setClaimName(e.target.value)}
-                            placeholder="Rajesh Sharma"
+                            placeholder="Enter your full name"
                             className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
                           />
                         </div>
@@ -720,7 +870,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             required
                             value={claimMemberId}
                             onChange={(e) => setClaimMemberId(e.target.value)}
-                            placeholder="PHY-1003 or membership barcode"
+                            placeholder="Member ID or barcode"
                             className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] px-3.5 font-mono text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
                           />
                         </div>
@@ -760,9 +910,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
 
                         <button
                           type="submit"
-                          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer"
+                          disabled={claimSubmitting}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
-                          <span>VERIFY MY MEMBERSHIP</span>
+                          <span>{claimSubmitting ? 'SUBMITTING...' : 'VERIFY MY MEMBERSHIP'}</span>
                           <ArrowRight className="h-4 w-4" />
                         </button>
                       </form>
@@ -947,7 +1098,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                           htmlFor="signin-username"
                           className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2"
                         >
-                          USERNAME
+                          USERNAME (OPTIONAL)
                         </label>
                         <div className="relative">
                           <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
@@ -958,8 +1109,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             maxLength={40}
                             value={loginUsername}
                             onChange={(e) => setLoginUsername(e.target.value)}
-                            placeholder="aarav_patel"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
+                            placeholder="Optional — e.g. aarav_patel"
+                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616]/90 pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
                           />
                         </div>
                       </div>
@@ -1097,6 +1248,52 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                       <span>Continue with Google</span>
                     </button>
 
+                    {/* Instant Demo Sign-In Box */}
+                    <div className="mt-4 rounded-xl border border-[#262626] bg-[#0E0E0E] p-3.5 space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#EF3340]">
+                        Instant Demo Sign-In (Skip Password)
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const redirectTarget = getSafeRedirectPath(currentSearch);
+                            setDemoRole('member', 'receptionist');
+                            navigate(
+                              selectedPlan ||
+                                redirectTarget === '/checkout' ||
+                                redirectTarget === '/membership'
+                                ? '/membership'
+                                : redirectTarget || '/member'
+                            );
+                          }}
+                          className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                        >
+                          Member
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDemoRole('staff', 'receptionist');
+                            navigate('/staff');
+                          }}
+                          className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                        >
+                          Reception
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDemoRole('admin', 'owner');
+                            navigate('/staff');
+                          }}
+                          className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                        >
+                          Owner
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="mt-5 border-t border-[#1D1D1D] pt-4 text-center text-xs text-[#8E8E8E]">
                       New to Gym Revolution?{' '}
                       <button
@@ -1175,7 +1372,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             maxLength={80}
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
-                            placeholder="Aarav Patel"
+                            placeholder="Enter your full name"
                             className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
                           />
                         </div>
@@ -1187,7 +1384,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             htmlFor="signup-username"
                             className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
                           >
-                            USERNAME
+                            USERNAME (OPTIONAL)
                           </label>
                           <div className="relative">
                             <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
@@ -1198,8 +1395,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                               maxLength={40}
                               value={signupUsername}
                               onChange={(e) => setSignupUsername(e.target.value)}
-                              placeholder="aarav_patel"
-                              className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
+                              placeholder="Optional — e.g. aarav_patel"
+                              className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616]/90 pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
                             />
                           </div>
                         </div>

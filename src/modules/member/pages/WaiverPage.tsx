@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, FileText, Mail } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { useAuth } from '../../../context/AuthContext';
@@ -18,6 +18,9 @@ export const WaiverPage: React.FC = () => {
     waiverAgreement,
     isVerifiedUser,
     loading,
+    authBusy,
+    resendEmailVerification,
+    refreshVerificationStatus,
     acceptWaiverAgreement,
   } = useAuth();
 
@@ -26,11 +29,12 @@ export const WaiverPage: React.FC = () => {
   const [memberName, setMemberName] = useState('');
   const [acceptedAll, setAcceptedAll] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate('/signin');
+      navigate('/signin?redirect=/onboarding/waiver');
     }
   }, [loading, user, navigate]);
 
@@ -152,6 +156,49 @@ export const WaiverPage: React.FC = () => {
         </div>
 
         <SelectedPlanBanner />
+
+        {!isVerifiedUser && !waiverAgreement && (
+          <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Mail className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
+              <div className="text-xs text-[#FCA5A5]">
+                <p className="font-semibold text-[#FFFFFF]">Email Verification Required</p>
+                <p className="mt-0.5">
+                  Verify the link sent to <span className="text-[#FFFFFF]">{user.email}</span> before
+                  accepting the digital waiver.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  const verified = await refreshVerificationStatus();
+                  if (!verified) {
+                    setErrorMsg('Email is not verified yet. Please click the verification link in your inbox and try again.');
+                  }
+                }}
+                className="rounded-lg bg-[#E11D2E] hover:bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {authBusy ? 'Checking...' : "I've Verified"}
+              </button>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  const ok = await resendEmailVerification();
+                  if (ok) setVerificationSent(true);
+                }}
+                className="rounded-lg border border-[#EF3340] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#E11D2E] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {verificationSent ? 'Link Sent' : 'Resend Email'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {waiverAgreement ? (
           <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-5">

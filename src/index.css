@@ -12,6 +12,17 @@
   --color-soft-gray: #B8B8B8;
   --color-border-gray: #303030;
 
+  /* Shared Gym Revolution Portal Design Tokens */
+  --color-gr-red: #DC2626;
+  --color-gr-red-hover: #EF4444;
+  --color-gr-bg: #0A0A0A;
+  --color-gr-sidebar: #101010;
+  --color-gr-card: #181818;
+  --color-gr-elevated: #222222;
+  --color-gr-border: #303030;
+  --color-gr-text: #FFFFFF;
+  --color-gr-muted: #A3A3A3;
+
   /* Stitch Home UI Color Tokens */
   --color-outline: #8e9192;
   --color-error: #ffb4ab;
@@ -182,6 +193,14 @@
   }
 }
 
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Scoped Stitch Home UI Border-Radius Overrides (preserving global routes & Navbar) */
 .stitch-home .rounded {
   border-radius: 0.125rem;
@@ -274,3 +293,153 @@
     aspect-ratio: 16 / 9 !important;
   }
 }
+
+/* ============================================================================
+   Shared Portal Design System (Staff & Member Portals)
+   Reuses the public homepage tonal depth & spacing tokens so both portals
+   share the same visual breathing room without duplicating component styles.
+   ============================================================================ */
+
+.gr-portal {
+  background-color: var(--color-primary-container); /* #0a0a0a deep ground */
+}
+
+.gr-portal-sidebar {
+  background-color: #121212;
+  border-color: rgba(255, 255, 255, 0.065);
+}
+
+.gr-portal-canvas {
+  background-color: var(--color-surface-container-lowest); /* #0e0e0e section canvas */
+}
+
+.gr-portal-container {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+.gr-portal-header-bar {
+  padding-inline: var(--spacing-gutter-mobile); /* 16px */
+}
+
+.gr-portal-main {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--spacing-gutter-mobile); /* 16px */
+  padding-top: 1.5rem;
+  padding-bottom: 2.5rem;
+}
+
+@media (min-width: 640px) {
+  .gr-portal-header-bar {
+    padding-inline: 1.75rem; /* 28px */
+  }
+  .gr-portal-main {
+    padding-inline: 1.75rem; /* 28px */
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .gr-portal-header-bar {
+    padding-inline: 2.5rem; /* 40px */
+  }
+  .gr-portal-main {
+    padding-inline: 2.5rem; /* 40px */
+    padding-top: 2.5rem;
+    padding-bottom: 3.75rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .gr-portal-header-bar {
+    padding-inline: var(--spacing-margin); /* 48px — exact homepage margin */
+  }
+  .gr-portal-main {
+    padding-inline: var(--spacing-margin); /* 48px — exact homepage margin */
+  }
+}
+
+/* Tonal surface hierarchy matching homepage:
+   #0a0a0a (shell) -> #0e0e0e (canvas) -> #1b1a1a (card) -> #252424 (elevated)
+   #111111 (recessed inset / table header / input field) */
+.gr-portal .bg-\[\#181818\] {
+  background-color: #1b1a1a;
+}
+
+.gr-portal .bg-\[\#101010\] {
+  background-color: #121212;
+}
+
+.gr-portal .bg-\[\#222222\] {
+  background-color: #252424;
+}
+
+.gr-portal .rounded-xl.bg-\[\#181818\],
+.gr-portal .rounded-2xl.bg-\[\#181818\] {
+  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.72);
+}
+
+/* Soft architectural separation: rely on tonal contrast + spacing instead of heavy border soup.
+   Preserves all :hover, :focus, :focus-visible, and semantic status border colors. */
+.gr-portal .border-\[\#303030\]:not(:hover):not(:focus):not(:focus-visible):not(:focus-within) {
+  border-color: rgba(255, 255, 255, 0.075);
+}
+
+.gr-portal input.border-\[\#303030\]:not(:focus):not(:focus-visible),
+.gr-portal select.border-\[\#303030\]:not(:focus):not(:focus-visible),
+.gr-portal textarea.border-\[\#303030\]:not(:focus):not(:focus-visible) {
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+.gr-portal .divide-\[\#303030\] > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.gr-portal .divide-\[\#303030\]\/70 > :not(:last-child),
+.gr-portal .divide-\[\#303030\]\/60 > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.055);
+}
+
+/* Generous vertical rhythm between major section stacks on desktop while staying proportional on mobile */
+.gr-portal-main > * + * {
+  margin-top: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  .gr-portal-main > * + * {
+    margin-top: 2rem;
+  }
+
+  /* Elevate top-level stacked section containers across all portal pages & role dashboards.
+     Matches Tailwind v4's :where(.space-y-6 > :not(:last-child)) margin-block-end rule. */
+  .gr-portal-main .space-y-6 > :not(:last-child) {
+    margin-block-end: 2rem;
+  }
+
+  /* Give major rounded panels homepage-grade internal breathing room (--spacing-space-lg = 1.5rem) */
+  .gr-portal-main .rounded-xl.p-5,
+  .gr-portal-main .rounded-2xl.p-5 {
+    padding: var(--spacing-space-lg);
+  }
+
+  .gr-portal-main .rounded-xl.p-4:not(button):not(a),
+  .gr-portal-main .rounded-2xl.p-4:not(button):not(a) {
+    padding: 1.25rem;
+  }
+}
+
+/* Keep sticky sidebar & bottom bar separation crisp yet understated */
+.gr-portal-bottom-bar {
+  background-color: rgba(18, 18, 18, 0.96);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.gr-portal-footer {
+  background-color: #0b0b0b;
+  border-color: rgba(255, 255, 255, 0.07);
+}
+

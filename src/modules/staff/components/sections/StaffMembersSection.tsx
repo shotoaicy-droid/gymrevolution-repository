@@ -102,20 +102,12 @@ interface StaffMembersSectionProps extends StaffPortalSharedProps {
   ) => Promise<void>;
 }
 
-const PRESET_AVATARS = [
-  { id: 'av_1', label: 'Male Fit', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80' },
-  { id: 'av_2', label: 'Female Athlete', url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=150&q=80' },
-  { id: 'av_3', label: 'Powerlifter', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80' },
-  { id: 'av_4', label: 'Conditioning', url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80' },
-];
-
 const DEFAULT_PLANS = [
-  { id: 'plan-annual', name: 'Annual Membership', duration: '12 Months', priceDisplay: '₹5,999', priceInr: 5999, days: 365 },
-  { id: 'plan-female-annual', name: 'Female Annual Offer (12–3 PM)', duration: '12 Months', priceDisplay: '₹4,999', priceInr: 4999, days: 365 },
-  { id: 'plan-monthly', name: 'Monthly Membership', duration: '1 Month', priceDisplay: '₹2,500', priceInr: 2500, days: 30 },
-  { id: 'plan-quarterly', name: '3-Month Term Pass', duration: '3 Months', priceDisplay: '₹4,500', priceInr: 4500, days: 90 },
-  { id: 'plan-couple-annual', name: 'Couple Membership', duration: '12 Months', priceDisplay: '₹10,999', priceInr: 10999, days: 365 },
-  { id: 'plan-group4-annual', name: 'Group of 4 Membership', duration: '12 Months', priceDisplay: '₹19,999', priceInr: 19999, days: 365 },
+  { id: 'plan-annual', name: 'Annual Membership', duration: '365-Day Access', priceDisplay: '₹5,999', priceInr: 5999, days: 365 },
+  { id: 'plan-female-annual', name: 'Female Annual Offer', duration: '12 Months', priceDisplay: '₹4,999', priceInr: 4999, days: 365 },
+  { id: 'plan-monthly', name: 'Monthly Membership', duration: '1 Month Term', priceDisplay: '₹2,000', priceInr: 2000, days: 30 },
+  { id: 'plan-couple', name: 'Couple Membership', duration: '12 Months · 2 Persons', priceDisplay: '₹10,999', priceInr: 10999, days: 365 },
+  { id: 'plan-group', name: 'Group Membership', duration: '12 Months · 4 Persons', priceDisplay: '₹19,999', priceInr: 19999, days: 365 },
 ];
 
 export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) => {
@@ -168,7 +160,6 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
   const [addEmergName, setAddEmergName] = useState('');
   const [addEmergPhone, setAddEmergPhone] = useState('');
   const [addGoal, setAddGoal] = useState('General Fitness');
-  const [addPhoto, setAddPhoto] = useState('');
   const [addPlanId, setAddPlanId] = useState('plan-annual');
   const [addJoiningDate, setAddJoiningDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [addStatus, setAddStatus] = useState<'active' | 'pending_verification' | 'inactive'>('active');
@@ -189,7 +180,6 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
   const [editEmergName, setEditEmergName] = useState('');
   const [editEmergPhone, setEditEmergPhone] = useState('');
   const [editGoal, setEditGoal] = useState('');
-  const [editPhoto, setEditPhoto] = useState('');
   const [editPlanId, setEditPlanId] = useState('');
   const [editStatus, setEditStatus] = useState<MemberDirectoryRow['membershipStatus']>('active');
   const [editStartDate, setEditStartDate] = useState('');
@@ -419,7 +409,6 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
     setEditEmergName(member.emergencyContactName || '');
     setEditEmergPhone(member.emergencyContactPhone || '');
     setEditGoal(member.preferredGoal || 'General Fitness');
-    setEditPhoto(member.photoURL || '');
     setEditPlanId(member.planId || 'plan-annual');
     setEditStatus(member.membershipStatus);
     setEditStartDate(member.startDateIso || new Date().toISOString().slice(0, 10));
@@ -460,7 +449,6 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       emergencyContactName: addEmergName.trim() || undefined,
       emergencyContactPhone: addEmergPhone.trim() || undefined,
       preferredGoal: addGoal,
-      photoURL: addPhoto.trim() || undefined,
       planId: chosenPlan.id,
       planName: chosenPlan.name,
       durationLabel: chosenPlan.duration,
@@ -492,7 +480,6 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
         setAddAddress('');
         setAddEmergName('');
         setAddEmergPhone('');
-        setAddPhoto('');
         setAddModalOpen(false);
       } else {
         setAddError(res.error || 'Failed to create member record.');
@@ -524,7 +511,6 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       emergencyContactName: editEmergName.trim(),
       emergencyContactPhone: editEmergPhone.trim(),
       preferredGoal: editGoal,
-      photoURL: editPhoto.trim(),
     };
 
     if (chosenPlan) {
@@ -621,17 +607,17 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
   return (
     <div className="space-y-5">
       {/* Top Toolbar */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#EF3340]" />
+              <Users className="h-5 w-5 text-[#EF4444]" />
               <span>Member Management Directory</span>
-              <span className="text-xs font-normal normal-case text-[#8E8E8E] bg-[#1C1C1C] px-2.5 py-0.5 rounded-full border border-[#2A2A2A]">
+              <span className="text-xs font-normal normal-case text-[#A3A3A3] bg-[#222222] px-2.5 py-0.5 rounded-full border border-[#303030]">
                 {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}
               </span>
             </h2>
-            <p className="text-xs text-[#8E8E8E] mt-0.5">
+            <p className="text-xs text-[#A3A3A3] mt-0.5">
               Comprehensive member database, lifecycle controls, attendance, and protected contact profiles.
             </p>
           </div>
@@ -644,7 +630,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by Name, Phone, Member ID..."
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E11D2E]"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626]"
               />
             </div>
 
@@ -655,7 +641,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   setAddError('');
                   setAddModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer shadow-md shadow-[#E11D2E]/20"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer shadow-md shadow-[#DC2626]/20"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 <span>Add Member</span>
@@ -666,9 +652,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               <button
                 type="button"
                 onClick={() => setWalkInModalOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1A1A1A] px-3 text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white hover:border-[#4B4B4B] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] px-3 text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white hover:border-[#4B4B4B] cursor-pointer"
               >
-                <ClipboardCheck className="h-3.5 w-3.5 text-[#EF3340]" />
+                <ClipboardCheck className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>Log Walk-In</span>
               </button>
             )}
@@ -693,8 +679,8 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               onClick={() => setStatusFilter(tab.id as typeof statusFilter)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
                 statusFilter === tab.id
-                  ? 'bg-[#E11D2E] text-white'
-                  : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white hover:border-[#383838]'
+                  ? 'bg-[#DC2626] text-white'
+                  : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white hover:border-[#383838]'
               }`}
             >
               <span>{tab.label}</span>
@@ -702,7 +688,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 className={`rounded-full px-1.5 py-0.2 text-[10px] ${
                   statusFilter === tab.id
                     ? 'bg-black/30 text-white'
-                    : 'bg-[#222222] text-[#8E8E8E]'
+                    : 'bg-[#222222] text-[#A3A3A3]'
                 }`}
               >
                 {tab.count}
@@ -713,19 +699,19 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       </div>
 
       {/* Main Members Table */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] overflow-hidden shadow-lg">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] overflow-hidden shadow-lg">
         {filteredMembers.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <Users className="h-10 w-10 text-[#444444] mx-auto" />
             <p className="text-sm font-semibold text-white">No members match your search criteria</p>
-            <p className="text-xs text-[#8E8E8E] max-w-sm mx-auto">
+            <p className="text-xs text-[#A3A3A3] max-w-sm mx-auto">
               Try adjusting your search terms or filters, or use the &quot;Add Member&quot; button above to register a new member.
             </p>
             {canAddMembers && (
               <button
                 type="button"
                 onClick={() => setAddModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-[#DC2626]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-[#EF4444]"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 <span>Register First Member</span>
@@ -736,7 +722,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#202020] bg-[#0B0B0B] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                <tr className="border-b border-[#303030] bg-[#101010] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   <th className="py-3 px-4">Member Name</th>
                   <th className="py-3 px-4">Member ID &amp; Contact</th>
                   <th className="py-3 px-4">Plan &amp; Status</th>
@@ -755,26 +741,18 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     : `MEM-${member.uid.slice(0, 8).toUpperCase()}`;
 
                   return (
-                    <tr key={member.uid} className="hover:bg-[#151515] transition-colors group">
+                    <tr key={member.uid} className="hover:bg-[#181818] transition-colors group">
                       {/* Name & Photo */}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 rounded-full bg-[#1C1C1C] border border-[#2E2E2E] flex items-center justify-center overflow-hidden shrink-0 font-bold text-white text-xs">
-                            {member.photoURL ? (
-                              <img
-                                src={member.photoURL}
-                                alt={member.displayName}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              member.displayName.slice(0, 2).toUpperCase()
-                            )}
+                          <div className="h-9 w-9 rounded-full bg-[#222222] border border-[#303030] flex items-center justify-center overflow-hidden shrink-0 font-bold text-white text-xs">
+                            {member.displayName.slice(0, 2).toUpperCase()}
                           </div>
                           <div>
-                            <p className="font-semibold text-white group-hover:text-[#EF3340] transition-colors">
+                            <p className="font-semibold text-white group-hover:text-[#EF4444] transition-colors">
                               {member.displayName}
                             </p>
-                            <p className="text-[11px] text-[#8E8E8E]">
+                            <p className="text-[11px] text-[#A3A3A3]">
                               {member.preferredGoal || 'General Fitness'}
                             </p>
                           </div>
@@ -785,14 +763,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       <td className="py-3 px-4">
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] bg-[#181818] px-1.5 py-0.5 rounded border border-[#2A2A2A] text-[#D4D4D4]">
+                            <span className="font-mono text-[10px] bg-[#181818] px-1.5 py-0.5 rounded border border-[#303030] text-[#D4D4D4]">
                               {shortId}
                             </span>
                             <button
                               type="button"
                               onClick={() => copyToClipboard(member.uid)}
                               title="Copy UID"
-                              className="text-[#666666] hover:text-white transition-colors"
+                              className="text-[#A3A3A3] hover:text-white transition-colors"
                             >
                               {copiedId === member.uid ? (
                                 <Check className="h-3 w-3 text-[#10B981]" />
@@ -863,7 +841,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                           <button
                             type="button"
                             onClick={() => setSelectedMember(member)}
-                            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2C2C2C] bg-[#171717] px-2.5 text-[11px] font-semibold uppercase text-white hover:border-[#EF3340] hover:text-[#EF3340] cursor-pointer transition-colors"
+                            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#303030] bg-[#171717] px-2.5 text-[11px] font-semibold uppercase text-white hover:border-[#EF4444] hover:text-[#EF4444] cursor-pointer transition-colors"
                             title="View complete member profile"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -874,7 +852,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                             <button
                               type="button"
                               onClick={() => openEditModal(member)}
-                              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2C2C2C] bg-[#171717] px-2 text-[11px] font-semibold uppercase text-[#A3A3A3] hover:text-white hover:border-[#444444] cursor-pointer"
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#303030] bg-[#171717] px-2 text-[11px] font-semibold uppercase text-[#A3A3A3] hover:text-white hover:border-[#444444] cursor-pointer"
                               title="Edit Member Information"
                             >
                               <Pencil className="h-3 w-3" />
@@ -917,10 +895,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       ========================================================================== */}
       {addModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto animate-in fade-in-50">
-            <div className="px-6 py-4 border-b border-[#202020] flex items-center justify-between bg-[#0B0B0B]">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto animate-in fade-in-50">
+            <div className="px-6 py-4 border-b border-[#303030] flex items-center justify-between bg-[#101010]">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   MEMBERSHIP REGISTRATION DESK
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -933,7 +911,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   setAddModalOpen(false);
                   setConvertingEnquiry(null);
                 }}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -959,7 +937,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {addError && (
                 <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-xs text-[#FCA5A5] flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
                   <span>{addError}</span>
                 </div>
               )}
@@ -1030,7 +1008,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Personal Information */}
               <div className="space-y-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
                   1. Personal &amp; Contact Details
                 </h4>
 
@@ -1045,7 +1023,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addName}
                       onChange={(e) => setAddName(e.target.value)}
                       placeholder="e.g. Vikram Sharma"
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555] focus:border-[#E11D2E]"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
                     />
                   </div>
 
@@ -1059,7 +1037,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addPhone}
                       onChange={(e) => setAddPhone(e.target.value)}
                       placeholder="+91 98250 00000"
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555] focus:border-[#E11D2E]"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
                     />
                   </div>
                 </div>
@@ -1074,7 +1052,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmail}
                       onChange={(e) => setAddEmail(e.target.value)}
                       placeholder="member@example.com"
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555] focus:border-[#E11D2E]"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
                     />
                   </div>
 
@@ -1085,7 +1063,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     <select
                       value={addGender}
                       onChange={(e) => setAddGender(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     >
                       <option value="male">Male</option>
                       <option value="female">Female</option>
@@ -1102,7 +1080,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="date"
                       value={addDob}
                       onChange={(e) => setAddDob(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     />
                   </div>
                 </div>
@@ -1116,14 +1094,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     value={addAddress}
                     onChange={(e) => setAddAddress(e.target.value)}
                     placeholder="House/Flat, Street, Locality, Ahmedabad"
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555]"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
                   />
                 </div>
               </div>
 
               {/* Emergency Contact */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
                   2. Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1136,7 +1114,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmergName}
                       onChange={(e) => setAddEmergName(e.target.value)}
                       placeholder="e.g. Ramesh Patel (Father)"
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555]"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
                     />
                   </div>
                   <div>
@@ -1148,72 +1126,39 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmergPhone}
                       onChange={(e) => setAddEmergPhone(e.target.value)}
                       placeholder="+91 98250 99999"
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555]"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Fitness Goal & Profile Photo */}
+              {/* Fitness Goal */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
-                  3. Fitness Profile &amp; Photo
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                  3. Fitness Profile
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Primary Fitness Goal
-                    </label>
-                    <select
-                      value={addGoal}
-                      onChange={(e) => setAddGoal(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
-                    >
-                      <option>General Fitness</option>
-                      <option>Hypertrophy &amp; Strength</option>
-                      <option>Fat Loss &amp; Conditioning</option>
-                      <option>Strength &amp; Power</option>
-                      <option>Zumba &amp; Toning</option>
-                      <option>Athletic Conditioning</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Profile Photo URL
-                    </label>
-                    <input
-                      type="url"
-                      value={addPhoto}
-                      onChange={(e) => setAddPhoto(e.target.value)}
-                      placeholder="https://..."
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555]"
-                    />
-                  </div>
-                </div>
-
-                {/* Preset Avatars */}
                 <div>
-                  <span className="text-[10px] text-[#8E8E8E] block mb-1">Or choose preset avatar:</span>
-                  <div className="flex gap-2">
-                    {PRESET_AVATARS.map((av) => (
-                      <button
-                        key={av.id}
-                        type="button"
-                        onClick={() => setAddPhoto(av.url)}
-                        className={`h-9 w-9 rounded-full border overflow-hidden cursor-pointer ${
-                          addPhoto === av.url ? 'border-[#EF3340] ring-2 ring-[#EF3340]' : 'border-[#333333]'
-                        }`}
-                      >
-                        <img src={av.url} alt={av.label} className="h-full w-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
+                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    Primary Fitness Goal
+                  </label>
+                  <select
+                    value={addGoal}
+                    onChange={(e) => setAddGoal(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                  >
+                    <option>General Fitness</option>
+                    <option>Hypertrophy &amp; Strength</option>
+                    <option>Fat Loss &amp; Conditioning</option>
+                    <option>Strength &amp; Power</option>
+                    <option>Zumba &amp; Toning</option>
+                    <option>Athletic Conditioning</option>
+                  </select>
                 </div>
               </div>
 
               {/* Membership Plan & Initial Validity */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
                   4. Membership Plan &amp; Billing
                 </h4>
 
@@ -1225,7 +1170,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     <select
                       value={addPlanId}
                       onChange={(e) => setAddPlanId(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     >
                       {availablePlans.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -1243,7 +1188,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="date"
                       value={addJoiningDate}
                       onChange={(e) => setAddJoiningDate(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     />
                   </div>
                 </div>
@@ -1256,7 +1201,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     <select
                       value={addStatus}
                       onChange={(e) => setAddStatus(e.target.value as typeof addStatus)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     >
                       <option value="active">Active (Access Allowed)</option>
                       <option value="pending_verification">Pending Verification</option>
@@ -1270,7 +1215,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                         type="checkbox"
                         checked={addCollectPayment}
                         onChange={(e) => setAddCollectPayment(e.target.checked)}
-                        className="rounded border-[#333333] text-[#EF3340] focus:ring-0"
+                        className="rounded border-[#303030] text-[#EF4444] focus:ring-0"
                       />
                       <span className="font-semibold text-white">Record front desk payment collected</span>
                     </label>
@@ -1278,9 +1223,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 </div>
 
                 {addCollectPayment && (
-                  <div className="rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="rounded-lg border border-[#303030] bg-[#101010] p-3 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <span className="text-[10px] uppercase font-bold text-[#8E8E8E] block">
+                      <span className="text-[10px] uppercase font-bold text-[#A3A3A3] block">
                         Payment Method
                       </span>
                       <div className="flex gap-2 mt-1">
@@ -1296,7 +1241,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                             className={`rounded px-2.5 py-1 text-[11px] font-semibold uppercase ${
                               addPaymentMethod === pm.id
                                 ? 'bg-[#10B981] text-black font-bold'
-                                : 'border border-[#333333] text-[#A3A3A3]'
+                                : 'border border-[#303030] text-[#A3A3A3]'
                             }`}
                           >
                             {pm.label}
@@ -1306,7 +1251,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     </div>
 
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-[#8E8E8E] block">
+                      <span className="text-[10px] uppercase font-bold text-[#A3A3A3] block">
                         Amount to Collect
                       </span>
                       <span className="text-sm font-mono font-bold text-white">
@@ -1318,21 +1263,21 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               </div>
 
               {/* Form Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#1E1E1E]">
+              <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => {
                     setAddModalOpen(false);
                     setConvertingEnquiry(null);
                   }}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addBusy || Boolean(duplicatePhoneMatch)}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer shadow-md shadow-[#E11D2E]/20"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer shadow-md shadow-[#DC2626]/20"
                 >
                   {addBusy
                     ? 'Registering Member...'
@@ -1351,10 +1296,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       ========================================================================== */}
       {editModalOpen && memberToEdit && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto animate-in fade-in-50">
-            <div className="px-6 py-4 border-b border-[#202020] flex items-center justify-between bg-[#0B0B0B]">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto animate-in fade-in-50">
+            <div className="px-6 py-4 border-b border-[#303030] flex items-center justify-between bg-[#101010]">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   EDIT MEMBER RECORD
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -1364,7 +1309,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               <button
                 type="button"
                 onClick={() => setEditModalOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1373,14 +1318,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
             <form onSubmit={handleEditSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
               {editError && (
                 <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-xs text-[#FCA5A5] flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
                   <span>{editError}</span>
                 </div>
               )}
 
               {/* Personal Information */}
               <div className="space-y-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
                   Contact &amp; Identification
                 </h4>
 
@@ -1394,7 +1339,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       required
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     />
                   </div>
 
@@ -1407,7 +1352,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       required
                       value={editPhone}
                       onChange={(e) => setEditPhone(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     />
                   </div>
                 </div>
@@ -1421,7 +1366,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="email"
                       value={editEmail}
                       onChange={(e) => setEditEmail(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     />
                   </div>
 
@@ -1432,7 +1377,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     <select
                       value={editGender}
                       onChange={(e) => setEditGender(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     >
                       <option value="male">Male</option>
                       <option value="female">Female</option>
@@ -1449,7 +1394,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="date"
                       value={editDob}
                       onChange={(e) => setEditDob(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                     />
                   </div>
                 </div>
@@ -1462,14 +1407,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     type="text"
                     value={editAddress}
                     onChange={(e) => setEditAddress(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
 
               {/* Emergency Contact */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
                   Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1481,7 +1426,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="text"
                       value={editEmergName}
                       onChange={(e) => setEditEmergName(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     />
                   </div>
                   <div>
@@ -1492,47 +1437,34 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       type="tel"
                       value={editEmergPhone}
                       onChange={(e) => setEditEmergPhone(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Goal & Photo */}
+              {/* Fitness Goal */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
-                  Fitness Goal &amp; Avatar
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                  Fitness Goal
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Preferred Goal
-                    </label>
-                    <input
-                      type="text"
-                      value={editGoal}
-                      onChange={(e) => setEditGoal(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Photo URL
-                    </label>
-                    <input
-                      type="url"
-                      value={editPhoto}
-                      onChange={(e) => setEditPhoto(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
-                    />
-                  </div>
+                <div>
+                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    Preferred Goal
+                  </label>
+                  <input
+                    type="text"
+                    value={editGoal}
+                    onChange={(e) => setEditGoal(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  />
                 </div>
               </div>
 
               {/* Membership Plan & Lifecycle (Authorized Staff only) */}
               {canManageMembershipLifecycle && (
                 <div className="space-y-3 pt-2">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1E1E1E] pb-1">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
                     Membership Plan &amp; Status (Authorized Only)
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1543,7 +1475,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       <select
                         value={editPlanId}
                         onChange={(e) => setEditPlanId(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                       >
                         {availablePlans.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -1562,7 +1494,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                         onChange={(e) =>
                           setEditStatus(e.target.value as typeof editStatus)
                         }
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                       >
                         <option value="active">Active</option>
                         <option value="expiring_soon">Expiring Soon</option>
@@ -1583,7 +1515,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                         type="date"
                         value={editStartDate}
                         onChange={(e) => setEditStartDate(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                       />
                     </div>
                     <div>
@@ -1594,7 +1526,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                         type="date"
                         value={editExpiryDate}
                         onChange={(e) => setEditExpiryDate(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2 text-white"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
                       />
                     </div>
                   </div>
@@ -1602,18 +1534,18 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               )}
 
               {/* Submit Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#1E1E1E]">
+              <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setEditModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {editBusy ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -1628,10 +1560,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       ========================================================================== */}
       {walkInModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 animate-in fade-in-50">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   FRONT-DESK REGISTRATION DESK
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -1641,12 +1573,12 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               <button
                 type="button"
                 onClick={() => setWalkInModalOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="text-xs text-[#8E8E8E]">
+            <p className="text-xs text-[#A3A3A3]">
               Records a verified prospect lead into Enquiries for follow-up and trial pass scheduling.
             </p>
             <form onSubmit={handleWalkInSubmit} className="space-y-3.5 text-xs">
@@ -1659,7 +1591,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   required
                   value={walkInName}
                   onChange={(e) => setWalkInName(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   placeholder="Prospect Name"
                 />
               </div>
@@ -1673,7 +1605,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     required
                     value={walkInPhone}
                     onChange={(e) => setWalkInPhone(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     placeholder="+91 ..."
                   />
                 </div>
@@ -1685,7 +1617,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     type="email"
                     value={walkInEmail}
                     onChange={(e) => setWalkInEmail(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                     placeholder="prospect@example.com"
                   />
                 </div>
@@ -1697,7 +1629,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <select
                   value={walkInInterest}
                   onChange={(e) => setWalkInInterest(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option>Annual Membership (₹5,999)</option>
                   <option>Monthly Membership (₹2,500)</option>
@@ -1715,7 +1647,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   type="text"
                   value={walkInNotes}
                   onChange={(e) => setWalkInNotes(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   placeholder="Preferred training batch timing, goals..."
                 />
               </div>
@@ -1723,14 +1655,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <button
                   type="button"
                   onClick={() => setWalkInModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={walkInBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {walkInBusy ? 'Saving...' : 'Save Walk-In Record'}
                 </button>

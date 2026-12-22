@@ -37,7 +37,7 @@ export const MEMBERSHIP_PLANS: ExtendedMembershipPlan[] = [
       'Standard day locker access facility',
     ],
     ctaLabel: 'Choose Plan',
-    isSample: true,
+    isSample: false,
   },
   {
     id: 'plan-annual',
@@ -64,7 +64,7 @@ export const MEMBERSHIP_PLANS: ExtendedMembershipPlan[] = [
       'Locker & shower amenities',
     ],
     ctaLabel: 'Choose Plan',
-    isSample: true,
+    isSample: false,
   },
   {
     id: 'plan-female-annual',
@@ -92,7 +92,7 @@ export const MEMBERSHIP_PLANS: ExtendedMembershipPlan[] = [
     ],
     availabilityNote: 'Discounted female plan restricted to 12:00 PM – 3:00 PM batch · Subject to quota',
     ctaLabel: 'Choose Plan',
-    isSample: true,
+    isSample: false,
   },
   {
     id: 'plan-couple',
@@ -117,7 +117,7 @@ export const MEMBERSHIP_PLANS: ExtendedMembershipPlan[] = [
       'Locker & shower amenities included for both',
     ],
     ctaLabel: 'Choose Plan',
-    isSample: true,
+    isSample: false,
   },
   {
     id: 'plan-group',
@@ -143,7 +143,7 @@ export const MEMBERSHIP_PLANS: ExtendedMembershipPlan[] = [
       'Locker & steam access for each enrolled member',
     ],
     ctaLabel: 'Choose Plan',
-    isSample: true,
+    isSample: false,
   },
 ];
 

@@ -5,8 +5,8 @@
 
 import crypto from 'crypto';
 import {
-  FirestoreCommitWrite,
-  FirestoreDocResult,
+  type FirestoreCommitWrite,
+  type FirestoreDocResult,
   FirestoreRestError,
   SERVER_TIMESTAMP,
   assertValidDocId,
@@ -21,8 +21,8 @@ import {
 import {
   DEFAULT_GYM_TIMEZONE,
   MEMBERSHIP_PLAN_CATALOG,
-  MembershipLifecycleStatus,
-  PlanCatalogEntry,
+  type MembershipLifecycleStatus,
+  type PlanCatalogEntry,
   addDaysToIsoDate,
   daysRemainingUntilExpiry,
   formatIsoDateInTimezone,

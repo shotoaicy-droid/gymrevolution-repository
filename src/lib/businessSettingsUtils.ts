@@ -25,8 +25,14 @@ export const ALL_WEEKDAYS: WeekdayKey[] = [
   'Sunday',
 ];
 
-export const DEFAULT_LOGO_URL =
-  'https://lh3.googleusercontent.com/aida/ALJJyrCGFjtpjYpRu1a4sU4xFzsm9WbA-iZnQuDeYJmdAhpNHx9-ZS40FPStoGlMw7f9GkqeMQILRDCL5qk69HRjaRtFZRYqt1isebuj-N8s0nVdrOBCEyN82uVwhkMb457Bt0zxHB85OuQabMSCOEwxd3lzJQfDdOrbFqfpW1He2QtS-qiqBsHrdenHXMrLIpo9d7zI8--c38MoRjcMO4nkNZg_JzLxr62PUypP31CXdgnz';
+const LEGACY_DEFAULT_LOGO_URLS = new Set([
+  'https://lh3.googleusercontent.com/aida/ALJJyrCGFjtpjYpRu1a4sU4xFzsm9WbA-iZnQuDeYJmdAhpNHx9-ZS40FPStoGlMw7f9GkqeMQILRDCL5qk69HRjaRtFZRYqt1isebuj-N8s0nVdrOBCEyN82uVwhkMb457Bt0zxHB85OuQabMSCOEwxd3lzJQfDdOrbFqfpW1He2QtS-qiqBsHrdenHXMrLIpo9d7zI8--c38MoRjcMO4nkNZg_JzLxr62PUypP31CXdgnz',
+  '/assets/aistudio/412412899_804997911430763_1693299257161504396_n_96b6ed8f.jpg',
+  '/assets/aistudio/image_47f8bfe2.png',
+  '/assets/gr-logo-symbol.png',
+]);
+
+export const DEFAULT_LOGO_URL = '/assets/gr-logo-symbol.png?v=2';
 
 export const DEFAULT_BUSINESS_PROFILE: BusinessProfileSettings = {
   settingId: 'businessProfile',
@@ -123,7 +129,10 @@ export function normalizeBusinessProfile(
     settingId: 'businessProfile',
     gymName: str(r.gymName, DEFAULT_BUSINESS_PROFILE.gymName, 80),
     tagline: str(r.tagline, DEFAULT_BUSINESS_PROFILE.tagline, 140),
-    logoUrl: str(r.logoUrl, DEFAULT_BUSINESS_PROFILE.logoUrl, 120000),
+    logoUrl: (() => {
+      const candidate = str(r.logoUrl, DEFAULT_BUSINESS_PROFILE.logoUrl, 120000);
+      return LEGACY_DEFAULT_LOGO_URLS.has(candidate) ? DEFAULT_LOGO_URL : candidate;
+    })(),
     contactNumber: str(r.contactNumber, DEFAULT_BUSINESS_PROFILE.contactNumber, 32),
     whatsappNumber: optStr(r.whatsappNumber, DEFAULT_BUSINESS_PROFILE.whatsappNumber, 32),
     email: str(r.email, DEFAULT_BUSINESS_PROFILE.email, 160),

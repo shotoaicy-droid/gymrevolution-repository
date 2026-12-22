@@ -267,7 +267,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   if (staffRole !== 'owner') {
     return (
       <div className="rounded-2xl border border-[#5C1A20] bg-[#160B0C] p-8 text-center space-y-3">
-        <ShieldAlert className="h-10 w-10 text-[#EF3340] mx-auto" />
+        <ShieldAlert className="h-10 w-10 text-[#EF4444] mx-auto" />
         <h2 className="font-display text-xl font-bold uppercase text-white">
           Owner Authorization Required
         </h2>
@@ -507,12 +507,39 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     await persistDraftNow(nextBundle, `Saved program "${nextItem.title}" to website draft.`);
   };
 
+  const isStoragePathReferencedElsewhere = (
+    storagePath: string,
+    exclude: { programId?: string; galleryId?: string; testimonialId?: string }
+  ): boolean => {
+    const target = storagePath.trim();
+    if (!target) return true;
+    const scanBundle = (bundle: WebsiteContentBundle, isPublished: boolean) => {
+      for (const p of bundle.programs || []) {
+        if (!isPublished && exclude.programId && p.id === exclude.programId) continue;
+        if (p.storagePath === target) return true;
+      }
+      for (const g of bundle.galleryItems || []) {
+        if (!isPublished && exclude.galleryId && g.id === exclude.galleryId) continue;
+        if (g.storagePath === target || g.thumbnailStoragePath === target) return true;
+      }
+      for (const t of bundle.testimonials || []) {
+        if (!isPublished && exclude.testimonialId && t.id === exclude.testimonialId) continue;
+        if (t.photoStoragePath === target) return true;
+      }
+      return false;
+    };
+    return scanBundle(workingDraft, false) || scanBundle(publishedContent, true);
+  };
+
   const handleDeleteProgram = async (prog: WebsiteProgramItem) => {
     const nextBundle: WebsiteContentBundle = {
       ...workingDraft,
       programs: workingDraft.programs.filter((p) => p.id !== prog.id),
     };
-    if (prog.storagePath) {
+    if (
+      prog.storagePath &&
+      !isStoragePathReferencedElsewhere(prog.storagePath, { programId: prog.id })
+    ) {
       void deleteWebsiteCloudMedia(prog.storagePath).catch(() => {});
     }
     await persistDraftNow(nextBundle, `Removed program "${prog.title}" from website draft.`);
@@ -599,21 +626,31 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     if (!galleryItemToDelete) return;
     setGalleryDeleteBusy(true);
     try {
-      if (galleryItemToDelete.storagePath) {
-        await deleteWebsiteCloudMedia(galleryItemToDelete.storagePath);
-      }
-      if (galleryItemToDelete.thumbnailStoragePath) {
-        await deleteWebsiteCloudMedia(galleryItemToDelete.thumbnailStoragePath);
-      }
       const nextBundle: WebsiteContentBundle = {
         ...workingDraft,
         galleryItems: workingDraft.galleryItems.filter((g) => g.id !== galleryItemToDelete.id),
       };
-      setGalleryItemToDelete(null);
       await persistDraftNow(
         nextBundle,
-        `Deleted "${galleryItemToDelete.title}" from cloud storage and website draft.`
+        `Deleted "${galleryItemToDelete.title}" from website draft.`
       );
+      if (
+        galleryItemToDelete.storagePath &&
+        !isStoragePathReferencedElsewhere(galleryItemToDelete.storagePath, {
+          galleryId: galleryItemToDelete.id,
+        })
+      ) {
+        await deleteWebsiteCloudMedia(galleryItemToDelete.storagePath);
+      }
+      if (
+        galleryItemToDelete.thumbnailStoragePath &&
+        !isStoragePathReferencedElsewhere(galleryItemToDelete.thumbnailStoragePath, {
+          galleryId: galleryItemToDelete.id,
+        })
+      ) {
+        await deleteWebsiteCloudMedia(galleryItemToDelete.thumbnailStoragePath);
+      }
+      setGalleryItemToDelete(null);
     } catch (err) {
       onSetError(
         err instanceof Error ? err.message : 'Unable to delete gallery media from cloud storage.'
@@ -699,7 +736,10 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   };
 
   const handleDeleteTestimonial = async (item: WebsiteTestimonialItem) => {
-    if (item.photoStoragePath) {
+    if (
+      item.photoStoragePath &&
+      !isStoragePathReferencedElsewhere(item.photoStoragePath, { testimonialId: item.id })
+    ) {
       void deleteWebsiteCloudMedia(item.photoStoragePath).catch(() => {});
     }
     const nextBundle: WebsiteContentBundle = {
@@ -858,10 +898,10 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   return (
     <div className="space-y-6">
       {/* Persistent Website Publishing & Status Control Bar */}
-      <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+      <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF3340]">
+            <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
               <Globe className="h-3.5 w-3.5" />
               <span>Owner-Only Website &amp; Content Management</span>
             </div>
@@ -905,9 +945,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#2C2C2C] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-white cursor-pointer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#303030] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-white cursor-pointer"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-[#EF3340]" />
+              <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
               <span>View Live Website</span>
             </button>
 
@@ -916,7 +956,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 disabled={savingDraft || publishingLive}
                 onClick={() => setDiscardConfirmOpen(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#2C2C2C] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#303030] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Discard Draft</span>
@@ -927,12 +967,12 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               type="button"
               disabled={savingDraft || publishingLive}
               onClick={() => void handleSaveDraftClick()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#1D1D1D] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#EF3340] cursor-pointer disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#1D1D1D] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer disabled:opacity-50"
             >
               {savingDraft ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF3340]" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF4444]" />
               ) : (
-                <Save className="h-3.5 w-3.5 text-[#EF3340]" />
+                <Save className="h-3.5 w-3.5 text-[#EF4444]" />
               )}
               <span>{savingDraft ? 'Saving Draft...' : 'Save as Draft'}</span>
             </button>
@@ -941,7 +981,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               type="button"
               disabled={publishingLive || savingDraft}
               onClick={() => setPublishConfirmOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Publish Live</span>
@@ -950,7 +990,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
         </div>
 
         {/* Section Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#1E1E1E] pt-3">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#303030] pt-3">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -961,8 +1001,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 onClick={() => setActiveTab(t.id)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#E11D2E] text-white'
-                    : 'border border-[#242424] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                    ? 'bg-[#DC2626] text-white'
+                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -979,47 +1019,47 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       {activeTab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Publishing Status
               </p>
               <p className="font-display text-lg font-extrabold text-white mt-1">
                 {publishedMeta.hasRemotePublishedDoc ? 'Live on Domain' : 'Default Baseline'}
               </p>
-              <p className="text-[11px] text-[#7A7A7A] mt-0.5">
+              <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                 {hasPendingToPublish ? 'Draft updates awaiting publish' : 'Draft matches live site'}
               </p>
             </div>
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Visible Homepage Sections
               </p>
               <p className="font-display text-lg font-extrabold text-white mt-1 tabular-nums">
                 {visibleSectionsCount} / {WEBSITE_SECTION_META.length}
               </p>
-              <p className="text-[11px] text-[#7A7A7A] mt-0.5">
+              <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                 Toggle individually inside editor
               </p>
             </div>
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Gallery &amp; Programs
               </p>
               <p className="font-display text-lg font-extrabold text-white mt-1 tabular-nums">
                 {workingDraft.galleryItems.length} Media &middot; {workingDraft.programs.length} Programs
               </p>
-              <p className="text-[11px] text-[#7A7A7A] mt-0.5">
+              <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                 Cloud-backed images &amp; videos
               </p>
             </div>
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Published Testimonials
               </p>
               <p className="font-display text-lg font-extrabold text-white mt-1 tabular-nums">
                 {publishedTestimonialsCount} Published
               </p>
-              <p className="text-[11px] text-[#7A7A7A] mt-0.5">
+              <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                 {publishedTestimonialsCount === 0
                   ? 'Section stays hidden until published'
                   : 'Showing live in reviews block'}
@@ -1029,13 +1069,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
 
           {/* Live Homepage Preview Card + Shortcuts */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            <div className="xl:col-span-7 rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="xl:col-span-7 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display text-lg font-bold uppercase text-white">
                     Live Public Homepage Preview
                   </h3>
-                  <p className="text-xs text-[#8E8E8E]">
+                  <p className="text-xs text-[#A3A3A3]">
                     Showing the exact public Gym Revolution homepage currently visible to visitors.
                   </p>
                 </div>
@@ -1043,15 +1083,15 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   <button
                     type="button"
                     onClick={() => navigate('/')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-white hover:border-white cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-white hover:border-white cursor-pointer"
                   >
-                    <ExternalLink className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
                     <span>View Live</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('editor')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3.5 text-[11px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     <span>Edit Website</span>
@@ -1061,7 +1101,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
 
               <div
                 onClickCapture={handlePreviewClickCapture}
-                className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#242424] bg-[#0A0A0C]"
+                className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#303030] bg-[#0A0A0C]"
               >
                 <div className="origin-top-left scale-[0.72] w-[138.8%]">
                   <StitchHomeView
@@ -1076,12 +1116,12 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </div>
             </div>
 
-            <div className="xl:col-span-5 rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="xl:col-span-5 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
                   Website Content Shortcuts
                 </h3>
-                <p className="text-xs text-[#8E8E8E]">
+                <p className="text-xs text-[#A3A3A3]">
                   Jump directly to any synced content area without duplicating existing club systems.
                 </p>
               </div>
@@ -1137,16 +1177,16 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       key={card.tab}
                       type="button"
                       onClick={() => setActiveTab(card.tab)}
-                      className="w-full text-left rounded-xl border border-[#222222] bg-[#0B0B0B] p-3.5 hover:border-[#E11D2E] transition-colors flex items-start gap-3 cursor-pointer"
+                      className="w-full text-left rounded-xl border border-[#303030] bg-[#101010] p-3.5 hover:border-[#DC2626] transition-colors flex items-start gap-3 cursor-pointer"
                     >
-                      <div className="rounded-lg bg-[#1A1A1A] p-2 text-[#EF3340] shrink-0">
+                      <div className="rounded-lg bg-[#222222] p-2 text-[#EF4444] shrink-0">
                         <Icon className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
                         <p className="font-display text-sm font-bold uppercase text-white">
                           {card.title}
                         </p>
-                        <p className="text-[11px] text-[#8E8E8E] mt-0.5 leading-snug">
+                        <p className="text-[11px] text-[#A3A3A3] mt-0.5 leading-snug">
                           {card.desc}
                         </p>
                       </div>
@@ -1164,20 +1204,20 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       ====================================================================== */}
       {activeTab === 'editor' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   Previewing:
                 </span>
-                <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
+                <div className="inline-flex rounded-lg border border-[#303030] bg-[#101010] p-0.5">
                   <button
                     type="button"
                     onClick={() => setEditorPreviewSource('draft')}
                     className={`rounded-md px-3 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
                       editorPreviewSource === 'draft'
-                        ? 'bg-[#E11D2E] text-white'
-                        : 'text-[#8E8E8E] hover:text-white'
+                        ? 'bg-[#DC2626] text-white'
+                        : 'text-[#A3A3A3] hover:text-white'
                     }`}
                   >
                     Working Draft
@@ -1187,14 +1227,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     onClick={() => setEditorPreviewSource('published')}
                     className={`rounded-md px-3 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
                       editorPreviewSource === 'published'
-                        ? 'bg-[#E11D2E] text-white'
-                        : 'text-[#8E8E8E] hover:text-white'
+                        ? 'bg-[#DC2626] text-white'
+                        : 'text-[#A3A3A3] hover:text-white'
                     }`}
                   >
                     Published Live
                   </button>
                 </div>
-                <span className="text-[11px] text-[#7A7A7A]">
+                <span className="text-[11px] text-[#A3A3A3]">
                   {editorPreviewSource === 'draft'
                     ? 'Draft edits preview only here until Published Live.'
                     : 'Showing exact content currently visible to public visitors.'}
@@ -1212,7 +1252,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                         setEditingSectionKey(key);
                       }
                     }}
-                    className="h-9 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-xs text-white"
+                    className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                   >
                     <option value="">Quick Edit Section...</option>
                     {WEBSITE_SECTION_META.map((m) => (
@@ -1228,14 +1268,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       setEditorPreviewSource('draft');
                       setAboutModalFocus('all');
                     }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     <span>Edit About Page Sections</span>
                   </button>
                 ) : null}
 
-                <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
+                <div className="inline-flex rounded-lg border border-[#303030] bg-[#101010] p-0.5">
                   {(
                     [
                       { id: 'desktop', label: 'Desktop', icon: Monitor },
@@ -1251,8 +1291,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                         onClick={() => setEditorViewport(vp.id)}
                         className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase cursor-pointer ${
                           editorViewport === vp.id
-                            ? 'bg-[#262626] text-white'
-                            : 'text-[#8E8E8E] hover:text-white'
+                            ? 'bg-[#222222] text-white'
+                            : 'text-[#A3A3A3] hover:text-white'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" />
@@ -1265,9 +1305,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             </div>
 
             {/* Public Page Switcher */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1E1E1E] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#303030] pt-3">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mr-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mr-1">
                   Public Page:
                 </span>
                 {EDITOR_PUBLIC_PAGES.map((pg) => {
@@ -1279,8 +1319,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       onClick={() => setEditorPreviewPage(pg.route)}
                       className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#E11D2E] text-white'
-                          : 'border border-[#242424] bg-[#0B0B0B] text-[#A3A3A3] hover:text-white'
+                          ? 'bg-[#DC2626] text-white'
+                          : 'border border-[#303030] bg-[#101010] text-[#A3A3A3] hover:text-white'
                       }`}
                     >
                       {pg.label}
@@ -1294,16 +1334,16 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 onClick={() => navigate(editorPreviewPage)}
                 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#EF3340]" />
+                <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>Open Live Page ({editorPreviewPage})</span>
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#242424] bg-[#070709] p-3 sm:p-5 flex justify-center overflow-x-auto">
+          <div className="rounded-2xl border border-[#303030] bg-[#070709] p-3 sm:p-5 flex justify-center overflow-x-auto">
             <div
               onClickCapture={handlePreviewClickCapture}
-              className={`border border-[#262626] rounded-xl overflow-hidden bg-[#0A0A0C] shadow-2xl transition-all ${
+              className={`border border-[#303030] rounded-xl overflow-hidden bg-[#0A0A0C] shadow-2xl transition-all ${
                 editorViewport === 'mobile'
                   ? 'w-[390px]'
                   : editorViewport === 'tablet'
@@ -1314,7 +1354,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               {/* Simulated Browser Website Header inside Preview */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#202026] bg-[#101014] px-4 py-2.5">
                 <div className="flex items-center gap-2 text-xs text-[#9E9E9E]">
-                  <Globe className="h-3.5 w-3.5 text-[#E11D2E]" />
+                  <Globe className="h-3.5 w-3.5 text-[#EF4444]" />
                   <span className="font-mono text-[11px] text-[#D4D4D4]">
                     gymrevolution.in{editorPreviewPage === '/' ? '' : editorPreviewPage}
                   </span>
@@ -1322,14 +1362,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     {editorPreviewSource === 'draft' ? 'Draft Edit Mode' : 'Live Snapshot'}
                   </span>
                 </div>
-                <div className="hidden md:flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                <div className="hidden md:flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
                   {EDITOR_PUBLIC_PAGES.map((pg) => (
                     <button
                       key={pg.route}
                       type="button"
                       onClick={() => setEditorPreviewPage(pg.route)}
                       className={`hover:text-white cursor-pointer ${
-                        editorPreviewPage === pg.route ? 'text-[#EF3340]' : ''
+                        editorPreviewPage === pg.route ? 'text-[#EF4444]' : ''
                       }`}
                     >
                       {pg.label}
@@ -1437,20 +1477,20 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           3. HOMEPAGE SECTIONS LIST
       ====================================================================== */}
       {activeTab === 'sections' && (
-        <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] pb-3">
+        <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-3">
             <div>
               <h3 className="font-display text-lg font-bold uppercase text-white">
                 Homepage Sections &amp; Visibility ({visibleSectionsCount} / {WEBSITE_SECTION_META.length} Active)
               </h3>
-              <p className="text-xs text-[#8E8E8E]">
+              <p className="text-xs text-[#A3A3A3]">
                 Configure visibility and edit text, imagery, buttons, and lists for every homepage section.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('editor')}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-3.5 text-xs font-bold uppercase text-white cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-xs font-bold uppercase text-white cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>Open Visual Editor</span>
@@ -1465,13 +1505,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   key={meta.key}
                   className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${
                     isVisible
-                      ? 'border-[#262626] bg-[#0B0B0B]'
+                      ? 'border-[#303030] bg-[#101010]'
                       : 'border-[#2B1518] bg-[#11090A] opacity-80'
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] text-[#7A7A7A]">#{meta.anchorId}</span>
+                      <span className="font-mono text-[10px] text-[#A3A3A3]">#{meta.anchorId}</span>
                       <span
                         className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
                           isVisible
@@ -1485,16 +1525,16 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     <h4 className="font-display text-base font-bold uppercase text-white mt-1.5">
                       {meta.label}
                     </h4>
-                    <p className="text-[11px] text-[#8E8E8E] mt-1 leading-relaxed">
+                    <p className="text-[11px] text-[#A3A3A3] mt-1 leading-relaxed">
                       {meta.description}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 border-t border-[#1C1C1C] pt-3">
+                  <div className="flex items-center gap-2 border-t border-[#303030] pt-3">
                     <button
                       type="button"
                       onClick={() => setEditingSectionKey(meta.key)}
-                      className="inline-flex flex-1 h-8 items-center justify-center gap-1.5 rounded-lg bg-[#E11D2E] text-[11px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                      className="inline-flex flex-1 h-8 items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] text-[11px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                     >
                       <Edit3 className="h-3 w-3" />
                       <span>Edit Content</span>
@@ -1502,7 +1542,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     <button
                       type="button"
                       onClick={() => handleToggleSectionVisibility(meta.key)}
-                      className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                      className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
                     >
                       {isVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                       <span>{isVisible ? 'Hide' : 'Show'}</span>
@@ -1531,20 +1571,20 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           5. TRAINING PROGRAMS MANAGER
       ====================================================================== */}
       {activeTab === 'programs' && (
-        <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] pb-4">
+        <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
             <div>
               <h3 className="font-display text-lg font-bold uppercase text-white tabular-nums">
                 Training Programs ({workingDraft.programs.length})
               </h3>
-              <p className="text-xs text-[#8E8E8E]">
+              <p className="text-xs text-[#A3A3A3]">
                 Manage training tracks displayed on the public Homepage and /programs page.
               </p>
             </div>
             <button
               type="button"
               onClick={openAddProgramModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Training Program</span>
@@ -1564,8 +1604,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onClick={() => setProgCategoryFilter(category)}
                   className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer tabular-nums ${
                     progCategoryFilter === category
-                      ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
-                      : 'border-[#242424] bg-[#0B0B0B] text-[#9E9E9E] hover:text-white'
+                      ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
+                      : 'border-[#303030] bg-[#101010] text-[#9E9E9E] hover:text-white'
                   }`}
                 >
                   {category} ({count})
@@ -1575,14 +1615,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           </div>
 
           {filteredDraftPrograms.length === 0 ? (
-            <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2.5">
+            <div className="rounded-xl border border-[#303030] bg-[#101010] p-8 text-center space-y-2.5">
               <Dumbbell className="h-8 w-8 text-[#525252] mx-auto" />
               <p className="text-sm font-semibold text-white">
                 {workingDraft.programs.length === 0
                   ? 'No Training Programs Configured Yet'
                   : `No Programs in "${progCategoryFilter}"`}
               </p>
-              <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+              <p className="text-xs text-[#A3A3A3] max-w-md mx-auto">
                 {workingDraft.programs.length === 0
                   ? 'Add your first training track with description, equipment focus, and photography to showcase on the website.'
                   : 'Switch category filters or add a new program under this training discipline.'}
@@ -1592,7 +1632,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   <button
                     type="button"
                     onClick={() => setProgCategoryFilter('All')}
-                    className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-3.5 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+                    className="rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
                   >
                     Show All Categories
                   </button>
@@ -1600,7 +1640,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 <button
                   type="button"
                   onClick={openAddProgramModal}
-                  className="rounded-lg bg-[#E11D2E] px-3.5 py-2 text-[11px] font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                  className="rounded-lg bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Add Training Program
                 </button>
@@ -1613,12 +1653,12 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   key={prog.id}
                   className={`rounded-xl border overflow-hidden flex flex-col justify-between ${
                     prog.visible !== false
-                      ? 'border-[#262626] bg-[#0B0B0B]'
+                      ? 'border-[#303030] bg-[#101010]'
                       : 'border-[#3B181C] bg-[#110A0B] opacity-75'
                   }`}
                 >
                   <div>
-                    <div className="relative h-40 w-full bg-[#151515]">
+                    <div className="relative h-40 w-full bg-[#181818]">
                       <img
                         src={resolveWebsiteAssetUrl(prog.imageUrl)}
                         alt={prog.imageAlt}
@@ -1629,7 +1669,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                           {prog.category}
                         </span>
                         {prog.featuredOnHome && (
-                          <span className="rounded bg-[#E11D2E] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                          <span className="rounded bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                             Home Featured
                           </span>
                         )}
@@ -1640,7 +1680,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                         {prog.title}
                       </h4>
                       <p className="text-xs text-[#A3A3A3] line-clamp-3">{prog.summary}</p>
-                      <p className="text-[11px] text-[#7A7A7A] pt-1">
+                      <p className="text-[11px] text-[#A3A3A3] pt-1">
                         <strong className="text-[#D4D4D4]">Equipment:</strong> {prog.equipmentFocus}
                       </p>
                     </div>
@@ -1684,9 +1724,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       <button
                         type="button"
                         onClick={() => openEditProgramModal(prog)}
-                        className="inline-flex h-8 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                        className="inline-flex h-8 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                       >
-                        <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                        <Edit3 className="h-3 w-3 text-[#EF4444]" />
                         <span>Edit</span>
                       </button>
                       <button
@@ -1722,20 +1762,20 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       ====================================================================== */}
       {activeTab === 'gallery' && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div>
               <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                <Upload className="h-4 w-4 text-[#EF3340]" />
+                <Upload className="h-4 w-4 text-[#EF4444]" />
                 <span>Upload Real Gym Photos &amp; Videos (Cloud Storage)</span>
               </h3>
-              <p className="text-xs text-[#8E8E8E] mt-0.5">
+              <p className="text-xs text-[#A3A3A3] mt-0.5">
                 All gallery items upload securely to Firebase Storage and sync to the public gallery &amp; homepage showcase once published.
               </p>
             </div>
 
             {galleryUploadError && (
               <div className="rounded-xl border border-[#7F1D1D] bg-[#240B0E] p-3 text-xs text-[#FCA5A5] flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
                 <span>{galleryUploadError}</span>
               </div>
             )}
@@ -1750,7 +1790,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   value={galleryTitle}
                   onChange={(e) => setGalleryTitle(e.target.value)}
                   placeholder="e.g. Heavy Squats & Plate Rack Area"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -1762,7 +1802,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setGalleryCategory(e.target.value as Exclude<GalleryCategory, 'All'>)
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   {GALLERY_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -1781,8 +1821,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     onClick={() => setGalleryMediaType('image')}
                     className={`rounded-lg border font-semibold uppercase flex items-center justify-center gap-1.5 cursor-pointer ${
                       galleryMediaType === 'image'
-                        ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
-                        : 'border-[#262626] bg-[#0B0B0B] text-[#8E8E8E]'
+                        ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
+                        : 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
                     }`}
                   >
                     <ImageIcon className="h-3.5 w-3.5" /> Photo
@@ -1792,8 +1832,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     onClick={() => setGalleryMediaType('video')}
                     className={`rounded-lg border font-semibold uppercase flex items-center justify-center gap-1.5 cursor-pointer ${
                       galleryMediaType === 'video'
-                        ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
-                        : 'border-[#262626] bg-[#0B0B0B] text-[#8E8E8E]'
+                        ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
+                        : 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
                     }`}
                   >
                     <Video className="h-3.5 w-3.5" /> Video
@@ -1812,15 +1852,15 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   value={galleryDescription}
                   onChange={(e) => setGalleryDescription(e.target.value)}
                   placeholder="Describe the workout zone or class atmosphere..."
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
-              <label className="flex items-center gap-2 h-10 rounded-lg border border-[#242424] bg-[#0B0B0B] px-3 text-[#D4D4D4] cursor-pointer">
+              <label className="flex items-center gap-2 h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-[#D4D4D4] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={galleryFeaturedWide}
                   onChange={(e) => setGalleryFeaturedWide(e.target.checked)}
-                  className="accent-[#E11D2E]"
+                  className="accent-[#DC2626]"
                 />
                 <span>Wide Feature Card on Homepage</span>
               </label>
@@ -1836,13 +1876,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               />
               {galleryUploading ? (
                 <div className="flex items-center gap-3 text-xs text-white">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#EF3340]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[#EF4444]" />
                   <span>
                     {galleryUploadStage || 'Uploading...'} ({galleryUploadProgress}%)
                   </span>
                 </div>
               ) : (
-                <span className="text-[11px] text-[#7A7A7A]">
+                <span className="text-[11px] text-[#A3A3A3]">
                   Photos up to 25 MB (auto-compressed) &middot; Videos up to 150 MB (MP4/WebM)
                 </span>
               )}
@@ -1858,7 +1898,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   setGalleryUploadError('');
                   galleryFileRef.current?.click();
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>
@@ -1870,13 +1910,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#202020] pb-4">
+          <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#303030] pb-4">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white tabular-nums">
                   Gallery Library ({workingDraft.galleryItems.length})
                 </h3>
-                <p className="text-xs text-[#8E8E8E]">
+                <p className="text-xs text-[#A3A3A3]">
                   Filter by facility zone or visibility status, edit captions, or remove outdated media.
                 </p>
               </div>
@@ -1886,7 +1926,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     aria-label="Filter gallery by category"
                     value={galleryCategoryFilter}
                     onChange={(e) => setGalleryCategoryFilter(e.target.value as GalleryCategory)}
-                    className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-semibold uppercase"
+                    className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-semibold uppercase"
                   >
                     <option value="All">All Zones ({workingDraft.galleryItems.length})</option>
                     {GALLERY_CATEGORIES.map((c) => (
@@ -1895,7 +1935,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       </option>
                     ))}
                   </select>
-                  <div className="inline-flex rounded-lg border border-[#262626] bg-[#0B0B0B] p-0.5">
+                  <div className="inline-flex rounded-lg border border-[#303030] bg-[#101010] p-0.5">
                     {(['all', 'visible', 'hidden'] as const).map((status) => (
                       <button
                         key={status}
@@ -1903,8 +1943,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                         onClick={() => setGalleryVisibilityFilter(status)}
                         className={`rounded-md px-2.5 py-1 font-semibold uppercase cursor-pointer ${
                           galleryVisibilityFilter === status
-                            ? 'bg-[#E11D2E] text-white'
-                            : 'text-[#8E8E8E] hover:text-white'
+                            ? 'bg-[#DC2626] text-white'
+                            : 'text-[#A3A3A3] hover:text-white'
                         }`}
                       >
                         {status}
@@ -1916,15 +1956,15 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             </div>
 
             {workingDraft.galleryItems.length === 0 ? (
-              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2">
+              <div className="rounded-xl border border-[#303030] bg-[#101010] p-8 text-center space-y-2">
                 <ImageIcon className="h-8 w-8 text-[#525252] mx-auto" />
                 <p className="text-sm font-semibold text-white">No Gallery Media Uploaded Yet</p>
-                <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+                <p className="text-xs text-[#A3A3A3] max-w-md mx-auto">
                   The live homepage gallery block stays hidden until you upload and publish real gym photos or videos above.
                 </p>
               </div>
             ) : filteredGalleryItems.length === 0 ? (
-              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-3">
+              <div className="rounded-xl border border-[#303030] bg-[#101010] p-8 text-center space-y-3">
                 <p className="text-sm font-semibold text-white">
                   No gallery items match the current zone or visibility filter
                 </p>
@@ -1934,7 +1974,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     setGalleryCategoryFilter('All');
                     setGalleryVisibilityFilter('all');
                   }}
-                  className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-4 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
                 >
                   Reset Gallery Filters
                 </button>
@@ -1946,12 +1986,12 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     key={item.id}
                     className={`rounded-xl border overflow-hidden flex flex-col justify-between ${
                       item.visible !== false
-                        ? 'border-[#262626] bg-[#0B0B0B]'
+                        ? 'border-[#303030] bg-[#101010]'
                         : 'border-[#3A191D] bg-[#11090A] opacity-75'
                     }`}
                   >
                     <div>
-                      <div className="relative h-44 w-full bg-[#151515]">
+                      <div className="relative h-44 w-full bg-[#181818]">
                         {item.mediaType === 'video' ? (
                           item.thumbnailUrl ? (
                             <img
@@ -1978,7 +2018,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                             {item.category}
                           </span>
                           {item.mediaType === 'video' && (
-                            <span className="inline-flex items-center gap-1 rounded bg-[#E11D2E] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                            <span className="inline-flex items-center gap-1 rounded bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                               <Play className="h-2.5 w-2.5" /> Video
                             </span>
                           )}
@@ -2017,7 +2057,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                         className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[10px] font-bold uppercase cursor-pointer ${
                           item.visible !== false
                             ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                            : 'border-[#333333] bg-[#181818] text-[#9E9E9E]'
+                            : 'border-[#303030] bg-[#181818] text-[#9E9E9E]'
                         }`}
                       >
                         {item.visible !== false ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
@@ -2028,9 +2068,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                         <button
                           type="button"
                           onClick={() => setEditingGalleryItem({ ...item })}
-                          className="inline-flex h-8 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                          className="inline-flex h-8 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                         >
-                          <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                          <Edit3 className="h-3 w-3 text-[#EF4444]" />
                           <span>Edit</span>
                         </button>
                         <button
@@ -2054,13 +2094,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           8. TESTIMONIALS MANAGER (NEVER AUTO-PUBLISHES SAMPLE REVIEWS)
       ====================================================================== */}
       {activeTab === 'testimonials' && (
-        <div className="rounded-2xl border border-[#242424] bg-[#111111] p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] pb-4">
+        <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
             <div>
               <h3 className="font-display text-lg font-bold uppercase text-white tabular-nums">
                 Member Testimonials ({workingDraft.testimonials.length})
               </h3>
-              <p className="text-xs text-[#8E8E8E]">
+              <p className="text-xs text-[#A3A3A3]">
                 Only testimonials marked <strong className="text-white">Published</strong> &amp;{' '}
                 <strong className="text-white">Visible</strong> display on the public website. If none are published, the reviews section stays hidden live.
               </p>
@@ -2068,7 +2108,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             <button
               type="button"
               onClick={openAddTestimonialModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Real Testimonial</span>
@@ -2095,8 +2135,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onClick={() => setTestimonialStatusFilter(tab.id)}
                   className={`rounded-lg border px-3 py-1.5 font-semibold uppercase tracking-wide cursor-pointer tabular-nums ${
                     testimonialStatusFilter === tab.id
-                      ? 'border-[#E11D2E] bg-[#E11D2E]/15 text-white'
-                      : 'border-[#242424] bg-[#0B0B0B] text-[#9E9E9E] hover:text-white'
+                      ? 'border-[#DC2626] bg-[#DC2626]/15 text-white'
+                      : 'border-[#303030] bg-[#101010] text-[#9E9E9E] hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -2106,22 +2146,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           )}
 
           {workingDraft.testimonials.length === 0 ? (
-            <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2">
+            <div className="rounded-xl border border-[#303030] bg-[#101010] p-8 text-center space-y-2">
               <MessageSquareQuote className="h-8 w-8 text-[#525252] mx-auto" />
               <p className="text-sm font-semibold text-white">No Testimonials Recorded Yet</p>
-              <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+              <p className="text-xs text-[#A3A3A3] max-w-md mx-auto">
                 No fabricated reviews exist on your site. Add authentic feedback from real Gym Revolution members whenever ready.
               </p>
             </div>
           ) : filteredTestimonials.length === 0 ? (
-            <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-3">
+            <div className="rounded-xl border border-[#303030] bg-[#101010] p-8 text-center space-y-3">
               <p className="text-sm font-semibold text-white">
                 No testimonials match this status filter
               </p>
               <button
                 type="button"
                 onClick={() => setTestimonialStatusFilter('all')}
-                className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-4 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+                className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
               >
                 Show All Testimonials
               </button>
@@ -2131,7 +2171,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               {filteredTestimonials.map((t) => (
                 <div
                   key={t.id}
-                  className="rounded-xl border border-[#262626] bg-[#0B0B0B] p-4 space-y-3 flex flex-col justify-between"
+                  className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3 flex flex-col justify-between"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
@@ -2140,14 +2180,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                           <img
                             src={t.photoUrl}
                             alt={t.memberName}
-                            className="h-10 w-10 rounded-full object-cover border border-[#262626]"
+                            className="h-10 w-10 rounded-full object-cover border border-[#303030]"
                           />
                         )}
                         <div>
                           <p className="font-display text-sm font-bold uppercase text-white">
                             {t.memberName}
                           </p>
-                          <p className="text-[11px] text-[#8E8E8E]">{t.contextLabel}</p>
+                          <p className="text-[11px] text-[#A3A3A3]">{t.contextLabel}</p>
                         </div>
                       </div>
                       <span
@@ -2187,7 +2227,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                           `Marked "${t.memberName}" testimonial as ${nextStatus}.`
                         );
                       }}
-                      className="rounded border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#10B981] cursor-pointer"
+                      className="rounded border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#10B981] cursor-pointer"
                     >
                       {t.status === 'published' ? 'Move to Draft' : 'Approve for Live'}
                     </button>
@@ -2195,9 +2235,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       <button
                         type="button"
                         onClick={() => openEditTestimonialModal(t)}
-                        className="inline-flex h-8 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white cursor-pointer"
+                        className="inline-flex h-8 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white cursor-pointer"
                       >
-                        <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                        <Edit3 className="h-3 w-3 text-[#EF4444]" />
                         <span>Edit</span>
                       </button>
                       <button
@@ -2224,22 +2264,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           {/* Panel A: Shared Club Contact & Opening Hours */}
           <form
             onSubmit={handleSaveBusinessAndHours}
-            className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-5 text-xs"
+            className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 text-xs"
           >
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#202020] pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#303030] pb-4">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-[#EF3340]" />
+                  <MapPin className="h-4 w-4 text-[#EF4444]" />
                   <span>Contact Info, Location &amp; Opening Hours</span>
                 </h3>
-                <p className="text-[#8E8E8E] mt-0.5">
+                <p className="text-[#A3A3A3] mt-0.5">
                   Shared live with Club Business Settings — updates apply to the Homepage, Contact page, WhatsApp actions, and Operating Hours table.
                 </p>
               </div>
               <button
                 type="submit"
                 disabled={savingBusinessContact}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 <span>{savingBusinessContact ? 'Saving...' : 'Save Contact & Hours'}</span>
@@ -2256,7 +2296,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   required
                   value={profileForm.gymName}
                   onChange={(e) => setProfileForm({ ...profileForm, gymName: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2270,7 +2310,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, contactNumber: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2283,7 +2323,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, whatsappNumber: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2295,7 +2335,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   required
                   value={profileForm.email}
                   onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2308,7 +2348,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, addressLandmark: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2321,7 +2361,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, googleMapsUrl: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2334,7 +2374,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   value={profileForm.tagline}
                   onChange={(e) => setProfileForm({ ...profileForm, tagline: e.target.value })}
                   placeholder="Strength, Conditioning & Fitness Club · Ahmedabad"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2347,7 +2387,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, instagramHandle: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2360,7 +2400,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setProfileForm({ ...profileForm, instagramUrl: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2372,7 +2412,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   value={profileForm.facebookUrl || ''}
                   onChange={(e) => setProfileForm({ ...profileForm, facebookUrl: e.target.value })}
                   placeholder="https://facebook.com/gymrevolution"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2384,7 +2424,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   value={profileForm.websiteUrl || ''}
                   onChange={(e) => setProfileForm({ ...profileForm, websiteUrl: e.target.value })}
                   placeholder="https://gymrevolution.in"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
             </div>
@@ -2403,7 +2443,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     setProfileForm({ ...profileForm, description: e.target.value })
                   }
                   placeholder="Describe Gym Revolution's training philosophy, coaching standard, and community focus..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
               <div>
@@ -2416,20 +2456,20 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   maxLength={400}
                   value={profileForm.address}
                   onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
             </div>
 
-            <div className="border-t border-[#202020] pt-4 space-y-3">
+            <div className="border-t border-[#303030] pt-4 space-y-3">
               <p className="font-semibold uppercase text-white flex items-center gap-2">
-                <Clock className="h-4 w-4 text-[#EF3340]" />
+                <Clock className="h-4 w-4 text-[#EF4444]" />
                 <span>7-Day Opening Hours Timetable</span>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {OPERATING_DAY_ROWS.map((row) => (
                   <div key={row.key}>
-                    <label className="block text-[11px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase text-[#A3A3A3] mb-1">
                       {row.day}
                     </label>
                     <input
@@ -2438,7 +2478,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       onChange={(e) =>
                         setHoursForm((prev) => ({ ...prev, [row.key]: e.target.value }))
                       }
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-white font-mono text-[11px]"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-white font-mono text-[11px]"
                     />
                   </div>
                 ))}
@@ -2447,13 +2487,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
           </form>
 
           {/* Panel B: Dedicated About Page Story & Zones */}
-          <div className="rounded-2xl border border-[#242424] bg-[#111111] p-6 space-y-5 text-xs">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#202020] pb-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#303030] pb-4">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
                   About Page Story, Philosophy &amp; Zones (/about)
                 </h3>
-                <p className="text-[#8E8E8E] mt-0.5">
+                <p className="text-[#A3A3A3] mt-0.5">
                   Updates here save into your website draft and publish to the /about &amp; /programs pages.
                 </p>
               </div>
@@ -2461,17 +2501,17 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 <button
                   type="button"
                   onClick={() => setAboutModalFocus('all')}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#2C2C2C] bg-[#161616] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                 >
-                  <Pencil className="h-3.5 w-3.5 text-[#EF3340]" />
+                  <Pencil className="h-3.5 w-3.5 text-[#EF4444]" />
                   <span>Edit Philosophy, Zones &amp; Equipment</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSaveDraftClick()}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#1A1A1A] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#222222] px-4 font-display text-xs font-bold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                 >
-                  <Save className="h-3.5 w-3.5 text-[#EF3340]" />
+                  <Save className="h-3.5 w-3.5 text-[#EF4444]" />
                   <span>Save About Draft</span>
                 </button>
               </div>
@@ -2491,7 +2531,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       aboutPage: { ...prev.aboutPage, eyebrow: e.target.value },
                     }))
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2507,7 +2547,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       aboutPage: { ...prev.aboutPage, headline: e.target.value },
                     }))
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
             </div>
@@ -2531,11 +2571,11 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     },
                   }))
                 }
-                className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
               />
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 space-y-3">
+            <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold uppercase text-[#B8B8B8]">
                   About Facility Showcase Photo
@@ -2555,9 +2595,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     className="inline-flex items-center gap-1.5 rounded-lg border border-[#323232] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white cursor-pointer"
                   >
                     {aboutEnvUploading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF3340]" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF4444]" />
                     ) : (
-                      <Upload className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <Upload className="h-3.5 w-3.5 text-[#EF4444]" />
                     )}
                     <span>{aboutEnvUploading ? 'Uploading...' : 'Upload Facility Photo'}</span>
                   </button>
@@ -2584,7 +2624,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       },
                     }))
                   }
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                 />
               </div>
             </div>
@@ -2615,15 +2655,15 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       {/* Program Add/Edit Modal */}
       {programModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
+          <div className="w-full max-w-xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-[#303030] bg-[#101010] px-6 py-4">
               <h3 className="font-display text-lg font-bold uppercase text-white">
                 {editingProgram ? 'Edit Training Program' : 'Add Training Program'}
               </h3>
               <button
                 type="button"
                 onClick={() => setProgramModalOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2639,7 +2679,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     required
                     value={progTitle}
                     onChange={(e) => setProgTitle(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -2651,7 +2691,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     onChange={(e) =>
                       setProgCategory(e.target.value as WebsiteProgramItem['category'])
                     }
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {PROGRAM_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -2671,7 +2711,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   required
                   value={progSummary}
                   onChange={(e) => setProgSummary(e.target.value)}
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
@@ -2684,7 +2724,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     type="text"
                     value={progEquipmentFocus}
                     onChange={(e) => setProgEquipmentFocus(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -2695,12 +2735,12 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     type="text"
                     value={progTargetAudience}
                     onChange={(e) => setProgTargetAudience(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold uppercase text-[#B8B8B8]">Program Photo</span>
                   <div>
@@ -2718,9 +2758,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#323232] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white cursor-pointer"
                     >
                       {progUploading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF3340]" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF4444]" />
                       ) : (
-                        <Upload className="h-3.5 w-3.5 text-[#EF3340]" />
+                        <Upload className="h-3.5 w-3.5 text-[#EF4444]" />
                       )}
                       <span>{progUploading ? `${progUploadProgress}%` : 'Upload Photo'}</span>
                     </button>
@@ -2732,42 +2772,42 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   value={progImageUrl}
                   onChange={(e) => setProgImageUrl(e.target.value)}
                   placeholder="Uploaded image URL or path"
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex items-center gap-2 rounded-lg border border-[#202020] bg-[#0B0B0B] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
+                <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={progVisible}
                     onChange={(e) => setProgVisible(e.target.checked)}
-                    className="accent-[#E11D2E]"
+                    className="accent-[#DC2626]"
                   />
                   <span>Visible on public website (/programs)</span>
                 </label>
-                <label className="flex items-center gap-2 rounded-lg border border-[#202020] bg-[#0B0B0B] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
+                <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={progFeaturedOnHome}
                     onChange={(e) => setProgFeaturedOnHome(e.target.checked)}
-                    className="accent-[#E11D2E]"
+                    className="accent-[#DC2626]"
                   />
                   <span>Featured on Homepage</span>
                 </label>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setProgramModalOpen(false)}
-                  className="h-10 rounded-xl border border-[#2C2C2C] bg-[#181818] px-4 font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-bold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                  className="h-10 rounded-xl bg-[#DC2626] px-5 font-display font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Save Program
                 </button>
@@ -2780,15 +2820,15 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       {/* Gallery Item Edit Modal */}
       {editingGalleryItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-lg font-bold uppercase text-white">
                 Edit Gallery Item
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingGalleryItem(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2805,7 +2845,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setEditingGalleryItem({ ...editingGalleryItem, title: e.target.value })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
               <div>
@@ -2820,7 +2860,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       category: e.target.value as Exclude<GalleryCategory, 'All'>,
                     })
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   {GALLERY_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -2839,7 +2879,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={(e) =>
                     setEditingGalleryItem({ ...editingGalleryItem, description: e.target.value })
                   }
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
               <label className="flex items-center gap-2 text-[#D4D4D4] cursor-pointer">
@@ -2852,21 +2892,21 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       featuredWide: e.target.checked,
                     })
                   }
-                  className="accent-[#E11D2E]"
+                  className="accent-[#DC2626]"
                 />
                 <span>Wide Feature Card on Homepage</span>
               </label>
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setEditingGalleryItem(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white cursor-pointer"
                 >
                   Save Details
                 </button>
@@ -2891,7 +2931,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 onClick={() => setGalleryItemToDelete(null)}
                 disabled={galleryDeleteBusy}
-                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
               >
                 Cancel
               </button>
@@ -2899,7 +2939,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 disabled={galleryDeleteBusy}
                 onClick={() => void handleConfirmDeleteGalleryItem()}
-                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {galleryDeleteBusy ? 'Deleting...' : 'Delete Permanently'}
               </button>
@@ -2911,15 +2951,15 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       {/* Testimonial Add/Edit Modal */}
       {testimonialModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-lg font-bold uppercase text-white">
                 {editingTestimonial ? 'Edit Testimonial' : 'Add Real Member Testimonial'}
               </h3>
               <button
                 type="button"
                 onClick={() => setTestimonialModalOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2937,7 +2977,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     value={testName}
                     onChange={(e) => setTestName(e.target.value)}
                     placeholder="e.g. Rohan Mehta"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -2949,7 +2989,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                     value={testContext}
                     onChange={(e) => setTestContext(e.target.value)}
                     placeholder="e.g. Annual Member · Strength & Cardio"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
@@ -2963,7 +3003,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   required
                   value={testQuote}
                   onChange={(e) => setTestQuote(e.target.value)}
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
@@ -2975,7 +3015,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   <select
                     value={testRating}
                     onChange={(e) => setTestRating(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {[5, 4, 3, 2, 1].map((n) => (
                       <option key={n} value={n}>
@@ -2991,7 +3031,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   <select
                     value={testStatus}
                     onChange={(e) => setTestStatus(e.target.value as 'draft' | 'published')}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="draft">Draft (Hold before live)</option>
                     <option value="published">Published (Eligible for Live Website)</option>
@@ -2999,7 +3039,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#202020] bg-[#0B0B0B] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#303030] bg-[#101010] p-3">
                 <input
                   ref={testPhotoInputRef}
                   type="file"
@@ -3007,14 +3047,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   onChange={handleTestimonialPhotoUpload}
                   className="hidden"
                 />
-                <span className="text-[11px] text-[#8E8E8E]">
+                <span className="text-[11px] text-[#A3A3A3]">
                   {testPhotoUrl ? 'Member photo attached' : 'Optional member portrait'}
                 </span>
                 <button
                   type="button"
                   disabled={testUploading}
                   onClick={() => testPhotoInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-3 py-1.5 text-[10px] font-semibold uppercase text-white cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-3 py-1.5 text-[10px] font-semibold uppercase text-white cursor-pointer"
                 >
                   {testUploading ? 'Uploading...' : 'Upload Photo'}
                 </button>
@@ -3026,22 +3066,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   type="checkbox"
                   checked={testVisible}
                   onChange={(e) => setTestVisible(e.target.checked)}
-                  className="accent-[#E11D2E]"
+                  className="accent-[#DC2626]"
                 />
                 <span>Visible when published</span>
               </label>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setTestimonialModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white cursor-pointer"
                 >
                   Save Testimonial
                 </button>
@@ -3054,19 +3094,19 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       {/* Publish Confirmation Dialog */}
       {publishConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#2A2A2A] bg-[#111111] p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-lg font-bold uppercase text-white">
               Publish Website Changes Live?
             </h3>
             <p className="text-xs text-[#D4D4D4] leading-relaxed">
               This will push your current website draft (sections, programs, gallery items, published testimonials, and About page updates) to the live public Gym Revolution website immediately. If publishing fails, the previous live version remains untouched.
             </p>
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#202020]">
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#303030]">
               <button
                 type="button"
                 onClick={() => setPublishConfirmOpen(false)}
                 disabled={publishingLive}
-                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
               >
                 Cancel
               </button>
@@ -3074,7 +3114,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 disabled={publishingLive}
                 onClick={() => void handleConfirmPublish()}
-                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {publishingLive ? 'Publishing Live...' : 'Confirm & Publish Live'}
               </button>
@@ -3097,14 +3137,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               <button
                 type="button"
                 onClick={() => setDiscardConfirmOpen(false)}
-                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
               >
                 Keep Draft
               </button>
               <button
                 type="button"
                 onClick={() => void handleConfirmDiscard()}
-                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 Discard Changes
               </button>

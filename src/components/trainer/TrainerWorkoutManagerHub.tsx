@@ -38,7 +38,6 @@ import {
   WorkoutExerciseItem,
 } from '../../types/platform';
 import { MemberDirectoryRow } from '../../modules/staff/types/staffPortal';
-import { SAMPLE_ADVANCED_WORKOUT_PLANS } from '../../data/gymSeedData';
 import { SmartMediaImage, SmartVideoPlayer } from '../ui/SmartVideoPlayer';
 import { VideoSourceInput } from '../ui/VideoSourceInput';
 import {
@@ -96,7 +95,7 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
 }) => {
   const { user, profile } = useAuth();
   const [localPlans, setLocalPlans] = useState<AdvancedWorkoutPlan[]>(
-    externalPlans ?? SAMPLE_ADVANCED_WORKOUT_PLANS
+    externalPlans ?? []
   );
 
   useEffect(() => {

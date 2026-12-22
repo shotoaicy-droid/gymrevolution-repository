@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   CreditCard,
   Dumbbell,
   ExternalLink,
@@ -22,16 +23,20 @@ import {
   Megaphone,
   Menu,
   MessageSquare,
+  Package,
+  RotateCcw,
   Search,
   Settings,
   Shield,
   ShieldCheck,
   UserCog,
   Users,
+  Wallet,
   X,
-  Package,
 } from 'lucide-react';
+import muscleBuildingFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
 import { useAuth } from '../../../context/AuthContext';
+import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import {
   clearReadNotificationIds,
@@ -61,6 +66,16 @@ export interface NavSectionDef {
 const SECTION_ICON_MAP: Record<StaffPortalSection, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
   members: Users,
+  'front-desk': ClipboardCheck,
+  finance: Wallet,
+  training: Dumbbell,
+  team: UserCog,
+  communication: Megaphone,
+  inventory: Package,
+  reports: BarChart3,
+  settings: Settings,
+  website: Globe,
+  // Legacy icon mappings preserved for notification/type completeness
   verification: ShieldCheck,
   attendance: ClipboardCheck,
   memberships: Award,
@@ -68,30 +83,46 @@ const SECTION_ICON_MAP: Record<StaffPortalSection, React.ComponentType<{ classNa
   classes: Calendar,
   trainers: Dumbbell,
   enquiries: MessageSquare,
-  communication: Megaphone,
-  reports: BarChart3,
-  inventory: Package,
   staff: UserCog,
-  website: Globe,
-  settings: Settings,
 };
 
 export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
-  { id: 'dashboard', label: 'Dashboard', shortTitle: 'Overview', route: '/staff', icon: LayoutDashboard },
-  { id: 'members', label: 'Members', shortTitle: 'Member Directory', route: '/staff/members', icon: Users },
-  { id: 'verification', label: 'Verification', shortTitle: 'Member Verification', route: '/staff/verification', icon: ShieldCheck },
-  { id: 'attendance', label: 'Attendance', shortTitle: 'Attendance & Occupancy', route: '/staff/attendance', icon: ClipboardCheck },
-  { id: 'memberships', label: 'Memberships', shortTitle: 'Plans & Subscriptions', route: '/staff/memberships', icon: Award },
-  { id: 'payments', label: 'Payments', shortTitle: 'Billing & Receipts', route: '/staff/payments', icon: CreditCard },
-  { id: 'classes', label: 'Classes', shortTitle: 'Group Classes', route: '/staff/classes', icon: Calendar },
-  { id: 'trainers', label: 'Trainers', shortTitle: 'Coaches & Staff', route: '/staff/trainers', icon: Dumbbell },
-  { id: 'enquiries', label: 'Enquiries', shortTitle: 'Leads & Trial Desk', route: '/staff/enquiries', icon: MessageSquare },
-  { id: 'communication', label: 'Communication', shortTitle: 'Announcements', route: '/staff/communication', icon: Megaphone },
-  { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
+  { id: 'dashboard', label: 'Overview', shortTitle: 'Overview', route: '/staff', icon: LayoutDashboard },
+  { id: 'members', label: 'Members', shortTitle: 'Members & Plans', route: '/staff/members', icon: Users },
+  { id: 'front-desk', label: 'Front Desk', shortTitle: 'Front Desk Operations', route: '/staff/front-desk', icon: ClipboardCheck },
+  { id: 'finance', label: 'Finance', shortTitle: 'Payments & Expenses', route: '/staff/finance', icon: Wallet },
+  { id: 'training', label: 'Training', shortTitle: 'Classes & Coaches', route: '/staff/training', icon: Dumbbell },
+  { id: 'team', label: 'Team', shortTitle: 'Staff & Schedules', route: '/staff/team', icon: UserCog },
+  { id: 'communication', label: 'Communication', shortTitle: 'Announcements & Support', route: '/staff/communication', icon: Megaphone },
   { id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory', icon: Package },
-  { id: 'staff', label: 'Staff', shortTitle: 'Staff Management', route: '/staff/staff', icon: UserCog },
-  { id: 'website', label: 'Website Management', shortTitle: 'Website & Content Management', route: '/staff/website', icon: Globe },
-  { id: 'settings', label: 'Settings', shortTitle: 'Team, Roles & Settings', route: '/staff/settings', icon: Settings },
+  { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', shortTitle: 'Club Settings & Plans', route: '/staff/settings', icon: Settings },
+  { id: 'website', label: 'Website', shortTitle: 'Website & Content', route: '/staff/website', icon: Globe },
+];
+
+type NavGroupDef = {
+  id: string;
+  label: string;
+  sectionIds: StaffPortalSection[];
+};
+
+const NAV_GROUPS: NavGroupDef[] = [
+  { id: 'overview', label: 'Core', sectionIds: ['dashboard'] },
+  {
+    id: 'operations',
+    label: 'Operations',
+    sectionIds: ['members', 'front-desk', 'finance', 'training'],
+  },
+  {
+    id: 'organization',
+    label: 'Organization',
+    sectionIds: ['team', 'communication', 'inventory'],
+  },
+  {
+    id: 'admin',
+    label: 'Administration',
+    sectionIds: ['reports', 'settings', 'website'],
+  },
 ];
 
 interface StaffPortalLayoutProps {
@@ -109,6 +140,11 @@ interface StaffPortalLayoutProps {
   onSwitchPreviewRole: (targetRole: StaffPortalRole) => void;
   onSignOut: () => void;
   authBusy: boolean;
+  personalShiftAction?: {
+    isOnDuty: boolean;
+    busy: boolean;
+    onToggle: () => void;
+  };
   children: React.ReactNode;
 }
 
@@ -127,14 +163,17 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
   onSwitchPreviewRole,
   onSignOut,
   authBusy,
+  personalShiftAction,
   children,
 }) => {
   const { navigate } = useRouter();
-  const { user, clearDemoRole } = useAuth();
+  const { businessProfile } = useGymPolicies();
+  const { user, setDemoRole, clearDemoRole } = useAuth();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const notificationsRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
@@ -180,6 +219,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
       if (e.key === 'Escape') {
         setNotificationsOpen(false);
         setProfileMenuOpen(false);
+        setMobileDrawerOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -210,11 +250,53 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
     [staffRole, staffPermissions, hasAssignedClasses]
   );
 
+  const groupedSections = useMemo(() => {
+    const usedIds = new Set<StaffPortalSection>();
+    const groups = NAV_GROUPS.map((group) => {
+      const items = visibleSections.filter((sec) => group.sectionIds.includes(sec.id));
+      items.forEach((i) => usedIds.add(i.id));
+      return { ...group, items };
+    }).filter((g) => g.items.length > 0);
+
+    const remaining = visibleSections.filter((sec) => !usedIds.has(sec.id));
+    if (remaining.length > 0) {
+      groups.push({ id: 'other', label: 'Tools', sectionIds: [], items: remaining });
+    }
+    return groups;
+  }, [visibleSections]);
+
   const currentSectionMeta =
     visibleSections.find((s) => s.id === activeSection) ||
     STAFF_NAV_SECTIONS.find((s) => s.id === activeSection) ||
     visibleSections[0] ||
     STAFF_NAV_SECTIONS[0];
+
+  const todayFormatted = useMemo(() => {
+    return new Date().toLocaleDateString('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+  }, []);
+
+  const firstStaffName = useMemo(() => {
+    const clean = (staffName || '').trim();
+    if (!clean) return 'Team Member';
+    return clean.split(/\s+/)[0];
+  }, [staffName]);
+
+  const roleSubtitle = useMemo(() => {
+    if (staffRole === 'owner') {
+      return 'Executive revenue, memberships, attendance, and floor control for Gym Revolution.';
+    }
+    if (staffRole === 'manager') {
+      return 'Daily club operations, staff coordination, occupancy, and member retention.';
+    }
+    if (staffRole === 'receptionist') {
+      return 'Fast front-desk check-ins, QR entry verification, payments, and enquiries.';
+    }
+    return 'Assigned athletes, workout programming, exercise studio, and coaching schedule.';
+  }, [staffRole]);
 
   const handleSelectNav = (section: NavSectionDef) => {
     onSelectSection(section.id);
@@ -226,7 +308,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
     e.preventDefault();
     if (
       activeSection !== 'members' &&
-      canAccessStaffSection('members', staffPermissions)
+      canAccessStaffSection('members', staffPermissions, staffRole, hasAssignedClasses)
     ) {
       onSelectSection('members');
       navigate('/staff/members');
@@ -234,83 +316,101 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex">
+    <div className="gr-portal min-h-screen overflow-x-clip bg-[#0A0A0A] text-[#FFFFFF] flex">
       {/* Desktop Collapsible Left Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 border-r border-[#1E1E1E] bg-[#0B0B0B] transition-all duration-200 sticky top-0 h-screen ${
+        className={`gr-portal-sidebar hidden lg:flex flex-col shrink-0 border-r border-[#303030] bg-[#101010] transition-all duration-200 sticky top-0 h-screen ${
           sidebarCollapsed ? 'w-[76px]' : 'w-64'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 border-b border-[#1E1E1E] px-4 flex items-center justify-between gap-2">
+        <div className="h-16 border-b border-[#303030] px-4 flex items-center justify-between gap-2 shrink-0">
           {!sidebarCollapsed && (
             <button
               type="button"
               onClick={() => handleSelectNav(STAFF_NAV_SECTIONS[0])}
-              className="flex items-center gap-2.5 text-left cursor-pointer"
+              className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
             >
-              <div className="h-8 w-8 rounded-lg bg-[#E11D2E] flex items-center justify-center shrink-0">
-                <Dumbbell className="h-4 w-4 text-white" />
-              </div>
-              <div className="leading-tight">
-                <span className="block font-display text-sm font-bold uppercase tracking-wider text-white">
-                  GYM REVOLUTION
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Logo`}
+                className="h-10 w-10 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+              />
+              <div className="leading-tight min-w-0">
+                <span className="block font-display text-sm font-bold uppercase tracking-wider text-white truncate">
+                  {businessProfile.gymName}
                 </span>
-                <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8E8E8E]">
-                  Staff Portal
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3] truncate">
+                  Operations Portal
                 </span>
               </div>
             </button>
           )}
           {sidebarCollapsed && (
-            <div className="h-8 w-8 rounded-lg bg-[#E11D2E] flex items-center justify-center mx-auto">
-              <Dumbbell className="h-4 w-4 text-white" />
-            </div>
+            <img
+              src={businessProfile.logoUrl}
+              alt={`${businessProfile.gymName} Logo`}
+              className="h-9 w-9 object-contain mx-auto shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+            />
           )}
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden lg:flex h-7 w-7 items-center justify-center rounded-md border border-[#242424] bg-[#121212] text-[#9E9E9E] hover:text-white cursor-pointer shrink-0"
+            className="hidden lg:flex h-7 w-7 items-center justify-center rounded-md border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white hover:bg-[#222222] hover:border-[#DC2626] cursor-pointer shrink-0 transition-colors"
           >
             {sidebarCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto py-4 px-2.5 space-y-1">
-          {visibleSections.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                title={sidebarCollapsed ? item.label : undefined}
-                onClick={() => handleSelectNav(item)}
-                className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#E11D2E] text-white'
-                    : 'text-[#A3A3A3] hover:bg-[#141414] hover:text-white'
-                } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
+        {/* Grouped Navigation Links */}
+        <nav aria-label="Staff navigation" className="flex-1 overflow-y-auto py-4 px-2.5 space-y-5">
+          {groupedSections.map((group, groupIdx) => (
+            <div key={group.id} className="space-y-1">
+              {!sidebarCollapsed ? (
+                <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#737373]">
+                  {group.label}
+                </p>
+              ) : groupIdx > 0 ? (
+                <div className="mx-3 mb-2 border-t border-[#303030]/70" />
+              ) : null}
+
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={sidebarCollapsed ? item.label : undefined}
+                    aria-label={sidebarCollapsed ? item.label : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => handleSelectNav(item)}
+                    className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#DC2626] text-white'
+                        : 'text-[#A3A3A3] hover:bg-[#181818] hover:text-white'
+                    } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
+                  >
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-[#A3A3A3]'}`} />
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="border-t border-[#1E1E1E] p-3 space-y-2">
+        <div className="border-t border-[#303030] p-3 space-y-2 bg-[#0A0A0A]/60 shrink-0">
           {!sidebarCollapsed && (
-            <div className="rounded-lg border border-[#222222] bg-[#121212] px-3 py-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
-                Active Role
+            <div className="rounded-lg border border-[#303030] bg-[#181818] px-3 py-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
+                Signed-In Role
               </p>
-              <p className="text-xs font-bold text-white mt-0.5 flex items-center gap-1.5">
-                <Shield className="h-3.5 w-3.5 text-[#EF3340]" />
-                <span>{getStaffRoleLabel(staffRole)}</span>
+              <p className="text-xs font-bold text-white mt-0.5 flex items-center gap-1.5 min-w-0">
+                <Shield className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
+                <span className="truncate">{getStaffRoleLabel(staffRole)}</span>
               </p>
             </div>
           )}
@@ -322,34 +422,36 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
               navigate('/');
             }}
             title={sidebarCollapsed ? 'Public Website' : undefined}
-            className={`w-full flex items-center gap-2.5 rounded-lg border border-[#242424] bg-[#121212] px-3 py-2 text-xs font-medium text-[#B8B8B8] hover:text-white hover:border-[#3A3A3A] cursor-pointer ${
+            className={`w-full flex items-center gap-2.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-medium text-[#A3A3A3] hover:text-white hover:bg-[#222222] hover:border-[#DC2626]/60 transition-colors cursor-pointer ${
               sidebarCollapsed ? 'justify-center px-2' : ''
             }`}
           >
-            <ExternalLink className="h-3.5 w-3.5 text-[#EF3340] shrink-0" />
-            {!sidebarCollapsed && <span>Public Website</span>}
+            <ExternalLink className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
+            {!sidebarCollapsed && <span className="truncate">Public Website</span>}
           </button>
         </div>
       </aside>
 
-      {/* Mobile Drawer Navigation */}
+      {/* Mobile & Tablet Drawer Navigation */}
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/75"
+            className="fixed inset-0 bg-black/80 backdrop-blur-[2px]"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-[#0B0B0B] border-r border-[#242424] flex flex-col h-full">
-            <div className="h-16 border-b border-[#1E1E1E] px-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-lg bg-[#E11D2E] flex items-center justify-center">
-                  <Dumbbell className="h-4 w-4 text-white" />
-                </div>
-                <div>
-                  <span className="block font-display text-sm font-bold uppercase tracking-wider text-white">
-                    GYM REVOLUTION
+          <aside className="gr-portal-sidebar relative z-10 w-72 max-w-[85vw] bg-[#101010] border-r border-[#303030] flex flex-col h-full shadow-2xl">
+            <div className="h-16 border-b border-[#303030] px-4 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={businessProfile.logoUrl}
+                  alt={`${businessProfile.gymName} Logo`}
+                  className="h-10 w-10 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+                />
+                <div className="min-w-0">
+                  <span className="block font-display text-sm font-bold uppercase tracking-wider text-white truncate">
+                    {businessProfile.gymName}
                   </span>
-                  <span className="block text-[10px] uppercase tracking-widest text-[#8E8E8E]">
+                  <span className="block text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3] truncate">
                     {getStaffRoleLabel(staffRole)} Portal
                   </span>
                 </div>
@@ -357,35 +459,94 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(false)}
-                className="p-2 text-[#A3A3A3] hover:text-white"
+                aria-label="Close navigation menu"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#A3A3A3] hover:text-white hover:bg-[#222222] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-              {visibleSections.map((item) => {
-                const Icon = item.icon;
-                const active = activeSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectNav(item)}
-                    className={`w-full flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-[#E11D2E] text-white'
-                        : 'text-[#B8B8B8] hover:bg-[#161616] hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <nav aria-label="Mobile staff navigation" className="flex-1 overflow-y-auto p-3 space-y-5">
+              {groupedSections.map((group) => (
+                <div key={group.id} className="space-y-1">
+                  <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#737373]">
+                    {group.label}
+                  </p>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectNav(item)}
+                        className={`w-full min-h-[44px] flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#DC2626] text-white'
+                            : 'text-[#A3A3A3] hover:bg-[#181818] hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
 
-            <div className="border-t border-[#1E1E1E] p-3 space-y-2">
+            <div className="border-t border-[#303030] p-3 space-y-2 shrink-0 bg-[#0A0A0A]/50">
+              {(isDemoPreview || staffRole === 'owner') && (
+                <div className="space-y-1.5 pb-2 border-b border-[#303030]/70">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3] px-1">
+                    Inspect Role View
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => {
+                          onSwitchPreviewRole(r);
+                          setMobileDrawerOpen(false);
+                        }}
+                        className={`min-h-[38px] rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer transition-colors ${
+                          staffRole === r
+                            ? 'bg-[#DC2626] text-white'
+                            : 'bg-[#181818] border border-[#303030] text-[#A3A3A3] hover:text-white'
+                        }`}
+                      >
+                        {r === 'receptionist' ? 'Reception' : r}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDemoRole('member');
+                        setMobileDrawerOpen(false);
+                        navigate('/member');
+                      }}
+                      className="col-span-2 min-h-[38px] rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer transition-colors bg-[#181818] border border-[#303030] text-[#D4D4D4] hover:border-[#DC2626] hover:text-white"
+                    >
+                      Member Portal
+                    </button>
+                    {isDemoPreview && user && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearDemoRole();
+                          setMobileDrawerOpen(false);
+                        }}
+                        className="col-span-2 min-h-[36px] flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer transition-colors bg-[#101010] border border-[#DC2626]/50 text-[#EF4444] hover:bg-[#221212]"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Restore My Role</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -393,9 +554,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                   if (isDemoPreview) clearDemoRole();
                   navigate('/');
                 }}
-                className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#262626] bg-[#141414] py-2.5 text-xs font-semibold text-[#D4D4D4]"
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#181818] py-2.5 text-xs font-semibold text-white hover:bg-[#222222] cursor-pointer"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#EF3340]" />
+                <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>Public Website</span>
               </button>
             </div>
@@ -404,341 +565,499 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-30 h-16 border-b border-[#1E1E1E] bg-[#0B0B0B]/95 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between gap-4">
-          {/* Left: Hamburger + Breadcrumbs */}
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden h-9 w-9 rounded-lg border border-[#262626] bg-[#141414] flex items-center justify-center text-[#D4D4D4] hover:text-white"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] text-[#7A7A7A] uppercase tracking-wider">
-                <span>Staff Portal</span>
-                <span>/</span>
-                <span className="text-[#EF3340] font-semibold truncate">
-                  {currentSectionMeta.label}
-                </span>
-              </div>
-              <h1 className="font-display text-lg sm:text-xl font-bold uppercase tracking-wide text-white truncate">
-                {currentSectionMeta.shortTitle}
-              </h1>
-            </div>
+      <div className="gr-portal-canvas flex-1 min-w-0 flex flex-col">
+        {/* Unified Branded Hero Banner Header (background clipped separately so dropdowns are never clipped) */}
+        <header className="relative z-30 border-b border-white/[0.08] bg-[#0A0A0A]">
+          {/* Background image & scrim layer */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            {!heroImgFailed && (
+              <img
+                src={muscleBuildingFloorImg}
+                alt=""
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="h-full w-full object-cover object-center opacity-40"
+              />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A] via-[#0A0A0A]/85 to-[#0A0A0A]/75" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/35 to-[#0A0A0A]/75" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.22),transparent_60%)]" />
+            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#DC2626] via-[#EF4444]/60 to-transparent" />
           </div>
 
-          {/* Middle: Quick Search */}
-          <form onSubmit={handleSearchSubmit} className="hidden md:block flex-1 max-w-sm">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
-              <input
-                type="search"
-                value={globalSearch}
-                onChange={(e) => onGlobalSearchChange(e.target.value)}
-                placeholder="Quick search members, orders, logs..."
-                className="w-full h-9 rounded-lg border border-[#242424] bg-[#121212] pl-9 pr-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#E11D2E]"
-              />
-            </div>
-          </form>
-
-          {/* Right: Preview Role Switcher, Notifications, Profile & Sign Out */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {(isDemoPreview || staffRole === 'owner') && (
-              <div className="hidden xl:flex items-center gap-1 rounded-lg border border-[#242424] bg-[#121212] p-1">
-                {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => onSwitchPreviewRole(r)}
-                    className={`rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
-                      staffRole === r
-                        ? 'bg-[#E11D2E] text-white'
-                        : 'text-[#8E8E8E] hover:text-white'
-                    }`}
-                  >
-                    {r === 'receptionist' ? 'Reception' : r}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Notifications Bell */}
-            <div className="relative" ref={notificationsRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setNotificationsOpen((o) => !o);
-                  setProfileMenuOpen(false);
-                }}
-                aria-label="Staff notifications"
-                aria-expanded={notificationsOpen}
-                className="relative h-9 w-9 rounded-lg border border-[#242424] bg-[#121212] flex items-center justify-center text-[#D4D4D4] hover:border-[#3A3A3A] hover:text-white cursor-pointer"
-              >
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-[#E11D2E] px-1 text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
-                    {unreadCount > 9 ? '9+' : unreadCount}
+          <div className="relative gr-portal-container gr-portal-header-bar">
+            {/* Top Navigation Bar Row */}
+            <div className="h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 border-b border-white/10">
+              {/* Left: Mobile Drawer Trigger + Mobile Logo + Breadcrumb */}
+              <div className="flex items-center gap-2.5 min-w-0 flex-1 md:flex-initial">
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(true)}
+                  aria-label="Open navigation menu"
+                  className="lg:hidden h-10 w-10 shrink-0 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm flex items-center justify-center text-white hover:bg-[#222222] hover:border-[#DC2626] cursor-pointer transition-colors"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
+                <img
+                  src={businessProfile.logoUrl}
+                  alt={`${businessProfile.gymName} Logo`}
+                  className="lg:hidden h-8 w-8 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+                />
+                <div className="flex items-center gap-1.5 text-[11px] text-[#A3A3A3] min-w-0">
+                  <span className="hidden sm:inline whitespace-nowrap shrink-0 font-medium">
+                    Staff Portal
                   </span>
-                )}
-              </button>
+                  <span className="hidden sm:inline text-white/30" aria-hidden="true">/</span>
+                  <span className="text-white font-semibold truncate">
+                    {currentSectionMeta.label}
+                  </span>
+                  <span className="hidden xl:inline text-white/30 mx-1" aria-hidden="true">&middot;</span>
+                  <span className="hidden xl:inline text-[#A3A3A3] whitespace-nowrap shrink-0 tabular-nums">
+                    {todayFormatted}
+                  </span>
+                </div>
+              </div>
 
-              {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-[400px] max-w-[calc(100vw-2rem)] rounded-xl border border-[#262626] bg-[#111111] shadow-2xl z-40 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-[#202020] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-white">
-                        Operational Alerts
-                      </span>
-                      {unreadCount > 0 && (
-                        <span className="rounded bg-[#E11D2E]/15 border border-[#E11D2E]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5] tabular-nums">
-                          {unreadCount} new
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setNotifState(
-                              markAllNotificationIdsRead(
-                                notifScopeKey,
-                                visibleNotifications.map((n) => n.id)
-                              )
-                            )
-                          }
-                          className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#EF3340] hover:text-white cursor-pointer"
-                        >
-                          <CheckCheck className="h-3 w-3" />
-                          <span>Mark all read</span>
-                        </button>
-                      )}
-                      {readVisibleIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setNotifState(clearReadNotificationIds(notifScopeKey, readVisibleIds))
-                          }
-                          className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] hover:text-white cursor-pointer"
-                        >
-                          Clear read
-                        </button>
-                      )}
+              {/* Middle: Quick Search (Tablet & Desktop) */}
+              <form onSubmit={handleSearchSubmit} className="hidden md:block flex-1 max-w-xs lg:max-w-sm">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#A3A3A3]" />
+                  <input
+                    type="search"
+                    value={globalSearch}
+                    onChange={(e) => onGlobalSearchChange(e.target.value)}
+                    placeholder="Search members, orders, logs..."
+                    className="w-full h-9 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm pl-9 pr-3 text-xs text-white placeholder:text-[#A3A3A3] focus:outline-none focus:border-[#DC2626] transition-colors"
+                  />
+                </div>
+              </form>
+
+              {/* Right: Role Switcher (Owner/Preview), Notifications, Profile */}
+              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                {(isDemoPreview || staffRole === 'owner') && (
+                  <div className="hidden md:flex items-center gap-0.5 rounded-lg border border-white/15 bg-[#101010]/85 backdrop-blur-sm p-1 max-w-full overflow-x-auto">
+                    {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => onSwitchPreviewRole(r)}
+                        className={`rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                          staffRole === r
+                            ? 'bg-[#DC2626] text-white'
+                            : 'text-[#A3A3A3] hover:text-white hover:bg-[#222222]'
+                        }`}
+                      >
+                        {r === 'receptionist' ? 'Reception' : r}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDemoRole('member');
+                        navigate('/member');
+                      }}
+                      className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap text-[#D4D4D4] hover:text-white hover:bg-[#222222] border-l border-white/15 ml-0.5 pl-2"
+                    >
+                      Member
+                    </button>
+                    {isDemoPreview && user && (
                       <button
                         type="button"
-                        onClick={() => setNotificationsOpen(false)}
-                        aria-label="Close notifications"
-                        className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                        title="Restore your real authenticated role"
+                        aria-label="Restore real role"
+                        onClick={() => clearDemoRole()}
+                        className="rounded-md p-1 text-[#EF4444] hover:bg-[#221212] transition-colors cursor-pointer ml-0.5 shrink-0"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <RotateCcw className="h-3 w-3" />
                       </button>
-                    </div>
-                  </div>
-                  <div className="max-h-96 overflow-y-auto divide-y divide-[#1D1D1D]">
-                    {visibleNotifications.length === 0 ? (
-                      <p className="p-6 text-xs text-[#8E8E8E] text-center">
-                        You&apos;re all caught up. No active alerts for your role right now.
-                      </p>
-                    ) : (
-                      visibleNotifications.map((note) => {
-                        const isUnread = !notifState.readIds.includes(note.id);
-                        return (
-                          <div
-                            key={note.id}
-                            className={`relative flex items-start gap-2.5 px-4 py-3 transition-colors ${
-                              isUnread
-                                ? 'bg-[#171112] hover:bg-[#1E1517]'
-                                : 'bg-[#0F0F0F] hover:bg-[#161616]'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNotifState(markNotificationIdRead(notifScopeKey, note.id));
-                                setNotificationsOpen(false);
-                                onSelectSection(note.targetSection);
-                              }}
-                              className="flex-1 text-left cursor-pointer min-w-0"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {isUnread && (
-                                    <span className="h-2 w-2 rounded-full bg-[#E11D2E] shrink-0" />
-                                  )}
-                                  <span
-                                    className={`text-xs truncate ${
-                                      isUnread ? 'font-bold text-white' : 'font-semibold text-[#C8C8C8]'
-                                    }`}
-                                  >
-                                    {note.title}
-                                  </span>
-                                </div>
-                                <span className="text-[10px] text-[#7A7A7A] uppercase shrink-0 tabular-nums">
-                                  {note.timestampLabel}
-                                </span>
-                              </div>
-                              <div className="mt-1 flex items-center gap-1.5">
-                                <span className="rounded border border-[#2B2B2B] bg-[#171717] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#A1A1A1]">
-                                  {note.category}
-                                </span>
-                                {note.priority && note.priority !== 'normal' && (
-                                  <span
-                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                                      note.priority === 'urgent'
-                                        ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
-                                        : 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                                    }`}
-                                  >
-                                    {note.priority}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-[#9E9E9E] mt-1 line-clamp-2 leading-relaxed">
-                                {note.detail}
-                              </p>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setNotifState(dismissNotificationId(notifScopeKey, note.id));
-                              }}
-                              aria-label="Dismiss notification"
-                              title="Dismiss"
-                              className="mt-0.5 rounded p-1 text-[#737373] hover:text-white hover:bg-[#242424] transition-colors cursor-pointer shrink-0"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })
                     )}
                   </div>
-                </div>
-              )}
-            </div>
+                )}
 
-            {/* Staff Profile Menu */}
-            <div className="relative" ref={profileMenuRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileMenuOpen((o) => !o);
-                  setNotificationsOpen(false);
-                }}
-                className="flex items-center gap-2.5 rounded-lg border border-[#242424] bg-[#121212] px-2.5 py-1.5 hover:border-[#3A3A3A] cursor-pointer"
-              >
-                <div className="h-6 w-6 rounded-md bg-[#E11D2E] flex items-center justify-center text-[11px] font-bold uppercase text-white shrink-0">
-                  {(staffName || 'S').slice(0, 1)}
-                </div>
-                <div className="hidden sm:block text-left leading-tight">
-                  <p className="text-xs font-semibold text-white max-w-[120px] truncate">
-                    {staffName}
-                  </p>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340]">
-                    {getStaffRoleLabel(staffRole)}
-                  </p>
-                </div>
-              </button>
+                {/* Personal Shift Quick Action (Clock In / Out) */}
+                {personalShiftAction && (
+                  <button
+                    type="button"
+                    disabled={personalShiftAction.busy}
+                    onClick={personalShiftAction.onToggle}
+                    title={
+                      personalShiftAction.isOnDuty
+                        ? 'Currently on duty — click to clock out'
+                        : 'Click to clock in for your shift'
+                    }
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      personalShiftAction.isOnDuty
+                        ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399] hover:bg-[#064E3B]/80'
+                        : 'border-white/15 bg-[#101010]/80 text-[#E5E5E5] hover:border-[#DC2626] hover:text-white'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden sm:inline">
+                      {personalShiftAction.busy
+                        ? 'Updating...'
+                        : personalShiftAction.isOnDuty
+                        ? 'On Duty · Out'
+                        : 'Clock In'}
+                    </span>
+                  </button>
+                )}
 
-              {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 rounded-xl border border-[#262626] bg-[#111111] shadow-2xl z-40 p-3 space-y-3">
-                  <div className="border-b border-[#202020] pb-2.5">
-                    <p className="text-xs font-bold text-white truncate">{staffName}</p>
-                    <p className="text-[11px] text-[#8E8E8E] truncate">
-                      {staffEmail || 'Preview Session'}
-                    </p>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#EF3340] mt-1">
-                      Role: {getStaffRoleLabel(staffRole)}
-                    </p>
-                  </div>
+                {/* Notifications Bell */}
+                <div className="relative" ref={notificationsRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotificationsOpen((o) => !o);
+                      setProfileMenuOpen(false);
+                    }}
+                    aria-label="Staff notifications"
+                    aria-expanded={notificationsOpen}
+                    className="relative h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm flex items-center justify-center text-[#A3A3A3] hover:bg-[#222222] hover:text-white hover:border-[#DC2626]/60 cursor-pointer transition-colors"
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 rounded-full bg-[#DC2626] px-1 text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
 
-                  {(isDemoPreview || staffRole === 'owner') && (
-                    <div className="space-y-1.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
-                        Inspect Role View
-                      </p>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
+                  {notificationsOpen && (
+                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[400px] sm:max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 overflow-hidden sm:absolute">
+                      <div className="px-4 py-3 border-b border-[#303030] flex items-center justify-between gap-2 bg-[#101010]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-bold uppercase tracking-wider text-white truncate">
+                            Operational Alerts
+                          </span>
+                          {unreadCount > 0 && (
+                            <span className="rounded bg-[#DC2626]/20 border border-[#DC2626]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5] tabular-nums shrink-0">
+                              {unreadCount} new
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNotifState(
+                                  markAllNotificationIdsRead(
+                                    notifScopeKey,
+                                    visibleNotifications.map((n) => n.id)
+                                  )
+                                )
+                              }
+                              className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#EF4444] hover:text-white cursor-pointer whitespace-nowrap"
+                            >
+                              <CheckCheck className="h-3 w-3" />
+                              <span>Mark read</span>
+                            </button>
+                          )}
+                          {readVisibleIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNotifState(clearReadNotificationIds(notifScopeKey, readVisibleIds))
+                              }
+                              className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer whitespace-nowrap"
+                            >
+                              Clear
+                            </button>
+                          )}
                           <button
-                            key={r}
                             type="button"
-                            onClick={() => {
-                              onSwitchPreviewRole(r);
-                              setProfileMenuOpen(false);
-                            }}
-                            className={`rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer ${
-                              staffRole === r
-                                ? 'bg-[#E11D2E] text-white'
-                                : 'bg-[#1A1A1A] text-[#B8B8B8] hover:text-white'
-                            }`}
+                            onClick={() => setNotificationsOpen(false)}
+                            aria-label="Close notifications"
+                            className="text-[#A3A3A3] hover:text-white cursor-pointer p-1"
                           >
-                            {getStaffRoleLabel(r)}
+                            <X className="h-3.5 w-3.5" />
                           </button>
-                        ))}
+                        </div>
+                      </div>
+                      <div className="max-h-96 overflow-y-auto divide-y divide-[#303030]/60">
+                        {visibleNotifications.length === 0 ? (
+                          <p className="p-6 text-xs text-[#A3A3A3] text-center">
+                            You&apos;re all caught up. No active alerts for your role right now.
+                          </p>
+                        ) : (
+                          visibleNotifications.map((note) => {
+                            const isUnread = !notifState.readIds.includes(note.id);
+                            return (
+                              <div
+                                key={note.id}
+                                className={`relative flex items-start gap-2.5 px-4 py-3 transition-colors ${
+                                  isUnread
+                                    ? 'bg-[#221616] hover:bg-[#2A1A1A]'
+                                    : 'bg-[#181818] hover:bg-[#222222]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setNotifState(markNotificationIdRead(notifScopeKey, note.id));
+                                    setNotificationsOpen(false);
+                                    onSelectSection(note.targetSection);
+                                  }}
+                                  className="flex-1 text-left cursor-pointer min-w-0"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      {isUnread && (
+                                        <span className="h-2 w-2 rounded-full bg-[#DC2626] shrink-0" />
+                                      )}
+                                      <span
+                                        className={`text-xs truncate ${
+                                          isUnread ? 'font-bold text-white' : 'font-semibold text-[#D4D4D4]'
+                                        }`}
+                                      >
+                                        {note.title}
+                                      </span>
+                                    </div>
+                                    <span className="text-[10px] text-[#A3A3A3] uppercase shrink-0 tabular-nums">
+                                      {note.timestampLabel}
+                                    </span>
+                                  </div>
+                                  <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[#A3A3A3]">
+                                    <span className="uppercase tracking-wider">{note.category}</span>
+                                    {note.priority && note.priority !== 'normal' && (
+                                      <>
+                                        <span aria-hidden="true">&middot;</span>
+                                        <span
+                                          className={`font-semibold uppercase ${
+                                            note.priority === 'urgent' ? 'text-[#FCA5A5]' : 'text-[#FCD34D]'
+                                          }`}
+                                        >
+                                          {note.priority}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-[#A3A3A3] mt-1 line-clamp-2 leading-relaxed">
+                                    {note.detail}
+                                  </p>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setNotifState(dismissNotificationId(notifScopeKey, note.id));
+                                  }}
+                                  aria-label="Dismiss notification"
+                                  title="Dismiss"
+                                  className="mt-0.5 rounded p-1 text-[#A3A3A3] hover:text-white hover:bg-[#303030] transition-colors cursor-pointer shrink-0"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
                     </div>
                   )}
+                </div>
 
-                  {user ? (
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        onSignOut();
-                      }}
-                      className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#181818] py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5 text-[#EF3340]" />
-                      <span>Sign Out</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        clearDemoRole();
-                        navigate('/signin');
-                      }}
-                      className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#E11D2E] py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
-                    >
-                      <span>Sign In with Staff Account</span>
-                    </button>
+                {/* Staff Profile Menu */}
+                <div className="relative" ref={profileMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen((o) => !o);
+                      setNotificationsOpen(false);
+                    }}
+                    aria-label="Staff profile menu"
+                    aria-expanded={profileMenuOpen}
+                    className="flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm px-2 sm:px-2.5 hover:bg-[#222222] hover:border-[#DC2626]/60 cursor-pointer transition-colors"
+                  >
+                    <div className="h-6 w-6 rounded-md bg-[#DC2626] flex items-center justify-center text-[11px] font-bold uppercase text-white shrink-0">
+                      {(staffName || 'S').slice(0, 1)}
+                    </div>
+                    <div className="hidden sm:block text-left leading-tight">
+                      <p className="text-xs font-semibold text-white max-w-[120px] truncate">
+                        {staffName}
+                      </p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                        {getStaffRoleLabel(staffRole)}
+                      </p>
+                    </div>
+                  </button>
+
+                  {profileMenuOpen && (
+                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-64 rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 p-3 space-y-3 sm:absolute">
+                      <div className="border-b border-[#303030] pb-2.5">
+                        <p className="text-xs font-bold text-white truncate">{staffName}</p>
+                        <p className="text-[11px] text-[#A3A3A3] truncate">
+                          {staffEmail || 'Preview Session'}
+                        </p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#EF4444] mt-1">
+                          Role: {getStaffRoleLabel(staffRole)}
+                        </p>
+                      </div>
+
+                      {(isDemoPreview || staffRole === 'owner') && (
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+                            Inspect Role View
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
+                              <button
+                                key={r}
+                                type="button"
+                                onClick={() => {
+                                  onSwitchPreviewRole(r);
+                                  setProfileMenuOpen(false);
+                                }}
+                                className={`min-h-[36px] rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer transition-colors ${
+                                  staffRole === r
+                                    ? 'bg-[#DC2626] text-white'
+                                    : 'bg-[#222222] text-[#A3A3A3] hover:text-white'
+                                }`}
+                              >
+                                {getStaffRoleLabel(r)}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDemoRole('member');
+                                setProfileMenuOpen(false);
+                                navigate('/member');
+                              }}
+                              className="col-span-2 min-h-[36px] rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer transition-colors bg-[#101010] border border-[#303030] text-[#D4D4D4] hover:border-[#DC2626] hover:text-white"
+                            >
+                              Member Portal
+                            </button>
+                            {isDemoPreview && user && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  clearDemoRole();
+                                  setProfileMenuOpen(false);
+                                }}
+                                className="col-span-2 min-h-[34px] flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] font-semibold uppercase cursor-pointer transition-colors bg-[#101010] border border-[#DC2626]/50 text-[#EF4444] hover:bg-[#221212]"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Restore My Role</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {user ? (
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            onSignOut();
+                          }}
+                          className="w-full min-h-[40px] flex items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#101010] py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer transition-colors"
+                        >
+                          <LogOut className="h-3.5 w-3.5 text-[#EF4444]" />
+                          <span>Sign Out</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearDemoRole();
+                            navigate('/signin');
+                          }}
+                          className="w-full min-h-[40px] flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer transition-colors"
+                        >
+                          <span>Sign In with Staff Account</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
+              </div>
+            </div>
+
+            {/* Editorial Brand Banner Row */}
+            <div className="py-5 sm:py-7 lg:py-8 flex items-end justify-between gap-6">
+              <div className="min-w-0 max-w-2xl space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A3A3A3]">
+                  <span className="font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                    {getStaffRoleLabel(staffRole)}
+                  </span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span className="truncate">{businessProfile.gymName} Operations</span>
+                </div>
+                <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-tight text-white leading-[1.08] text-balance break-words">
+                  {activeSection === 'dashboard'
+                    ? `Welcome back, ${firstStaffName}`
+                    : currentSectionMeta.shortTitle}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#D4D4D4] leading-relaxed max-w-xl">
+                  {roleSubtitle}
+                </p>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-4 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isDemoPreview) clearDemoRole();
+                    navigate('/');
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] hover:bg-[#181818] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
+                  <span>Public Site</span>
+                </button>
+                <img
+                  src={businessProfile.logoUrl}
+                  alt={`${businessProfile.gymName} Emblem`}
+                  className="h-14 w-14 lg:h-16 lg:w-16 object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.85)]"
+                />
+              </div>
             </div>
           </div>
         </header>
 
         {/* Demo Preview Banner */}
         {isDemoPreview && (
-          <div className="border-b border-[#3A161A] bg-[#160A0B] px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#FCA5A5]">
-              Preview Mode Active ({getStaffRoleLabel(staffRole)} view). Changes made while signed out stay local to your browser preview.
-            </span>
-            {!user && (
-              <button
-                type="button"
-                onClick={() => {
-                  clearDemoRole();
-                  navigate('/signin');
-                }}
-                className="text-[11px] font-bold uppercase tracking-wider text-white underline hover:text-[#EF3340] cursor-pointer"
-              >
-                Sign In to Persist Live
-              </button>
-            )}
+          <div className="border-b border-[#DC2626]/30 bg-[#1B0D0D] py-2.5 text-xs">
+            <div className="gr-portal-container gr-portal-header-bar flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[#FCA5A5]">
+                Preview Mode Active ({getStaffRoleLabel(staffRole)} view). Changes made while signed out stay local to your browser preview.
+              </span>
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearDemoRole();
+                    navigate('/signin');
+                  }}
+                  className="text-[11px] font-bold uppercase tracking-wider text-white underline hover:text-[#EF4444] cursor-pointer whitespace-nowrap"
+                >
+                  Sign In to Persist Live
+                </button>
+              )}
+            </div>
           </div>
         )}
 
         {/* Viewport Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {children}
+        <main className="flex-1 min-w-0 gr-portal-main">
+          {/* Mobile-accessible search input */}
+          <form onSubmit={handleSearchSubmit} className="md:hidden">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A3A3A3]" />
+              <input
+                type="search"
+                value={globalSearch}
+                onChange={(e) => onGlobalSearchChange(e.target.value)}
+                placeholder="Search members, orders, logs..."
+                className="w-full h-11 rounded-lg border border-[#303030] bg-[#181818] pl-10 pr-3 text-xs text-white placeholder:text-[#A3A3A3] focus:outline-none focus:border-[#DC2626]"
+              />
+            </div>
+          </form>
+
+          <div className="min-w-0">{children}</div>
         </main>
       </div>
     </div>

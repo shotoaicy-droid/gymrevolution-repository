@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowDown,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   Dumbbell,
@@ -15,6 +16,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
 import { useAuth } from '../../../context/AuthContext';
@@ -60,8 +62,8 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
   onOpenContentTab,
   onNavigateEditorPage,
 }) => {
-  const { openInquiryModal, setSelectedPlan, navigate } = useRouter();
-  const { user, profile, waiverAgreement } = useAuth();
+  const { openInquiryModal, selectedPlan, setSelectedPlan, navigate } = useRouter();
+  const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const {
     effectivePlans,
@@ -83,6 +85,26 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const proceedToCheckout = () => {
+    if (!user && !isDemoOverride) {
+      navigate('/signup?redirect=/membership');
+      return;
+    }
+    if (isDemoOverride && !user) {
+      navigate('/checkout');
+      return;
+    }
+    if (!profile?.profileCompleted) {
+      navigate('/onboarding/profile');
+      return;
+    }
+    if (!waiverAgreement) {
+      navigate('/onboarding/waiver');
+      return;
+    }
+    navigate('/checkout');
+  };
+
   const handleChoosePlan = (plan: ExtendedMembershipPlan) => {
     if (editorMode) {
       onOpenContentTab?.('plans');
@@ -98,8 +120,12 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       billingNote: plan.billingNote,
     });
 
-    if (!user) {
-      navigate('/signup');
+    if (!user && !isDemoOverride) {
+      navigate('/signup?redirect=/membership');
+      return;
+    }
+    if (isDemoOverride && !user) {
+      navigate('/checkout');
       return;
     }
     if (!profile?.profileCompleted) {
@@ -211,6 +237,23 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                 : undefined
             }
           />
+          {selectedPlan && !editorMode && (
+            <SelectedPlanBanner
+              allowClear
+              className="mb-8"
+              action={
+                <button
+                  type="button"
+                  onClick={proceedToCheckout}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{user || isDemoOverride ? 'Continue to Checkout' : 'Sign In to Checkout'}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              }
+            />
+          )}
+
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#DC2626]">

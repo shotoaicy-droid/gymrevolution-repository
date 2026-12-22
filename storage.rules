@@ -28,8 +28,8 @@ service firebase.storage {
       return isOwnerRole() || (
         hasVerifiedEmail()
         && firestore.exists(roleDocPath())
-        && firestore.get(roleDocPath()).data.active == true
-        && firestore.get(roleDocPath()).data.role in ['manager', 'receptionist', 'trainer', 'staff']
+        && firestore.get(roleDocPath()).data.get('active', false) == true
+        && firestore.get(roleDocPath()).data.get('role', '') in ['manager', 'receptionist', 'trainer', 'staff']
       );
     }
 
@@ -37,8 +37,8 @@ service firebase.storage {
       return isOwnerRole() || (
         hasVerifiedEmail()
         && firestore.exists(roleDocPath())
-        && firestore.get(roleDocPath()).data.active == true
-        && firestore.get(roleDocPath()).data.role in ['manager', 'trainer']
+        && firestore.get(roleDocPath()).data.get('active', false) == true
+        && firestore.get(roleDocPath()).data.get('role', '') in ['manager', 'trainer']
       );
     }
 
@@ -46,31 +46,35 @@ service firebase.storage {
       return isOwnerRole() || (
         hasVerifiedEmail()
         && firestore.exists(roleDocPath())
-        && firestore.get(roleDocPath()).data.active == true
-        && firestore.get(roleDocPath()).data.role in ['manager', 'receptionist', 'staff']
+        && firestore.get(roleDocPath()).data.get('active', false) == true
+        && firestore.get(roleDocPath()).data.get('role', '') in ['manager', 'receptionist', 'staff']
       );
     }
 
     match /gym-media/public-resources/{allPaths=**} {
       allow read: if true;
-      allow write: if isContentStaff()
+      allow create, update: if isContentStaff()
         && request.resource != null
-        && request.resource.size <= 25 * 1024 * 1024;
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isOwnerRole();
     }
 
     match /gym-media/restricted-resources/staff_only/{allPaths=**} {
       allow read: if isActiveStaff();
-      allow write: if isOfficeStaff()
+      allow create, update: if isOfficeStaff()
         && request.resource != null
         && request.resource.size <= 25 * 1024 * 1024;
+      allow delete: if isOwnerRole();
     }
 
     match /gym-media/restricted-resources/{visibilityScope}/{allPaths=**} {
-      allow read: if isSignedIn() && visibilityScope in ['specific', 'group'];
-      allow write: if isContentStaff()
-        && visibilityScope in ['specific', 'group']
+      allow read: if isSignedIn() && (visibilityScope == 'staff' || visibilityScope == 'management');
+      allow create, update: if isContentStaff()
+        && visibilityScope in ['staff', 'management']
         && request.resource != null
         && request.resource.size <= 25 * 1024 * 1024;
+      allow delete: if isOwnerRole();
     }
 
     match /gym-media/videos/{allPaths=**} {

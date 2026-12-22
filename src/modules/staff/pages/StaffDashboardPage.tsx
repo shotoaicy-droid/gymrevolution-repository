@@ -24,7 +24,6 @@ import {
 } from 'firebase/firestore';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
-import { SAMPLE_ADVANCED_WORKOUT_PLANS, SAMPLE_GYM_CONTENT } from '../../../data/gymSeedData';
 import { DEFAULT_GYM_LEGAL_CONTENT } from '../../../data/legalDocuments';
 import {
   SAMPLE_SCHEDULE_SESSIONS,
@@ -161,11 +160,13 @@ import { StaffPortalLayout } from '../components/StaffPortalLayout';
 import { StaffAttendanceSection } from '../components/sections/StaffAttendanceSection';
 import { StaffClassesSection } from '../components/sections/StaffClassesSection';
 import { StaffCommunicationSection } from '../components/sections/StaffCommunicationSection';
+import { StaffSupportInboxPanel } from '../components/sections/StaffSupportInboxPanel';
 import { StaffEnquiriesSection } from '../components/sections/StaffEnquiriesSection';
 import { StaffMembersSection } from '../components/sections/StaffMembersSection';
 import { StaffMemberVerificationSection } from '../components/sections/StaffMemberVerificationSection';
 import { StaffMembershipsSection } from '../components/sections/StaffMembershipsSection';
 import { StaffPaymentsSection } from '../components/sections/StaffPaymentsSection';
+import { StaffExpensesPanel } from '../components/sections/StaffExpensesPanel';
 import { StaffReportsSection } from '../components/sections/StaffReportsSection';
 import {
   SettingsTabKey,
@@ -205,384 +206,15 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined));
 }
 
-// Clean preview fallback records when signed-out user enters Role Preview Mode
-const PREVIEW_MEMBERS: MemberDirectoryRow[] = [
-  {
-    uid: 'demo_member_1',
-    displayName: 'Aarav Patel (Preview)',
-    email: 'aarav.preview@example.com',
-    phone: '+91 98250 11001',
-    gender: 'male',
-    dateOfBirth: '1995-04-12',
-    address: 'Flat 402, Shivalik Heights, SP Ring Road, Ahmedabad',
-    emergencyContactName: 'Priya Patel (Spouse)',
-    emergencyContactPhone: '+91 98250 99001',
-    preferredGoal: 'Hypertrophy & Strength',
-    profileCompleted: true,
-    waiverAccepted: true,
-    membershipStatus: 'active',
-    planId: 'plan-annual',
-    planName: 'Annual Membership',
-    durationLabel: '365-Day Access',
-    priceDisplay: '₹5,999',
-    startDateIso: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10),
-    expiryDateIso: new Date(Date.now() + 355 * 86400000).toISOString().slice(0, 10),
-    timezone: DEFAULT_GYM_TIMEZONE,
-    assignedTrainerId: 'demo_trainer_1',
-    joinedAtIso: new Date(Date.now() - 10 * 86400000).toISOString(),
-  },
-  {
-    uid: 'demo_member_2',
-    displayName: 'Meera Shah (Preview)',
-    email: 'meera.preview@example.com',
-    phone: '+91 98250 22002',
-    gender: 'female',
-    dateOfBirth: '1998-08-23',
-    address: 'B-12, Venus Parkland, Vastrapur, Ahmedabad',
-    emergencyContactName: 'Kunal Shah (Brother)',
-    emergencyContactPhone: '+91 98250 88002',
-    preferredGoal: 'Zumba & Toning',
-    profileCompleted: true,
-    waiverAccepted: true,
-    membershipStatus: 'expiring_soon',
-    planId: 'plan-female-annual',
-    planName: 'Female Annual Offer',
-    durationLabel: '12 Months',
-    priceDisplay: '₹4,999',
-    startDateIso: new Date(Date.now() - 361 * 86400000).toISOString().slice(0, 10),
-    expiryDateIso: new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10),
-    timezone: DEFAULT_GYM_TIMEZONE,
-    joinedAtIso: new Date(Date.now() - 361 * 86400000).toISOString(),
-  },
-  {
-    uid: 'demo_member_3',
-    displayName: 'Rohan Desai (Preview)',
-    email: 'rohan.preview@example.com',
-    phone: '+91 98250 33003',
-    gender: 'male',
-    dateOfBirth: '2001-11-05',
-    address: '701 Titanium City Centre, Prahlad Nagar, Ahmedabad',
-    emergencyContactName: 'Sanjay Desai (Father)',
-    emergencyContactPhone: '+91 98250 77003',
-    preferredGoal: 'Fat Loss & Conditioning',
-    profileCompleted: true,
-    waiverAccepted: true,
-    membershipStatus: 'pending_verification',
-    planId: 'plan-monthly',
-    planName: 'Monthly Membership',
-    durationLabel: '1 Month Term',
-    priceDisplay: '₹2,500',
-    timezone: DEFAULT_GYM_TIMEZONE,
-    joinedAtIso: new Date(Date.now() - 1 * 86400000).toISOString(),
-  },
-  {
-    uid: 'demo_member_4',
-    displayName: 'Pooja Verma (Preview)',
-    email: 'pooja.preview@example.com',
-    phone: '+91 98250 44004',
-    gender: 'female',
-    dateOfBirth: '1996-03-15',
-    address: 'Plot 45, Gulmohar Enclave, Bodakdev, Ahmedabad',
-    emergencyContactName: 'Rahul Verma (Husband)',
-    emergencyContactPhone: '+91 98250 66004',
-    preferredGoal: 'Strength & Power',
-    profileCompleted: true,
-    waiverAccepted: true,
-    membershipStatus: 'suspended',
-    planId: 'plan-annual',
-    planName: 'Annual Membership',
-    durationLabel: '12 Months',
-    priceDisplay: '₹5,999',
-    startDateIso: new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10),
-    expiryDateIso: new Date(Date.now() + 305 * 86400000).toISOString().slice(0, 10),
-    suspensionReason: 'Medical leave temporary pass freeze request',
-    timezone: DEFAULT_GYM_TIMEZONE,
-    joinedAtIso: new Date(Date.now() - 60 * 86400000).toISOString(),
-  },
-  {
-    uid: 'demo_member_5',
-    displayName: 'Aditya Sen (Preview)',
-    email: 'aditya.preview@example.com',
-    phone: '+91 98250 55005',
-    gender: 'male',
-    dateOfBirth: '1999-07-19',
-    address: 'C-302, Safal Parisar, South Bopal, Ahmedabad',
-    emergencyContactName: 'Ananya Sen (Sister)',
-    emergencyContactPhone: '+91 98250 55006',
-    preferredGoal: 'Athletic Conditioning',
-    profileCompleted: true,
-    waiverAccepted: true,
-    membershipStatus: 'active',
-    planId: 'plan-quarterly',
-    planName: '3-Month Term Pass',
-    durationLabel: '3 Months',
-    priceDisplay: '₹4,500',
-    startDateIso: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10),
-    expiryDateIso: new Date(Date.now() + 87 * 86400000).toISOString().slice(0, 10),
-    timezone: DEFAULT_GYM_TIMEZONE,
-    joinedAtIso: new Date(Date.now() - 3 * 86400000).toISOString(),
-  },
-];
-
-const PREVIEW_ORDERS: MembershipOrder[] = [
-  {
-    orderId: 'ORD_PREVIEW_101',
-    uid: 'demo_member_1',
-    memberName: 'Aarav Patel (Preview)',
-    memberContact: '+91 98250 11001',
-    planId: 'plan-annual',
-    planName: 'Annual Membership',
-    durationLabel: '365-Day Access',
-    priceDisplay: '₹5,999',
-    amountInr: 5999,
-    paymentMethod: 'upi',
-    autoPayConsent: false,
-    status: 'verified',
-    paymentId: 'pay_preview_101',
-    transactionRef: 'GRPREVIEW101',
-    upiId: 'gymrevolution@icici',
-    paymentDateIso: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10),
-    referenceNumber: '409281741011',
-    receiptNumber: 'REC-PRE101',
-    recordedByName: 'Direct UPI Verified',
-    recordedByRole: 'system',
-    source: 'online_checkout',
-    createdAtIso: new Date(Date.now() - 10 * 86400000).toISOString(),
-  },
-  {
-    orderId: 'ORD_PREVIEW_102',
-    uid: 'demo_member_3',
-    memberName: 'Rohan Desai (Preview)',
-    memberContact: '+91 98250 33003',
-    planId: 'plan-monthly',
-    planName: 'Monthly Membership',
-    durationLabel: '1 Month Term',
-    priceDisplay: '₹2,500',
-    amountInr: 2500,
-    paymentMethod: 'front_desk',
-    autoPayConsent: false,
-    status: 'pending_verification',
-    paymentDateIso: new Date().toISOString().slice(0, 10),
-    source: 'online_checkout',
-    createdAtIso: new Date().toISOString(),
-  },
-  {
-    orderId: 'ORD_PREVIEW_103',
-    uid: 'demo_member_2',
-    memberName: 'Meera Shah (Preview)',
-    memberContact: '+91 98250 22002',
-    planId: 'plan-quarterly',
-    planName: '3-Month Term Pass',
-    durationLabel: '3 Months',
-    priceDisplay: '₹4,500',
-    amountInr: 4500,
-    paymentMethod: 'cash',
-    autoPayConsent: false,
-    status: 'verified',
-    paymentDateIso: new Date().toISOString().slice(0, 10),
-    referenceNumber: 'CASH-DESK-103',
-    receiptNumber: 'REC-PRE103',
-    recordedByUid: 'demo_owner_1',
-    recordedByName: 'Vikram Khade (Preview Owner)',
-    recordedByRole: 'owner',
-    source: 'staff_offline',
-    createdAtIso: new Date().toISOString(),
-  },
-];
-
-const PREVIEW_PAYMENTS: PaymentTransactionRecord[] = [
-  {
-    paymentId: 'pay_preview_101',
-    orderId: 'ORD_PREVIEW_101',
-    uid: 'demo_member_1',
-    memberName: 'Aarav Patel (Preview)',
-    planId: 'plan-annual',
-    planName: 'Annual Membership',
-    amountInr: 5999,
-    status: 'captured',
-    method: 'upi',
-    paymentDateIso: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10),
-    referenceNumber: '409281741011',
-    transactionRef: 'GRPREVIEW101',
-    upiId: 'gymrevolution@icici',
-    receiptNumber: 'REC-PRE101',
-    source: 'online_checkout',
-    createdAtIso: new Date(Date.now() - 10 * 86400000).toISOString(),
-  },
-  {
-    paymentId: 'pay_preview_103',
-    orderId: 'ORD_PREVIEW_103',
-    uid: 'demo_member_2',
-    memberName: 'Meera Shah (Preview)',
-    planId: 'plan-quarterly',
-    planName: '3-Month Term Pass',
-    amountInr: 4500,
-    status: 'captured',
-    method: 'cash',
-    paymentDateIso: new Date().toISOString().slice(0, 10),
-    referenceNumber: 'CASH-DESK-103',
-    receiptNumber: 'REC-PRE103',
-    recordedByUid: 'demo_owner_1',
-    recordedByName: 'Vikram Khade (Preview Owner)',
-    recordedByRole: 'owner',
-    source: 'staff_offline',
-    createdAtIso: new Date().toISOString(),
-  },
-];
-
-const PREVIEW_PAYMENT_AUDITS: PaymentAuditRecord[] = [
-  {
-    auditId: 'aud_preview_103',
-    action: 'offline_payment_recorded',
-    orderId: 'ORD_PREVIEW_103',
-    paymentId: 'pay_preview_103',
-    uid: 'demo_member_2',
-    memberName: 'Meera Shah (Preview)',
-    amountInr: 4500,
-    paymentMethod: 'cash',
-    referenceNumber: 'CASH-DESK-103',
-    paymentDateIso: new Date().toISOString().slice(0, 10),
-    performedByUid: 'demo_owner_1',
-    performedByName: 'Vikram Khade (Preview Owner)',
-    performedByRole: 'owner',
-    reason: 'Front-desk cash payment recorded',
-    createdAtIso: new Date().toISOString(),
-  },
-];
-
-const PREVIEW_STAFF: StaffRoleRecord[] = [
-  {
-    uid: 'demo_owner_1',
-    email: 'owner@gymrevolution.in',
-    displayName: 'Vikram Khade (Preview Owner)',
-    role: 'owner',
-    active: true,
-    phone: '+91 98250 10001',
-    joiningDate: '2022-01-10',
-    employmentStatus: 'active',
-    responsibilities: 'Club Ownership, Financial Oversight & Executive Operations',
-    specialty: 'Club Operations',
-    weeklySchedule: {
-      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-      startTime: '09:00',
-      endTime: '18:00',
-    },
-  },
-  {
-    uid: 'demo_manager_1',
-    email: 'manager@gymrevolution.in',
-    displayName: 'Neha Mehta (Preview Manager)',
-    role: 'manager',
-    active: true,
-    phone: '+91 98250 10002',
-    joiningDate: '2023-03-15',
-    employmentStatus: 'active',
-    responsibilities: 'Floor Operations, Enquiry Conversion & Class Scheduling',
-    specialty: 'Operations & Floor Lead',
-    weeklySchedule: {
-      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-      startTime: '08:00',
-      endTime: '17:00',
-    },
-  },
-  {
-    uid: 'demo_reception_1',
-    email: 'desk@gymrevolution.in',
-    displayName: 'Karan Joshi (Preview Reception)',
-    role: 'receptionist',
-    active: true,
-    phone: '+91 98250 10003',
-    joiningDate: '2024-02-01',
-    employmentStatus: 'active',
-    responsibilities: 'Front Desk Check-In, Walk-In Tours & Offline Receipts',
-    specialty: 'Member Desk & Shift Terminal',
-    weeklySchedule: {
-      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-      startTime: '06:00',
-      endTime: '14:00',
-    },
-  },
-  {
-    uid: 'demo_trainer_1',
-    email: 'coach@gymrevolution.in',
-    displayName: 'Marcus Vance (Preview Trainer)',
-    role: 'trainer',
-    active: true,
-    phone: '+91 98250 10004',
-    joiningDate: '2023-07-12',
-    employmentStatus: 'active',
-    responsibilities: 'Strength Coaching, Personal Training & Conditioning Classes',
-    specialty: 'Strength & Conditioning',
-    qualifications: 'ACE CPT, Olympic Lifting L1',
-    weeklySchedule: {
-      workingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-      startTime: '06:00',
-      endTime: '14:00',
-    },
-  },
-];
-
-const PREVIEW_SALARY_PROFILES: StaffSalaryProfileRecord[] = [
-  {
-    staffUid: 'demo_manager_1',
-    salaryAmountInr: 42000,
-    paymentFrequency: 'monthly',
-    notes: 'Base monthly salary + quarterly retention incentive.',
-    updatedByUid: 'demo_owner_1',
-    updatedByName: 'Vikram Khade',
-    updatedAtIso: new Date().toISOString(),
-  },
-  {
-    staffUid: 'demo_reception_1',
-    salaryAmountInr: 22000,
-    paymentFrequency: 'monthly',
-    notes: 'Front desk morning shift remuneration.',
-    updatedByUid: 'demo_owner_1',
-    updatedByName: 'Vikram Khade',
-    updatedAtIso: new Date().toISOString(),
-  },
-  {
-    staffUid: 'demo_trainer_1',
-    salaryAmountInr: 35000,
-    paymentFrequency: 'monthly',
-    notes: 'Base coaching retainer + PT commissions.',
-    updatedByUid: 'demo_owner_1',
-    updatedByName: 'Vikram Khade',
-    updatedAtIso: new Date().toISOString(),
-  },
-];
-
-const PREVIEW_SALARY_PAYMENTS: StaffSalaryPaymentRecord[] = [
-  {
-    paymentId: 'salpay_preview_1',
-    staffUid: 'demo_trainer_1',
-    staffName: 'Marcus Vance (Preview Trainer)',
-    amountInr: 35000,
-    paymentDateIso: new Date(Date.now() - 8 * 86400000).toISOString().slice(0, 10),
-    paymentFrequency: 'monthly',
-    paymentMethod: 'bank_transfer',
-    notes: 'Monthly coaching salary payout',
-    recordedByUid: 'demo_owner_1',
-    recordedByName: 'Vikram Khade (Preview Owner)',
-    createdAtIso: new Date(Date.now() - 8 * 86400000).toISOString(),
-  },
-];
-
-const PREVIEW_SCHEDULE_REQUESTS: StaffScheduleChangeRequest[] = [
-  {
-    requestId: 'sreq_preview_1',
-    staffUid: 'demo_reception_1',
-    staffName: 'Karan Joshi (Preview Reception)',
-    staffRole: 'receptionist',
-    requestedDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-    requestedStartTime: '10:00',
-    requestedEndTime: '18:00',
-    reason: 'Requesting general shift transition starting next week.',
-    status: 'pending',
-    createdAtIso: new Date(Date.now() - 2 * 3600000).toISOString(),
-    updatedAtIso: new Date(Date.now() - 2 * 3600000).toISOString(),
-  },
-];
+// No hardcoded preview/fake records — portal displays real Firestore data only.
+const PREVIEW_MEMBERS: MemberDirectoryRow[] = [];
+const PREVIEW_ORDERS: MembershipOrder[] = [];
+const PREVIEW_PAYMENTS: PaymentTransactionRecord[] = [];
+const PREVIEW_PAYMENT_AUDITS: PaymentAuditRecord[] = [];
+const PREVIEW_STAFF: StaffRoleRecord[] = [];
+const PREVIEW_SALARY_PROFILES: StaffSalaryProfileRecord[] = [];
+const PREVIEW_SALARY_PAYMENTS: StaffSalaryPaymentRecord[] = [];
+const PREVIEW_SCHEDULE_REQUESTS: StaffScheduleChangeRequest[] = [];
 
 const STAFF_DUTY_STORAGE_KEY = 'gymrev_staff_duty_attendance';
 const EXPENSES_STORAGE_KEY = 'gymrev_expenses';
@@ -597,34 +229,7 @@ function getInitialExpenses(): ExpenseRecord[] {
   } catch {
     // Ignore storage read errors
   }
-  return [
-    {
-      expenseId: 'exp_1',
-      title: 'Monthly Studio Rent - SP Ring Road',
-      category: 'Rent',
-      amountInr: 75000,
-      dateIso: new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10),
-      paymentMethod: 'bank_transfer',
-      description: 'Monthly commercial lease payment for main gym facility.',
-      recordedByUid: 'demo_owner_1',
-      recordedByName: 'Vikram Khade',
-      recordedByRole: 'owner',
-      createdAtIso: new Date(Date.now() - 5 * 86400000).toISOString(),
-    },
-    {
-      expenseId: 'exp_2',
-      title: 'Commercial Electricity Bill',
-      category: 'Electricity',
-      amountInr: 18400,
-      dateIso: new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10),
-      paymentMethod: 'upi',
-      description: 'HVAC & lighting power grid bill.',
-      recordedByUid: 'demo_owner_1',
-      recordedByName: 'Vikram Khade',
-      recordedByRole: 'owner',
-      createdAtIso: new Date(Date.now() - 2 * 86400000).toISOString(),
-    },
-  ];
+  return [];
 }
 
 const INVENTORY_STORAGE_KEY = 'gymrev_inventory_items';
@@ -638,51 +243,7 @@ function getInitialInventoryItems(): InventoryItemRecord[] {
       if (Array.isArray(parsed)) return parsed as InventoryItemRecord[];
     }
   } catch {}
-  const nowIso = new Date().toISOString();
-  return [
-    {
-      itemId: 'inv_1',
-      name: 'Rubber Hex Dumbbell 15kg (Pair)',
-      category: 'Gym equipment',
-      description: 'Heavy duty commercial rubber coated dumbbells.',
-      quantity: 12,
-      unit: 'pairs',
-      minStockLevel: 4,
-      purchasePriceInr: 4500,
-      supplierInfo: 'FitPro India',
-      condition: 'Good',
-      lastUpdatedIso: nowIso,
-      createdAtIso: nowIso,
-    },
-    {
-      itemId: 'inv_2',
-      name: 'Anti-Slip Yoga Mats',
-      category: 'Accessories',
-      description: 'Studio mats for yoga and mobility sessions.',
-      quantity: 2,
-      unit: 'pcs',
-      minStockLevel: 5,
-      purchasePriceInr: 850,
-      supplierInfo: 'YogaEssentials',
-      condition: 'Needs maintenance',
-      lastUpdatedIso: nowIso,
-      createdAtIso: nowIso,
-    },
-    {
-      itemId: 'inv_3',
-      name: 'Surface Disinfectant Spray & Wipes',
-      category: 'Cleaning supplies',
-      description: 'Anti-bacterial gym equipment wipe refills.',
-      quantity: 18,
-      unit: 'bottles',
-      minStockLevel: 6,
-      purchasePriceInr: 320,
-      supplierInfo: 'HygienePro',
-      condition: 'Good',
-      lastUpdatedIso: nowIso,
-      createdAtIso: nowIso,
-    },
-  ];
+  return [];
 }
 
 function getInitialInventoryMovements(): InventoryMovementRecord[] {
@@ -706,83 +267,11 @@ function getInitialStaffDutyRecords(): StaffDutyAttendanceRecord[] {
   } catch {
     // Ignore storage read errors
   }
-  const now = Date.now();
-  return [
-    {
-      recordId: 'sduty_1',
-      staffId: 'demo_reception_1',
-      staffName: 'Karan Joshi (Preview Reception)',
-      role: 'receptionist',
-      clockInIso: new Date(now - 3.5 * 3600 * 1000).toISOString(),
-      shiftType: 'Morning Shift (06:00 - 14:00)',
-      status: 'on_duty',
-      verifiedMethod: 'manual_terminal',
-      terminalLocation: 'SP Ring Road Front Desk Terminal',
-      notes: 'Opening desk coverage',
-    },
-    {
-      recordId: 'sduty_2',
-      staffId: 'demo_trainer_1',
-      staffName: 'Marcus Vance (Preview Trainer)',
-      role: 'trainer',
-      clockInIso: new Date(now - 2.2 * 3600 * 1000).toISOString(),
-      shiftType: 'Morning Shift (06:00 - 14:00)',
-      status: 'on_duty',
-      verifiedMethod: 'manual_terminal',
-      terminalLocation: 'SP Ring Road Front Desk Terminal',
-      notes: 'Floor & strength coaching batch',
-    },
-  ];
+  return [];
 }
 
-const INITIAL_PHYSICAL_MEMBERS: PhysicalMemberRecord[] = [
-  {
-    memberId: 'PHY-1001',
-    fullName: 'Rajesh Sharma',
-    phone: '+91 98250 44111',
-    email: 'rajesh.offline@example.com',
-    planName: 'Annual Membership',
-    durationLabel: '365-Day Access',
-    startDateIso: '2025-01-15',
-    expiryDateIso: '2026-01-15',
-    status: 'active',
-  },
-  {
-    memberId: 'PHY-1002',
-    fullName: 'Priya Nair',
-    phone: '+91 98250 44222',
-    email: 'priya.offline@example.com',
-    planName: 'Female Annual Offer',
-    durationLabel: '12 Months',
-    startDateIso: '2025-02-01',
-    expiryDateIso: '2026-02-01',
-    status: 'active',
-  },
-  {
-    memberId: 'PHY-1003',
-    fullName: 'Amit Verma',
-    phone: '+91 98250 44333',
-    email: 'amit.offline@example.com',
-    planName: 'Monthly Membership',
-    durationLabel: '1 Month Term',
-    startDateIso: '2025-11-01',
-    expiryDateIso: '2025-12-01',
-    status: 'active',
-  },
-];
-
-const INITIAL_CLAIMS: MembershipClaimRequest[] = [
-  {
-    claimId: 'claim_901',
-    memberId: 'PHY-1003',
-    fullName: 'Amit Verma',
-    phone: '+91 98250 44333',
-    email: 'amit.offline@example.com',
-    uid: 'user_demo_amit',
-    status: 'pending',
-    submittedAtIso: new Date(Date.now() - 3600000 * 3).toISOString(),
-  },
-];
+const INITIAL_PHYSICAL_MEMBERS: PhysicalMemberRecord[] = [];
+const INITIAL_CLAIMS: MembershipClaimRequest[] = [];
 
 function getInitialWorkoutPlans(): AdvancedWorkoutPlan[] {
   try {
@@ -794,7 +283,7 @@ function getInitialWorkoutPlans(): AdvancedWorkoutPlan[] {
   } catch {
     // Ignore storage read errors
   }
-  return SAMPLE_ADVANCED_WORKOUT_PLANS;
+  return [];
 }
 
 function getInitialPhysicalMembers(): PhysicalMemberRecord[] {
@@ -893,7 +382,7 @@ function getInitialBranches(): GymBranchRecord[] {
 export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   initialSection = 'dashboard',
 }) => {
-  const { navigate } = useRouter();
+  const { navigate, currentSearch } = useRouter();
   const {
     user,
     profile,
@@ -914,9 +403,24 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   const [activeSection, setActiveSection] = useState<StaffPortalSection>(initialSection);
   const [membersSubTab, setMembersSubTab] = useState<'directory' | 'plans' | 'verification'>('directory');
+  const [frontDeskViewTab, setFrontDeskViewTab] = useState<
+    'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'audit_shift'
+  >('attendance');
   const [attendanceSubTab, setAttendanceSubTab] = useState<'checkin' | 'classes'>('checkin');
-  const [paymentsSubTab, setPaymentsSubTab] = useState<'ledger' | 'expenses'>('ledger');
-  const [trainersSubTab, setTrainersSubTab] = useState<'workouts' | 'exercises'>('workouts');
+  const [financeTab, setFinanceTab] = useState<
+    'transactions' | 'upi' | 'offline' | 'expenses' | 'reports' | 'audit'
+  >('transactions');
+  const [trainingViewTab, setTrainingViewTab] = useState<'classes' | 'trainers' | 'workouts'>(
+    'classes'
+  );
+  const [teamViewTab, setTeamViewTab] = useState<
+    'directory' | 'schedules' | 'invitations' | 'shifts' | 'salaries'
+  >('directory');
+  const [communicationTab, setCommunicationTab] = useState<'announcements' | 'support'>(
+    'announcements'
+  );
+  const [personalShiftBusy, setPersonalShiftBusy] = useState(false);
+  const [trainersSubTab, setTrainersSubTab] = useState<'directory' | 'workouts' | 'exercises'>('workouts');
   const [staffSubTab, setStaffSubTab] = useState<
     'team' | 'coaches' | 'reports' | 'communication' | 'settings'
   >('team');
@@ -952,7 +456,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   );
   const [staffRoles, setStaffRoles] = useState<StaffRoleRecord[]>([]);
   const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
-  const [gymContent, setGymContent] = useState<GymContentRecord[]>(SAMPLE_GYM_CONTENT);
+  const [gymContent, setGymContent] = useState<GymContentRecord[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>(getStoredAnnouncements);
   const [supportTickets, setSupportTickets] = useState<SharedSupportTicketRecord[]>(
     getStoredSupportTickets
@@ -976,25 +480,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const [staffSalaryProfiles, setStaffSalaryProfiles] = useState<StaffSalaryProfileRecord[]>([]);
   const [staffSalaryPayments, setStaffSalaryPayments] = useState<StaffSalaryPaymentRecord[]>([]);
   const [staffScheduleRequests, setStaffScheduleRequests] = useState<StaffScheduleChangeRequest[]>([]);
-  const [renewalFollowUps, setRenewalFollowUps] = useState<RenewalFollowUpRecord[]>([
-    {
-      followUpId: 'fu_preview_1',
-      uid: 'demo_member_2',
-      memberName: 'Meera Shah (Preview)',
-      memberPhone: '+91 98250 22002',
-      planId: 'plan-female-annual',
-      planName: 'Female Annual Offer',
-      expiryDateIso: new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10),
-      outcome: 'called',
-      nextFollowUpDateIso: new Date().toISOString().slice(0, 10),
-      note: 'Spoke with Meera, interested in annual renewal with balance due settlement.',
-      staffUid: 'demo_staff_rec',
-      staffName: 'Neha Patel (Desk)',
-      staffRole: 'receptionist',
-      followedUpAtIso: new Date(Date.now() - 3600000 * 4).toISOString(),
-      createdAtIso: new Date(Date.now() - 3600000 * 4).toISOString(),
-    },
-  ]);
+  const [renewalFollowUps, setRenewalFollowUps] = useState<RenewalFollowUpRecord[]>([]);
 
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -1029,8 +515,24 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     );
     setActiveSection(res.section);
     if (res.membersSubTab) setMembersSubTab(res.membersSubTab);
+    if (res.frontDeskSubTab) {
+      setFrontDeskViewTab(res.frontDeskSubTab === 'enquiries' ? 'enquiries' : 'attendance');
+    }
     if (res.attendanceSubTab) setAttendanceSubTab(res.attendanceSubTab);
-    if (res.paymentsSubTab) setPaymentsSubTab(res.paymentsSubTab);
+    if (res.paymentsSubTab) {
+      setFinanceTab(res.paymentsSubTab === 'expenses' ? 'expenses' : 'transactions');
+    }
+    if (res.trainingSubTab) {
+      if (res.trainingSubTab === 'classes') {
+        setTrainingViewTab('classes');
+      } else {
+        setTrainingViewTab(
+          staffRole === 'trainer' || res.trainersSubTab === 'workouts' || res.trainersSubTab === 'exercises'
+            ? 'workouts'
+            : 'trainers'
+        );
+      }
+    }
     if (res.trainersSubTab) setTrainersSubTab(res.trainersSubTab);
     if (res.staffSubTab) setStaffSubTab(res.staffSubTab);
     if (res.settingsSubTab) setSettingsSubTab(res.settingsSubTab);
@@ -1068,21 +570,35 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       preserveSubTabForSectionRef.current = null;
     } else {
       if (res.membersSubTab) setMembersSubTab(res.membersSubTab);
+      if (res.frontDeskSubTab) {
+        setFrontDeskViewTab(res.frontDeskSubTab === 'enquiries' ? 'enquiries' : 'attendance');
+      }
       if (res.attendanceSubTab) setAttendanceSubTab(res.attendanceSubTab);
-      if (res.paymentsSubTab) setPaymentsSubTab(res.paymentsSubTab);
+      if (res.paymentsSubTab) {
+        setFinanceTab(res.paymentsSubTab === 'expenses' ? 'expenses' : 'transactions');
+      }
+      if (res.trainingSubTab) {
+        if (res.trainingSubTab === 'classes') {
+          setTrainingViewTab('classes');
+        } else {
+          setTrainingViewTab(
+            staffRole === 'trainer' || res.trainersSubTab === 'workouts' || res.trainersSubTab === 'exercises'
+              ? 'workouts'
+              : 'trainers'
+          );
+        }
+      }
       if (res.trainersSubTab) setTrainersSubTab(res.trainersSubTab);
       if (res.staffSubTab) setStaffSubTab(res.staffSubTab);
       if (res.settingsSubTab) setSettingsSubTab(res.settingsSubTab);
     }
     if (res.section !== initialSection) {
       preserveSubTabForSectionRef.current = res.section;
-      const canonicalRoute =
-        res.section === 'dashboard'
-          ? '/staff'
-          : (`/staff/${res.section}` as Parameters<typeof navigate>[0]);
-      navigate(canonicalRoute);
+      const baseCanonicalRoute =
+        res.section === 'dashboard' ? '/staff' : `/staff/${res.section}`;
+      navigate(`${baseCanonicalRoute}${currentSearch || ''}` as Parameters<typeof navigate>[0]);
     }
-  }, [initialSection, staffRole, staffPermissions, hasAssignedClasses, navigate]);
+  }, [initialSection, staffRole, staffPermissions, hasAssignedClasses, navigate, currentSearch]);
 
   // Redirect unauthenticated users ONLY if not in demo preview override
   useEffect(() => {
@@ -1091,7 +607,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     }
   }, [loading, user, isDemoOverride, navigate]);
 
-  // Populate demo preview state once without wiping user preview edits on permission toggles
+  // Keep preview mode free of fake/demo records
   useEffect(() => {
     if (hasLiveBackendStaff) {
       previewInitializedRef.current = false;
@@ -1107,138 +623,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     setStaffSalaryProfiles(PREVIEW_SALARY_PROFILES);
     setStaffSalaryPayments(PREVIEW_SALARY_PAYMENTS);
     setStaffScheduleRequests(PREVIEW_SCHEDULE_REQUESTS);
-    setAttendanceRecords([
-      {
-        recordId: 'att_preview_1',
-        uid: 'demo_member_1',
-        memberName: 'Aarav Patel (Preview)',
-        checkInMethod: 'reception_qr',
-        recordedBy: 'demo_member_1',
-        status: 'checked_in',
-        checkInAtMs: Date.now() - 25 * 60000,
-        checkInAtIso: new Date(Date.now() - 25 * 60000).toISOString(),
-        expectedArrivalTime: '07:00',
-        expectedDepartureTime: '08:30',
-        locationGranted: true,
-        locationStatus: '23.0235, 72.5071 (±25m)',
-        notes: 'Scanned reception desk QR',
-        createdAtIso: new Date(Date.now() - 25 * 60000).toISOString(),
-      },
-      {
-        recordId: 'att_preview_2',
-        uid: 'demo_member_2',
-        memberName: 'Meera Shah (Preview)',
-        checkInMethod: 'online',
-        recordedBy: 'demo_member_2',
-        status: 'checked_in',
-        checkInAtMs: Date.now() - 45 * 60000,
-        checkInAtIso: new Date(Date.now() - 45 * 60000).toISOString(),
-        locationGranted: false,
-        locationStatus: 'Location permission declined',
-        notes: 'Online member dashboard check-in',
-        createdAtIso: new Date(Date.now() - 45 * 60000).toISOString(),
-      },
-    ]);
-    const todayPreviewIso = formatIsoDateInTimezoneClient(Date.now());
-    setExpectedPlans([
-      {
-        planId: `exp_demo_member_5_${todayPreviewIso}`,
-        uid: 'demo_member_5',
-        memberName: 'Aditya Sen (Preview)',
-        dateIso: todayPreviewIso,
-        expectedArrivalTime: '18:00',
-        expectedDepartureTime: '19:30',
-        status: 'expected',
-        notes: 'Evening strength training window',
-        createdAtIso: new Date().toISOString(),
-        updatedAtIso: new Date().toISOString(),
-      },
-    ]);
-    const yesterdayPreviewIso = formatIsoDateInTimezoneClient(Date.now() - 86400000);
-    setEnquiries([
-      {
-        enquiryId: 'enq_preview_1',
-        name: 'Devansh Kulkarni',
-        phone: '+91 98765 43210',
-        email: 'devansh.k@example.com',
-        interest: 'Annual Membership (₹5,999)',
-        interestedPlanId: 'plan-annual',
-        source: 'Website Inquiry Modal',
-        message: 'Interested in 6 PM strength coaching tour.',
-        status: 'new',
-        followUpDate: todayPreviewIso,
-        createdAtIso: new Date().toISOString(),
-      },
-      {
-        enquiryId: 'enq_preview_2',
-        name: 'Niharika Joshi',
-        phone: '+91 98250 11223',
-        email: 'niharika.j@example.com',
-        interest: 'Female Annual Offer (12–3 PM)',
-        interestedPlanId: 'plan-female-annual',
-        source: 'Website Contact Trial',
-        message: 'Preferred Visit Window: Afternoon | Looking for Zumba & toning guidance.',
-        status: 'trial_scheduled',
-        followUpDate: todayPreviewIso,
-        assignedStaffId: 'demo_staff_rec',
-        assignedStaffName: 'Neha Patel (Desk)',
-        trialVisits: [
-          {
-            visitId: 'trl_preview_1',
-            visitorName: 'Niharika Joshi',
-            visitorPhone: '+91 98250 11223',
-            visitDate: todayPreviewIso,
-            visitTime: '13:30',
-            status: 'scheduled',
-            assignedStaffId: 'demo_staff_rec',
-            assignedStaffName: 'Neha Patel (Desk)',
-            notes: 'Afternoon gym tour and Zumba floor intro',
-            updatedAtIso: new Date().toISOString(),
-          },
-        ],
-        interactions: [
-          {
-            interactionId: 'int_preview_1',
-            type: 'call',
-            summary: 'Confirmed afternoon trial visit slot for today at 1:30 PM.',
-            staffUid: 'demo_staff_rec',
-            staffName: 'Neha Patel',
-            staffRole: 'receptionist',
-            createdAtIso: new Date(Date.now() - 3600000).toISOString(),
-          },
-        ],
-        createdAtIso: new Date(Date.now() - 86400000).toISOString(),
-      },
-      {
-        enquiryId: 'enq_preview_3',
-        name: 'Siddharth Rao',
-        phone: '+91 98980 55443',
-        interest: '3-Month Term Pass (₹4,500)',
-        interestedPlanId: 'plan-quarterly',
-        source: 'Walk-In',
-        message: 'Visited reception, comparing 3-month vs annual pricing.',
-        status: 'interested',
-        followUpDate: yesterdayPreviewIso,
-        assignedStaffId: 'demo_staff_mgr',
-        assignedStaffName: 'Kabir Verma (Manager)',
-        interactions: [
-          {
-            interactionId: 'int_preview_2',
-            type: 'in_person',
-            summary: 'Showed weight floor & shared annual savings comparison.',
-            staffUid: 'demo_staff_mgr',
-            staffName: 'Kabir Verma',
-            staffRole: 'manager',
-            createdAtIso: new Date(Date.now() - 2 * 86400000).toISOString(),
-          },
-        ],
-        createdAtIso: new Date(Date.now() - 2 * 86400000).toISOString(),
-      },
-    ]);
-    setAnnouncements(() => {
-      const existing = getStoredAnnouncements();
-      return existing.length > 0 ? existing : getStoredAnnouncements();
-    });
+    setAttendanceRecords([]);
+    setExpectedPlans([]);
+    setEnquiries([]);
+    setAnnouncements(getStoredAnnouncements());
   }, [hasLiveBackendStaff, isDemoOverride]);
 
   // Listen for local cross-tab / SignInPage claim, announcement, support & schedule updates
@@ -2115,22 +1503,24 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           });
           rows.sort((a, b) => a.displayName.localeCompare(b.displayName));
           setStaffRoles(rows);
-          void syncStaffRolesWithServer(
-            rows.map((r) => ({
-              uid: r.uid,
-              role: r.role,
-              active: r.active,
-              email: r.email,
-              primaryBranchId: r.primaryBranchId,
-              assignedBranchIds: r.assignedBranchIds,
-            }))
-          );
+          if (staffRole === 'owner') {
+            void syncStaffRolesWithServer(
+              rows.map((r) => ({
+                uid: r.uid,
+                role: r.role,
+                active: r.active,
+                email: r.email,
+                primaryBranchId: r.primaryBranchId,
+                assignedBranchIds: r.assignedBranchIds,
+              }))
+            );
+          }
         },
         safeOnSnapError
       )
     );
 
-    if (staffPermissions.manageStaff || staffPermissions.viewStaff || staffRole === 'owner') {
+    if (staffPermissions.manageStaff || staffRole === 'owner') {
       unsubs.push(
         onSnapshot(
           collection(db, 'staffInvitations'),
@@ -2254,10 +1644,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         collection(db, 'gymContent'),
         (snap) => {
           const remote = snap.docs.map((d) => d.data() as GymContentRecord);
-          setGymContent([
-            ...remote,
-            ...SAMPLE_GYM_CONTENT.filter((s) => !remote.some((r) => r.contentId === s.contentId)),
-          ]);
+          setGymContent(remote);
         },
         safeOnSnapError
       )
@@ -2684,7 +2071,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   }, [isAuthorized, members]);
 
   useEffect(() => {
-    if (!isAuthorized || staffRoles.length === 0) return;
+    if (!isAuthorized || staffRole !== 'owner' || staffRoles.length === 0) return;
     void syncStaffRolesWithServer(
       staffRoles.map((r) => ({
         uid: r.uid,
@@ -2701,6 +2088,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     );
   }, [
     isAuthorized,
+    staffRole,
     staffRoles,
     managerPermissionsConfig.manualAttendanceCorrection,
     systemConfig.multiBranchEnabled,
@@ -2987,27 +2375,29 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
   if (loading && !isDemoOverride) {
     return (
-      <section className="min-h-screen bg-[#090909] flex items-center justify-center px-4">
-        <div className="h-8 w-8 rounded-full border-2 border-[#303030] border-t-[#E11D2E] animate-spin" />
+      <section className="min-h-screen bg-[#0A0A0A] flex items-center justify-center px-4">
+        <div className="h-8 w-8 rounded-full border-2 border-[#303030] border-t-[#DC2626] animate-spin" />
       </section>
     );
   }
 
   if (!isAuthorized) {
     return (
-      <section className="min-h-screen bg-[#090909] py-16 px-4 flex items-center justify-center">
-        <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#121212] p-8 text-center space-y-4">
-          <ShieldAlert className="mx-auto h-10 w-10 text-[#EF3340]" />
+      <section className="min-h-screen bg-[#0A0A0A] py-16 px-4 flex items-center justify-center">
+        <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-6 sm:p-8 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#303030] bg-[#101010] text-[#EF4444]">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
           <h1 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
             Staff Portal Restricted
           </h1>
-          <p className="text-xs leading-relaxed text-[#A1A1A1]">
+          <p className="text-xs leading-relaxed text-[#A3A3A3]">
             Access to the GYM REVOLUTION Staff Portal is restricted to verified Owner, Manager, Receptionist, and Trainer accounts.
           </p>
           <button
             type="button"
             onClick={() => navigate(role === 'member' ? '/member' : '/')}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-[#E11D2E] px-6 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#DC2626] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#DC2626] px-6 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#EF4444] transition-colors cursor-pointer"
           >
             {role === 'member' ? 'Return to Member Dashboard' : 'Return to Website'}
           </button>
@@ -4592,6 +3982,64 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     }
   };
 
+  const handleUpdateSupportTicket = async (
+    ticket: SharedSupportTicketRecord,
+    nextStatus: SharedSupportTicketRecord['status'],
+    staffResponse: string
+  ): Promise<boolean> => {
+    const canUpdate =
+      staffRole !== 'trainer' &&
+      (staffRole === 'owner' || staffPermissions.editMembers || staffRole === 'receptionist');
+    if (!canUpdate) {
+      showError('Your role does not have permission to update support tickets.');
+      return false;
+    }
+    const cleanResponse = staffResponse.trim().slice(0, 2000);
+    if (!hasLiveBackendStaff) {
+      setSupportTickets((prev) => {
+        const next = prev.map((t) =>
+          t.ticketId === ticket.ticketId
+            ? { ...t, status: nextStatus, staffResponse: cleanResponse }
+            : t
+        );
+        saveStoredSupportTickets(next);
+        return next;
+      });
+      showStatus('Support ticket updated in preview.');
+      return true;
+    }
+    if (!isVerifiedUser) {
+      showError('Please verify your email address before updating support tickets.');
+      return false;
+    }
+    try {
+      await updateDoc(doc(db, 'supportTickets', ticket.ticketId), {
+        status: nextStatus,
+        staffResponse: cleanResponse,
+        updatedAt: serverTimestamp(),
+      });
+      setSupportTickets((prev) => {
+        const next = prev.map((t) =>
+          t.ticketId === ticket.ticketId
+            ? { ...t, status: nextStatus, staffResponse: cleanResponse }
+            : t
+        );
+        saveStoredSupportTickets(next);
+        return next;
+      });
+      showStatus(`Ticket "${ticket.subject}" updated to ${nextStatus}.`);
+      return true;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      showError(
+        code === 'permission-denied'
+          ? 'Firestore denied updating this ticket. Check your role permissions and email verification.'
+          : 'Unable to save support ticket update.'
+      );
+      return false;
+    }
+  };
+
   const handleCreateInvitation = async (
     fullName: string,
     email: string,
@@ -5907,20 +5355,22 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       // Ignore storage errors
     }
 
-    void syncStaffRolesWithServer(
-      staffRoles.map((r) => ({
-        uid: r.uid,
-        role: r.role,
-        active: r.active,
-        email: r.email,
-        primaryBranchId: r.primaryBranchId,
-        assignedBranchIds: r.assignedBranchIds,
-      })),
-      {
-        managerManualAttendanceCorrection: managerPermissionsConfig.manualAttendanceCorrection,
-        multiBranchEnabled: payload.multiBranchEnabled,
-      }
-    );
+    if (staffRole === 'owner') {
+      void syncStaffRolesWithServer(
+        staffRoles.map((r) => ({
+          uid: r.uid,
+          role: r.role,
+          active: r.active,
+          email: r.email,
+          primaryBranchId: r.primaryBranchId,
+          assignedBranchIds: r.assignedBranchIds,
+        })),
+        {
+          managerManualAttendanceCorrection: managerPermissionsConfig.manualAttendanceCorrection,
+          multiBranchEnabled: payload.multiBranchEnabled,
+        }
+      );
+    }
 
     if (!hasLiveBackendStaff || !user) {
       showStatus(auditSummary || 'System preferences updated (Preview).');
@@ -7663,10 +7113,15 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     />
   );
 
-  const renderTrainersModule = (initialSubTab?: 'directory' | 'workouts' | 'exercises') => (
+  const renderTrainersModule = (
+    initialSubTab?: 'directory' | 'workouts' | 'exercises',
+    options?: { hideDirectoryTab?: boolean; hideInternalSubTabBar?: boolean }
+  ) => (
     <StaffTrainersSection
       {...sharedProps}
       initialSubTab={initialSubTab}
+      hideDirectoryTab={options?.hideDirectoryTab}
+      hideInternalSubTabBar={options?.hideInternalSubTabBar}
       scheduleSessions={scheduleSessions}
       onUpdateStaffProfile={(uid, updates) => {
         const row = staffRoles.find((r) => r.uid === uid);
@@ -7703,14 +7158,23 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   );
 
   const renderReportsModule = (
-    initialTab?: 'overview' | 'memberships' | 'attendance' | 'financial' | 'enquiries'
+    initialTab?: 'overview' | 'memberships' | 'attendance' | 'financial' | 'enquiries' | 'team'
   ) => (
     <StaffReportsSection
       {...sharedProps}
       initialTab={initialTab}
       expenses={expenses}
-      onSaveExpense={handleSaveExpense}
-      onDeleteExpense={handleDeleteExpense}
+      staffDutyRecords={staffDutyRecords}
+      onOpenExpenses={
+        staffRole === 'owner' || staffPermissions.viewFinancialReports
+          ? () => {
+              preserveSubTabForSectionRef.current = 'finance';
+              setFinanceTab('expenses');
+              setActiveSection('finance');
+              navigate('/staff/finance');
+            }
+          : undefined
+      }
     />
   );
 
@@ -7761,16 +7225,16 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     const visibleTabs = tabs.filter((t) => t.show);
     if (visibleTabs.length <= 1) return null;
     return (
-      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-[#242424] bg-[#101010] p-2">
+      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-[#303030] bg-[#181818] p-2">
         {visibleTabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => onSelect(t.id)}
-            className={`rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+            className={`min-h-[38px] rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors whitespace-nowrap ${
               current === t.id
-                ? 'bg-[#E11D2E] text-white'
-                : 'text-[#A3A3A3] hover:bg-[#191919] hover:text-white'
+                ? 'bg-[#DC2626] text-white'
+                : 'text-[#A3A3A3] hover:bg-[#222222] hover:text-white'
             }`}
           >
             {t.label}
@@ -7842,9 +7306,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           <div>
             {renderSubTabBar(
               [
-                { id: 'directory' as const, label: 'Member Directory', show: staffPermissions.viewMembers },
-                { id: 'plans' as const, label: 'Plans & Expiries', show: canSeePlans },
-                { id: 'verification' as const, label: 'Verification & Claims', show: canSeeVerification },
+                { id: 'directory' as const, label: 'Directory', show: staffPermissions.viewMembers },
+                { id: 'plans' as const, label: 'Memberships & Renewals', show: canSeePlans },
+                { id: 'verification' as const, label: 'Verification', show: canSeeVerification },
               ],
               activeMembersTab,
               setMembersSubTab
@@ -7883,46 +7347,96 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
       }
 
-      case 'attendance': {
-        const canSeeClasses = staffPermissions.viewClasses;
-        const activeAttTab =
-          attendanceSubTab === 'classes' && !canSeeClasses ? 'checkin' : attendanceSubTab;
+      case 'front-desk':
+      case 'attendance':
+      case 'enquiries': {
+        const canSeeAttendance = staffPermissions.viewAttendance;
+        const canSeeEnquiries = staffPermissions.viewEnquiries;
+        const allowedFrontDeskTabs: ('attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'audit_shift')[] = [
+          ...(canSeeAttendance ? (['attendance', 'occupancy'] as const) : []),
+          ...(canSeeEnquiries ? (['enquiries'] as const) : []),
+          ...(canSeeAttendance ? (['reception_qr', 'audit_shift'] as const) : []),
+        ];
+        const activeFdTab = allowedFrontDeskTabs.includes(frontDeskViewTab)
+          ? frontDeskViewTab
+          : allowedFrontDeskTabs[0] || (canSeeAttendance ? 'attendance' : 'enquiries');
+
+        const handleSelectFrontDeskTab = (
+          tab: 'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'audit_shift'
+        ) => {
+          setFrontDeskViewTab(tab);
+        };
+
+        const renderAttendanceSubView = (
+          subTab: 'members' | 'occupancy' | 'reception_qr' | 'reports'
+        ) => {
+          return (
+            <StaffAttendanceSection
+              {...sharedProps}
+              staffDutyRecords={staffDutyRecords}
+              attendanceAuditLogs={attendanceAuditLogs}
+              scheduleRequests={staffScheduleRequests}
+              controlledSubTab={subTab}
+              hideInternalSubTabBar
+              onManualStaffClockToggle={handleManualStaffClockToggle}
+              onStaffSelfCheckIn={handleStaffSelfCheckIn}
+              onStaffSelfCheckOut={handleStaffSelfCheckOut}
+              onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
+              onLogSessionAttendance={handleLogAttendance}
+              onRecordMemberDeparture={handleRecordMemberDeparture}
+              onCorrectAttendanceRecord={handleCorrectAttendance}
+              onSubmitScheduleRequest={handleSubmitScheduleRequest}
+              onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
+              onOpenMemberProfile={(memberUid) => {
+                setFocusedMemberUid(memberUid);
+                setMembersSubTab('directory');
+                setActiveSection('members');
+                navigate('/staff/members');
+              }}
+            />
+          );
+        };
 
         return (
           <div>
             {renderSubTabBar(
               [
-                { id: 'checkin' as const, label: 'Check-In, QR & Occupancy', show: staffPermissions.viewAttendance },
-                { id: 'classes' as const, label: 'Group Classes', show: canSeeClasses },
+                { id: 'attendance' as const, label: 'Attendance', show: canSeeAttendance },
+                { id: 'occupancy' as const, label: 'Occupancy', show: canSeeAttendance },
+                { id: 'enquiries' as const, label: 'Enquiries', show: canSeeEnquiries },
+                { id: 'reception_qr' as const, label: 'Reception QR', show: canSeeAttendance },
+                { id: 'audit_shift' as const, label: 'Attendance Audit', show: canSeeAttendance },
               ],
-              activeAttTab,
-              setAttendanceSubTab
+              activeFdTab,
+              handleSelectFrontDeskTab
             )}
-            {activeAttTab === 'classes' && canSeeClasses ? (
-              <StaffClassesSection
+            {activeFdTab === 'enquiries' && canSeeEnquiries ? (
+              <StaffEnquiriesSection
                 {...sharedProps}
-                onCancelBooking={handleCancelClassBooking}
-                onAddScheduleClass={handleAddScheduleClass}
-                onRemoveScheduleClass={handleRemoveScheduleClass}
-                onResetScheduleClasses={handleResetScheduleClasses}
-                onUpdateScheduleClass={handleUpdateScheduleClass}
-                onCancelEntireClassInDb={handleCancelEntireClassInDb}
-              />
-            ) : (
-              <StaffAttendanceSection
-                {...sharedProps}
-                staffDutyRecords={staffDutyRecords}
-                attendanceAuditLogs={attendanceAuditLogs}
-                scheduleRequests={staffScheduleRequests}
-                onManualStaffClockToggle={handleManualStaffClockToggle}
-                onStaffSelfCheckIn={handleStaffSelfCheckIn}
-                onStaffSelfCheckOut={handleStaffSelfCheckOut}
-                onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
-                onLogSessionAttendance={handleLogAttendance}
-                onRecordMemberDeparture={handleRecordMemberDeparture}
-                onCorrectAttendanceRecord={handleCorrectAttendance}
-                onSubmitScheduleRequest={handleSubmitScheduleRequest}
-                onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
+                onCreateEnquiry={handleCreateEnquiry}
+                onUpdateEnquiry={handleUpdateEnquiry}
+                onStartConvertEnquiry={(enq) => {
+                  if (enq.status === 'converted') {
+                    if (enq.convertedMemberUid) {
+                      setFocusedMemberUid(enq.convertedMemberUid);
+                      setMembersSubTab('directory');
+                      setActiveSection('members');
+                      navigate('/staff/members');
+                    }
+                    return;
+                  }
+                  setPendingEnquiryConversion(enq);
+                  setMembersSubTab('directory');
+                  setActiveSection('members');
+                  navigate('/staff/members');
+                }}
+                onLinkExistingMemberToEnquiry={async (enq, existingMember) => {
+                  await handleCompleteEnquiryConversion(
+                    enq.enquiryId,
+                    existingMember.uid,
+                    existingMember.displayName
+                  );
+                }}
                 onOpenMemberProfile={(memberUid) => {
                   setFocusedMemberUid(memberUid);
                   setMembersSubTab('directory');
@@ -7930,33 +7444,86 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                   navigate('/staff/members');
                 }}
               />
+            ) : activeFdTab === 'occupancy' ? (
+              renderAttendanceSubView('occupancy')
+            ) : activeFdTab === 'reception_qr' ? (
+              renderAttendanceSubView('reception_qr')
+            ) : activeFdTab === 'audit_shift' ? (
+              renderAttendanceSubView('reports')
+            ) : (
+              renderAttendanceSubView('members')
             )}
           </div>
         );
       }
 
+      case 'finance':
       case 'payments': {
-        const canSeeExpenses = staffRole === 'owner' || staffPermissions.viewFinancialReports;
-        const activePayTab =
-          paymentsSubTab === 'expenses' && !canSeeExpenses ? 'ledger' : paymentsSubTab;
+        const canSeeFinancialExtras =
+          staffRole === 'owner' || staffPermissions.viewFinancialReports;
+        const pendingUpiCount = orders.filter((o) => o.status === 'pending_verification').length;
+        const activeFinanceTab: 'transactions' | 'upi' | 'offline' | 'expenses' | 'reports' | 'audit' =
+          (financeTab === 'expenses' || financeTab === 'reports') && !canSeeFinancialExtras
+            ? 'transactions'
+            : financeTab;
+
+        const handleSelectFinanceTab = (
+          tab: 'transactions' | 'upi' | 'offline' | 'expenses' | 'reports' | 'audit'
+        ) => {
+          setFinanceTab(tab);
+        };
 
         return (
           <div>
             {renderSubTabBar(
               [
-                { id: 'ledger' as const, label: 'Payments, Dues & Receipts', show: true },
-                { id: 'expenses' as const, label: 'Expenses Ledger', show: canSeeExpenses },
+                { id: 'transactions' as const, label: 'Transactions', show: true },
+                {
+                  id: 'upi' as const,
+                  label:
+                    pendingUpiCount > 0
+                      ? `UPI Verification (${pendingUpiCount})`
+                      : 'UPI Verification',
+                  show: true,
+                },
+                { id: 'offline' as const, label: 'Offline Payments', show: true },
+                { id: 'expenses' as const, label: 'Expenses', show: canSeeFinancialExtras },
+                { id: 'reports' as const, label: 'Financial Reports', show: canSeeFinancialExtras },
+                { id: 'audit' as const, label: 'Audit Log', show: true },
               ],
-              activePayTab,
-              setPaymentsSubTab
+              activeFinanceTab,
+              handleSelectFinanceTab
             )}
-            {activePayTab === 'expenses' && canSeeExpenses ? (
-              renderReportsModule('financial')
+            {activeFinanceTab === 'expenses' && canSeeFinancialExtras ? (
+              <StaffExpensesPanel
+                {...sharedProps}
+                expenses={expenses}
+                onSaveExpense={handleSaveExpense}
+                onDeleteExpense={handleDeleteExpense}
+              />
             ) : (
               <StaffPaymentsSection
                 {...sharedProps}
                 paymentTransactions={paymentTransactions}
                 paymentAuditLogs={paymentAuditLogs}
+                controlledTab={
+                  activeFinanceTab === 'reports'
+                    ? 'reports'
+                    : activeFinanceTab === 'audit'
+                    ? 'audit'
+                    : 'transactions'
+                }
+                controlledStatusFilter={
+                  activeFinanceTab === 'upi' ? 'pending_verification' : 'all'
+                }
+                hideInternalTabBar
+                sectionHint={
+                  activeFinanceTab === 'upi'
+                    ? 'Showing member UPI submissions awaiting verification. Confirm UTR details and approve or reject directly below.'
+                    : activeFinanceTab === 'offline'
+                    ? 'Record cash, card, bank transfer, or offline UPI payments and issue member receipts immediately.'
+                    : undefined
+                }
                 onVerifyOrder={handleOrderDecision}
                 onRecordOfflinePayment={handleRecordOfflinePayment}
                 onRecordRefundOrAdjustment={handleRecordRefundOrAdjustment}
@@ -7974,58 +7541,59 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
       }
 
+      case 'training':
       case 'classes':
-        return (
-          <StaffClassesSection
-            {...sharedProps}
-            onCancelBooking={handleCancelClassBooking}
-            onAddScheduleClass={handleAddScheduleClass}
-            onRemoveScheduleClass={handleRemoveScheduleClass}
-            onResetScheduleClasses={handleResetScheduleClasses}
-            onUpdateScheduleClass={handleUpdateScheduleClass}
-            onCancelEntireClassInDb={handleCancelEntireClassInDb}
-          />
-        );
+      case 'trainers': {
+        const canSeeClasses =
+          staffPermissions.viewClasses && (staffRole !== 'trainer' || hasAssignedClasses);
+        const canSeeTrainerDirectory =
+          staffPermissions.viewTrainers && staffRole !== 'trainer';
+        const canSeeWorkouts = staffPermissions.viewTrainers;
+        const allowedTrainingTabs: ('classes' | 'trainers' | 'workouts')[] = [
+          ...(canSeeClasses ? (['classes'] as const) : []),
+          ...(canSeeTrainerDirectory ? (['trainers'] as const) : []),
+          ...(canSeeWorkouts ? (['workouts'] as const) : []),
+        ];
+        const activeTrainingTab = allowedTrainingTabs.includes(trainingViewTab)
+          ? trainingViewTab
+          : allowedTrainingTabs[0] || 'workouts';
 
-      case 'trainers':
-        return renderTrainersModule(trainersSubTab);
-
-      case 'enquiries':
         return (
-          <StaffEnquiriesSection
-            {...sharedProps}
-            onCreateEnquiry={handleCreateEnquiry}
-            onUpdateEnquiry={handleUpdateEnquiry}
-            onStartConvertEnquiry={(enq) => {
-              if (enq.status === 'converted') {
-                if (enq.convertedMemberUid) {
-                  setFocusedMemberUid(enq.convertedMemberUid);
-                  setMembersSubTab('directory');
-                  setActiveSection('members');
-                  navigate('/staff/members');
-                }
-                return;
-              }
-              setPendingEnquiryConversion(enq);
-              setMembersSubTab('directory');
-              setActiveSection('members');
-              navigate('/staff/members');
-            }}
-            onLinkExistingMemberToEnquiry={async (enq, existingMember) => {
-              await handleCompleteEnquiryConversion(
-                enq.enquiryId,
-                existingMember.uid,
-                existingMember.displayName
-              );
-            }}
-            onOpenMemberProfile={(memberUid) => {
-              setFocusedMemberUid(memberUid);
-              setMembersSubTab('directory');
-              setActiveSection('members');
-              navigate('/staff/members');
-            }}
-          />
+          <div>
+            {renderSubTabBar(
+              [
+                { id: 'classes' as const, label: 'Classes', show: canSeeClasses },
+                { id: 'trainers' as const, label: 'Trainers', show: canSeeTrainerDirectory },
+                {
+                  id: 'workouts' as const,
+                  label: 'Workouts & Exercises',
+                  show: canSeeWorkouts,
+                },
+              ],
+              activeTrainingTab,
+              setTrainingViewTab
+            )}
+            {activeTrainingTab === 'trainers' && canSeeTrainerDirectory ? (
+              renderTrainersModule('directory', { hideInternalSubTabBar: true })
+            ) : activeTrainingTab === 'workouts' && canSeeWorkouts ? (
+              renderTrainersModule(
+                trainersSubTab === 'exercises' ? 'exercises' : 'workouts',
+                { hideDirectoryTab: true }
+              )
+            ) : (
+              <StaffClassesSection
+                {...sharedProps}
+                onCancelBooking={handleCancelClassBooking}
+                onAddScheduleClass={handleAddScheduleClass}
+                onRemoveScheduleClass={handleRemoveScheduleClass}
+                onResetScheduleClasses={handleResetScheduleClasses}
+                onUpdateScheduleClass={handleUpdateScheduleClass}
+                onCancelEntireClassInDb={handleCancelEntireClassInDb}
+              />
+            )}
+          </div>
         );
+      }
 
       case 'inventory':
         return (
@@ -8039,73 +7607,90 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           />
         );
 
+      case 'team':
       case 'staff': {
-        const showTeam = staffPermissions.viewStaff || staffPermissions.manageStaff;
-        const showCoaches = staffPermissions.viewTrainers;
-        const showMgrReports = staffRole === 'manager' && staffPermissions.viewReports;
-        const showMgrComm = staffRole === 'manager' && staffPermissions.viewCommunication;
-        const showMgrSettings =
-          staffRole === 'manager' &&
-          (staffPermissions.manageSettings ||
-            staffPermissions.manageCrowdSettings ||
-            staffPermissions.manageStaff);
-
-        const staffTabs = [
-          {
-            id: 'team' as const,
-            label: canAccessStaffSalary(staffRole, staffPermissions)
-              ? 'Staff Directory & Payroll'
-              : 'Staff Directory & Schedules',
-            show: showTeam,
-          },
-          { id: 'coaches' as const, label: 'Coaches & Trainers', show: showCoaches },
-          { id: 'reports' as const, label: 'Operational Reports', show: showMgrReports },
-          { id: 'communication' as const, label: 'Announcements', show: showMgrComm },
-          { id: 'settings' as const, label: 'Capacity & Settings', show: showMgrSettings },
+        const canSeeTeamShifts = staffPermissions.viewAttendance;
+        const canSeeTeamSalaries = canAccessStaffSalary(staffRole, staffPermissions);
+        const allowedTeamTabs: (
+          | 'directory'
+          | 'schedules'
+          | 'invitations'
+          | 'shifts'
+          | 'salaries'
+        )[] = [
+          'directory',
+          'schedules',
+          'invitations',
+          ...(canSeeTeamShifts ? (['shifts'] as const) : []),
+          ...(canSeeTeamSalaries ? (['salaries'] as const) : []),
         ];
-        const firstValidStaffTab = staffTabs.find((t) => t.show)?.id || 'team';
-        const activeStaffTab = staffTabs.some((t) => t.id === staffSubTab && t.show)
-          ? staffSubTab
-          : firstValidStaffTab;
+        const activeTeamTab = allowedTeamTabs.includes(teamViewTab)
+          ? teamViewTab
+          : 'directory';
 
         return (
           <div>
-            {renderSubTabBar(staffTabs, activeStaffTab, setStaffSubTab)}
-            {activeStaffTab === 'coaches' ? (
-              renderTrainersModule('directory')
-            ) : activeStaffTab === 'reports' ? (
-              renderReportsModule('overview')
-            ) : activeStaffTab === 'communication' ? (
-              <StaffCommunicationSection
+            {renderSubTabBar(
+              [
+                { id: 'directory' as const, label: 'Staff Directory', show: true },
+                { id: 'schedules' as const, label: 'Schedules', show: true },
+                {
+                  id: 'invitations' as const,
+                  label: `Invitations (${invitations.length})`,
+                  show: true,
+                },
+                {
+                  id: 'shifts' as const,
+                  label: 'Attendance & Shifts',
+                  show: canSeeTeamShifts,
+                },
+                { id: 'salaries' as const, label: 'Salaries', show: canSeeTeamSalaries },
+              ],
+              activeTeamTab,
+              setTeamViewTab
+            )}
+            {activeTeamTab === 'shifts' && canSeeTeamShifts ? (
+              <StaffAttendanceSection
                 {...sharedProps}
-                onCreateAnnouncement={handleCreateAnnouncement}
-                onDeleteAnnouncement={handleDeleteAnnouncement}
+                staffDutyRecords={staffDutyRecords}
+                attendanceAuditLogs={attendanceAuditLogs}
+                scheduleRequests={staffScheduleRequests}
+                controlledSubTab="staff_shift"
+                hideInternalSubTabBar
+                onManualStaffClockToggle={handleManualStaffClockToggle}
+                onStaffSelfCheckIn={handleStaffSelfCheckIn}
+                onStaffSelfCheckOut={handleStaffSelfCheckOut}
+                onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
+                onLogSessionAttendance={handleLogAttendance}
+                onRecordMemberDeparture={handleRecordMemberDeparture}
+                onCorrectAttendanceRecord={handleCorrectAttendance}
+                onSubmitScheduleRequest={handleSubmitScheduleRequest}
+                onOpenReceptionQrDestination={() =>
+                  navigate('/member/attendance?source=reception_qr')
+                }
+                onOpenMemberProfile={(memberUid) => {
+                  setFocusedMemberUid(memberUid);
+                  setMembersSubTab('directory');
+                  setActiveSection('members');
+                  navigate('/staff/members');
+                }}
               />
-            ) : activeStaffTab === 'settings' ? (
-              renderSettingsModule(
-                staffPermissions.manageSettings
-                  ? [
-                      'profile',
-                      'hours',
-                      'plans',
-                      'policies',
-                      'attendance_capacity',
-                      'staff_permissions',
-                      'branches',
-                    ]
-                  : ['attendance_capacity', 'staff_permissions'],
-                'attendance_capacity'
-              )
             ) : (
               <StaffManagementSection
                 {...sharedProps}
+                controlledTab={
+                  activeTeamTab === 'schedules'
+                    ? 'schedules'
+                    : activeTeamTab === 'invitations'
+                    ? 'invitations'
+                    : activeTeamTab === 'salaries' && canSeeTeamSalaries
+                    ? 'salaries'
+                    : 'directory'
+                }
+                hideInternalSubTabBar
                 staffDutyRecords={staffDutyRecords}
-                staffSalaryProfiles={
-                  canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryProfiles : []
-                }
-                staffSalaryPayments={
-                  canAccessStaffSalary(staffRole, staffPermissions) ? staffSalaryPayments : []
-                }
+                staffSalaryProfiles={canSeeTeamSalaries ? staffSalaryProfiles : []}
+                staffSalaryPayments={canSeeTeamSalaries ? staffSalaryPayments : []}
                 scheduleRequests={staffScheduleRequests}
                 onAddStaffAccount={handleAddStaffAccount}
                 onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
@@ -8122,78 +7707,253 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
       }
 
-      case 'website':
-        if (staffRole !== 'owner') {
-          return <ManagerDashboardView {...sharedProps} />;
-        }
-        return (
-          <StaffWebsiteManagementSection
-            {...sharedProps}
-            renderMembershipPlansTab={() => renderMembershipsModule('catalog_rules')}
-            renderScheduleTab={() => (
-              <StaffClassesSection
-                {...sharedProps}
-                onCancelBooking={handleCancelClassBooking}
-                onAddScheduleClass={handleAddScheduleClass}
-                onRemoveScheduleClass={handleRemoveScheduleClass}
-                onResetScheduleClasses={handleResetScheduleClasses}
-                onUpdateScheduleClass={handleUpdateScheduleClass}
-                onCancelEntireClassInDb={handleCancelEntireClassInDb}
-              />
-            )}
-          />
-        );
-
-      case 'settings': {
-        const ownerSettingsTabs = [
-          {
-            id: 'club' as const,
-            label: 'Business Settings & Plans',
-            show:
-              staffRole === 'owner' ||
-              staffPermissions.manageSettings ||
-              staffPermissions.manageCrowdSettings,
-          },
-          {
-            id: 'reports' as const,
-            label: 'Business Reports',
-            show: staffPermissions.viewReports || staffPermissions.viewFinancialReports,
-          },
-          {
-            id: 'communication' as const,
-            label: 'Announcements',
-            show: staffPermissions.viewCommunication,
-          },
-        ];
-        const normalizedSettingsTab = settingsSubTab === 'plans' ? 'club' : settingsSubTab;
-        const firstValidSettingsTab = ownerSettingsTabs.find((t) => t.show)?.id || 'club';
-        const activeSettingsTab = ownerSettingsTabs.some(
-          (t) => t.id === normalizedSettingsTab && t.show
-        )
-          ? normalizedSettingsTab
-          : firstValidSettingsTab;
+      case 'communication': {
+        const canSeeAnnouncements =
+          staffRole !== 'receptionist' &&
+          staffPermissions.viewCommunication &&
+          (staffRole === 'owner' ||
+            staffRole === 'manager' ||
+            staffPermissions.sendAnnouncements);
+        const canSeeSupportInbox =
+          staffRole !== 'trainer' &&
+          (staffRole === 'owner' || staffPermissions.viewMembers || staffRole === 'receptionist');
+        const openSupportCount = supportTickets.filter((t) => t.status === 'Open').length;
+        const activeCommTab: 'announcements' | 'support' =
+          !canSeeAnnouncements && canSeeSupportInbox
+            ? 'support'
+            : communicationTab === 'support' && canSeeSupportInbox
+            ? 'support'
+            : 'announcements';
 
         return (
           <div>
-            {renderSubTabBar(ownerSettingsTabs, activeSettingsTab, (nextTab) => {
-              setSettingsInitialTab(undefined);
-              setSettingsSubTab(nextTab);
-            })}
-            {activeSettingsTab === 'reports' ? (
-              renderReportsModule('overview')
-            ) : activeSettingsTab === 'communication' ? (
+            {renderSubTabBar(
+              [
+                {
+                  id: 'announcements' as const,
+                  label: 'Announcements',
+                  show: canSeeAnnouncements,
+                },
+                {
+                  id: 'support' as const,
+                  label:
+                    openSupportCount > 0
+                      ? `Support Inbox (${openSupportCount})`
+                      : 'Support Inbox',
+                  show: canSeeSupportInbox,
+                },
+              ],
+              activeCommTab,
+              setCommunicationTab
+            )}
+            {activeCommTab === 'support' && canSeeSupportInbox ? (
+              <StaffSupportInboxPanel
+                {...sharedProps}
+                onUpdateTicket={handleUpdateSupportTicket}
+              />
+            ) : canSeeAnnouncements ? (
               <StaffCommunicationSection
                 {...sharedProps}
                 onCreateAnnouncement={handleCreateAnnouncement}
                 onDeleteAnnouncement={handleDeleteAnnouncement}
               />
             ) : (
-              renderSettingsModule(
-                undefined,
-                settingsSubTab === 'plans' ? 'plans' : settingsInitialTab
-              )
+              <StaffSupportInboxPanel
+                {...sharedProps}
+                onUpdateTicket={handleUpdateSupportTicket}
+              />
             )}
           </div>
+        );
+      }
+
+      case 'reports':
+        return renderReportsModule('overview');
+
+      case 'website':
+        if (
+          staffRole !== 'owner' ||
+          !staffPermissions.manageGymContent ||
+          !staffPermissions.manageSettings
+        ) {
+          return <ManagerDashboardView {...sharedProps} />;
+        }
+        return (
+          <StaffWebsiteManagementSection
+            {...sharedProps}
+            renderMembershipPlansTab={() => (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-lg font-bold uppercase text-white">
+                      Public Membership Plans Preview (Read-Only)
+                    </h3>
+                    <p className="text-xs text-[#A3A3A3] max-w-2xl">
+                      Plan pricing, duration, visibility, and rules are configured canonically in Settings &rarr; Membership Plans to avoid duplicate editors.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      preserveSubTabForSectionRef.current = 'settings';
+                      setSettingsSubTab('plans');
+                      setSettingsInitialTab('plans');
+                      setActiveSection('settings');
+                      navigate('/staff/settings');
+                    }}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
+                  >
+                    Manage in Settings &rarr; Plans
+                  </button>
+                </div>
+
+                {managedPlans.length === 0 ? (
+                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-6 text-xs text-[#A3A3A3]">
+                    No membership plans configured yet.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {managedPlans.map((plan) => (
+                      <div
+                        key={plan.planId}
+                        className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-display text-base font-bold uppercase text-white">
+                              {plan.tierName}
+                            </p>
+                            <p className="text-[11px] text-[#A3A3A3]">{plan.durationLabel}</p>
+                          </div>
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              plan.active && plan.publicVisible !== false
+                                ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
+                                : 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
+                            }`}
+                          >
+                            {!plan.active
+                              ? 'Inactive'
+                              : plan.publicVisible === false
+                              ? 'Hidden'
+                              : 'Live'}
+                          </span>
+                        </div>
+                        <p className="font-display text-xl font-bold text-[#EF4444] tabular-nums">
+                          {plan.priceDisplay || `₹${plan.amountInr}`}
+                        </p>
+                        <p className="text-[#B8B8B8] line-clamp-2">{plan.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            renderScheduleTab={() => (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-lg font-bold uppercase text-white">
+                      Public Class Schedule Preview (Read-Only)
+                    </h3>
+                    <p className="text-xs text-[#A3A3A3] max-w-2xl">
+                      Manage group class batches, schedules, bookings, waitlists, and public visibility canonically inside Training &rarr; Classes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      preserveSubTabForSectionRef.current = 'training';
+                      setTrainingViewTab('classes');
+                      setActiveSection('training');
+                      navigate('/staff/training');
+                    }}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
+                  >
+                    Open Training &rarr; Classes
+                  </button>
+                </div>
+
+                {scheduleSessions.length === 0 ? (
+                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-6 text-xs text-[#A3A3A3]">
+                    No class sessions scheduled yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-[#303030] bg-[#181818]">
+                    <table className="w-full text-left text-xs min-w-[600px]">
+                      <thead className="bg-[#101010] border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                        <tr>
+                          <th className="px-4 py-2.5">Day &amp; Time</th>
+                          <th className="px-4 py-2.5">Class</th>
+                          <th className="px-4 py-2.5">Coach</th>
+                          <th className="px-4 py-2.5">Capacity</th>
+                          <th className="px-4 py-2.5">Public Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#262626]">
+                        {scheduleSessions.slice(0, 20).map((session) => (
+                          <tr key={session.id} className="hover:bg-[#202020]">
+                            <td className="px-4 py-2.5 text-[#D4D4D4] whitespace-nowrap">
+                              {session.day} &middot; {session.slotLabel}
+                            </td>
+                            <td className="px-4 py-2.5 font-semibold text-white">
+                              {session.className}
+                            </td>
+                            <td className="px-4 py-2.5 text-[#A3A3A3]">
+                              {session.trainerLabel}
+                            </td>
+                            <td className="px-4 py-2.5 text-[#A3A3A3] tabular-nums">
+                              {session.maxCapacity ?? session.sampleCapacityLabel}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <span
+                                className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  session.status === 'cancelled'
+                                    ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
+                                    : session.publicVisible === false
+                                    ? 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
+                                    : 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
+                                }`}
+                              >
+                                {session.status === 'cancelled'
+                                  ? 'Cancelled'
+                                  : session.publicVisible === false
+                                  ? 'Hidden'
+                                  : 'Live'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          />
+        );
+
+      case 'settings': {
+        const managerAllowedTabs: SettingsTabKey[] | undefined =
+          staffRole === 'owner'
+            ? undefined
+            : staffPermissions.manageSettings
+            ? [
+                'profile',
+                'hours',
+                'plans',
+                'policies',
+                'attendance_capacity',
+                'staff_permissions',
+                'branches',
+              ]
+            : ['attendance_capacity', 'staff_permissions'];
+        return renderSettingsModule(
+          managerAllowedTabs,
+          settingsSubTab === 'plans'
+            ? 'plans'
+            : settingsInitialTab ||
+              (staffRole !== 'owner' ? 'attendance_capacity' : undefined)
         );
       }
 
@@ -8220,13 +7980,29 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       onSwitchPreviewRole={handleSwitchPreviewRole}
       onSignOut={() => void signOutUser()}
       authBusy={authBusy}
+      personalShiftAction={
+        staffPermissions.viewAttendance
+          ? {
+              isOnDuty: Boolean(hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords)),
+              busy: personalShiftBusy,
+              onToggle: () => {
+                if (personalShiftBusy) return;
+                setPersonalShiftBusy(true);
+                const run = hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords)
+                  ? handleStaffSelfCheckOut()
+                  : handleStaffSelfCheckIn();
+                void run.finally(() => setPersonalShiftBusy(false));
+              },
+            }
+          : undefined
+      }
     >
       {systemConfig.multiBranchEnabled && effectiveBranches.length > 1 && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#262626] bg-[#121212] px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 text-[#A1A1A1]">
-            <span className="inline-block h-2 w-2 rounded-full bg-[#E11D2E]" />
-            <span className="font-semibold text-white">Multi-Branch Scope</span>
-            <span className="hidden sm:inline text-[#737373]">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#303030] bg-[#181818] px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#A3A3A3] min-w-0">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#DC2626] shrink-0" />
+            <span className="font-semibold text-white whitespace-nowrap">Multi-Branch Scope</span>
+            <span className="hidden sm:inline text-[#A3A3A3] truncate">
               · Filter portal records by club branch
             </span>
           </div>
@@ -8234,7 +8010,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             aria-label="Active Branch Filter"
             value={activeBranchFilter}
             onChange={(e) => setActiveBranchFilter(e.target.value)}
-            className="h-8 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
+            className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white focus:border-[#DC2626] focus:outline-none"
           >
             <option value="all">
               {staffRole === 'owner' ? 'All Branches (Owner View)' : 'All Assigned Branches'}

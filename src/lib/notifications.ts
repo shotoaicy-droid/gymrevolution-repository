@@ -41,47 +41,7 @@ export interface MemberNotificationItem {
   targetRoute: string;
 }
 
-export const DEFAULT_ANNOUNCEMENT_RECORDS: AnnouncementRecord[] = [
-  {
-    announcementId: 'ann_default_1',
-    title: 'Friday Power Yoga Batch & Weekly Studio Schedule',
-    message:
-      'Power Yoga meets Fridays at 7:15 alongside Zumba & Dance Fitness (up to 3 sessions weekly) and Group Aerobics batches. Reserve spots inside Group Classes.',
-    audience: 'all_members',
-    priority: 'important',
-    authorId: 'club_management',
-    authorName: 'Gym Revolution Studio',
-    publishDateIso: '2025-12-05',
-    status: 'published',
-    createdAtIso: '2025-12-05T08:00:00.000Z',
-  },
-  {
-    announcementId: 'ann_default_2',
-    title: 'Dedicated Women-Only Training Hours (12:00 PM – 3:00 PM)',
-    message:
-      'Reminder: The main floor and Group Activity Studio host a dedicated Women-Only training slot daily from 12:00 PM to 3:00 PM.',
-    audience: 'all_members',
-    priority: 'normal',
-    authorId: 'club_management',
-    authorName: 'Club Operations',
-    publishDateIso: '2025-12-03',
-    status: 'published',
-    createdAtIso: '2025-12-03T08:00:00.000Z',
-  },
-  {
-    announcementId: 'ann_default_3',
-    title: 'Annual Pass Renewal & Steam Recovery Hours',
-    message:
-      'Steam bath & recovery zones are sanitized between shifts. Visit the reception desk or Membership Plans page to renew active passes without interruption.',
-    audience: 'active_members',
-    priority: 'normal',
-    authorId: 'club_management',
-    authorName: 'Front Desk Team',
-    publishDateIso: '2025-12-01',
-    status: 'published',
-    createdAtIso: '2025-12-01T08:00:00.000Z',
-  },
-];
+export const DEFAULT_ANNOUNCEMENT_RECORDS: AnnouncementRecord[] = [];
 
 export function getStoredAnnouncements(): AnnouncementRecord[] {
   try {

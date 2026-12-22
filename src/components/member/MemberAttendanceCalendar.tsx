@@ -187,53 +187,56 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
   };
 
   return (
-    <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden">
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-[radial-gradient(circle,rgba(227,38,54,0.06)_0%,transparent_70%)] pointer-events-none" />
+    <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 right-1/4 h-72 w-72 rounded-full bg-[#DC2626]/[0.07] blur-3xl"
+      />
 
       {/* Header & Month Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#202020] pb-5">
-        <div>
+      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#303030] pb-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#19090A] text-[#E32636]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#221212] border border-[#DC2626]/30 text-[#EF4444]">
               <CalendarIcon className="h-4 w-4" />
             </span>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#EF3340]">
-              VERIFIED ATTENDANCE CALENDAR
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+              Verified Attendance Calendar
             </span>
           </div>
-          <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold uppercase tracking-tight text-[#FFFFFF]">
+          <h2 className="mt-1.5 font-display text-xl sm:text-2xl font-bold uppercase tracking-tight text-[#FFFFFF]">
             Monthly Attendance Record
           </h2>
-          <p className="mt-1 text-xs text-[#A1A1A1]">
+          <p className="mt-1 text-xs text-[#A3A3A3]">
             Verified check-ins from Reception QR, Online Check-In, and Front Desk sync automatically.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleJumpToday}
-            className="rounded-lg border border-[#2B2B2B] bg-[#161616] px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors cursor-pointer"
+            className="min-h-[38px] rounded-lg border border-[#303030] bg-[#101010] px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer"
           >
             Today
           </button>
-          <div className="flex items-center rounded-lg border border-[#2B2B2B] bg-[#161616] p-1">
+          <div className="flex items-center rounded-lg border border-[#303030] bg-[#101010] p-1">
             <button
               type="button"
               onClick={handlePrevMonth}
               aria-label="Previous month"
-              className="p-1.5 text-[#A1A1A1] hover:text-white rounded hover:bg-[#222222] transition-colors cursor-pointer"
+              className="p-1.5 text-[#A3A3A3] hover:text-white rounded hover:bg-[#222222] transition-colors cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="px-3 font-display text-sm font-bold uppercase text-white min-w-[130px] text-center">
+            <span className="px-2 sm:px-3 font-display text-xs sm:text-sm font-bold uppercase text-white min-w-[118px] sm:min-w-[136px] text-center whitespace-nowrap">
               {MONTH_NAMES[currentMonth]} {currentYear}
             </span>
             <button
               type="button"
               onClick={handleNextMonth}
               aria-label="Next month"
-              className="p-1.5 text-[#A1A1A1] hover:text-white rounded hover:bg-[#222222] transition-colors cursor-pointer"
+              className="p-1.5 text-[#A3A3A3] hover:text-white rounded hover:bg-[#222222] transition-colors cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -245,15 +248,15 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
       {!canCheckIn && (
         <div
           role="alert"
-          className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="relative z-10 rounded-xl border border-[#DC2626]/45 bg-[#221212] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-start gap-3 text-xs">
-            <Lock className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
-            <div>
+          <div className="flex items-start gap-3 text-xs min-w-0">
+            <Lock className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5" />
+            <div className="min-w-0">
               <p className="font-bold uppercase tracking-wider text-white">
                 Facility Check-In Restricted
               </p>
-              <p className="text-[#FCA5A5] mt-0.5 leading-relaxed">
+              <p className="text-[#FCA5A5] mt-0.5 leading-relaxed break-words">
                 {blockedReason ||
                   'Your membership pass is not currently active. Renew or reinstate your membership to unlock check-ins.'}
               </p>
@@ -263,7 +266,7 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
             <button
               type="button"
               onClick={onRequestRenew}
-              className="shrink-0 rounded-lg bg-[#E32636] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+              className="shrink-0 w-full sm:w-auto min-h-[40px] rounded-lg bg-[#DC2626] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
             >
               Renew Membership
             </button>
@@ -273,28 +276,30 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
 
       {/* Today's Verified Status Banner */}
       <div
-        className={`rounded-xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
+        className={`relative z-10 rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
           isCheckedInNow
-            ? 'border-[#059669] bg-[#064E3B]/30 text-[#A7F3D0]'
+            ? 'border-emerald-600/70 bg-emerald-950/35 text-emerald-200'
             : isTodayPresent
-            ? 'border-[#065F46] bg-[#064E3B]/15 text-[#A7F3D0]'
-            : 'border-[#2B2B2B] bg-[#151213] text-[#D4D4D4]'
+            ? 'border-emerald-700/60 bg-emerald-950/20 text-emerald-200'
+            : 'border-[#303030] bg-[#101010] text-[#D4D4D4]'
         }`}
       >
-        <div className="flex items-start sm:items-center gap-3">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           <div
-            className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${
-              isTodayPresent ? 'bg-[#065F46] text-[#34D399]' : 'bg-[#19090A] text-[#EF3340]'
+            className={`flex h-10 w-10 items-center justify-center rounded-lg shrink-0 ${
+              isTodayPresent
+                ? 'bg-emerald-950/70 border border-emerald-700/60 text-emerald-400'
+                : 'bg-[#221212] border border-[#DC2626]/30 text-[#EF4444]'
             }`}
           >
             {isTodayPresent ? <ShieldCheck className="h-5 w-5" /> : <Clock className="h-5 w-5" />}
           </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-[#FFFFFF]">
-              TODAY&apos;S ATTENDANCE &middot;{' '}
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#FFFFFF]">
+              Today&apos;s Attendance &middot;{' '}
               {today.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
             </p>
-            <p className="mt-0.5 text-xs sm:text-sm font-semibold text-white">
+            <p className="mt-0.5 text-xs sm:text-sm font-semibold text-white leading-snug break-words">
               {isCheckedInNow && activeCheckIn
                 ? `Currently Inside · Checked in at ${new Date(
                     activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
@@ -321,7 +326,7 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
             <button
               type="button"
               onClick={onRequestDepart}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#E32636] hover:bg-[#B91C2B] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white transition-all cursor-pointer shadow-lg"
+              className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
               <span>Depart Gym</span>
@@ -330,13 +335,13 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
             <button
               type="button"
               onClick={onRequestCheckIn}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white transition-all cursor-pointer shadow-lg"
+              className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               <span>Check In Online</span>
             </button>
           ) : isTodayPresent ? (
-            <span className="inline-flex items-center gap-2 rounded-xl bg-emerald-950/60 border border-emerald-800 px-4 py-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+            <span className="inline-flex items-center gap-2 rounded-lg bg-emerald-950/60 border border-emerald-700/60 px-4 py-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
               <CheckCircle2 className="h-4 w-4" />
               <span>Checked In Today</span>
             </span>
@@ -344,32 +349,32 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
         </div>
       </div>
 
-      {/* Monthly Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
-          <div className="flex items-center justify-between text-[#34D399]">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Verified Visits</span>
-            <CheckCircle2 className="h-3.5 w-3.5" />
+      {/* Monthly Summary Strip */}
+      <div className="relative z-10 rounded-xl border border-[#303030] bg-[#101010] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#303030] overflow-hidden">
+        <div className="p-4">
+          <div className="flex items-center justify-between text-emerald-400">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Verified Visits</span>
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-            {monthStats.presentCount} <span className="text-xs font-normal text-[#8E8E8E]">Days</span>
+            {monthStats.presentCount} <span className="text-xs font-normal text-[#A3A3A3]">Days</span>
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
-          <div className="flex items-center justify-between text-[#EF3340]">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Longest Month Streak</span>
-            <Flame className="h-3.5 w-3.5" />
+        <div className="p-4">
+          <div className="flex items-center justify-between text-[#EF4444]">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Longest Month Streak</span>
+            <Flame className="h-3.5 w-3.5 shrink-0" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-            {monthStats.longestRun} <span className="text-xs font-normal text-[#8E8E8E]">Days</span>
+            {monthStats.longestRun} <span className="text-xs font-normal text-[#A3A3A3]">Days</span>
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-3.5">
-          <div className="flex items-center justify-between text-[#E32636]">
-            <span className="text-[10px] font-semibold uppercase tracking-wider">Time on Floor</span>
-            <Sparkles className="h-3.5 w-3.5" />
+        <div className="p-4">
+          <div className="flex items-center justify-between text-[#EF4444]">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em]">Time on Floor</span>
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
           </div>
           <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
             {monthStats.totalHoursLabel}
@@ -377,19 +382,22 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
         </div>
       </div>
 
-      {/* Calendar Grid */}
-      <div className="border border-[#222222] rounded-xl overflow-hidden bg-[#0A0A0A]">
-        <div className="grid grid-cols-7 border-b border-[#222222] bg-[#111111] text-center text-[10px] font-bold tracking-wider text-[#8E8E8E] py-2.5">
+      {/* Calendar Grid (compact indicators on mobile, full timestamp badge on sm+) */}
+      <div className="relative z-10 border border-[#303030] rounded-xl overflow-hidden bg-[#101010]">
+        <div className="grid grid-cols-7 border-b border-[#303030] bg-[#222222]/60 text-center text-[9px] sm:text-[10px] font-bold tracking-wider text-[#A3A3A3] py-2.5">
           {DAY_LABELS.map((label) => (
-            <div key={label}>{label}</div>
+            <div key={label}>
+              <span className="sm:hidden">{label.slice(0, 1)}</span>
+              <span className="hidden sm:inline">{label}</span>
+            </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 divide-x divide-y divide-[#1C1C1C]">
+        <div className="grid grid-cols-7 divide-x divide-y divide-[#303030]/60">
           {Array.from({ length: firstDayOfMonth }).map((_, idx) => (
             <div
               key={`empty-${idx}`}
-              className="min-h-[82px] sm:min-h-[96px] bg-[#080808]/60 p-2 opacity-30"
+              className="min-h-[50px] sm:min-h-[88px] bg-[#0A0A0A]/70 p-1.5 sm:p-2 opacity-35"
             />
           ))}
 
@@ -405,22 +413,23 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
                 key={dateKey}
                 type="button"
                 onClick={() => setSelectedDateKey(isSelected ? null : dateKey)}
-                className={`min-h-[82px] sm:min-h-[96px] p-2 sm:p-2.5 flex flex-col justify-between text-left transition-all cursor-pointer relative ${
+                aria-label={`${MONTH_NAMES[currentMonth]} ${dayNum}${entry ? ', visited' : ''}`}
+                className={`min-h-[50px] sm:min-h-[88px] p-1.5 sm:p-2.5 flex flex-col justify-between text-left transition-colors cursor-pointer relative ${
                   isSelected
-                    ? 'bg-[#1E1E1E] ring-2 ring-[#E32636] z-10'
-                    : 'hover:bg-[#151515]'
-                } ${isToday ? 'bg-[#150F10]' : 'bg-[#0B0B0B]'}`}
+                    ? 'bg-[#222222] ring-2 ring-inset ring-[#DC2626] z-10'
+                    : 'hover:bg-[#181818]'
+                } ${isToday ? 'bg-[#221414]' : 'bg-[#101010]'}`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span
-                    className={`inline-flex items-center justify-center text-xs sm:text-sm font-bold font-display rounded-md ${
-                      isToday ? 'bg-[#E32636] text-white h-6 w-6' : 'text-[#D4D4D4]'
+                    className={`inline-flex items-center justify-center text-xs sm:text-sm font-bold font-display rounded-md tabular-nums ${
+                      isToday ? 'bg-[#DC2626] text-white h-6 w-6' : 'text-[#D4D4D4]'
                     }`}
                   >
                     {dayNum}
                   </span>
                   {isToday && (
-                    <span className="text-[9px] font-bold tracking-wider text-[#EF3340] uppercase hidden sm:inline">
+                    <span className="text-[9px] font-bold tracking-wider text-[#EF4444] uppercase hidden sm:inline">
                       Today
                     </span>
                   )}
@@ -428,18 +437,32 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
 
                 <div className="mt-1 w-full">
                   {entry ? (
-                    <span
-                      className={`inline-flex w-full items-center gap-1 rounded border px-1.5 py-1 text-[10px] font-semibold truncate ${
-                        entry.isLiveInside
-                          ? 'bg-[#065F46] border-[#10B981] text-white'
-                          : 'bg-[#064E3B] border-[#065F46] text-[#6EE7B7]'
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{entry.time ? entry.time : 'Checked In'}</span>
-                    </span>
+                    <>
+                      {/* Mobile compact indicator (no text clipping on 320px!) */}
+                      <span
+                        className={`sm:hidden flex items-center justify-center w-full`}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className={`h-1.5 w-full max-w-[20px] rounded-full ${
+                            entry.isLiveInside ? 'bg-emerald-400' : 'bg-emerald-500/80'
+                          }`}
+                        />
+                      </span>
+                      {/* Desktop/Tablet full timestamp badge */}
+                      <span
+                        className={`hidden sm:inline-flex w-full items-center gap-1 rounded border px-1.5 py-1 text-[10px] font-semibold truncate tabular-nums ${
+                          entry.isLiveInside
+                            ? 'bg-emerald-700/70 border-emerald-400 text-white'
+                            : 'bg-emerald-950/60 border-emerald-700/60 text-emerald-300'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{entry.time ? entry.time : 'Checked In'}</span>
+                      </span>
+                    </>
                   ) : (
-                    <span className="text-[10px] text-[#525252] hidden sm:block">&middot;</span>
+                    <span className="text-[10px] text-[#404040] hidden sm:block">&middot;</span>
                   )}
                 </div>
               </button>
@@ -450,12 +473,12 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
 
       {/* Selected Day Inspection Detail */}
       {selectedDateKey && presentDaysMap[selectedDateKey] && (
-        <div className="rounded-xl border border-[#2B2B2B] bg-[#141414] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div>
-            <p className="font-display text-sm font-bold uppercase text-white">
+        <div className="relative z-10 rounded-xl border border-[#303030] bg-[#222222] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="min-w-0">
+            <p className="font-display text-sm font-bold uppercase text-white tabular-nums">
               Verified Visit &middot; {selectedDateKey}
             </p>
-            <p className="text-[#6EE7B7] mt-0.5">
+            <p className="text-emerald-300 mt-0.5 break-words tabular-nums">
               Checked in at {presentDaysMap[selectedDateKey].time} ({presentDaysMap[selectedDateKey].methodLabel || 'Club Entry'})
               {presentDaysMap[selectedDateKey].departureTime
                 ? ` · Departed ${presentDaysMap[selectedDateKey].departureTime}`
@@ -468,7 +491,7 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
           <button
             type="button"
             onClick={() => setSelectedDateKey(null)}
-            className="text-[11px] font-semibold uppercase text-[#8E8E8E] hover:text-white cursor-pointer"
+            className="text-[11px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer shrink-0"
           >
             Close
           </button>
@@ -476,14 +499,14 @@ export const MemberAttendanceCalendar: React.FC<MemberAttendanceCalendarProps> =
       )}
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#1C1C1C] text-xs text-[#8E8E8E]">
-        <div className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
-          <span>Verified Check-In (Reception QR / Online / Front Desk)</span>
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#303030] text-xs text-[#A3A3A3]">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" />
+          <span>Verified Check-In (Tap any highlighted day for details)</span>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[#A1A1A1]">
-          <MapPin className="h-3.5 w-3.5 text-[#E32636]" />
+        <div className="flex items-center gap-1.5 text-[#A3A3A3]">
+          <MapPin className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
           <span>Optional GPS consent supported on Online Check-In</span>
         </div>
       </div>

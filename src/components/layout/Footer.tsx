@@ -25,7 +25,7 @@ export const Footer: React.FC = () => {
               <img
                 src={businessProfile.logoUrl}
                 alt={`${businessProfile.gymName} Logo`}
-                className="h-7 w-auto object-contain"
+                className="h-12 w-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
               />
             )}
             <span>{businessProfile.gymName}</span>

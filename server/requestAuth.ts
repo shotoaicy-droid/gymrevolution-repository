@@ -196,6 +196,8 @@ export function syncStaffRolesRegistry(
   for (const r of roles) {
     if (!r || !r.uid) continue;
     const normalized = normalizeRole(r.role);
+    // Owner privileges must always be resolved directly from verified token email or Firestore
+    if (normalized === 'owner') continue;
     const cleanedAssigned = Array.isArray(r.assignedBranchIds)
       ? r.assignedBranchIds
           .filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
@@ -361,7 +363,8 @@ async function resolveStaffRoleFromFirestore(
     staffRoleRegistry.set(uid, entry);
     return entry;
   } catch {
-    return cached || null;
+    staffRoleRegistry.delete(uid);
+    return null;
   }
 }
 
@@ -419,9 +422,8 @@ async function refreshManagerPermissionsFromFirestore(
 
 /**
  * Resolves caller identity and authority.
- * - If Authorization: Bearer <idToken> is provided, verifies RS256 cryptographic signature strictly
- *   and hydrates role & branch assignments directly from Firestore REST (`staffRoles/{uid}`).
- * - Falls back to isolated session context ONLY for unauthenticated preview demo sessions (`demo_*`).
+ * - Requires a valid Authorization: Bearer <idToken> header; verifies RS256 cryptographic signature
+ *   strictly and hydrates role & branch assignments directly from Firestore REST (`staffRoles/{uid}`).
  */
 export async function resolveRequestActor(
   req: Request,
@@ -482,47 +484,11 @@ export async function resolveRequestActor(
     }
   }
 
-  const headerUid = typeof req.headers['x-actor-uid'] === 'string' ? req.headers['x-actor-uid'].trim() : '';
-  const headerRole = typeof req.headers['x-actor-role'] === 'string' ? req.headers['x-actor-role'].trim() : '';
-  const actorUid = (headerUid || fallback?.actorUid || '').trim();
-  if (!actorUid) {
-    return {
-      ok: false,
-      statusCode: 401,
-      errorCode: 'AUTH_REQUIRED',
-      error: 'Caller identity (Authorization Bearer token or actorUid) is required.',
-    };
-  }
-
-  const isPreviewDemoUid = actorUid.startsWith('demo_') || actorUid === 'staff_system';
-  if (!isPreviewDemoUid) {
-    return {
-      ok: false,
-      statusCode: 401,
-      errorCode: 'AUTH_REQUIRED',
-      error: 'Firebase Authorization Bearer token is required for persisted operations.',
-    };
-  }
-
-  const reg = staffRoleRegistry.get(actorUid);
-  const role: ServerActorRole = reg
-    ? reg.active
-      ? reg.role
-      : 'member'
-    : normalizeRole(headerRole || fallback?.actorRole);
-
   return {
-    ok: true,
-    actor: {
-      uid: actorUid,
-      emailVerified: true,
-      role,
-      authSource: 'session_context',
-      primaryBranchId: reg?.primaryBranchId,
-      assignedBranchIds: reg?.assignedBranchIds,
-      managerPermissions:
-        role === 'manager' ? cachedManagerPermissions || DEFAULT_SERVER_MANAGER_PERMISSIONS : undefined,
-    },
+    ok: false,
+    statusCode: 401,
+    errorCode: 'AUTH_REQUIRED',
+    error: 'A valid Firebase Authorization Bearer token is required.',
   };
 }
 

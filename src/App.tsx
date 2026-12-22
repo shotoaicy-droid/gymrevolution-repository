@@ -72,6 +72,25 @@ const VisitorShell: React.FC = () => {
     switch (matchedRoute) {
       case '/staff/members':
         return 'members' as const;
+      case '/staff/front-desk':
+        return 'front-desk' as const;
+      case '/staff/finance':
+        return 'finance' as const;
+      case '/staff/training':
+        return 'training' as const;
+      case '/staff/team':
+        return 'team' as const;
+      case '/staff/communication':
+        return 'communication' as const;
+      case '/staff/inventory':
+        return 'inventory' as const;
+      case '/staff/reports':
+        return 'reports' as const;
+      case '/staff/settings':
+        return 'settings' as const;
+      case '/staff/website':
+        return 'website' as const;
+      // Legacy routes kept intact and resolved inside StaffDashboardPage
       case '/staff/verification':
         return 'verification' as const;
       case '/staff/attendance':
@@ -86,18 +105,8 @@ const VisitorShell: React.FC = () => {
         return 'trainers' as const;
       case '/staff/enquiries':
         return 'enquiries' as const;
-      case '/staff/communication':
-        return 'communication' as const;
-      case '/staff/reports':
-        return 'reports' as const;
-      case '/staff/inventory':
-        return 'inventory' as const;
       case '/staff/staff':
         return 'staff' as const;
-      case '/staff/website':
-        return 'website' as const;
-      case '/staff/settings':
-        return 'settings' as const;
       default:
         return 'dashboard' as const;
     }
@@ -135,6 +144,7 @@ const VisitorShell: React.FC = () => {
       case '/member/payments':
       case '/member/attendance':
       case '/attendance':
+      case '/member/training':
       case '/member/workouts':
       case '/member/classes':
       case '/member/security':

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ScheduleSession } from '../types/platform';
+import type { ScheduleSession } from '../types/platform.ts';
 
 export const SCHEDULE_DAYS: ScheduleSession['day'][] = [
   'Monday',

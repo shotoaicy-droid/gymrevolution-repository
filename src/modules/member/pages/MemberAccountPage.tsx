@@ -51,6 +51,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
 import { GymRulesSection } from '../../../components/gym/GymRulesSection';
 import { MemberAttendanceCalendar } from '../../../components/member/MemberAttendanceCalendar';
 import { MemberSupportHub } from '../../../components/member/MemberSupportHub';
@@ -60,7 +61,6 @@ import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
-import { SAMPLE_GYM_CONTENT } from '../../../data/gymSeedData';
 import { MEMBERSHIP_PLANS } from '../../../data/membershipData';
 import {
   SAMPLE_SCHEDULE_SESSIONS,
@@ -144,11 +144,12 @@ type MemberTab =
   | 'membership_payments'
   | 'attendance'
   | 'workouts'
+  | 'support'
   | 'account';
 
 type BillingSubTab = 'overview' | 'payments' | 'claim';
 type WorkoutsSubTab = 'plans' | 'library' | 'classes';
-type AccountSubTab = 'profile' | 'support' | 'security';
+type AccountSubTab = 'profile' | 'security';
 
 const GOAL_OPTIONS = [
   'Strength Training',
@@ -167,12 +168,14 @@ function getActiveTab(path: string): MemberTab {
     case '/member/attendance':
     case '/attendance':
       return 'attendance';
+    case '/member/training':
     case '/member/workouts':
     case '/member/classes':
       return 'workouts';
+    case '/member/support':
+      return 'support';
     case '/member/profile':
     case '/member/security':
-    case '/member/support':
       return 'account';
     default:
       return 'home';
@@ -188,7 +191,6 @@ function getWorkoutsSubTabFromPath(path: string): WorkoutsSubTab {
 }
 
 function getAccountSubTabFromPath(path: string): AccountSubTab {
-  if (path === '/member/support') return 'support';
   if (path === '/member/security') return 'security';
   return 'profile';
 }
@@ -209,15 +211,19 @@ export const MemberAccountPage: React.FC = () => {
     loading,
     authBusy,
     resendEmailVerification,
+    refreshVerificationStatus,
     signOutUser,
     saveProfileCompletion,
     saveHealthDisclosure,
     revokeSession,
     revokeOtherSessions,
+    isDemoOverride,
+    setDemoRole,
   } = useAuth();
 
   const { policies, businessProfile } = useGymPolicies();
   const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const activeTab = getActiveTab(currentPath);
   const [billingSubTab, setBillingSubTab] = useState<BillingSubTab>(() =>
     getBillingSubTabFromPath(currentPath)
@@ -236,8 +242,7 @@ export const MemberAccountPage: React.FC = () => {
     else if (currentPath === '/member/membership') setBillingSubTab('overview');
     if (currentPath === '/member/classes') setWorkoutsSubTab('classes');
     else if (currentPath === '/member/workouts') setWorkoutsSubTab('plans');
-    if (currentPath === '/member/support') setAccountSubTab('support');
-    else if (currentPath === '/member/security') setAccountSubTab('security');
+    if (currentPath === '/member/security') setAccountSubTab('security');
     else if (currentPath === '/member/profile') setAccountSubTab('profile');
   }, [currentPath]);
 
@@ -286,13 +291,7 @@ export const MemberAccountPage: React.FC = () => {
     getStoredSupportTickets
   );
   const [managedPlans, setManagedPlans] = useState<ManagedMembershipPlan[]>([]);
-  const [gymContentItems, setGymContentItems] = useState<GymContentRecord[]>(() =>
-    SAMPLE_GYM_CONTENT.filter(
-      (c) =>
-        c.status === 'published' &&
-        (c.type === 'exercise' || c.type === 'video' || c.type === 'guide')
-    )
-  );
+  const [gymContentItems, setGymContentItems] = useState<GymContentRecord[]>([]);
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'exercise' | 'video' | 'guide'>('all');
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
 
@@ -1437,23 +1436,36 @@ export const MemberAccountPage: React.FC = () => {
 
   if (loading) {
     return (
-      <section className="min-h-[70vh] bg-[#080808] py-20 px-4 flex items-center justify-center">
-        <div className="h-8 w-8 rounded-full border-2 border-[#303030] border-t-[#E32636] animate-spin" />
+      <section className="min-h-[70vh] bg-[#0A0A0A] py-20 px-4 flex items-center justify-center">
+        <div className="h-8 w-8 rounded-full border-2 border-[#303030] border-t-[#DC2626] animate-spin" />
       </section>
     );
   }
 
-  if (!user || !profile) {
+  const effectiveProfile =
+    profile ||
+    (isDemoOverride
+      ? {
+          uid: 'demo_member_1',
+          displayName: 'Demo Member',
+          email: 'member.demo@gymrevolution.in',
+          phone: '+91 97272 52239',
+          profileCompleted: true,
+          waiverAccepted: true,
+        }
+      : null);
+
+  if ((!user || !profile) && !isDemoOverride) {
     return (
-      <section className="min-h-screen bg-[#080808] py-20 px-4 flex items-center justify-center">
-        <div className="w-full max-w-md rounded-xl border border-[#262626] bg-[#121212] p-8 text-center shadow-2xl">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#262626] bg-[#080808] text-[#E32636]">
+      <section className="min-h-screen bg-[#0A0A0A] py-20 px-4 flex items-center justify-center">
+        <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-6 sm:p-8 text-center shadow-2xl">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#303030] bg-[#101010] text-[#DC2626]">
             <User className="h-5 w-5" />
           </div>
           <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
             Member Dashboard Sign-In
           </h1>
-          <p className="mt-2 text-sm text-[#A1A1A1] leading-relaxed">
+          <p className="mt-2 text-sm text-[#A3A3A3] leading-relaxed">
             {isReceptionQrEntry
               ? 'Sign in with your member account to complete your Reception Desk QR check-in or confirm departure.'
               : 'Sign in to open your GYM REVOLUTION dashboard, attendance desk, workouts, and membership.'}
@@ -1462,7 +1474,7 @@ export const MemberAccountPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate(`/signin${redirectQueryParam}` as VisitorRoute)}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E32636] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer"
+              className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#EF4444] transition-colors cursor-pointer"
             >
               <LogIn className="h-4 w-4" />
               <span>Sign In</span>
@@ -1470,7 +1482,7 @@ export const MemberAccountPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate(`/signup${redirectQueryParam}` as VisitorRoute)}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#262626] bg-[#080808] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors cursor-pointer"
+              className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#101010] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#DC2626] transition-colors cursor-pointer"
             >
               <UserPlus className="h-4 w-4" />
               <span>Create Account</span>
@@ -1481,7 +1493,10 @@ export const MemberAccountPage: React.FC = () => {
     );
   }
 
-  const initials = profile.displayName
+  const activeProfile = effectiveProfile!;
+  const effectiveUserId = user?.uid || activeProfile.uid;
+
+  const initials = activeProfile.displayName
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
@@ -1561,7 +1576,7 @@ export const MemberAccountPage: React.FC = () => {
     try {
       const res = await saveExpectedVisitPlanApi({
         targetUid: user.uid,
-        memberName: profile.displayName,
+        memberName: activeProfile.displayName,
         expectedArrivalTime: expectedArrivalInput.trim(),
         expectedDepartureTime: expectedDepartureInput.trim() || undefined,
         status: 'expected',
@@ -1607,7 +1622,7 @@ export const MemberAccountPage: React.FC = () => {
     try {
       const res = await saveExpectedVisitPlanApi({
         targetUid: user.uid,
-        memberName: profile.displayName,
+        memberName: activeProfile.displayName,
         expectedArrivalTime: todayExpectedPlan.expectedArrivalTime,
         expectedDepartureTime: todayExpectedPlan.expectedDepartureTime,
         status: 'cancelled',
@@ -1679,7 +1694,7 @@ export const MemberAccountPage: React.FC = () => {
 
       const serverRes = await performMemberCheckInApi({
         targetUid: user.uid,
-        memberName: profile.displayName,
+        memberName: activeProfile.displayName,
         checkInMethod: method,
         expectedArrivalTime: expectedArrivalInput.trim() || todayExpectedPlan?.expectedArrivalTime || undefined,
         expectedDepartureTime:
@@ -1923,7 +1938,7 @@ export const MemberAccountPage: React.FC = () => {
 
   const handleAddWorkout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!workoutTitle.trim() || !workoutExercises.trim() || !isVerifiedUser) return;
+    if (!user || !workoutTitle.trim() || !workoutExercises.trim() || !isVerifiedUser) return;
     setWorkoutSaving(true);
     const planId = `wrk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     try {
@@ -1974,7 +1989,7 @@ export const MemberAccountPage: React.FC = () => {
       const result = await bookGroupClassApi({
         classId: session.id,
         uid: user.uid,
-        memberName: profile.displayName,
+        memberName: activeProfile.displayName,
         isVerified: isVerifiedUser,
         membershipActive: membershipAccessAllowed,
         bookingId,
@@ -2008,7 +2023,7 @@ export const MemberAccountPage: React.FC = () => {
             bookingId: finalBookingId,
             classId: session.id,
             uid: user.uid,
-            memberName: profile.displayName,
+            memberName: activeProfile.displayName,
             classTitle: session.className,
             dayLabel: session.day,
             slotLabel: session.slotLabel,
@@ -2061,7 +2076,7 @@ export const MemberAccountPage: React.FC = () => {
       const result = await joinClassWaitlistApi({
         classId: session.id,
         uid: user.uid,
-        memberName: profile.displayName,
+        memberName: activeProfile.displayName,
         isVerified: isVerifiedUser,
         membershipActive: membershipAccessAllowed,
         idempotencyKey,
@@ -2181,7 +2196,7 @@ export const MemberAccountPage: React.FC = () => {
             bookingId: result.booking.bookingId,
             classId: result.booking.classId,
             uid: user.uid,
-            memberName: profile.displayName,
+            memberName: activeProfile.displayName,
             classTitle: result.booking.classTitle,
             dayLabel: result.booking.dayLabel,
             slotLabel: result.booking.slotLabel,
@@ -2337,18 +2352,24 @@ export const MemberAccountPage: React.FC = () => {
   const navItems: {
     id: MemberTab;
     label: string;
-    route: '/member' | '/member/membership' | '/member/attendance' | '/member/workouts';
+    route:
+      | '/member'
+      | '/member/membership'
+      | '/member/attendance'
+      | '/member/training'
+      | '/member/support';
     icon: React.ReactNode;
   }[] = [
     { id: 'home', label: 'Home', route: '/member', icon: <Home className="h-4 w-4" /> },
     {
       id: 'membership_payments',
-      label: 'Membership & Payments',
+      label: 'Membership',
       route: '/member/membership',
       icon: <BadgeCheck className="h-4 w-4" />,
     },
     { id: 'attendance', label: 'Attendance', route: '/member/attendance', icon: <History className="h-4 w-4" /> },
-    { id: 'workouts', label: 'Workouts', route: '/member/workouts', icon: <Dumbbell className="h-4 w-4" /> },
+    { id: 'workouts', label: 'Training', route: '/member/training', icon: <Dumbbell className="h-4 w-4" /> },
+    { id: 'support', label: 'Support', route: '/member/support', icon: <LifeBuoy className="h-4 w-4" /> },
   ];
 
   const handleSelectRenewPlan = (plan: {
@@ -2381,38 +2402,38 @@ export const MemberAccountPage: React.FC = () => {
 
   const pageTitle =
     activeTab === 'membership_payments'
-      ? 'Membership & Payments'
+      ? 'Membership'
       : activeTab === 'attendance'
       ? 'Attendance'
       : activeTab === 'workouts'
-      ? 'Workouts'
+      ? 'Training'
+      : activeTab === 'support'
+      ? 'Support'
       : activeTab === 'account'
-      ? accountSubTab === 'support'
-        ? 'Help & Support'
-        : accountSubTab === 'security'
+      ? accountSubTab === 'security'
         ? 'Login Security'
-        : 'Account & Health'
+        : 'Profile & Health'
       : 'Home';
 
   return (
-    <div className="min-h-screen bg-[#080808] text-[#FFFFFF] flex flex-col lg:flex-row">
+    <div className="gr-portal min-h-screen overflow-x-hidden bg-[#0A0A0A] text-[#FFFFFF] flex flex-col lg:flex-row">
       {/* MOBILE DRAWER BACKDROP */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/75 backdrop-blur-[2px] lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
-      {/* SIDEBAR NAVIGATION (Desktop + Responsive Mobile Drawer) */}
+      {/* SIDEBAR NAVIGATION (Sticky Desktop + Responsive Mobile Drawer) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#0B0B0B] border-r border-[#1C1C1C] flex flex-col justify-between shrink-0 transition-transform duration-300 lg:static lg:translate-x-0 ${
+        className={`gr-portal-sidebar fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-[#101010] border-r border-[#303030] flex flex-col justify-between shrink-0 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div>
+        <div className="min-h-0 flex flex-col flex-1">
           {/* Logo & Brand */}
-          <div className="flex h-20 items-center justify-between px-6 border-b border-[#1C1C1C]">
+          <div className="flex h-16 items-center justify-between px-5 border-b border-[#303030] shrink-0">
             <a
               href="/member"
               onClick={(e) => {
@@ -2420,27 +2441,34 @@ export const MemberAccountPage: React.FC = () => {
                 navigate('/member');
                 setMobileMenuOpen(false);
               }}
-              className="inline-flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#E32636]"
+              className="inline-flex items-center gap-2.5 min-w-0 focus-visible:outline-2 focus-visible:outline-[#DC2626]"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded bg-[#E32636] font-display text-sm font-bold tracking-tight text-[#FFFFFF] shrink-0">
-                GR
-              </span>
-              <span className="font-display text-base font-bold uppercase tracking-wider text-[#FFFFFF]">
-                GYM <span className="text-[#E32636]">REVOLUTION</span>
-              </span>
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Logo`}
+                className="h-10 w-10 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+              />
+              <div className="leading-tight min-w-0">
+                <span className="block font-display text-sm font-bold uppercase tracking-wider text-[#FFFFFF] truncate">
+                  GYM <span className="text-[#EF4444]">REVOLUTION</span>
+                </span>
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3] truncate">
+                  Member Portal
+                </span>
+              </div>
             </a>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden p-2 text-[#A1A1A1] hover:text-white"
+              className="lg:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#A3A3A3] hover:text-white hover:bg-[#222222] cursor-pointer"
               aria-label="Close menu"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          {/* 4 Main Member Navigation Items */}
-          <nav aria-label="Member Navigation" className="p-4 space-y-1.5">
+          {/* 5 Main Member Navigation Items */}
+          <nav aria-label="Member Navigation" className="flex-1 overflow-y-auto p-3.5 space-y-1">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -2451,30 +2479,30 @@ export const MemberAccountPage: React.FC = () => {
                     navigate(item.route);
                     setMobileMenuOpen(false);
                   }}
-                  className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                  className={`flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-[#E32636] text-[#FFFFFF] shadow-lg shadow-[#E32636]/20'
-                      : 'text-[#A1A1A1] hover:bg-[#161616] hover:text-[#FFFFFF]'
+                      ? 'bg-[#DC2626] text-[#FFFFFF] shadow-sm shadow-[#DC2626]/25'
+                      : 'text-[#A3A3A3] hover:bg-[#222222] hover:text-[#FFFFFF]'
                   }`}
                 >
-                  {item.icon}
-                  <span>{item.label}</span>
+                  <span className="shrink-0">{item.icon}</span>
+                  <span className="truncate">{item.label}</span>
                 </button>
               );
             })}
 
             {(role === 'staff' || role === 'admin') && (
-              <div className="my-3 pt-3 border-t border-[#1C1C1C] space-y-1">
+              <div className="my-3 pt-3 border-t border-[#303030] space-y-1">
                 <button
                   type="button"
                   onClick={() => {
                     navigate('/staff');
                     setMobileMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#A1A1A1] hover:bg-[#161616] hover:text-white transition-colors cursor-pointer"
+                  className="flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#A3A3A3] hover:bg-[#222222] hover:text-white transition-colors cursor-pointer"
                 >
-                  <Shield className="h-4 w-4 text-[#E32636]" />
-                  <span>Staff Portal</span>
+                  <Shield className="h-4 w-4 text-[#EF4444] shrink-0" />
+                  <span className="truncate">Staff Portal</span>
                 </button>
                 {role === 'admin' && (
                   <button
@@ -2483,10 +2511,10 @@ export const MemberAccountPage: React.FC = () => {
                       navigate('/admin');
                       setMobileMenuOpen(false);
                     }}
-                    className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#EF3340] hover:bg-[#161616] hover:text-white transition-colors cursor-pointer"
+                    className="flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:bg-[#222222] hover:text-white transition-colors cursor-pointer"
                   >
-                    <Shield className="h-4 w-4" />
-                    <span>Admin Portal</span>
+                    <Shield className="h-4 w-4 shrink-0" />
+                    <span className="truncate">Admin Portal</span>
                   </button>
                 )}
               </div>
@@ -2495,7 +2523,7 @@ export const MemberAccountPage: React.FC = () => {
         </div>
 
         {/* Sidebar Footer / Account Shortcut */}
-        <div className="p-4 border-t border-[#1C1C1C] bg-[#090909] space-y-3">
+        <div className="p-3.5 border-t border-[#303030] bg-[#0A0A0A]/45 space-y-2.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -2503,25 +2531,18 @@ export const MemberAccountPage: React.FC = () => {
               navigate('/member/profile');
               setMobileMenuOpen(false);
             }}
-            className={`flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors cursor-pointer ${
-              activeTab === 'account' ? 'bg-[#171717] ring-1 ring-[#E32636]/50' : 'hover:bg-[#141414]'
+            className={`flex w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
+              activeTab === 'account'
+                ? 'border-[#DC2626]/60 bg-[#222222]'
+                : 'border-[#303030] bg-[#181818] hover:bg-[#222222]'
             }`}
           >
-            {profile.photoURL ? (
-              <img
-                src={profile.photoURL}
-                alt={profile.displayName}
-                referrerPolicy="no-referrer"
-                className="h-10 w-10 rounded-full object-cover border border-[#2A2A2A] shrink-0"
-              />
-            ) : (
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#E32636] text-xs font-bold text-[#FFFFFF] shrink-0">
-                {initials || 'GR'}
-              </span>
-            )}
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-[#DC2626] text-xs font-bold text-[#FFFFFF] shrink-0">
+              {initials || 'GR'}
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-[#FFFFFF] truncate">{profile.displayName}</p>
-              <p className="text-[10px] text-[#8E8E8E] truncate">Account &amp; Support</p>
+              <p className="text-xs font-bold text-[#FFFFFF] truncate">{activeProfile.displayName}</p>
+              <p className="text-[10px] text-[#A3A3A3] truncate">Profile &amp; Security</p>
             </div>
           </button>
 
@@ -2529,7 +2550,7 @@ export const MemberAccountPage: React.FC = () => {
             type="button"
             disabled={authBusy}
             onClick={() => void handleSignOut()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#262626] bg-[#141414] py-2.5 text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:bg-[#1C1C1C] transition-colors cursor-pointer disabled:opacity-50"
+            className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#181818] py-2 text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:bg-[#222222] hover:border-[#DC2626]/60 transition-colors cursor-pointer disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>Sign Out</span>
@@ -2538,315 +2559,422 @@ export const MemberAccountPage: React.FC = () => {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-[#080808]">
-        {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 flex h-16 sm:h-20 items-center justify-between border-b border-[#1C1C1C] bg-[#0B0B0B]/95 backdrop-blur-md px-4 sm:px-6 lg:px-10">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="lg:hidden flex h-10 w-10 items-center justify-center rounded-lg border border-[#262626] bg-[#121212] text-[#FFFFFF] hover:bg-[#1C1C1C] shrink-0"
-              aria-label={mobileMenuOpen ? 'Close Navigation Menu' : 'Open Navigation Menu'}
-            >
-              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-            <div className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg bg-[#161616] border border-[#262626] text-[#E32636] shrink-0">
-              <LayoutDashboard className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E32636]">
-                MEMBER PORTAL
-              </p>
-              <h1 className="font-display text-base sm:text-xl font-bold uppercase tracking-wide text-[#FFFFFF] truncate">
-                {pageTitle}
-              </h1>
-            </div>
+      <div className="gr-portal-canvas flex-1 flex flex-col min-w-0">
+        {/* UNIFIED BRANDED HERO BANNER HEADER */}
+        <header className="relative z-30 border-b border-white/[0.08] bg-[#0A0A0A]">
+          {/* Clipped background photograph & lighting scrims (keeps dropdowns unclipped!) */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            <img
+              src={heroGymFloorImg}
+              alt=""
+              className="h-full w-full object-cover object-center opacity-45 sm:opacity-55 scale-[1.01]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/95 via-[#0A0A0A]/80 to-[#0A0A0A]/60" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/35 to-[#0A0A0A]/75" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.28),transparent_58%)]" />
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#DC2626] via-[#EF4444]/65 to-transparent" />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden md:flex items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-3.5 py-2 text-xs text-[#A1A1A1]">
-              <Calendar className="h-4 w-4 text-[#E32636]" />
-              <span className="tabular-nums">{currentDateString}</span>
-            </div>
-
-            <div className="relative" ref={notificationsRef}>
+          {/* Integrated Top Navigation Row */}
+          <div className="relative z-20 border-b border-white/[0.08]">
+            <div className="gr-portal-container gr-portal-header-bar flex h-14 sm:h-16 items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
               <button
                 type="button"
-                onClick={() => {
-                  setNotificationsOpen((prev) => !prev);
-                  setAccountMenuOpen(false);
-                }}
-                aria-label="Notifications"
-                aria-expanded={notificationsOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white hover:border-[#3A3A3A] transition-colors cursor-pointer"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                className="lg:hidden flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm text-[#FFFFFF] hover:bg-[#222222] shrink-0 cursor-pointer"
+                aria-label={mobileMenuOpen ? 'Close Navigation Menu' : 'Open Navigation Menu'}
               >
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[#E32636] px-1 text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
+                {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Logo`}
+                className="lg:hidden h-8 w-8 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
+              />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444] truncate">
+                  {businessProfile.gymName}
+                </p>
+                <p className="hidden sm:block text-[11px] font-medium text-[#D4D4D4] truncate">
+                  Member Portal &middot; {pageTitle}
+                </p>
+              </div>
+            </div>
 
-              {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-[400px] max-w-[calc(100vw-2rem)] rounded-xl border border-[#262626] bg-[#111111] shadow-2xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-[#202020] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-white">
-                        Notifications
-                      </span>
-                      {unreadCount > 0 && (
-                        <span className="rounded bg-[#E32636]/15 border border-[#E32636]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5] tabular-nums">
-                          {unreadCount} new
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              <div className="hidden md:flex items-center gap-2 rounded-lg border border-white/10 bg-[#101010]/70 backdrop-blur-sm px-3 py-1.5 text-xs text-[#D4D4D4] whitespace-nowrap">
+                <Calendar className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
+                <span className="tabular-nums">{currentDateString}</span>
+              </div>
+
+              <div className="relative" ref={notificationsRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen((prev) => !prev);
+                    setAccountMenuOpen(false);
+                  }}
+                  aria-label="Notifications"
+                  aria-expanded={notificationsOpen}
+                  className="relative flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm text-[#D4D4D4] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
+                >
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[#DC2626] px-1 text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {notificationsOpen && (
+                  <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[400px] sm:max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 overflow-hidden sm:absolute">
+                    <div className="px-4 py-3 border-b border-[#303030] flex flex-wrap items-center justify-between gap-2 bg-[#101010]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-bold uppercase tracking-wider text-white truncate">
+                          Notifications
                         </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setNotifState(
-                              markAllNotificationIdsRead(
-                                notifScopeKey,
-                                visibleNotifications.map((n) => n.id)
+                        {unreadCount > 0 && (
+                          <span className="rounded bg-[#DC2626]/20 border border-[#DC2626]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5] tabular-nums shrink-0">
+                            {unreadCount} new
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNotifState(
+                                markAllNotificationIdsRead(
+                                  notifScopeKey,
+                                  visibleNotifications.map((n) => n.id)
+                                )
                               )
-                            )
-                          }
-                          className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#EF3340] hover:text-white cursor-pointer"
-                        >
-                          <CheckCheck className="h-3 w-3" />
-                          <span>Mark all read</span>
-                        </button>
-                      )}
-                      {readVisibleIds.length > 0 && (
+                            }
+                            className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#EF4444] hover:text-white cursor-pointer"
+                          >
+                            <CheckCheck className="h-3 w-3" />
+                            <span>Mark all read</span>
+                          </button>
+                        )}
+                        {readVisibleIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNotifState(clearReadNotificationIds(notifScopeKey, readVisibleIds))
+                            }
+                            className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                          >
+                            Clear read
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() =>
-                            setNotifState(clearReadNotificationIds(notifScopeKey, readVisibleIds))
-                          }
-                          className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] hover:text-white cursor-pointer"
+                          onClick={() => setNotificationsOpen(false)}
+                          aria-label="Close notifications"
+                          className="text-[#A3A3A3] hover:text-white cursor-pointer"
                         >
-                          Clear read
+                          <X className="h-3.5 w-3.5" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setNotificationsOpen(false)}
-                        aria-label="Close notifications"
-                        className="text-[#8E8E8E] hover:text-white cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="max-h-96 overflow-y-auto divide-y divide-[#1D1D1D]">
-                    {visibleNotifications.length === 0 ? (
-                      <p className="p-6 text-xs text-[#8E8E8E] text-center">
-                        You&apos;re all caught up. No active member notifications right now.
-                      </p>
-                    ) : (
-                      visibleNotifications.map((note) => {
-                        const isUnread = !notifState.readIds.includes(note.id);
-                        return (
-                          <div
-                            key={note.id}
-                            className={`relative flex items-start gap-2.5 px-4 py-3 transition-colors ${
-                              isUnread
-                                ? 'bg-[#171112] hover:bg-[#1E1517]'
-                                : 'bg-[#0F0F0F] hover:bg-[#161616]'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNotifState(markNotificationIdRead(notifScopeKey, note.id));
-                                setNotificationsOpen(false);
-                                navigate(note.targetRoute as VisitorRoute);
-                                if (note.category === 'announcement') {
-                                  window.setTimeout(() => {
-                                    document
-                                      .getElementById('member-announcements')
-                                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                  }, 80);
-                                }
-                              }}
-                              className="flex-1 text-left cursor-pointer min-w-0"
+                    <div className="max-h-96 overflow-y-auto divide-y divide-[#303030]/60">
+                      {visibleNotifications.length === 0 ? (
+                        <p className="p-6 text-xs text-[#A3A3A3] text-center">
+                          You&apos;re all caught up. No active member notifications right now.
+                        </p>
+                      ) : (
+                        visibleNotifications.map((note) => {
+                          const isUnread = !notifState.readIds.includes(note.id);
+                          return (
+                            <div
+                              key={note.id}
+                              className={`relative flex items-start gap-2.5 px-4 py-3 transition-colors ${
+                                isUnread
+                                  ? 'bg-[#221414] hover:bg-[#2A1717]'
+                                  : 'bg-[#181818] hover:bg-[#222222]'
+                              }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {isUnread && (
-                                    <span className="h-2 w-2 rounded-full bg-[#E32636] shrink-0" />
-                                  )}
-                                  <span
-                                    className={`text-xs truncate ${
-                                      isUnread
-                                        ? 'font-bold text-white'
-                                        : 'font-semibold text-[#C8C8C8]'
-                                    }`}
-                                  >
-                                    {note.title}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotifState(markNotificationIdRead(notifScopeKey, note.id));
+                                  setNotificationsOpen(false);
+                                  navigate(note.targetRoute as VisitorRoute);
+                                  if (note.category === 'announcement') {
+                                    window.setTimeout(() => {
+                                      document
+                                        .getElementById('member-announcements')
+                                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    }, 80);
+                                  }
+                                }}
+                                className="flex-1 text-left cursor-pointer min-w-0"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {isUnread && (
+                                      <span className="h-2 w-2 rounded-full bg-[#DC2626] shrink-0" />
+                                    )}
+                                    <span
+                                      className={`text-xs truncate ${
+                                        isUnread
+                                          ? 'font-bold text-white'
+                                          : 'font-semibold text-[#D4D4D4]'
+                                      }`}
+                                    >
+                                      {note.title}
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] text-[#A3A3A3] uppercase shrink-0 tabular-nums">
+                                    {note.timestampLabel}
                                   </span>
                                 </div>
-                                <span className="text-[10px] text-[#7A7A7A] uppercase shrink-0 tabular-nums">
-                                  {note.timestampLabel}
-                                </span>
-                              </div>
-                              <div className="mt-1 flex items-center gap-1.5">
-                                <span className="rounded border border-[#2B2B2B] bg-[#171717] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#A1A1A1]">
-                                  {note.category}
-                                </span>
-                                {note.priority !== 'normal' && (
-                                  <span
-                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                                      note.priority === 'urgent'
-                                        ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
-                                        : 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                                    }`}
-                                  >
-                                    {note.priority}
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded border border-[#303030] bg-[#101010] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                                    {note.category}
                                   </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-[#9E9E9E] mt-1 line-clamp-2 leading-relaxed">
-                                {note.detail}
-                              </p>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setNotifState(dismissNotificationId(notifScopeKey, note.id));
-                              }}
-                              aria-label="Dismiss notification"
-                              title="Dismiss"
-                              className="mt-0.5 rounded p-1 text-[#737373] hover:text-white hover:bg-[#242424] transition-colors cursor-pointer shrink-0"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })
-                    )}
+                                  {note.priority !== 'normal' && (
+                                    <span
+                                      className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                                        note.priority === 'urgent'
+                                          ? 'border-[#DC2626]/50 bg-[#2A0E0E] text-[#FCA5A5]'
+                                          : 'border-amber-700/60 bg-amber-950/60 text-[#FCD34D]'
+                                      }`}
+                                    >
+                                      {note.priority}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#A3A3A3] mt-1 line-clamp-2 leading-relaxed">
+                                  {note.detail}
+                                </p>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setNotifState(dismissNotificationId(notifScopeKey, note.id));
+                                }}
+                                aria-label="Dismiss notification"
+                                title="Dismiss"
+                                className="mt-0.5 rounded p-1 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer shrink-0"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
 
-            {/* Profile Icon & Account Menu */}
-            <div className="relative" ref={accountMenuRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setAccountMenuOpen((prev) => !prev);
-                  setNotificationsOpen(false);
-                }}
-                aria-label="Account & Support menu"
-                aria-expanded={accountMenuOpen}
-                className="flex h-10 items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-2.5 text-xs font-semibold text-white hover:border-[#E32636] transition-colors cursor-pointer"
-              >
-                {profile.photoURL ? (
-                  <img
-                    src={profile.photoURL}
-                    alt={profile.displayName}
-                    referrerPolicy="no-referrer"
-                    className="h-6 w-6 rounded-full object-cover"
-                  />
-                ) : (
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E32636] text-[10px] font-bold text-white">
+              {/* Profile Icon & Account Menu */}
+              <div className="relative" ref={accountMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen((prev) => !prev);
+                    setNotificationsOpen(false);
+                  }}
+                  aria-label="Account menu"
+                  aria-expanded={accountMenuOpen}
+                  className="flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm px-2 sm:px-2.5 text-xs font-semibold text-white hover:bg-[#222222] transition-colors cursor-pointer"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#DC2626] text-[10px] font-bold text-white shrink-0">
                     {initials || 'GR'}
                   </span>
-                )}
-                <span className="hidden sm:inline max-w-[110px] truncate">{profile.displayName}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-[#8E8E8E]" />
-              </button>
+                  <span className="hidden sm:inline max-w-[110px] truncate">{activeProfile.displayName}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" />
+                </button>
 
-              {accountMenuOpen && (
-                <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[#262626] bg-[#111111] shadow-2xl z-50 overflow-hidden py-1">
-                  <div className="px-4 py-2.5 border-b border-[#1E1E1E]">
-                    <p className="text-xs font-bold text-white truncate">{profile.displayName}</p>
-                    <p className="text-[11px] text-[#8E8E8E] truncate">
-                      {profile.email || profile.phone || 'Member Account'}
-                    </p>
+                {accountMenuOpen && (
+                  <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-60 rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 overflow-hidden py-1 sm:absolute">
+                    <div className="px-4 py-2.5 border-b border-[#303030] bg-[#101010]">
+                      <p className="text-xs font-bold text-white truncate">{activeProfile.displayName}</p>
+                      <p className="text-[11px] text-[#A3A3A3] truncate">
+                        {activeProfile.email || activeProfile.phone || 'Member Account'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setAccountSubTab('profile');
+                        navigate('/member/profile');
+                      }}
+                      className="flex w-full min-h-[42px] items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#222222] hover:text-white cursor-pointer"
+                    >
+                      <User className="h-3.5 w-3.5 text-[#EF4444]" />
+                      <span>Profile &amp; Health Info</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setAccountSubTab('security');
+                        navigate('/member/security');
+                      }}
+                      className="flex w-full min-h-[42px] items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#222222] hover:text-white cursor-pointer"
+                    >
+                      <Shield className="h-3.5 w-3.5 text-[#EF4444]" />
+                      <span>Login Security &amp; Sessions</span>
+                    </button>
+                    {(isDemoOverride || role === 'admin' || role === 'staff') && (
+                      <div className="border-t border-[#303030] bg-[#101010] px-3 py-2.5 space-y-1.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]">
+                          Testing View Switcher
+                        </p>
+                        <div className="grid grid-cols-2 gap-1">
+                          {(
+                            [
+                              { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
+                              { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
+                              { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
+                              { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
+                            ] as const
+                          ).map((item) => (
+                            <button
+                              key={item.label}
+                              type="button"
+                              onClick={() => {
+                                setAccountMenuOpen(false);
+                                setDemoRole(item.userRole, item.staffSub);
+                                navigate('/staff' as VisitorRoute);
+                              }}
+                              className="min-h-[34px] rounded-md border border-[#303030] bg-[#181818] px-2 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:border-[#DC2626] hover:text-white cursor-pointer transition-colors"
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        navigate('/');
+                      }}
+                      className="flex w-full min-h-[42px] items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#A3A3A3] hover:bg-[#222222] hover:text-white cursor-pointer border-t border-[#303030]"
+                    >
+                      <Compass className="h-3.5 w-3.5" />
+                      <span>Public Website</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        void handleSignOut();
+                      }}
+                      className="flex w-full min-h-[42px] items-center gap-2.5 px-4 py-2.5 text-left text-xs font-semibold text-[#EF4444] hover:bg-[#222222] cursor-pointer disabled:opacity-50"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>Sign Out</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      setAccountSubTab('profile');
-                      navigate('/member/profile');
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
-                  >
-                    <User className="h-3.5 w-3.5 text-[#E32636]" />
-                    <span>Profile &amp; Health Info</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      setAccountSubTab('support');
-                      navigate('/member/support');
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
-                  >
-                    <LifeBuoy className="h-3.5 w-3.5 text-[#E32636]" />
-                    <span>Help &amp; Support</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      setAccountSubTab('security');
-                      navigate('/member/security');
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#D4D4D4] hover:bg-[#1A1A1A] hover:text-white cursor-pointer"
-                  >
-                    <Shield className="h-3.5 w-3.5 text-[#E32636]" />
-                    <span>Login Security &amp; Sessions</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      navigate('/');
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs text-[#A1A1A1] hover:bg-[#1A1A1A] hover:text-white cursor-pointer border-t border-[#1E1E1E]"
-                  >
-                    <Compass className="h-3.5 w-3.5" />
-                    <span>Public Website</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      void handleSignOut();
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-xs font-semibold text-[#EF3340] hover:bg-[#1A1A1A] cursor-pointer disabled:opacity-50"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
+            </div>
+          </div>
+          </div>
+
+          {/* Editorial Brand Row inside Banner */}
+          <div className="relative z-10 gr-portal-container gr-portal-header-bar py-5 sm:py-7 lg:py-8 flex items-end justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D4D4D4]">
+                <span className="inline-flex items-center gap-1.5 text-[#FFFFFF]">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      membershipIsActive ? 'bg-emerald-400' : 'bg-[#EF4444]'
+                    }`}
+                  />
+                  <span>{membershipStatusLabel}</span>
+                </span>
+                <span className="text-[#737373]">&middot;</span>
+                <span className="text-[#D4D4D4] truncate">{effectivePlanName}</span>
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-tight text-[#FFFFFF] leading-[1.08] break-words">
+                {activeTab === 'home' ? 'Member Portal' : pageTitle}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#D4D4D4]/90 max-w-2xl leading-relaxed">
+                {activeTab === 'home'
+                  ? 'Train with focus. Manage your pass, attendance, workouts, and club updates in one place.'
+                  : activeTab === 'membership_payments'
+                  ? 'Manage your active plan, renewals, receipts, and payment verification.'
+                  : activeTab === 'attendance'
+                  ? 'Check in at the gym floor, view your visit history, and track consistency.'
+                  : activeTab === 'workouts'
+                  ? 'Follow coach-assigned workouts, browse exercises, and reserve group classes.'
+                  : activeTab === 'support'
+                  ? 'Submit support requests, track replies, and contact the front desk.'
+                  : 'Update your member profile, health information, and login security.'}
+              </p>
+            </div>
+
+            <div className="hidden sm:flex items-center gap-3 shrink-0 pb-0.5">
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Emblem`}
+                className="h-12 w-12 lg:h-14 lg:w-14 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
+              />
             </div>
           </div>
         </header>
 
+        {/* Temporary Testing Role Switcher Bar */}
+        {(isDemoOverride || role === 'admin' || role === 'staff') && (
+          <div className="border-b border-[#303030] bg-[#101010] py-2 text-xs">
+            <div className="gr-portal-container gr-portal-header-bar flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-[#A3A3A3]">
+                <strong className="text-[#EF4444] uppercase tracking-wider">Testing Mode</strong> · Member Portal View
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
+                    { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
+                    { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
+                    { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setDemoRole(item.userRole, item.staffSub);
+                      navigate('/staff' as VisitorRoute);
+                    }}
+                    className="min-h-[30px] rounded-md border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:border-[#DC2626] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                <span className="min-h-[30px] inline-flex items-center rounded-md bg-[#DC2626] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white whitespace-nowrap">
+                  Member
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Dashboard Content Container */}
-        <div className="p-6 sm:p-8 lg:p-10 max-w-7xl mx-auto w-full space-y-8">
+        <main className="flex-1 min-w-0 gr-portal-main">
           {syncConnectionNotice && (
             <div
               role="status"
-              className="rounded-xl border border-[#452F0F] bg-[#1A1308] px-4 py-3 text-xs text-[#FCD34D] flex items-center justify-between gap-3"
+              className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-[#FCD34D] flex flex-wrap items-center justify-between gap-3"
             >
-              <span>{syncConnectionNotice}</span>
+              <span className="min-w-0">{syncConnectionNotice}</span>
               <button
                 type="button"
                 onClick={() => void refreshClassState()}
-                className="shrink-0 rounded-lg border border-[#593D10] bg-[#251A09] px-3 py-1 text-[11px] font-semibold uppercase text-white hover:border-[#F59E0B] cursor-pointer"
+                className="shrink-0 min-h-[36px] rounded-lg border border-amber-600/60 bg-[#222222] px-3 py-1 text-[11px] font-semibold uppercase text-white hover:border-amber-400 cursor-pointer"
               >
                 Sync Now
               </button>
@@ -2854,12 +2982,12 @@ export const MemberAccountPage: React.FC = () => {
           )}
 
           {activeTab !== 'account' && statusMessage && (
-            <div className="rounded-xl border border-[#164E35] bg-[#0B2218] px-4 py-3 text-xs text-[#6EE7B7] flex items-center justify-between gap-3">
-              <span>{statusMessage}</span>
+            <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/35 px-4 py-3 text-xs text-[#6EE7B7] flex items-center justify-between gap-3">
+              <span className="min-w-0 break-words">{statusMessage}</span>
               <button
                 type="button"
                 onClick={() => setStatusMessage('')}
-                className="text-[#6EE7B7] hover:text-white cursor-pointer"
+                className="text-[#6EE7B7] hover:text-white cursor-pointer shrink-0"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -2869,16 +2997,16 @@ export const MemberAccountPage: React.FC = () => {
           {activeTab !== 'account' && errorMessage && (
             <div
               role="alert"
-              className="rounded-xl border border-[#5C1A20] bg-[#1C0A0C] px-4 py-3 text-xs text-[#FCA5A5] flex flex-wrap items-center justify-between gap-3"
+              className="rounded-xl border border-[#DC2626]/50 bg-[#221212] px-4 py-3 text-xs text-[#FCA5A5] flex flex-wrap items-center justify-between gap-3"
             >
-              <span>{errorMessage}</span>
+              <span className="min-w-0 break-words">{errorMessage}</span>
               <div className="flex items-center gap-2 shrink-0">
                 {failedClassAction && (
                   <button
                     type="button"
                     disabled={Boolean(classActionBusyId)}
                     onClick={handleRetryFailedClassAction}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#E32636] px-3 py-1 text-[11px] font-bold uppercase text-white hover:bg-[#B91C2B] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-3 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className="h-3 w-3" />
                     <span>Retry ({failedClassAction.label})</span>
@@ -2900,14 +3028,14 @@ export const MemberAccountPage: React.FC = () => {
 
           {/* Urgent Unread Alert Banner */}
           {urgentUnreadNotification && (
-            <div className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3 text-xs">
-                <AlertTriangle className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-white uppercase tracking-wide">
+            <div className="rounded-xl border border-[#DC2626]/50 bg-[#221212] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 text-xs min-w-0">
+                <AlertTriangle className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-bold text-white uppercase tracking-wide break-words">
                     {urgentUnreadNotification.title}
                   </p>
-                  <p className="text-[#FCA5A5] mt-0.5">{urgentUnreadNotification.detail}</p>
+                  <p className="text-[#FCA5A5] mt-0.5 break-words">{urgentUnreadNotification.detail}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -2917,7 +3045,7 @@ export const MemberAccountPage: React.FC = () => {
                     setNotifState(markNotificationIdRead(notifScopeKey, urgentUnreadNotification.id));
                     navigate(urgentUnreadNotification.targetRoute as VisitorRoute);
                   }}
-                  className="rounded-lg bg-[#E32636] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                  className="min-h-[38px] rounded-lg bg-[#DC2626] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Review
                 </button>
@@ -2926,135 +3054,166 @@ export const MemberAccountPage: React.FC = () => {
                   onClick={() =>
                     setNotifState(dismissNotificationId(notifScopeKey, urgentUnreadNotification.id))
                   }
-                  className="rounded-lg border border-[#3A1B1D] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#FCA5A5] hover:text-white cursor-pointer"
+                  className="min-h-[38px] rounded-lg border border-[#DC2626]/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#FCA5A5] hover:text-white cursor-pointer"
                 >
                   Dismiss
                 </button>
               </div>
             </div>
           )}
+
           {/* Email Confirmation Warning if any */}
-          {!isVerifiedUser && (
-            <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="text-xs text-[#FCA5A5]">
+          {!isVerifiedUser && !isDemoOverride && user && (
+            <div className="rounded-xl border border-[#DC2626]/45 bg-[#221212] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="text-xs text-[#FCA5A5] min-w-0">
                 <p className="font-semibold text-[#FFFFFF]">Email Confirmation Required</p>
-                <p className="mt-0.5">
+                <p className="mt-0.5 break-words">
                   Please confirm your email address (<span className="text-white">{user.email}</span>) to unlock class bookings and full member privileges.
                 </p>
+                {verificationNotice && (
+                  <p className="mt-1.5 text-[11px] text-[#FDE68A]">{verificationNotice}</p>
+                )}
               </div>
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={async () => {
-                  const ok = await resendEmailVerification();
-                  if (ok) setVerificationSent(true);
-                }}
-                className="shrink-0 rounded-lg border border-[#E32636] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#E32636] cursor-pointer disabled:opacity-50"
-              >
-                {verificationSent ? 'Confirmation Link Sent' : 'Resend Confirmation'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={async () => {
+                    setVerificationNotice(null);
+                    const verified = await refreshVerificationStatus();
+                    if (!verified) {
+                      setVerificationNotice('Not verified yet. Open the link in your inbox (check spam) and click again.');
+                    }
+                  }}
+                  className="min-h-[40px] rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] cursor-pointer disabled:opacity-50"
+                >
+                  {authBusy ? 'Checking...' : "I've Verified"}
+                </button>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={async () => {
+                    setVerificationNotice(null);
+                    const ok = await resendEmailVerification();
+                    if (ok) setVerificationSent(true);
+                  }}
+                  className="min-h-[40px] rounded-lg border border-[#DC2626] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                >
+                  {verificationSent ? 'Confirmation Link Sent' : 'Resend Confirmation'}
+                </button>
+              </div>
             </div>
           )}
 
           {/* TAB: HOME */}
           {activeTab === 'home' && (
-            <div className="space-y-8">
-              {/* SECTION 1: WELCOME + QUICK CHECK-IN BAR */}
-              <div className="rounded-2xl border border-[#222222] bg-[#111111] p-6 sm:p-8 relative overflow-hidden shadow-2xl">
-                <div className="absolute top-0 right-0 w-96 h-96 bg-[radial-gradient(circle,rgba(227,38,54,0.08)_0%,transparent_70%)] pointer-events-none" />
-                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                  <div className="space-y-2">
-                    <div className="inline-flex items-center gap-2 rounded bg-[#19090A] border border-[#3A1B1D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-[#EF3340]">
-                      <Sparkles className="h-3 w-3" />
-                      <span>{businessProfile.gymName} MEMBER HOME</span>
-                    </div>
-                    <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[#FFFFFF]">
-                      Welcome Back, {profile.displayName}!
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#A1A1A1] max-w-xl leading-relaxed">
-                      {activeCheckIn
-                        ? `You are checked in (${formatAttendanceMethodLabel(activeCheckIn.checkInMethod)}) since ${new Date(
-                            activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
-                          ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
-                        : membershipAccessAllowed
-                        ? 'Your pass is active. Record attendance, view your assigned workout, or reserve a group studio class.'
-                        : accessBlockedReason}
-                    </p>
-                  </div>
+            <div className="space-y-6">
+              {/* SECTION 1: PERSONALIZED WELCOME & QUICK ACTIONS */}
+              <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#303030]">
+                <div className="min-w-0 space-y-1.5 pl-3.5 border-l-2 border-[#DC2626]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
+                    {activeCheckIn ? 'Currently on the gym floor' : 'Personal Training Overview'}
+                  </p>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[#FFFFFF] leading-tight break-words">
+                    Welcome back, {activeProfile.displayName}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#A3A3A3] max-w-2xl leading-relaxed">
+                    {activeCheckIn
+                      ? `You checked in via ${formatAttendanceMethodLabel(activeCheckIn.checkInMethod)} at ${new Date(
+                          activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
+                        ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Have a strong session.`
+                      : membershipAccessAllowed
+                      ? 'Your pass is active and ready. Record attendance, follow your workout split, or reserve a group class.'
+                      : accessBlockedReason}
+                  </p>
+                </div>
 
-                  <div className="flex flex-wrap items-center gap-3 shrink-0">
-                    {activeCheckIn ? (
-                      <button
-                        type="button"
-                        disabled={Boolean(attendanceActionBusy)}
-                        onClick={() => void handlePerformMemberDeparture('member_dashboard')}
-                        className="flex items-center gap-2 rounded-xl bg-[#E32636] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer shadow-lg shadow-[#E32636]/30 disabled:opacity-50"
-                      >
-                        <LogOut className="h-4 w-4" />
-                        <span>
-                          {attendanceActionBusy === 'depart' ? 'Recording Departure...' : 'Depart Gym'}
-                        </span>
-                      </button>
-                    ) : membershipAccessAllowed && !recent12hGuard ? (
-                      <button
-                        type="button"
-                        disabled={Boolean(attendanceActionBusy)}
-                        onClick={() => void handlePerformMemberCheckIn('online')}
-                        className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-emerald-500 transition-colors cursor-pointer shadow-lg disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>
-                          {attendanceActionBusy === 'checkin' ? 'Checking In...' : 'Quick Check-In'}
-                        </span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => navigate('/member/attendance')}
-                        className="flex items-center gap-2 rounded-xl bg-[#E32636] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors cursor-pointer"
-                      >
-                        <CalendarCheck className="h-4 w-4" />
-                        <span>Open Attendance</span>
-                      </button>
-                    )}
-
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {activeCheckIn ? (
                     <button
                       type="button"
-                      onClick={() => navigate('/member/membership')}
-                      className="flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#161616] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors cursor-pointer"
+                      disabled={Boolean(attendanceActionBusy)}
+                      onClick={() => void handlePerformMemberDeparture('member_dashboard')}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     >
-                      <BadgeCheck className="h-4 w-4 text-[#E32636]" />
-                      <span>Membership &amp; Payments</span>
+                      <LogOut className="h-4 w-4" />
+                      <span>
+                        {attendanceActionBusy === 'depart' ? 'Recording...' : 'Depart Gym'}
+                      </span>
                     </button>
-                  </div>
-                </div>
-              </div>
+                  ) : membershipAccessAllowed && !recent12hGuard ? (
+                    <button
+                      type="button"
+                      disabled={Boolean(attendanceActionBusy)}
+                      onClick={() => void handlePerformMemberCheckIn('online')}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-emerald-500 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>
+                        {attendanceActionBusy === 'checkin' ? 'Checking In...' : 'Quick Check-In'}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/member/attendance')}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CalendarCheck className="h-4 w-4" />
+                      <span>Open Attendance</span>
+                    </button>
+                  )}
 
-              {/* SECTION 2: MEMBERSHIP VALIDITY & EXPIRY ALERTS */}
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#202020] pb-5">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#19090A] text-[#E32636]">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/member/membership')}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#181818] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BadgeCheck className="h-4 w-4 text-[#EF4444]" />
+                    <span>Membership</span>
+                  </button>
+                </div>
+              </section>
+              {/* SECTION 2: DIGITAL MEMBER PASS & VALIDITY */}
+              <div className="relative overflow-hidden rounded-2xl border border-[#303030] bg-gradient-to-br from-[#1C1C1C] via-[#141414] to-[#0D0D0D] p-5 sm:p-6 space-y-5 shadow-xl">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-[#DC2626]/15 blur-3xl"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#DC2626] via-[#EF4444]/60 to-transparent"
+                />
+                <img
+                  src={businessProfile.logoUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none hidden md:block absolute right-6 top-1/2 -translate-y-1/2 h-32 w-32 object-contain opacity-[0.06]"
+                />
+
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#222222] border border-[#303030] text-[#EF4444]">
                       <BadgeCheck className="h-5 w-5" />
                     </span>
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8E8E8E]">
-                        MEMBERSHIP VALIDITY
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#A3A3A3]">
+                        Digital Member Pass
                       </p>
-                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
+                      <h3 className="font-display text-xl sm:text-2xl font-bold uppercase text-[#FFFFFF] mt-0.5 truncate">
                         {effectivePlanName}
                       </h3>
                     </div>
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-semibold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                    className={`self-start sm:self-auto inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
                       effectiveMembershipStatus
                     )}`}
                   >
                     <span
                       className={`h-2 w-2 rounded-full ${
-                        membershipIsActive ? 'bg-emerald-400 animate-pulse' : 'bg-[#EF3340]'
+                        membershipIsActive ? 'bg-emerald-400' : 'bg-[#EF4444]'
                       }`}
                     />
                     <span>{membershipStatusLabel}</span>
@@ -3062,10 +3221,10 @@ export const MemberAccountPage: React.FC = () => {
                 </div>
 
                 {!membershipIsActive && (
-                  <div className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
-                      <p className="text-[#FCA5A5] leading-relaxed">{accessBlockedReason}</p>
+                  <div className="relative z-10 rounded-xl border border-[#DC2626]/40 bg-[#221212]/90 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AlertTriangle className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5" />
+                      <p className="text-[#FCA5A5] leading-relaxed break-words">{accessBlockedReason}</p>
                     </div>
                     <button
                       type="button"
@@ -3074,7 +3233,7 @@ export const MemberAccountPage: React.FC = () => {
                           effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
                         )
                       }
-                      className="shrink-0 rounded-lg bg-[#E32636] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                      className="shrink-0 min-h-[40px] rounded-lg bg-[#DC2626] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
                     >
                       {effectiveMembershipStatus === 'suspended' ? 'Contact Reception' : 'Renew Now'}
                     </button>
@@ -3082,10 +3241,10 @@ export const MemberAccountPage: React.FC = () => {
                 )}
 
                 {effectiveMembershipStatus === 'expiring_soon' && (
-                  <div className="rounded-xl border border-[#92400E] bg-[#2D1A06] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div className="flex items-start gap-2.5">
+                  <div className="relative z-10 rounded-xl border border-amber-700/60 bg-amber-950/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-start gap-2.5 min-w-0">
                       <Clock className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
-                      <p className="text-[#FDE68A] leading-relaxed">
+                      <p className="text-[#FDE68A] leading-relaxed break-words">
                         Your pass expires on <strong className="text-white">{effectiveExpiryDateIso}</strong>
                         {daysRemaining !== null ? ` (${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left)` : ''}.
                         Renew early to stack your next term without losing remaining days.
@@ -3094,31 +3253,31 @@ export const MemberAccountPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate('/member/membership')}
-                      className="shrink-0 rounded-lg bg-[#F59E0B] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-black hover:bg-[#FBBF24] cursor-pointer"
+                      className="shrink-0 min-h-[40px] rounded-lg bg-[#F59E0B] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-black hover:bg-[#FBBF24] cursor-pointer whitespace-nowrap"
                     >
                       Renew Early
                     </button>
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-[#737373]">Member ID</p>
-                    <p className="mt-1 font-display text-sm font-bold text-[#FFFFFF] truncate">
-                      GR-{user.uid.slice(0, 8).toUpperCase()}
+                <div className="relative z-10 grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 pt-1">
+                  <div className="min-w-0 border-l border-[#303030] pl-3.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">Member ID</p>
+                    <p className="mt-1 font-display text-base font-bold text-[#FFFFFF] truncate tabular-nums tracking-wide">
+                      GR-{effectiveUserId.slice(0, 8).toUpperCase()}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                  <div className="min-w-0 border-l border-[#303030] pl-3.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3] truncate">
                       Valid Until ({effectiveTimezone})
                     </p>
-                    <p className="mt-1 font-display text-sm font-bold text-[#FFFFFF] tabular-nums">
+                    <p className="mt-1 font-display text-base font-bold text-[#FFFFFF] tabular-nums truncate">
                       {effectiveExpiryDateIso || 'Pending'}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-[#737373]">Days Remaining</p>
-                    <p className="mt-1 font-display text-sm font-bold text-[#FFFFFF] tabular-nums">
+                  <div className="min-w-0 border-l border-[#303030] pl-3.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">Days Remaining</p>
+                    <p className="mt-1 font-display text-base font-bold text-[#FFFFFF] tabular-nums">
                       {daysRemaining === null
                         ? '—'
                         : daysRemaining >= 0
@@ -3126,11 +3285,11 @@ export const MemberAccountPage: React.FC = () => {
                         : `Expired ${Math.abs(daysRemaining)}d ago`}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-[#737373]">Facility Gate</p>
+                  <div className="min-w-0 border-l border-[#303030] pl-3.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">Facility Gate</p>
                     <p
-                      className={`mt-1 font-display text-sm font-bold ${
-                        membershipIsActive ? 'text-[#34D399]' : 'text-[#EF3340]'
+                      className={`mt-1 font-display text-base font-bold truncate ${
+                        membershipIsActive ? 'text-emerald-400' : 'text-[#EF4444]'
                       }`}
                     >
                       {membershipIsActive ? 'Check-In Eligible' : membershipStatusLabel}
@@ -3139,84 +3298,97 @@ export const MemberAccountPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* SECTION 3: SUMMARY METRICS */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-2 shadow-xl">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
-                      TOTAL GYM VISITS
+              {/* SECTION 3: ATHLETIC ACTIVITY METRICS STRIP */}
+              <div className="rounded-xl border border-[#303030] bg-[#181818] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#303030] overflow-hidden">
+                <div className="p-5 sm:p-6 flex flex-col justify-between gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
+                      Total Gym Visits
                     </p>
-                    <History className="h-4 w-4 text-[#E32636]" />
+                    <History className="h-4 w-4 text-[#EF4444] shrink-0" />
                   </div>
-                  <p className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
-                    {totalVisits}
-                  </p>
-                  <p className="text-xs text-[#A1A1A1]">Verified check-in days recorded</p>
+                  <div>
+                    <p className="font-display text-3xl sm:text-4xl font-bold text-[#FFFFFF] tabular-nums leading-none">
+                      {totalVisits}
+                    </p>
+                    <p className="mt-1.5 text-xs text-[#A3A3A3]">Verified check-in days recorded</p>
+                  </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-2 shadow-xl">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
-                      ATTENDANCE STREAK
+                <div className="relative p-5 sm:p-6 flex flex-col justify-between gap-3 bg-[#1E1A1A]/60">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#DC2626]"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
+                      Attendance Streak
                     </p>
-                    <Flame className="h-4 w-4 text-[#E32636]" />
+                    <Flame className="h-4 w-4 text-[#EF4444] shrink-0" />
                   </div>
-                  <p className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
-                    {currentStreak} Days
-                  </p>
-                  <p className="text-xs text-[#A1A1A1]">Consecutive active days</p>
+                  <div>
+                    <p className="font-display text-3xl sm:text-4xl font-bold text-[#FFFFFF] tabular-nums leading-none">
+                      {currentStreak}{' '}
+                      <span className="text-lg font-semibold text-[#A3A3A3] uppercase">Days</span>
+                    </p>
+                    <p className="mt-1.5 text-xs text-[#A3A3A3]">Consecutive active days</p>
+                  </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-2 shadow-xl">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
-                      THIS MONTH&apos;S VISITS
+                <div className="p-5 sm:p-6 flex flex-col justify-between gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
+                      This Month&apos;s Visits
                     </p>
-                    <TrendingUp className="h-4 w-4 text-[#E32636]" />
+                    <TrendingUp className="h-4 w-4 text-[#EF4444] shrink-0" />
                   </div>
-                  <p className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
-                    {monthVisits} Sessions
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member/attendance')}
-                    className="text-xs font-semibold text-[#E32636] hover:text-white cursor-pointer"
-                  >
-                    Open Attendance Calendar &rarr;
-                  </button>
+                  <div className="space-y-1.5">
+                    <p className="font-display text-3xl sm:text-4xl font-bold text-[#FFFFFF] tabular-nums leading-none">
+                      {monthVisits}{' '}
+                      <span className="text-lg font-semibold text-[#A3A3A3] uppercase">Sessions</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/member/attendance')}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#EF4444] hover:text-white cursor-pointer transition-colors"
+                    >
+                      <span>Open Attendance Calendar</span>
+                      <span aria-hidden="true">&rarr;</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* SECTION 4: TODAY'S ASSIGNED WORKOUT + RECENT CHECK-INS */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-7 space-y-5">
-                  <div className="flex items-center justify-between border-b border-[#202020] pb-4">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                        TODAY&apos;S TRAINING
+              {/* SECTION 4: ASYMMETRIC TRAINING & FACILITY LOG */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7">
+                <div className="lg:col-span-7 rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-3.5">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
+                        Today&apos;s Training
                       </p>
-                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
+                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5 truncate">
                         Assigned Workout Plan
                       </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigate('/member/workouts')}
-                      className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-white transition-colors cursor-pointer"
+                      className="text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      Open Workouts
+                      Open Workouts &rarr;
                     </button>
                   </div>
 
                   {workoutPlans.length === 0 ? (
                     <div className="py-6 text-center space-y-3">
-                      <p className="text-xs text-[#8E8E8E]">
+                      <p className="text-xs text-[#A3A3A3] max-w-md mx-auto leading-relaxed">
                         No coach workout plan assigned yet. Log your own split or browse exercises under Workouts.
                       </p>
                       <button
                         type="button"
                         onClick={() => navigate('/member/workouts')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#E32636] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer transition-colors"
                       >
                         <Dumbbell className="h-3.5 w-3.5" />
                         <span>Go to Workouts</span>
@@ -3225,54 +3397,62 @@ export const MemberAccountPage: React.FC = () => {
                   ) : (
                     <div className="space-y-3">
                       {workoutPlans.slice(0, 2).map((wp) => (
-                        <div key={wp.planId} className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <h4 className="font-display text-sm font-bold uppercase text-white">{wp.title}</h4>
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#E32636]">
+                        <div
+                          key={wp.planId}
+                          className="rounded-lg border border-[#303030] border-l-2 border-l-[#DC2626] bg-[#101010] p-4 space-y-1.5 hover:bg-[#141414] transition-colors"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-display text-sm font-bold uppercase text-white break-words">
+                              {wp.title}
+                            </h4>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#EF4444] shrink-0">
                               {wp.focus}
                             </span>
                           </div>
-                          <p className="text-xs text-[#A1A1A1] line-clamp-2">{wp.exercisesSummary}</p>
+                          <p className="text-xs text-[#A3A3A3] line-clamp-2 leading-relaxed">{wp.exercisesSummary}</p>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-7 space-y-5">
-                  <div className="flex items-center justify-between border-b border-[#202020] pb-4">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                        FACILITY LOG &amp; CLASSES
+                <div className="lg:col-span-5 rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-3.5">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
+                        Facility Log &amp; Classes
                       </p>
-                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5">
+                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] mt-0.5 truncate">
                         Recent Check-Ins
                       </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigate('/member/classes')}
-                      className="text-xs font-semibold uppercase tracking-wider text-[#E32636] hover:text-white transition-colors cursor-pointer"
+                      className="text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      Book Group Class
+                      Book Class &rarr;
                     </button>
                   </div>
 
                   {combinedAttendanceLog.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-[#8E8E8E]">
+                    <div className="py-6 text-center text-xs text-[#A3A3A3] leading-relaxed">
                       No attendance logged yet. Use Quick Check-In above or scan Reception Desk QR at the gym.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#1E1E1E]">
-                      {combinedAttendanceLog.slice(0, 3).map((entry) => (
-                        <div key={entry.id} className="py-3 flex items-center justify-between gap-3 text-xs">
-                          <div>
-                            <p className="font-semibold text-white uppercase tracking-wider">
-                              {entry.methodLabel}
-                            </p>
-                            {entry.notes && <p className="text-[#8E8E8E] mt-0.5">{entry.notes}</p>}
+                    <div className="divide-y divide-[#303030]/70">
+                      {combinedAttendanceLog.slice(0, 4).map((entry) => (
+                        <div key={entry.id} className="py-3 flex items-start justify-between gap-3 text-xs">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white uppercase tracking-wider truncate">
+                                {entry.methodLabel}
+                              </p>
+                              {entry.notes && <p className="text-[#A3A3A3] mt-0.5 truncate">{entry.notes}</p>}
+                            </div>
                           </div>
-                          <span className="text-[#8E8E8E] tabular-nums">{entry.timestampLabel}</span>
+                          <span className="text-[#A3A3A3] tabular-nums shrink-0 text-[11px]">{entry.timestampLabel}</span>
                         </div>
                       ))}
                     </div>
@@ -3283,57 +3463,57 @@ export const MemberAccountPage: React.FC = () => {
               {/* SECTION 5: GYM UPDATES AND ANNOUNCEMENTS */}
               <div
                 id="member-announcements"
-                className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl"
+                className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] pb-4">
-                  <div className="flex items-center gap-3">
-                    <Megaphone className="h-5 w-5 text-[#E32636]" />
-                    <div>
-                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Megaphone className="h-5 w-5 text-[#EF4444] shrink-0" />
+                    <div className="min-w-0">
+                      <h3 className="font-display text-lg font-bold uppercase text-[#FFFFFF] truncate">
                         Gym Updates &amp; Announcements
                       </h3>
-                      <p className="text-xs text-[#8E8E8E]">
+                      <p className="text-xs text-[#A3A3A3]">
                         Live club broadcasts, class timetable notices, and facility updates
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3] tabular-nums shrink-0">
                     {memberAnnouncements.length} Active
                   </span>
                 </div>
 
                 {memberAnnouncements.length === 0 ? (
-                  <p className="text-xs text-[#8E8E8E]">No new club announcements posted at the moment.</p>
+                  <p className="text-xs text-[#A3A3A3]">No new club announcements posted at the moment.</p>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {memberAnnouncements.slice(0, 6).map((ann) => (
                       <div
                         key={ann.announcementId}
-                        className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-5 space-y-2 flex flex-col justify-between"
+                        className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-2 flex flex-col justify-between"
                       >
-                        <div className="space-y-2">
+                        <div className="space-y-2 min-w-0">
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                              className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                                 ann.priority === 'urgent'
-                                  ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
+                                  ? 'border-[#DC2626]/50 bg-[#2A0E0E] text-[#FCA5A5]'
                                   : ann.priority === 'important'
-                                  ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                                  : 'border-[#262626] bg-[#141414] text-[#E32636]'
+                                  ? 'border-amber-700/60 bg-amber-950/60 text-[#FCD34D]'
+                                  : 'border-[#303030] bg-[#181818] text-[#EF4444]'
                               }`}
                             >
                               {ann.priority === 'normal' ? 'Club Update' : ann.priority}
                             </span>
-                            <span className="text-[10px] text-[#737373] tabular-nums">
+                            <span className="text-[10px] text-[#A3A3A3] tabular-nums shrink-0">
                               {ann.publishDateIso}
                             </span>
                           </div>
-                          <h4 className="font-display text-sm font-bold uppercase text-white">{ann.title}</h4>
-                          <p className="text-xs text-[#A1A1A1] leading-relaxed whitespace-pre-line">
+                          <h4 className="font-display text-sm font-bold uppercase text-white break-words">{ann.title}</h4>
+                          <p className="text-xs text-[#A3A3A3] leading-relaxed whitespace-pre-line break-words">
                             {ann.message}
                           </p>
                         </div>
-                        <p className="pt-2 text-[10px] text-[#6B6B6B] uppercase tracking-wider">
+                        <p className="pt-2 text-[10px] text-[#737373] uppercase tracking-wider truncate">
                           Posted by {ann.authorName}
                         </p>
                       </div>
@@ -3378,11 +3558,11 @@ export const MemberAccountPage: React.FC = () => {
             return (
               <div className="space-y-6">
                 {/* Sub-navigation bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E1E1E] pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
                   <div className="flex flex-wrap gap-2">
                     {[
-                      { id: 'overview' as const, label: 'Membership & Renewal', route: '/member/membership' },
-                      { id: 'payments' as const, label: `Payments & Receipts (${orders.length})`, route: '/member/payments' },
+                      { id: 'overview' as const, label: 'Overview & Renewals', route: '/member/membership' },
+                      { id: 'payments' as const, label: `Payments (${orders.length})`, route: '/member/payments' },
                       { id: 'claim' as const, label: `Claim Offline Pass (${membershipClaims.length})` },
                     ].map((tab) => (
                       <button
@@ -3394,10 +3574,10 @@ export const MemberAccountPage: React.FC = () => {
                             navigate(tab.route);
                           }
                         }}
-                        className={`rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                        className={`min-h-[40px] rounded-lg px-3.5 sm:px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
                           billingSubTab === tab.id
-                            ? 'bg-[#E32636] text-white'
-                            : 'border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white'
+                            ? 'bg-[#DC2626] text-white'
+                            : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:bg-[#222222] hover:text-white'
                         }`}
                       >
                         {tab.label}
@@ -3405,39 +3585,48 @@ export const MemberAccountPage: React.FC = () => {
                     ))}
                   </div>
                   <span
-                    className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
                       effectiveMembershipStatus
                     )}`}
                   >
-                    {membershipStatusLabel}
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        membershipIsActive ? 'bg-emerald-400' : 'bg-[#EF4444]'
+                      }`}
+                    />
+                    <span>{membershipStatusLabel}</span>
                   </span>
                 </div>
 
-                {/* Summary strip: Status, Expiry, Balance Due / Pending */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="rounded-xl border border-[#242424] bg-[#121212] p-5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                {/* Architectural Billing Summary Strip */}
+                <div className="rounded-xl border border-[#303030] bg-[#181818] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#303030] overflow-hidden">
+                  <div className="p-4 sm:p-5 min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
                       Active / Latest Plan
                     </p>
-                    <p className="mt-1 font-display text-lg font-bold uppercase text-white">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-bold uppercase text-white truncate">
                       {effectivePlanName}
                     </p>
-                    <p className="text-xs text-[#A1A1A1] mt-1 tabular-nums">
+                    <p className="text-xs text-[#A3A3A3] mt-1 tabular-nums">
                       {effectiveExpiryDateIso ? `Valid until ${effectiveExpiryDateIso}` : 'No expiry scheduled'}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-[#242424] bg-[#121212] p-5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                  <div className="relative p-4 sm:p-5 min-w-0 bg-[#1E1A1A]/50">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#DC2626]"
+                    />
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
                       Balance / Verification Status
                     </p>
                     <p
-                      className={`mt-1 font-display text-lg font-bold tabular-nums ${
+                      className={`mt-1.5 font-display text-lg sm:text-xl font-bold tabular-nums ${
                         pendingVerificationInr > 0
                           ? 'text-[#FCD34D]'
                           : membershipAccessAllowed
-                          ? 'text-[#34D399]'
-                          : 'text-[#EF3340]'
+                          ? 'text-emerald-400'
+                          : 'text-[#EF4444]'
                       }`}
                     >
                       {pendingVerificationInr > 0
@@ -3446,21 +3635,21 @@ export const MemberAccountPage: React.FC = () => {
                         ? '₹0 Due (Settled)'
                         : 'Renewal Required'}
                     </p>
-                    <p className="text-xs text-[#A1A1A1] mt-1">
+                    <p className="text-xs text-[#A3A3A3] mt-1">
                       {pendingVerificationInr > 0
                         ? 'Front desk verification in progress'
                         : 'Synced with verified club receipts'}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-[#242424] bg-[#121212] p-5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                  <div className="p-4 sm:p-5 min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">
                       Confirmed Payments
                     </p>
-                    <p className="mt-1 font-display text-lg font-bold text-white tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-bold text-white tabular-nums">
                       ₹{verifiedTotalInr.toLocaleString('en-IN')}
                     </p>
-                    <p className="text-xs text-[#A1A1A1] mt-1">
+                    <p className="text-xs text-[#A3A3A3] mt-1 tabular-nums">
                       {orders.filter((o) => o.status === 'verified').length} verified receipt(s)
                     </p>
                   </div>
@@ -3469,13 +3658,13 @@ export const MemberAccountPage: React.FC = () => {
                 {billingSubTab === 'overview' && (
                   <div className="space-y-6">
                     {/* Current Membership Card */}
-                    <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6">
-                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#202020] pb-4">
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                            MEMBERSHIP ACCOUNT
+                    <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                            Membership Account
                           </p>
-                          <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
+                          <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
                             My Membership Details
                           </h2>
                         </div>
@@ -3483,7 +3672,7 @@ export const MemberAccountPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setRulesModalOpen(true)}
-                            className="inline-flex items-center gap-2 rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
+                            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer"
                           >
                             <span>Gym Rules &amp; Guidelines</span>
                           </button>
@@ -3491,7 +3680,7 @@ export const MemberAccountPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => navigate('/onboarding/waiver')}
-                              className="inline-flex items-center gap-2 rounded-xl border border-[#E32636] bg-[#19090A] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E32636] cursor-pointer"
+                              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#DC2626] bg-[#221212] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] transition-colors cursor-pointer"
                             >
                               <span>Accept Digital Waiver</span>
                             </button>
@@ -3501,37 +3690,37 @@ export const MemberAccountPage: React.FC = () => {
 
                       {membership || lifecycleState?.memberRecord ? (
                         <div className="space-y-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
-                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">Plan</p>
-                              <p className="mt-1 font-display font-bold text-white">{effectivePlanName}</p>
+                          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-sm">
+                            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-[#A3A3A3]">Plan</p>
+                              <p className="mt-1 font-display font-bold text-white truncate">{effectivePlanName}</p>
                             </div>
-                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-[#A3A3A3]">
                                 Billing Rate
                               </p>
-                              <p className="mt-1 font-display font-bold text-white tabular-nums">
+                              <p className="mt-1 font-display font-bold text-white tabular-nums truncate">
                                 {membership?.priceDisplay || lifecycleState?.memberRecord?.priceDisplay || '—'}
                               </p>
                             </div>
-                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">Start Date</p>
-                              <p className="mt-1 font-display font-bold text-white tabular-nums">
+                            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-[#A3A3A3]">Start Date</p>
+                              <p className="mt-1 font-display font-bold text-white tabular-nums truncate">
                                 {effectiveStartDateIso || 'Not scheduled'}
                               </p>
                             </div>
-                            <div className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4">
-                              <p className="text-[10px] uppercase tracking-wider text-[#737373]">
+                            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-[#A3A3A3] truncate">
                                 Expiry ({effectiveTimezone})
                               </p>
-                              <p className="mt-1 font-display font-bold text-white tabular-nums">
+                              <p className="mt-1 font-display font-bold text-white tabular-nums truncate">
                                 {effectiveExpiryDateIso || 'Pending'}
                               </p>
                             </div>
                           </div>
 
                           {!membershipIsActive && (
-                            <div className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-4 space-y-1.5 text-xs text-[#FCA5A5]">
+                            <div className="rounded-xl border border-[#DC2626]/45 bg-[#221212] p-4 space-y-1.5 text-xs text-[#FCA5A5]">
                               <p className="font-bold uppercase tracking-wider text-white">
                                 {effectiveMembershipStatus === 'suspended'
                                   ? 'Account Access Suspended'
@@ -3539,9 +3728,9 @@ export const MemberAccountPage: React.FC = () => {
                                   ? 'Membership Cancelled'
                                   : 'Membership Renewal Needed'}
                               </p>
-                              <p>{accessBlockedReason}</p>
+                              <p className="leading-relaxed break-words">{accessBlockedReason}</p>
                               {effectiveExpiredAtIso && (
-                                <p className="text-[11px] text-[#D4B8BA]">
+                                <p className="text-[11px] text-[#D4B8BA] tabular-nums">
                                   Recorded expiry: {new Date(effectiveExpiredAtIso).toLocaleString()}
                                 </p>
                               )}
@@ -3549,18 +3738,18 @@ export const MemberAccountPage: React.FC = () => {
                           )}
 
                           {effectiveMembershipStatus === 'expiring_soon' && (
-                            <div className="rounded-xl border border-[#92400E] bg-[#2D1A06] p-4 text-xs text-[#FDE68A]">
+                            <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 p-4 text-xs text-[#FDE68A]">
                               <p className="font-bold uppercase tracking-wider text-[#FBBF24]">
                                 Expiring Soon Reminder
                               </p>
-                              <p className="mt-1">
+                              <p className="mt-1 leading-relaxed">
                                 Selecting a plan below adds the new duration directly onto {effectiveExpiryDateIso}.
                               </p>
                             </div>
                           )}
 
                           {isPlanRestrictedByLadiesBatch(effectivePlanId, policies) && (
-                            <div className="rounded-xl border-2 border-[#DC2626]/70 bg-[#180A0C] p-4 space-y-1">
+                            <div className="rounded-xl border border-[#DC2626]/60 bg-[#221212] p-4 space-y-1.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
                                   {policies.ladiesRestriction.title}
@@ -3576,17 +3765,17 @@ export const MemberAccountPage: React.FC = () => {
                           )}
                         </div>
                       ) : (
-                        <p className="text-xs text-[#A1A1A1] leading-relaxed">
+                        <p className="text-xs text-[#A3A3A3] leading-relaxed">
                           No active gym membership is linked yet. Select a plan below to subscribe or submit an offline pass claim if you paid at reception.
                         </p>
                       )}
 
-                      <div className="rounded-xl border border-[#222222] bg-[#0A0A0A] p-4 space-y-1.5 text-xs text-[#B8B8B8]">
-                        <p className="font-semibold uppercase tracking-wider text-[10px] text-[#E32636]">
+                      <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-1.5 text-xs text-[#D4D4D4]">
+                        <p className="font-semibold uppercase tracking-wider text-[10px] text-[#EF4444]">
                           Facility Hours &amp; Access Policy
                         </p>
-                        <p>{policies.membershipRequirement}</p>
-                        <p className="text-[#8E8E8E]">
+                        <p className="leading-relaxed">{policies.membershipRequirement}</p>
+                        <p className="text-[#A3A3A3]">
                           {businessProfile.address} &middot; Mon–Sat {policies.operatingHours.monday} &middot; Sun{' '}
                           {policies.operatingHours.sunday}
                         </p>
@@ -3595,10 +3784,10 @@ export const MemberAccountPage: React.FC = () => {
 
                     {/* In-Portal Plan Renewal / Upgrade Selector */}
                     {effectiveMembershipStatus !== 'suspended' && (
-                      <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-5">
-                        <div className="border-b border-[#202020] pb-4">
-                          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                            IN-PORTAL RENEWAL &amp; UPGRADES
+                      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                        <div className="border-b border-[#303030] pb-4">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                            In-Portal Renewal &amp; Upgrades
                           </p>
                           <h3 className="font-display text-xl font-bold uppercase text-white mt-1">
                             {membershipIsActive ? 'Extend or Upgrade Your Plan' : 'Choose a Plan to Activate'}
@@ -3611,31 +3800,31 @@ export const MemberAccountPage: React.FC = () => {
                             return (
                               <div
                                 key={plan.id}
-                                className={`rounded-xl border p-5 flex flex-col justify-between gap-4 ${
+                                className={`rounded-xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
                                   isCurrent
-                                    ? 'border-[#E32636] bg-[#180B0D]'
-                                    : 'border-[#222222] bg-[#0A0A0A]'
+                                    ? 'border-[#DC2626] bg-[#221414]'
+                                    : 'border-[#303030] bg-[#101010] hover:border-[#4A4A4A]'
                                 }`}
                               >
-                                <div className="space-y-2">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#E32636]">
+                                <div className="space-y-2 min-w-0">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
                                       {plan.durationLabel}
                                     </span>
                                     {isCurrent && (
-                                      <span className="rounded bg-[#E32636] px-2 py-0.5 text-[9px] font-bold uppercase text-white">
+                                      <span className="rounded bg-[#DC2626] px-2 py-0.5 text-[9px] font-bold uppercase text-white shrink-0">
                                         Current Plan
                                       </span>
                                     )}
                                   </div>
-                                  <h4 className="font-display text-base font-bold uppercase text-white">
+                                  <h4 className="font-display text-base font-bold uppercase text-white break-words">
                                     {plan.tierName}
                                   </h4>
-                                  <p className="font-display text-xl font-bold text-white tabular-nums">
+                                  <p className="font-display text-2xl font-bold text-white tabular-nums">
                                     {plan.priceDisplay}
                                   </p>
                                   {plan.billingNote && (
-                                    <p className="text-xs text-[#9E9E9E] leading-relaxed">
+                                    <p className="text-xs text-[#A3A3A3] leading-relaxed">
                                       {plan.billingNote}
                                     </p>
                                   )}
@@ -3643,7 +3832,7 @@ export const MemberAccountPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleSelectRenewPlan(plan)}
-                                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E32636] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] transition-colors cursor-pointer"
                                 >
                                   <RefreshCw className="h-3.5 w-3.5" />
                                   <span>{isCurrent ? 'Renew This Plan' : 'Select & Checkout'}</span>
@@ -3657,22 +3846,25 @@ export const MemberAccountPage: React.FC = () => {
 
                     {/* Membership Lifecycle Audit History */}
                     {(lifecycleState?.history?.length || 0) > 0 && (
-                      <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-3">
-                        <p className="font-semibold uppercase tracking-wider text-[10px] text-[#E32636]">
+                      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-3">
+                        <p className="font-semibold uppercase tracking-[0.16em] text-[10px] text-[#EF4444]">
                           Membership Lifecycle History
                         </p>
-                        <div className="divide-y divide-[#1A1A1A] text-xs">
+                        <div className="divide-y divide-[#303030]/70 text-xs">
                           {(lifecycleState?.history || []).slice(0, 8).map((item) => (
-                            <div key={item.historyId} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                <p className="font-semibold text-white uppercase text-[11px]">
+                            <div
+                              key={item.historyId}
+                              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-white uppercase text-[11px] break-words">
                                   {item.event.replace(/_/g, ' ')} &middot; {item.planName}
                                 </p>
                                 {item.reason && (
-                                  <p className="text-[11px] text-[#9E9E9E] mt-0.5">{item.reason}</p>
+                                  <p className="text-[11px] text-[#A3A3A3] mt-0.5 break-words">{item.reason}</p>
                                 )}
                               </div>
-                              <div className="text-right text-[11px] text-[#7A7A7A] tabular-nums">
+                              <div className="text-left sm:text-right text-[11px] text-[#A3A3A3] tabular-nums shrink-0">
                                 {item.nextExpiryIso && <p>Valid until {item.nextExpiryIso}</p>}
                                 <p>{new Date(item.timestampIso).toLocaleString()}</p>
                               </div>
@@ -3685,35 +3877,38 @@ export const MemberAccountPage: React.FC = () => {
                 )}
 
                 {billingSubTab === 'payments' && (
-                  <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6">
-                    <div className="border-b border-[#202020] pb-5">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                        BILLING, DUES &amp; RECEIPTS
+                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                    <div className="border-b border-[#303030] pb-4">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                        Billing, Dues &amp; Receipts
                       </p>
-                      <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
+                      <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide text-[#FFFFFF] mt-1">
                         Payment History &amp; Receipts
                       </h2>
                     </div>
 
                     {orders.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-[#262626] bg-[#0A0A0A] p-8 text-center space-y-3">
-                        <Receipt className="mx-auto h-6 w-6 text-[#E32636]" />
+                      <div className="rounded-xl border border-dashed border-[#303030] bg-[#101010] p-8 text-center space-y-3">
+                        <Receipt className="mx-auto h-6 w-6 text-[#EF4444]" />
                         <p className="font-display text-lg font-semibold uppercase text-white">
                           No Payment Records Found
                         </p>
-                        <p className="mx-auto max-w-md text-xs text-[#A1A1A1] leading-relaxed">
+                        <p className="mx-auto max-w-md text-xs text-[#A3A3A3] leading-relaxed">
                           Membership payments completed through online checkout or verified at the front desk will appear here with downloadable receipts.
                         </p>
                       </div>
                     ) : (
-                      <div className="divide-y divide-[#1E1E1E]">
+                      <div className="divide-y divide-[#303030]/70">
                         {orders.map((ord) => (
-                          <div key={ord.orderId} className="py-4 flex flex-wrap items-center justify-between gap-4">
-                            <div className="space-y-1">
-                              <p className="font-display text-base font-bold uppercase text-white">
+                          <div
+                            key={ord.orderId}
+                            className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <p className="font-display text-base font-bold uppercase text-white break-words">
                                 {ord.planName}
                               </p>
-                              <p className="text-xs text-[#A1A1A1] tabular-nums">
+                              <p className="text-xs text-[#A3A3A3] tabular-nums break-words">
                                 {ord.priceDisplay} &middot; Method: {ord.paymentMethod.replace('_', ' ')}
                                 {ord.receiptNumber ? ` · Receipt: ${ord.receiptNumber}` : ''}
                                 {ord.paymentId ? ` · Pay ID: ${ord.paymentId}` : ''}
@@ -3721,34 +3916,34 @@ export const MemberAccountPage: React.FC = () => {
                                 {ord.referenceNumber ? ` · UTR/Ref: ${ord.referenceNumber}` : ''}
                               </p>
                               {(ord.paymentDateIso || ord.createdAtIso) && (
-                                <p className="text-[11px] text-[#7A7A7A] tabular-nums">
+                                <p className="text-[11px] text-[#A3A3A3]/80 tabular-nums">
                                   Recorded: {new Date(ord.paymentDateIso || ord.createdAtIso).toLocaleString()}
                                 </p>
                               )}
                               {(ord.rejectedReason || ord.failureReason) && (
-                                <p className="text-[11px] text-[#FCA5A5]">
+                                <p className="text-[11px] text-[#FCA5A5] break-words">
                                   Note: {ord.rejectedReason || ord.failureReason}
                                 </p>
                               )}
                             </div>
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
                               {ord.status === 'verified' && (
                                 <button
                                   type="button"
                                   onClick={() => downloadOrderReceipt(ord, { businessProfile })}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#E32636] cursor-pointer"
+                                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#101010] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer"
                                 >
-                                  <Download className="h-3.5 w-3.5 text-[#E32636]" />
+                                  <Download className="h-3.5 w-3.5 text-[#EF4444]" />
                                   <span>Receipt</span>
                                 </button>
                               )}
                               <span
-                                className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
+                                className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
                                   ord.status === 'verified'
-                                    ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                    ? 'border-emerald-700/60 bg-emerald-950/40 text-[#6EE7B7]'
                                     : isOpenOrderStatus(ord.status)
-                                    ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                                    : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                                    ? 'border-amber-700/60 bg-amber-950/40 text-[#FCD34D]'
+                                    : 'border-[#DC2626]/45 bg-[#221212] text-[#FCA5A5]'
                                 }`}
                               >
                                 {formatOrderStatusLabel(ord.status)}
@@ -3762,34 +3957,34 @@ export const MemberAccountPage: React.FC = () => {
                 )}
 
                 {billingSubTab === 'claim' && (
-                  <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
-                    <div className="border-b border-[#202020] pb-4">
-                      <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                        OFFLINE REGISTRATION &amp; RECEIPT LINKING
+                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                    <div className="border-b border-[#303030] pb-4">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                        Offline Registration &amp; Receipt Linking
                       </p>
                       <h3 className="font-display text-xl font-bold uppercase text-white mt-0.5">
                         Claim Desk Receipt / Membership ID
                       </h3>
-                      <p className="text-xs text-[#9E9E9E] mt-1">
+                      <p className="text-xs text-[#A3A3A3] mt-1 leading-relaxed">
                         If you paid at the reception desk, submit your Member ID or Desk Receipt number to link your offline pass to your online account.
                       </p>
                     </div>
 
                     {claimMessage && (
-                      <div className="rounded-xl border border-emerald-800 bg-emerald-950/40 p-4 text-xs text-emerald-400">
+                      <div className="rounded-lg border border-emerald-700/60 bg-emerald-950/35 p-4 text-xs text-emerald-300">
                         {claimMessage}
                       </div>
                     )}
                     {claimError && (
-                      <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5]">
+                      <div className="rounded-lg border border-[#DC2626]/45 bg-[#221212] p-4 text-xs text-[#FCA5A5]">
                         {claimError}
                       </div>
                     )}
 
                     <form onSubmit={handleClaimSubmit} className="space-y-4">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                        <div className="min-w-0">
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                             Member ID / Desk Receipt No.
                           </label>
                           <input
@@ -3798,11 +3993,11 @@ export const MemberAccountPage: React.FC = () => {
                             value={claimMemberId}
                             onChange={(e) => setClaimMemberId(e.target.value)}
                             placeholder="e.g. GR-9821 or Receipt #1042"
-                            className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                            className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                           />
                         </div>
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                        <div className="min-w-0">
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                             Full Name on Receipt
                           </label>
                           <input
@@ -3811,11 +4006,11 @@ export const MemberAccountPage: React.FC = () => {
                             value={claimName}
                             onChange={(e) => setClaimName(e.target.value)}
                             placeholder="Your full name"
-                            className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                            className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                           />
                         </div>
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                        <div className="min-w-0">
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                             Contact Phone
                           </label>
                           <input
@@ -3824,51 +4019,51 @@ export const MemberAccountPage: React.FC = () => {
                             value={claimPhone || phone}
                             onChange={(e) => setClaimPhone(e.target.value)}
                             placeholder="+91 98765 43210"
-                            className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                            className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                           />
                         </div>
                       </div>
                       <button
                         type="submit"
                         disabled={claimSubmitting}
-                        className="rounded-xl bg-[#E32636] hover:bg-[#B91C2B] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                        className="w-full sm:w-auto min-h-[44px] rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {claimSubmitting ? 'Submitting Claim...' : 'Submit Membership Claim'}
                       </button>
                     </form>
 
                     {membershipClaims.length > 0 && (
-                      <div className="border-t border-[#202020] pt-4 space-y-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E]">
+                      <div className="border-t border-[#303030] pt-4 space-y-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3]">
                           Submitted Claim History
                         </p>
-                        <div className="divide-y divide-[#1E1E1E] text-xs">
+                        <div className="divide-y divide-[#303030]/70 text-xs">
                           {membershipClaims.map((claim) => (
                             <div
                               key={claim.claimId}
-                              className="py-3 flex flex-wrap items-center justify-between gap-3"
+                              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                             >
-                              <div>
-                                <p className="font-semibold text-white">ID / Receipt: {claim.memberId}</p>
-                                <p className="text-[#8E8E8E] text-[11px]">
+                              <div className="min-w-0">
+                                <p className="font-semibold text-white break-words">ID / Receipt: {claim.memberId}</p>
+                                <p className="text-[#A3A3A3] text-[11px] tabular-nums">
                                   Submitted {new Date(claim.submittedAtIso).toLocaleDateString()}
                                 </p>
                                 {claim.reviewNotes && (
-                                  <p className="text-[#FBBF24] text-[11px] mt-1">
+                                  <p className="text-[#FBBF24] text-[11px] mt-1 break-words">
                                     Staff Note: {claim.reviewNotes}
                                   </p>
                                 )}
                               </div>
-                              <div>
+                              <div className="shrink-0">
                                 <span
-                                  className={`rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
+                                  className={`inline-flex rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
                                     claim.status === 'approved'
-                                      ? 'bg-[#064E3B] text-[#34D399]'
+                                      ? 'bg-emerald-950/60 border border-emerald-700/50 text-emerald-300'
                                       : claim.status === 'rejected'
-                                      ? 'bg-[#451417] text-[#FCA5A5]'
+                                      ? 'bg-[#221212] border border-[#DC2626]/45 text-[#FCA5A5]'
                                       : claim.status === 'needs_info'
-                                      ? 'bg-[#78350F] text-[#FDE68A]'
-                                      : 'bg-[#1F2937] text-[#9CA3AF]'
+                                      ? 'bg-amber-950/50 border border-amber-700/50 text-[#FDE68A]'
+                                      : 'bg-[#222222] border border-[#303030] text-[#D4D4D4]'
                                   }`}
                                 >
                                   {claim.status === 'needs_info' ? 'Needs Info' : claim.status}
@@ -3887,28 +4082,28 @@ export const MemberAccountPage: React.FC = () => {
 
           {/* TAB: ATTENDANCE */}
           {activeTab === 'attendance' && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {/* Dynamic Facility Location & Operating Hours Bar */}
-              <div className="rounded-xl border border-[#222222] bg-[#111111] px-5 py-3.5 space-y-2 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-[#D4D4D4]">
-                    <MapPin className="h-4 w-4 text-[#E32636] shrink-0" />
-                    <span>
+              <div className="rounded-xl border border-[#303030] bg-[#181818] px-4 sm:px-5 py-3.5 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-start sm:items-center gap-2 text-[#D4D4D4] min-w-0">
+                    <MapPin className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5 sm:mt-0" />
+                    <span className="break-words">
                       <strong className="text-white">{businessProfile.gymName}</strong> &middot;{' '}
                       {businessProfile.address}
                     </span>
                   </div>
-                  <span className="text-[#8E8E8E] tabular-nums">
+                  <span className="text-[#A3A3A3] tabular-nums">
                     Mon–Sat {policies.operatingHours.monday} &middot; Sun {policies.operatingHours.sunday}
                   </span>
                 </div>
                 {((policies.holidayClosures && policies.holidayClosures.length > 0) ||
                   (policies.specialHours && policies.specialHours.length > 0)) && (
-                  <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-2 text-[11px]">
+                  <div className="flex flex-wrap gap-2 border-t border-[#303030] pt-2 text-[11px]">
                     {policies.holidayClosures?.slice(0, 2).map((h) => (
                       <span
                         key={h.id}
-                        className="rounded border border-[#7F1D1D]/60 bg-[#1B0A0C] px-2.5 py-0.5 text-[#FCA5A5]"
+                        className="rounded border border-[#DC2626]/45 bg-[#221212] px-2.5 py-0.5 text-[#FCA5A5]"
                       >
                         Holiday Closure: {h.title} ({h.dateIso})
                       </span>
@@ -3916,7 +4111,7 @@ export const MemberAccountPage: React.FC = () => {
                     {policies.specialHours?.slice(0, 2).map((s) => (
                       <span
                         key={s.id}
-                        className="rounded border border-[#303030] bg-[#181818] px-2.5 py-0.5 text-[#FACC15]"
+                        className="rounded border border-[#303030] bg-[#101010] px-2.5 py-0.5 text-[#FCD34D]"
                       >
                         {s.label} ({s.dateOrRange}): {s.hours}
                       </span>
@@ -3927,17 +4122,17 @@ export const MemberAccountPage: React.FC = () => {
 
               {/* Reception QR Scan Banner when arriving via Reception Desk QR */}
               {isReceptionQrEntry && (
-                <div className="rounded-2xl border-2 border-[#E32636]/70 bg-[#17090B] p-6 sm:p-7 space-y-4 shadow-2xl">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3A1B1D] pb-4">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E32636] text-white shrink-0">
+                <div className="rounded-xl border border-[#DC2626]/70 bg-[#221212] p-4 sm:p-6 space-y-4 shadow-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DC2626]/30 pb-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#DC2626] text-white shrink-0">
                         <QrCode className="h-5 w-5" />
                       </span>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF3340]">
-                          RECEPTION DESK QR CHECK-IN
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
+                          Reception Desk QR Check-In
                         </p>
-                        <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+                        <h2 className="font-display text-lg sm:text-xl font-bold uppercase text-white mt-0.5 break-words">
                           {activeCheckIn
                             ? 'Confirm Your Gym Departure'
                             : 'Complete Reception Desk Check-In'}
@@ -3945,7 +4140,7 @@ export const MemberAccountPage: React.FC = () => {
                       </div>
                     </div>
                     <span
-                      className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                      className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
                         effectiveMembershipStatus
                       )}`}
                     >
@@ -3954,8 +4149,8 @@ export const MemberAccountPage: React.FC = () => {
                   </div>
 
                   {!membershipAccessAllowed ? (
-                    <div className="rounded-xl border border-[#5C1A20] bg-[#1C0A0C] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                      <p className="text-[#FCA5A5] leading-relaxed">{accessBlockedReason}</p>
+                    <div className="rounded-lg border border-[#DC2626]/45 bg-[#181818] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <p className="text-[#FCA5A5] leading-relaxed break-words">{accessBlockedReason}</p>
                       <button
                         type="button"
                         onClick={() =>
@@ -3963,17 +4158,17 @@ export const MemberAccountPage: React.FC = () => {
                             effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
                           )
                         }
-                        className="shrink-0 rounded-lg bg-[#E32636] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                        className="shrink-0 min-h-[40px] rounded-lg bg-[#DC2626] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                       >
                         {effectiveMembershipStatus === 'suspended' ? 'Contact Front Desk' : 'Renew Membership'}
                       </button>
                     </div>
                   ) : activeCheckIn ? (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="text-xs text-[#E5E5E5] space-y-1">
+                      <div className="text-xs text-[#E5E5E5] space-y-1 min-w-0">
                         <p className="font-semibold text-white">
                           You are currently checked in since{' '}
-                          <span className="text-[#34D399] font-mono">
+                          <span className="text-emerald-400 font-mono tabular-nums">
                             {new Date(activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso).toLocaleTimeString(
                               [],
                               { hour: '2-digit', minute: '2-digit' }
@@ -3981,7 +4176,7 @@ export const MemberAccountPage: React.FC = () => {
                           </span>{' '}
                           ({formatAttendanceMethodLabel(activeCheckIn.checkInMethod)}).
                         </p>
-                        <p className="text-[#A1A1A1]">
+                        <p className="text-[#A3A3A3] leading-relaxed">
                           Scanning the Reception Desk QR while checked in lets you record your departure and complete today&apos;s session duration.
                         </p>
                       </div>
@@ -3989,7 +4184,7 @@ export const MemberAccountPage: React.FC = () => {
                         type="button"
                         disabled={Boolean(attendanceActionBusy)}
                         onClick={() => void handlePerformMemberDeparture('reception_qr')}
-                        className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-[#E32636] hover:bg-[#B91C2B] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
+                        className="shrink-0 w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
                       >
                         <LogOut className="h-4 w-4" />
                         <span>
@@ -4000,7 +4195,7 @@ export const MemberAccountPage: React.FC = () => {
                       </button>
                     </div>
                   ) : recent12hGuard ? (
-                    <div className="rounded-xl border border-[#593D10] bg-[#211808] p-4 text-xs text-[#FDE68A]">
+                    <div className="rounded-lg border border-amber-700/60 bg-amber-950/35 p-4 text-xs text-[#FDE68A]">
                       You already completed a check-in within the last 12 hours. To prevent duplicate check-ins, another check-in can be recorded after{' '}
                       <strong className="text-white">{recent12hGuard.nextAllowedLabel}</strong>.
                     </div>
@@ -4013,7 +4208,7 @@ export const MemberAccountPage: React.FC = () => {
                         type="button"
                         disabled={Boolean(attendanceActionBusy)}
                         onClick={() => void handlePerformMemberCheckIn('reception_qr')}
-                        className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50 shadow-lg"
+                        className="shrink-0 w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-4 w-4" />
                         <span>
@@ -4028,28 +4223,28 @@ export const MemberAccountPage: React.FC = () => {
               )}
 
               {/* Live Attendance Control & Online Check-In Desk */}
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#202020] pb-4">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                      LIVE PRESENCE, ONLINE CHECK-IN &amp; DEPARTURE
+              <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#303030] pb-4">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                      Live Presence, Online Check-In &amp; Departure
                     </p>
                     <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
                       Gym Check-In &amp; Session Control
                     </h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span
-                      className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                      className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
                         activeCheckIn
-                          ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
-                          : 'border-[#2E2E2E] bg-[#171717] text-[#A1A1A1]'
+                          ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
+                          : 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
                       }`}
                     >
                       {activeCheckIn ? 'Checked In · Inside Gym' : 'Not Currently Inside'}
                     </span>
                     <span
-                      className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                      className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
                         effectiveMembershipStatus
                       )}`}
                     >
@@ -4059,14 +4254,14 @@ export const MemberAccountPage: React.FC = () => {
                 </div>
 
                 {!membershipAccessAllowed ? (
-                  <div className="rounded-xl border border-[#5C1A20] bg-[#19090A] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3 text-xs">
-                      <Lock className="h-5 w-5 text-[#EF3340] shrink-0 mt-0.5" />
-                      <div>
+                  <div className="rounded-xl border border-[#DC2626]/45 bg-[#221212] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3 text-xs min-w-0">
+                      <Lock className="h-5 w-5 text-[#EF4444] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
                         <p className="font-bold uppercase tracking-wider text-white">
                           Check-In Disabled ({membershipStatusLabel})
                         </p>
-                        <p className="text-[#FCA5A5] mt-1 leading-relaxed">{accessBlockedReason}</p>
+                        <p className="text-[#FCA5A5] mt-1 leading-relaxed break-words">{accessBlockedReason}</p>
                         {effectiveExpiryDateIso && (
                           <p className="text-[11px] text-[#D4D4D4] mt-1 tabular-nums">
                             Recorded Expiry Date: {effectiveExpiryDateIso} ({effectiveTimezone})
@@ -4081,43 +4276,43 @@ export const MemberAccountPage: React.FC = () => {
                           effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
                         )
                       }
-                      className="shrink-0 rounded-xl bg-[#E32636] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                      className="shrink-0 w-full sm:w-auto min-h-[42px] rounded-lg bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                     >
                       {effectiveMembershipStatus === 'suspended' ? 'Contact Front Desk' : 'Renew Membership'}
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7">
                     {/* Left: Live Check-In / Depart Card */}
-                    <div className="lg:col-span-6 rounded-xl border border-[#222222] bg-[#0A0A0A] p-5 space-y-4">
+                    <div className="lg:col-span-6 rounded-xl border border-[#303030] bg-[#101010] p-4 sm:p-5 space-y-4 min-w-0">
                       {activeCheckIn ? (
                         <>
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#34D399]">
-                                ACTIVE GYM VISIT
+                          <div className="flex flex-wrap items-start justify-between gap-2.5">
+                            <div className="min-w-0">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                                Active Gym Visit
                               </span>
                               <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
                                 You Are Checked In
                               </h3>
                             </div>
-                            <span className="rounded bg-[#0B2218] border border-[#164E35] px-2.5 py-1 text-[10px] font-bold uppercase text-[#6EE7B7]">
+                            <span className="rounded bg-emerald-950/40 border border-emerald-700/60 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-300 shrink-0">
                               {formatAttendanceMethodLabel(activeCheckIn.checkInMethod)}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-3 text-xs">
-                            <div className="rounded-lg border border-[#1D1D1D] bg-[#111111] p-3">
-                              <p className="text-[10px] uppercase text-[#8E8E8E]">Checked In At</p>
+                          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 text-xs">
+                            <div className="rounded-lg border border-[#303030] bg-[#181818] p-3">
+                              <p className="text-[10px] uppercase text-[#A3A3A3]">Checked In At</p>
                               <p className="font-mono text-sm font-bold text-white mt-0.5 tabular-nums">
                                 {new Date(
                                   activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
                                 ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                               </p>
                             </div>
-                            <div className="rounded-lg border border-[#1D1D1D] bg-[#111111] p-3">
-                              <p className="text-[10px] uppercase text-[#8E8E8E]">Elapsed Duration</p>
-                              <p className="font-mono text-sm font-bold text-[#34D399] mt-0.5 tabular-nums">
+                            <div className="rounded-lg border border-[#303030] bg-[#181818] p-3">
+                              <p className="text-[10px] uppercase text-[#A3A3A3]">Elapsed Duration</p>
+                              <p className="font-mono text-sm font-bold text-emerald-400 mt-0.5 tabular-nums">
                                 {formatVisitDurationMinutes(
                                   undefined,
                                   activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
@@ -4127,13 +4322,13 @@ export const MemberAccountPage: React.FC = () => {
                           </div>
 
                           {activeCheckIn.locationStatus && (
-                            <p className="text-[11px] text-[#A1A1A1] flex items-center gap-1.5">
-                              <MapPin className="h-3.5 w-3.5 text-[#E32636] shrink-0" />
+                            <p className="text-[11px] text-[#A3A3A3] flex items-center gap-1.5 break-words">
+                              <MapPin className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
                               <span>{activeCheckIn.locationStatus}</span>
                             </p>
                           )}
 
-                          <p className="text-[11px] text-[#8E8E8E] leading-relaxed">
+                          <p className="text-[11px] text-[#A3A3A3] leading-relaxed">
                             Your visit stays active in live gym occupancy until you press{' '}
                             <strong className="text-white">Depart Gym</strong> or scan the Reception Desk QR on exit.
                           </p>
@@ -4146,7 +4341,7 @@ export const MemberAccountPage: React.FC = () => {
                                 isReceptionQrEntry ? 'reception_qr' : 'member_dashboard'
                               )
                             }
-                            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#E32636] hover:bg-[#B91C2B] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
                           >
                             <LogOut className="h-4 w-4" />
                             <span>
@@ -4159,31 +4354,31 @@ export const MemberAccountPage: React.FC = () => {
                       ) : (
                         <>
                           <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340]">
-                              ONLINE ATTENDANCE CHECK-IN
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                              Online Attendance Check-In
                             </span>
                             <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
                               Ready to Check In
                             </h3>
-                            <p className="text-xs text-[#A1A1A1] mt-1 leading-relaxed">
+                            <p className="text-xs text-[#A3A3A3] mt-1 leading-relaxed">
                               Check in online directly from your dashboard or scan the permanent QR code on the gym reception desk.
                             </p>
                           </div>
 
                           {/* Permission-based Geolocation Option */}
-                          <div className="rounded-lg border border-[#1E1E1E] bg-[#111111] p-3.5 space-y-2 text-xs">
-                            <div className="flex items-center justify-between gap-2">
+                          <div className="rounded-lg border border-[#303030] bg-[#181818] p-3.5 space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-semibold text-white flex items-center gap-1.5">
-                                <MapPin className="h-3.5 w-3.5 text-[#E32636]" />
+                                <MapPin className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
                                 <span>Location Tag (Permission-Based)</span>
                               </span>
                               <button
                                 type="button"
                                 disabled={locationDetecting}
                                 onClick={() => void requestBrowserLocation(true)}
-                                className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-bold uppercase text-white hover:border-[#E32636] cursor-pointer disabled:opacity-50"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#303030] bg-[#222222] px-2.5 py-1 text-[10px] font-bold uppercase text-white hover:border-[#DC2626] cursor-pointer disabled:opacity-50"
                               >
-                                <Compass className="h-3 w-3 text-[#E32636]" />
+                                <Compass className="h-3 w-3 text-[#EF4444]" />
                                 <span>
                                   {locationDetecting
                                     ? 'Locating...'
@@ -4193,7 +4388,7 @@ export const MemberAccountPage: React.FC = () => {
                                 </span>
                               </button>
                             </div>
-                            <p className="text-[11px] text-[#8E8E8E]">
+                            <p className="text-[11px] text-[#A3A3A3] leading-relaxed break-words">
                               {locationFeedback
                                 ? locationFeedback
                                 : checkInLocationEnabled && checkInCoordsText
@@ -4203,7 +4398,7 @@ export const MemberAccountPage: React.FC = () => {
                           </div>
 
                           {recent12hGuard ? (
-                            <div className="rounded-lg border border-[#593D10] bg-[#211808] p-3.5 text-xs text-[#FDE68A]">
+                            <div className="rounded-lg border border-amber-700/60 bg-amber-950/35 p-3.5 text-xs text-[#FDE68A]">
                               12-hour duplicate check-in protection is active. Your previous visit started within the last 12 hours — next check-in opens at{' '}
                               <strong className="text-white">{recent12hGuard.nextAllowedLabel}</strong>.
                             </div>
@@ -4213,7 +4408,7 @@ export const MemberAccountPage: React.FC = () => {
                                 type="button"
                                 disabled={Boolean(attendanceActionBusy)}
                                 onClick={() => void handlePerformMemberCheckIn('online')}
-                                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
                               >
                                 <CheckCircle2 className="h-4 w-4" />
                                 <span>
@@ -4226,7 +4421,7 @@ export const MemberAccountPage: React.FC = () => {
                           )}
 
                           {effectiveExpiryDateIso && (
-                            <p className="text-[11px] text-[#8E8E8E] tabular-nums">
+                            <p className="text-[11px] text-[#A3A3A3] tabular-nums">
                               Membership Valid Through:{' '}
                               <strong className="text-white">{effectiveExpiryDateIso}</strong> ({effectiveTimezone})
                             </p>
@@ -4238,33 +4433,33 @@ export const MemberAccountPage: React.FC = () => {
                     {/* Right: Optional Expected Arrival / Departure Time Planner */}
                     <form
                       onSubmit={handleSaveExpectedVisit}
-                      className="lg:col-span-6 rounded-xl border border-[#222222] bg-[#0A0A0A] p-5 space-y-4"
+                      className="lg:col-span-6 rounded-xl border border-[#303030] bg-[#101010] p-4 sm:p-5 space-y-4 min-w-0"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340]">
-                            OPTIONAL CROWD FORECAST
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                            Optional Crowd Forecast
                           </span>
                           <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
                             Expected Arrival &amp; Departure
                           </h3>
                         </div>
                         {todayExpectedPlan && (
-                          <span className="rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[10px] font-bold uppercase text-[#6EE7B7]">
+                          <span className="rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
                             Saved Today
                           </span>
                         )}
                       </div>
 
-                      <p className="text-[11px] text-[#8E8E8E] leading-relaxed">
+                      <p className="text-[11px] text-[#A3A3A3] leading-relaxed">
                         Optionally let staff know when you expect to train today ({todayIsoInGymTz}). Expected times are used for gym capacity planning only — they never count as actual attendance or trigger auto-departure.
                       </p>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div>
+                        <div className="min-w-0">
                           <label
                             htmlFor="expectedArrivalInput"
-                            className="block text-[10px] font-bold uppercase tracking-wider text-[#B8B8B8] mb-1"
+                            className="block text-[10px] font-bold uppercase tracking-wider text-[#D4D4D4] mb-1.5"
                           >
                             Expected Arrival
                           </label>
@@ -4273,13 +4468,13 @@ export const MemberAccountPage: React.FC = () => {
                             type="time"
                             value={expectedArrivalInput}
                             onChange={(e) => setExpectedArrivalInput(e.target.value)}
-                            className="w-full h-10 rounded-lg border border-[#262626] bg-[#121212] px-3 text-xs text-white font-mono focus:outline-none focus:border-[#E32636]"
+                            className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white font-mono focus:outline-none focus:border-[#DC2626]"
                           />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <label
                             htmlFor="expectedDepartureInput"
-                            className="block text-[10px] font-bold uppercase tracking-wider text-[#B8B8B8] mb-1"
+                            className="block text-[10px] font-bold uppercase tracking-wider text-[#D4D4D4] mb-1.5"
                           >
                             Expected Departure (Optional)
                           </label>
@@ -4288,15 +4483,15 @@ export const MemberAccountPage: React.FC = () => {
                             type="time"
                             value={expectedDepartureInput}
                             onChange={(e) => setExpectedDepartureInput(e.target.value)}
-                            className="w-full h-10 rounded-lg border border-[#262626] bg-[#121212] px-3 text-xs text-white font-mono focus:outline-none focus:border-[#E32636]"
+                            className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white font-mono focus:outline-none focus:border-[#DC2626]"
                           />
                         </div>
                       </div>
 
-                      <div className="text-xs">
+                      <div className="text-xs min-w-0">
                         <label
                           htmlFor="expectedPlanNotes"
-                          className="block text-[10px] font-bold uppercase tracking-wider text-[#B8B8B8] mb-1"
+                          className="block text-[10px] font-bold uppercase tracking-wider text-[#D4D4D4] mb-1.5"
                         >
                           Workout Window Note (Optional)
                         </label>
@@ -4306,7 +4501,7 @@ export const MemberAccountPage: React.FC = () => {
                           value={expectedPlanNotes}
                           onChange={(e) => setExpectedPlanNotes(e.target.value)}
                           placeholder="e.g. Evening push workout"
-                          className="w-full h-10 rounded-lg border border-[#262626] bg-[#121212] px-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E32636]"
+                          className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                         />
                       </div>
 
@@ -4314,7 +4509,7 @@ export const MemberAccountPage: React.FC = () => {
                         <button
                           type="submit"
                           disabled={expectedPlanSaving}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#E32636] hover:bg-[#B91C2B] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
+                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
                         >
                           <Clock className="h-3.5 w-3.5" />
                           <span>
@@ -4326,7 +4521,7 @@ export const MemberAccountPage: React.FC = () => {
                             type="button"
                             disabled={expectedPlanSaving}
                             onClick={() => void handleCancelExpectedVisit()}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#171717] px-3.5 py-2 text-[11px] font-semibold uppercase text-[#A1A1A1] hover:text-white cursor-pointer disabled:opacity-50"
+                            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] px-3.5 py-2 text-[11px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer disabled:opacity-50"
                           >
                             <XCircle className="h-3.5 w-3.5" />
                             <span>Clear Estimate</span>
@@ -4339,7 +4534,7 @@ export const MemberAccountPage: React.FC = () => {
               </div>
 
               <MemberAttendanceCalendar
-                userId={user.uid}
+                userId={effectiveUserId}
                 attendanceRecords={attendanceRecords}
                 activeCheckIn={activeCheckIn}
                 expectedPlan={todayExpectedPlan}
@@ -4354,28 +4549,28 @@ export const MemberAccountPage: React.FC = () => {
               />
 
               {/* Complete Attendance History */}
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6">
-                <div className="border-b border-[#202020] pb-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                    VERIFIED CHECK-INS &amp; DEPARTURE TIMESTAMPS
+              <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                <div className="border-b border-[#303030] pb-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                    Verified Check-Ins &amp; Departure Timestamps
                   </p>
-                  <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF] mt-1">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold uppercase text-[#FFFFFF] mt-1">
                     Complete Attendance History ({combinedAttendanceLog.length})
                   </h2>
                 </div>
 
                 {combinedAttendanceLog.length === 0 ? (
-                  <p className="text-xs text-[#A1A1A1] py-4">
+                  <p className="text-xs text-[#A3A3A3] py-4">
                     No attendance recorded yet. Use Check In Online above or scan the Reception Desk QR at the gym.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#1E1E1E]">
+                  <div className="divide-y divide-[#303030]/70">
                     {combinedAttendanceLog.map((entry) => (
                       <div
                         key={entry.id}
                         className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                       >
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-white uppercase tracking-wider">
                               {entry.methodLabel}
@@ -4383,27 +4578,27 @@ export const MemberAccountPage: React.FC = () => {
                             <span
                               className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 entry.status === 'checked_in'
-                                  ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                                  : 'border-[#2B2B2B] bg-[#171717] text-[#A1A1A1]'
+                                  ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
+                                  : 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
                               }`}
                             >
                               {entry.status === 'checked_in' ? 'Checked In' : 'Departed'}
                             </span>
                             {entry.locationStatus && (
-                              <span className="inline-flex items-center gap-1 rounded border border-[#262626] bg-[#0B0B0B] px-2 py-0.5 text-[10px] text-[#A1A1A1]">
-                                <MapPin className="h-3 w-3 text-[#E32636]" />
-                                <span>{entry.locationStatus}</span>
+                              <span className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#101010] px-2 py-0.5 text-[10px] text-[#A3A3A3] max-w-full">
+                                <MapPin className="h-3 w-3 text-[#EF4444] shrink-0" />
+                                <span className="truncate">{entry.locationStatus}</span>
                               </span>
                             )}
                           </div>
                           {entry.expectedSummary && (
-                            <p className="text-[11px] text-[#8E8E8E]">
+                            <p className="text-[11px] text-[#A3A3A3] break-words">
                               Expected Window: {entry.expectedSummary}
                             </p>
                           )}
-                          {entry.notes && <p className="text-[#A1A1A1]">{entry.notes}</p>}
+                          {entry.notes && <p className="text-[#A3A3A3] break-words">{entry.notes}</p>}
                           {entry.correctionReason && (
-                            <p className="text-[11px] text-[#FCD34D]">
+                            <p className="text-[11px] text-[#FCD34D] break-words">
                               Staff Note: {entry.correctionReason}
                             </p>
                           )}
@@ -4412,7 +4607,7 @@ export const MemberAccountPage: React.FC = () => {
                           <p>
                             {entry.dateLabel} &middot; In {entry.checkInTimeLabel}
                           </p>
-                          <p className="text-[11px] text-[#8E8E8E]">
+                          <p className="text-[11px] text-[#A3A3A3]">
                             Out: {entry.departureTimeLabel} &middot; Duration: {entry.durationLabel}
                           </p>
                         </div>
@@ -4427,11 +4622,11 @@ export const MemberAccountPage: React.FC = () => {
           {/* TAB: WORKOUTS (Plans, Exercise Library & Group Classes) */}
           {activeTab === 'workouts' && (
             <div className="space-y-6">
-              <div className="flex flex-wrap gap-2 border-b border-[#1E1E1E] pb-4">
+              <div className="flex flex-wrap gap-2 border-b border-[#303030] pb-4">
                 {[
-                  { id: 'plans' as const, label: 'Assigned Plans & Logger', route: '/member/workouts' },
+                  { id: 'plans' as const, label: 'Workouts', route: '/member/workouts' },
                   { id: 'library' as const, label: `Exercise Library (${gymContentItems.length})` },
-                  { id: 'classes' as const, label: 'Group Classes', route: '/member/classes' },
+                  { id: 'classes' as const, label: 'Classes', route: '/member/classes' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -4442,10 +4637,10 @@ export const MemberAccountPage: React.FC = () => {
                         navigate(tab.route);
                       }
                     }}
-                    className={`rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[40px] rounded-lg px-3.5 sm:px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
                       workoutsSubTab === tab.id
-                        ? 'bg-[#E32636] text-white'
-                        : 'border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white'
+                        ? 'bg-[#DC2626] text-white'
+                        : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:bg-[#222222] hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -4461,23 +4656,23 @@ export const MemberAccountPage: React.FC = () => {
                     assignedTrainerId={membership?.assignedTrainerId}
                   />
                 ) : (
-                  <div className="rounded-2xl border border-[#5C1A20] bg-[#140A0B] p-7 sm:p-9 space-y-4">
+                  <div className="rounded-xl border border-[#DC2626]/45 bg-[#221212] p-5 sm:p-7 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DC2626]/40 bg-[#220B0D] text-[#EF4444]">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DC2626]/40 bg-[#181818] text-[#EF4444]">
                           <Lock className="h-5 w-5" />
                         </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#EF4444]">
-                            TRAINING PROGRAMS LOCKED ({membershipStatusLabel})
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
+                            Training Programs Locked ({membershipStatusLabel})
                           </p>
-                          <h2 className="font-display text-2xl font-bold uppercase text-white">
+                          <h2 className="font-display text-xl sm:text-2xl font-bold uppercase text-white">
                             Active Membership Required
                           </h2>
                         </div>
                       </div>
                       <span
-                        className={`rounded-lg border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
+                        className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
                           effectiveMembershipStatus
                         )}`}
                       >
@@ -4487,7 +4682,7 @@ export const MemberAccountPage: React.FC = () => {
                     <p className="text-xs sm:text-sm text-[#FCA5A5] leading-relaxed max-w-2xl">
                       {accessBlockedReason}
                     </p>
-                    <div className="flex flex-wrap gap-3 pt-2">
+                    <div className="flex flex-wrap gap-3 pt-1">
                       <button
                         type="button"
                         onClick={() =>
@@ -4495,7 +4690,7 @@ export const MemberAccountPage: React.FC = () => {
                             effectiveMembershipStatus === 'suspended' ? '/member/support' : '/member/membership'
                           )
                         }
-                        className="rounded-xl bg-[#E32636] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                        className="min-h-[42px] rounded-lg bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                       >
                         {effectiveMembershipStatus === 'suspended' ? 'Contact Front Desk' : 'Renew Membership'}
                       </button>
@@ -4504,14 +4699,14 @@ export const MemberAccountPage: React.FC = () => {
                 ))}
 
               {workoutsSubTab === 'library' && (
-                <div className="space-y-6">
-                  <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 space-y-4">
+                <div className="space-y-5">
+                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                          COACH CURATED FORM &amp; TECHNIQUE
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                          Coach Curated Form &amp; Technique
                         </p>
-                        <h2 className="font-display text-2xl font-bold uppercase text-white mt-0.5">
+                        <h2 className="font-display text-xl sm:text-2xl font-bold uppercase text-white mt-0.5">
                           Exercise &amp; Guide Library
                         </h2>
                       </div>
@@ -4521,10 +4716,10 @@ export const MemberAccountPage: React.FC = () => {
                             key={cat}
                             type="button"
                             onClick={() => setLibraryFilter(cat)}
-                            className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer ${
+                            className={`min-h-[36px] rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
                               libraryFilter === cat
-                                ? 'bg-[#E32636] text-white'
-                                : 'border border-[#2A2A2A] bg-[#0B0B0B] text-[#A1A1A1] hover:text-white'
+                                ? 'bg-[#DC2626] text-white'
+                                : 'border border-[#303030] bg-[#101010] text-[#A3A3A3] hover:bg-[#222222] hover:text-white'
                             }`}
                           >
                             {cat === 'all' ? 'All Items' : cat}
@@ -4534,29 +4729,29 @@ export const MemberAccountPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                     {gymContentItems
                       .filter((item) => libraryFilter === 'all' || item.type === libraryFilter)
                       .map((item) => (
                         <article
                           key={item.contentId}
-                          className="rounded-2xl border border-[#262626] bg-[#121212] p-5 space-y-4 flex flex-col justify-between"
+                          className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-5 space-y-3.5 flex flex-col justify-between min-w-0"
                         >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
-                              <span className="inline-flex items-center gap-1.5 text-[#E32636]">
+                          <div className="space-y-3 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                              <span className="inline-flex items-center gap-1.5 text-[#EF4444] min-w-0">
                                 {item.type === 'video' ? (
-                                  <Video className="h-3.5 w-3.5" />
+                                  <Video className="h-3.5 w-3.5 shrink-0" />
                                 ) : (
-                                  <BookOpen className="h-3.5 w-3.5" />
+                                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
                                 )}
-                                <span>
+                                <span className="truncate">
                                   {item.category} &middot; {item.targetMuscleGroup || item.difficultyLevel || 'Club'}
                                 </span>
                               </span>
-                              <span className="text-[#8E8E8E]">{item.authorName}</span>
+                              <span className="text-[#A3A3A3] shrink-0">{item.authorName}</span>
                             </div>
-                            <h3 className="font-display text-lg font-bold uppercase text-white">
+                            <h3 className="font-display text-lg font-bold uppercase text-white break-words">
                               {item.title}
                             </h3>
                             {item.videoUrl ? (
@@ -4569,10 +4764,10 @@ export const MemberAccountPage: React.FC = () => {
                               <SmartMediaImage
                                 src={item.imageUrl || item.coverImage}
                                 alt={item.title}
-                                className="h-44 w-full rounded-xl object-cover border border-[#1E1E1E]"
+                                className="h-44 w-full rounded-lg object-cover border border-[#303030]"
                               />
                             ) : null}
-                            <p className="text-xs text-[#D4D4D4] leading-relaxed whitespace-pre-line">
+                            <p className="text-xs text-[#D4D4D4] leading-relaxed whitespace-pre-line break-words">
                               {item.description || item.writtenContent || ''}
                             </p>
                           </div>
@@ -4586,18 +4781,18 @@ export const MemberAccountPage: React.FC = () => {
                 <div className="space-y-6">
               {/* Group Classes Access Eligibility Policy Banner */}
               <div
-                className={`rounded-2xl border p-6 space-y-3 ${
+                className={`rounded-xl border p-4 sm:p-6 space-y-3 ${
                   membershipAccessAllowed
-                    ? 'border-[#262626] bg-[#121212]'
-                    : 'border-[#DC2626]/60 bg-[#180A0C]'
+                    ? 'border-[#303030] bg-[#181818]'
+                    : 'border-[#DC2626]/55 bg-[#221212]'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#E32636]">
-                    GROUP STUDIO ACCESS POLICY
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
+                    Group Studio Access Policy
                   </p>
                   <span
-                    className={`rounded border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(effectiveMembershipStatus)}`}
+                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(effectiveMembershipStatus)}`}
                   >
                     {membershipAccessAllowed
                       ? effectiveMembershipStatus === 'expiring_soon'
@@ -4609,12 +4804,12 @@ export const MemberAccountPage: React.FC = () => {
                 <p className="text-xs sm:text-sm text-[#E5E5E5] leading-relaxed">
                   {membershipAccessAllowed ? policies.membershipRequirement : accessBlockedReason}
                 </p>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A1A1AA]">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A3A3A3]">
                   <span className="font-semibold text-white">Daily Studio Classes:</span>
                   {policies.groupClassesList.map((cls) => (
                     <span
                       key={cls}
-                      className="rounded border border-[#2B2B2B] bg-[#0A0A0A] px-2.5 py-0.5 text-white"
+                      className="rounded border border-[#303030] bg-[#101010] px-2.5 py-0.5 text-white"
                     >
                       {cls}
                     </span>
@@ -4632,7 +4827,7 @@ export const MemberAccountPage: React.FC = () => {
                       onClick={() =>
                         navigate(effectiveMembershipStatus === 'suspended' ? '/member/support' : '/membership')
                       }
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#E32636] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer"
+                      className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#DC2626] px-4 py-2 font-display text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                     >
                       <span>
                         {effectiveMembershipStatus === 'suspended'
@@ -4654,14 +4849,14 @@ export const MemberAccountPage: React.FC = () => {
                   return (
                     <div
                       key={offer.entryId}
-                      className="rounded-2xl border border-[#F59E0B]/50 bg-[#1B1306] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+                      className="rounded-xl border border-amber-500/50 bg-amber-950/35 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
                     >
-                      <div className="space-y-1">
+                      <div className="space-y-1 min-w-0">
                         <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-[#FCD34D]">
-                          <Sparkles className="h-3.5 w-3.5" />
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" />
                           <span>Waitlist Seat Offered &middot; Action Required</span>
                         </div>
-                        <h3 className="font-display text-lg font-bold uppercase text-white">
+                        <h3 className="font-display text-lg font-bold uppercase text-white break-words">
                           {offer.classTitle}
                         </h3>
                         <p className="text-xs text-[#FDE68A]">
@@ -4669,12 +4864,12 @@ export const MemberAccountPage: React.FC = () => {
                           <span className="font-mono font-bold text-white tabular-nums">{countdown}</span>
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleAcceptPromotion(offer.classId, offer.promotionId)}
-                          className="rounded-xl bg-[#10B981] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                          className="min-h-[42px] rounded-lg bg-emerald-500 px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-emerald-400 cursor-pointer disabled:opacity-50"
                         >
                           Accept Seat Now
                         </button>
@@ -4682,7 +4877,7 @@ export const MemberAccountPage: React.FC = () => {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDeclinePromotion(offer.classId, offer.promotionId)}
-                          className="rounded-xl border border-[#4B3714] bg-[#120D05] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] hover:border-[#F59E0B] cursor-pointer disabled:opacity-50"
+                          className="min-h-[42px] rounded-lg border border-amber-600/50 bg-[#181818] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] hover:border-amber-400 cursor-pointer disabled:opacity-50"
                         >
                           Decline
                         </button>
@@ -4693,36 +4888,36 @@ export const MemberAccountPage: React.FC = () => {
 
               {/* My Active Waitlist Entries */}
               {userWaitlistEntries.some((w) => w.status === 'waitlisted') && (
-                <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+                <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#303030] pb-3.5">
+                    <h2 className="font-display text-lg sm:text-xl font-bold uppercase text-[#FFFFFF]">
                       My Waitlist Queue
                     </h2>
-                    <span className="text-[11px] text-[#A1A1AA]">
+                    <span className="text-[11px] text-[#A3A3A3]">
                       FIFO Automatic Seat Promotion
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {userWaitlistEntries
                       .filter((w) => w.status === 'waitlisted')
                       .map((entry) => (
                         <div
                           key={entry.entryId}
-                          className="rounded-xl border border-[#2A2210] bg-[#0E0C07] p-4 flex items-center justify-between gap-3"
+                          className="rounded-xl border border-amber-700/40 bg-[#101010] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                         >
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="rounded border border-[#F59E0B]/40 bg-[#261B08] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCD34D] tabular-nums">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCD34D] tabular-nums shrink-0">
                                 Position #{entry.waitlistPosition ?? '—'}
                               </span>
-                              <p className="font-display text-sm font-bold uppercase text-white">
+                              <p className="font-display text-sm font-bold uppercase text-white break-words">
                                 {entry.classTitle}
                               </p>
                             </div>
-                            <p className="text-xs text-[#A1A1A1]">
+                            <p className="text-xs text-[#A3A3A3] break-words">
                               {entry.dayLabel} &middot; {entry.slotLabel}
                               {entry.joinedAtIso ? (
-                                <span className="text-[#7A7A7A]">
+                                <span className="text-[#A3A3A3]">
                                   {' '}
                                   &middot; Joined{' '}
                                   {new Date(entry.joinedAtIso).toLocaleTimeString([], {
@@ -4737,7 +4932,7 @@ export const MemberAccountPage: React.FC = () => {
                             type="button"
                             disabled={classActionBusyId === entry.classId}
                             onClick={() => void handleLeaveWaitlist(entry.classId, entry.entryId)}
-                            className="rounded-lg border border-[#363636] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E32636] cursor-pointer disabled:opacity-50"
+                            className="w-full sm:w-auto shrink-0 min-h-[38px] rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-1.5 text-[11px] font-semibold uppercase text-[#FCA5A5] hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer disabled:opacity-50"
                           >
                             Leave Waitlist
                           </button>
@@ -4748,8 +4943,8 @@ export const MemberAccountPage: React.FC = () => {
               )}
 
               {/* My Confirmed Studio Class Bookings */}
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-5">
-                <h2 className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+              <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
+                <h2 className="font-display text-lg sm:text-xl font-bold uppercase text-[#FFFFFF] border-b border-[#303030] pb-3.5">
                   My Studio Class Bookings
                 </h2>
                 {(() => {
@@ -4791,18 +4986,18 @@ export const MemberAccountPage: React.FC = () => {
 
                   const rows = Array.from(combinedBooked.values());
                   if (rows.length === 0) {
-                    return <p className="text-xs text-[#A1A1A1]">No active group class reservations yet.</p>;
+                    return <p className="text-xs text-[#A3A3A3]">No active group class reservations yet.</p>;
                   }
                   return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {rows.map((b) => (
                         <div
                           key={b.bookingId}
-                          className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-4 flex items-center justify-between gap-3"
+                          className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                         >
-                          <div>
-                            <p className="font-display text-sm font-bold uppercase text-white">{b.classTitle}</p>
-                            <p className="text-xs text-[#A1A1A1]">
+                          <div className="min-w-0">
+                            <p className="font-display text-sm font-bold uppercase text-white break-words">{b.classTitle}</p>
+                            <p className="text-xs text-[#A3A3A3] mt-0.5">
                               {b.dayLabel} &middot; {b.slotLabel}
                             </p>
                           </div>
@@ -4810,7 +5005,7 @@ export const MemberAccountPage: React.FC = () => {
                             type="button"
                             disabled={classActionBusyId === b.bookingId}
                             onClick={() => void handleCancelBooking(b.bookingId, b.classId)}
-                            className="rounded-lg border border-[#262626] px-3.5 py-1.5 text-[11px] font-semibold uppercase text-[#E32636] hover:border-[#E32636] cursor-pointer disabled:opacity-50"
+                            className="w-full sm:w-auto shrink-0 min-h-[38px] rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-1.5 text-[11px] font-semibold uppercase text-[#EF4444] hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer disabled:opacity-50"
                           >
                             Cancel
                           </button>
@@ -4822,8 +5017,8 @@ export const MemberAccountPage: React.FC = () => {
               </div>
 
               {/* Available Studio Schedule with Live Capacity & Waitlist */}
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-5">
-                <h2 className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+              <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                <h2 className="font-display text-lg sm:text-xl font-bold uppercase text-[#FFFFFF] border-b border-[#303030] pb-3.5">
                   Available Studio Schedule
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4855,35 +5050,35 @@ export const MemberAccountPage: React.FC = () => {
                     return (
                       <div
                         key={s.id}
-                        className="rounded-xl border border-[#1E1E1E] bg-[#0A0A0A] p-5 flex flex-col justify-between gap-4"
+                        className="rounded-xl border border-[#303030] bg-[#101010] p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0"
                       >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-widest text-[#EF4444]">
                               {s.day} &middot; {s.category}
                             </span>
                             {isCancelledClass ? (
-                              <span className="inline-flex items-center gap-1 rounded border border-[#5C1A20] bg-[#1C0A0C] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCA5A5]">
+                              <span className="inline-flex items-center gap-1 rounded border border-[#DC2626]/45 bg-[#221212] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCA5A5] shrink-0">
                                 <XCircle className="h-3 w-3" />
                                 Cancelled
                               </span>
                             ) : isFull ? (
-                              <span className="rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCD34D] tabular-nums">
+                              <span className="rounded border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCD34D] tabular-nums shrink-0">
                                 Full &middot; {waitlistCount} Waitlisted
                               </span>
                             ) : (
-                              <span className="rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[10px] font-bold uppercase text-[#6EE7B7] tabular-nums">
+                              <span className="rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300 tabular-nums shrink-0">
                                 {availableSeats} / {maxCap} Spots Left
                               </span>
                             )}
                           </div>
-                          <h3 className="font-display text-base font-bold uppercase text-white">{s.className}</h3>
-                          <p className="text-xs text-[#A1A1A1] flex items-center gap-2">
-                            <Clock className="h-3.5 w-3.5 text-[#E32636]" />
+                          <h3 className="font-display text-base font-bold uppercase text-white break-words">{s.className}</h3>
+                          <p className="text-xs text-[#A3A3A3] flex items-center gap-2">
+                            <Clock className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
                             <span>{s.slotLabel}</span>
                           </p>
-                          <p className="text-[11px] text-[#7A7A7A] flex items-center gap-2 tabular-nums">
-                            <Users className="h-3.5 w-3.5 text-[#8E8E8E]" />
+                          <p className="text-[11px] text-[#A3A3A3]/80 flex items-center gap-2 tabular-nums">
+                            <Users className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" />
                             <span>
                               {confirmedCount}/{maxCap} booked
                               {reservedCount > 0 ? ` · ${reservedCount} promotion hold` : ''}
@@ -4896,12 +5091,12 @@ export const MemberAccountPage: React.FC = () => {
                           <button
                             type="button"
                             disabled
-                            className="self-start rounded-xl border border-[#3B171A] bg-[#160A0B] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FCA5A5] opacity-70 cursor-not-allowed"
+                            className="w-full sm:w-auto sm:self-start min-h-[40px] rounded-lg border border-[#DC2626]/35 bg-[#221212] px-5 py-2 font-display text-xs font-bold uppercase tracking-wider text-[#FCA5A5] opacity-75 cursor-not-allowed"
                           >
                             Class Cancelled
                           </button>
                         ) : memberBooked ? (
-                          <span className="self-start inline-flex items-center gap-1.5 rounded-xl border border-[#164E35] bg-[#0B2218] px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-[#6EE7B7]">
+                          <span className="w-full sm:w-auto sm:self-start min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-700/60 bg-emerald-950/40 px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-emerald-300">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Seat Confirmed
                           </span>
@@ -4913,7 +5108,7 @@ export const MemberAccountPage: React.FC = () => {
                               onClick={() =>
                                 void handleAcceptPromotion(s.id, memberWaitlist.promotionId)
                               }
-                              className="rounded-xl bg-[#10B981] px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50 tabular-nums"
+                              className="min-h-[40px] rounded-lg bg-emerald-500 px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-emerald-400 cursor-pointer disabled:opacity-50 tabular-nums"
                             >
                               Accept Seat (
                               {formatPromotionCountdown(
@@ -4928,14 +5123,14 @@ export const MemberAccountPage: React.FC = () => {
                               onClick={() =>
                                 void handleDeclinePromotion(s.id, memberWaitlist.promotionId)
                               }
-                              className="rounded-xl border border-[#4B3714] bg-[#120D05] px-3 py-2 text-xs font-semibold uppercase text-[#FCD34D] hover:border-[#F59E0B] cursor-pointer disabled:opacity-50"
+                              className="min-h-[40px] rounded-lg border border-amber-600/50 bg-[#181818] px-3 py-2 text-xs font-semibold uppercase text-[#FCD34D] hover:border-amber-400 cursor-pointer disabled:opacity-50"
                             >
                               Decline
                             </button>
                           </div>
                         ) : memberWaitlist?.status === 'waitlisted' ? (
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-xl border border-[#4B3714] bg-[#1B1306] px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] tabular-nums">
+                            <span className="min-h-[40px] inline-flex items-center rounded-lg border border-amber-700/60 bg-amber-950/40 px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] tabular-nums">
                               Waitlisted (#{memberWaitlist.waitlistPosition ?? '—'})
                             </span>
                             {!isFull &&
@@ -4945,7 +5140,7 @@ export const MemberAccountPage: React.FC = () => {
                                   type="button"
                                   disabled={isBusy || !isVerifiedUser || !membershipAccessAllowed}
                                   onClick={() => void handleAcceptPromotion(s.id, memberWaitlist.entryId)}
-                                  className="rounded-xl bg-[#10B981] px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                                  className="min-h-[40px] rounded-lg bg-emerald-500 px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider text-black hover:bg-emerald-400 cursor-pointer disabled:opacity-50"
                                 >
                                   Claim Seat
                                 </button>
@@ -4954,7 +5149,7 @@ export const MemberAccountPage: React.FC = () => {
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleLeaveWaitlist(s.id, memberWaitlist.entryId)}
-                              className="rounded-xl border border-[#363636] px-3.5 py-2 text-xs font-semibold uppercase text-[#FCA5A5] hover:border-[#E32636] cursor-pointer"
+                              className="min-h-[40px] rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-xs font-semibold uppercase text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
                             >
                               Leave
                             </button>
@@ -4964,7 +5159,7 @@ export const MemberAccountPage: React.FC = () => {
                             type="button"
                             disabled={!isVerifiedUser || !membershipAccessAllowed || isBusy}
                             onClick={() => void handleJoinWaitlist(s)}
-                            className="self-start rounded-xl border border-[#F59E0B] bg-[#1F1606] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] hover:bg-[#2C1F08] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="w-full sm:w-auto sm:self-start min-h-[42px] rounded-lg border border-amber-500/70 bg-amber-950/40 px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#FCD34D] hover:bg-amber-900/50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             {membershipAccessAllowed
                               ? 'Join Waitlist'
@@ -4975,7 +5170,7 @@ export const MemberAccountPage: React.FC = () => {
                             type="button"
                             disabled={!isVerifiedUser || !membershipAccessAllowed || isBusy}
                             onClick={() => void handleBookClass(s)}
-                            className="self-start rounded-xl bg-[#E32636] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#B91C2B] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="w-full sm:w-auto sm:self-start min-h-[42px] rounded-lg bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             {membershipAccessAllowed
                               ? 'Reserve Spot'
@@ -4992,13 +5187,19 @@ export const MemberAccountPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB: ACCOUNT & SUPPORT (Accessed from Profile Icon / Account Menu) */}
+          {/* TAB: SUPPORT (Primary Navigation Destination) */}
+          {activeTab === 'support' && (
+            <div className="space-y-6 max-w-4xl">
+              <MemberSupportHub />
+            </div>
+          )}
+
+          {/* TAB: ACCOUNT & SECURITY (Accessed from Profile Icon / Account Menu) */}
           {activeTab === 'account' && (
-            <div className="space-y-6 max-w-3xl">
-              <div className="flex flex-wrap gap-2 border-b border-[#1E1E1E] pb-4">
+            <div className="space-y-6 max-w-4xl">
+              <div className="flex flex-wrap gap-2 border-b border-[#303030] pb-4">
                 {[
                   { id: 'profile' as const, label: 'Profile & Health', route: '/member/profile' },
-                  { id: 'support' as const, label: 'Help & Support', route: '/member/support' },
                   { id: 'security' as const, label: 'Login Security', route: '/member/security' },
                 ].map((tab) => (
                   <button
@@ -5008,10 +5209,10 @@ export const MemberAccountPage: React.FC = () => {
                       setAccountSubTab(tab.id);
                       if (currentPath !== tab.route) navigate(tab.route);
                     }}
-                    className={`rounded-xl px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[40px] rounded-lg px-3.5 sm:px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
                       accountSubTab === tab.id
-                        ? 'bg-[#E32636] text-white'
-                        : 'border border-[#262626] bg-[#121212] text-[#A1A1A1] hover:text-white'
+                        ? 'bg-[#DC2626] text-white'
+                        : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:bg-[#222222] hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -5020,30 +5221,30 @@ export const MemberAccountPage: React.FC = () => {
               </div>
 
               {accountSubTab === 'profile' && (
-                <form onSubmit={handleSaveProfileAndHealth} className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-6 shadow-xl">
-                <div className="border-b border-[#202020] pb-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                    ACCOUNT SETTINGS
+                <form onSubmit={handleSaveProfileAndHealth} className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+                <div className="border-b border-[#303030] pb-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                    Account Settings
                   </p>
-                  <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white mt-1">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide text-white mt-1">
                     Profile &amp; Health Information
                   </h2>
                 </div>
 
                 {statusMessage && (
-                  <div className="rounded-xl border border-emerald-800 bg-emerald-950/40 p-4 text-xs text-emerald-400">
+                  <div className="rounded-lg border border-emerald-700/60 bg-emerald-950/35 p-4 text-xs text-emerald-300">
                     {statusMessage}
                   </div>
                 )}
                 {errorMessage && (
-                  <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5]">
+                  <div className="rounded-lg border border-[#DC2626]/45 bg-[#221212] p-4 text-xs text-[#FCA5A5]">
                     {errorMessage}
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                  <div className="min-w-0">
+                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                       Full Name
                     </label>
                     <input
@@ -5051,11 +5252,11 @@ export const MemberAccountPage: React.FC = () => {
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white focus:border-[#DC2626] focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                  <div className="min-w-0">
+                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                       Phone Number
                     </label>
                     <input
@@ -5063,14 +5264,14 @@ export const MemberAccountPage: React.FC = () => {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+91 98765 43210"
-                      className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                  <div className="min-w-0">
+                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                       Emergency Contact Name
                     </label>
                     <input
@@ -5078,11 +5279,11 @@ export const MemberAccountPage: React.FC = () => {
                       value={emergencyContactName}
                       onChange={(e) => setEmergencyContactName(e.target.value)}
                       placeholder="Contact person name"
-                      className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                  <div className="min-w-0">
+                    <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                       Emergency Phone
                     </label>
                     <input
@@ -5090,19 +5291,19 @@ export const MemberAccountPage: React.FC = () => {
                       value={emergencyContactPhone}
                       onChange={(e) => setEmergencyContactPhone(e.target.value)}
                       placeholder="Contact phone number"
-                      className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                      className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-2">
+                <div className="min-w-0">
+                  <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-2">
                     Primary Fitness Goal
                   </label>
                   <select
                     value={preferredGoal}
                     onChange={(e) => setPreferredGoal(e.target.value)}
-                    className="h-12 w-full rounded-xl border border-[#262626] bg-[#080808] px-3.5 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                    className="h-12 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-3.5 text-sm text-white focus:border-[#DC2626] focus:outline-none"
                   >
                     {GOAL_OPTIONS.map((g) => (
                       <option key={g} value={g}>{g}</option>
@@ -5110,23 +5311,23 @@ export const MemberAccountPage: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="border-t border-[#202020] pt-5 space-y-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                    HEALTH &amp; SAFETY DISCLOSURE
+                <div className="border-t border-[#303030] pt-5 space-y-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                    Health &amp; Safety Disclosure
                   </p>
-                  <label className="flex items-center gap-3 cursor-pointer text-sm text-white">
+                  <label className="flex items-start sm:items-center gap-3 cursor-pointer text-sm text-white">
                     <input
                       type="checkbox"
                       checked={hasConditions}
                       onChange={(e) => setHasConditions(e.target.checked)}
-                      className="h-4 w-4 rounded border-[#333] bg-[#0A0A0A] text-[#E32636] focus:ring-0"
+                      className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 rounded border-[#303030] bg-[#101010] accent-[#DC2626] focus:ring-0"
                     />
-                    <span>I have pre-existing medical conditions, injuries or restrictions</span>
+                    <span className="leading-snug">I have pre-existing medical conditions, injuries or restrictions</span>
                   </label>
                   {hasConditions && (
-                    <div className="space-y-4 pl-7">
-                      <div>
-                        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-1.5">
+                    <div className="space-y-4 pl-0 sm:pl-7">
+                      <div className="min-w-0">
+                        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-1.5">
                           Medical Conditions Summary
                         </label>
                         <textarea
@@ -5134,12 +5335,12 @@ export const MemberAccountPage: React.FC = () => {
                           value={conditionsSummary}
                           onChange={(e) => setConditionsSummary(e.target.value)}
                           placeholder="Describe any conditions (e.g. asthma, hypertension, back issues)"
-                          className="w-full rounded-xl border border-[#262626] bg-[#080808] p-3 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                          className="w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] p-3 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                         />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-1.5">
+                        <div className="min-w-0">
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-1.5">
                             Recent Injuries
                           </label>
                           <input
@@ -5147,11 +5348,11 @@ export const MemberAccountPage: React.FC = () => {
                             value={injuries}
                             onChange={(e) => setInjuries(e.target.value)}
                             placeholder="e.g. left knee surgery"
-                            className="h-11 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                            className="h-11 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                           />
                         </div>
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#8E8E8E] mb-1.5">
+                        <div className="min-w-0">
+                          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[#A3A3A3] mb-1.5">
                             Current Medications
                           </label>
                           <input
@@ -5159,7 +5360,7 @@ export const MemberAccountPage: React.FC = () => {
                             value={medications}
                             onChange={(e) => setMedications(e.target.value)}
                             placeholder="e.g. inhaler"
-                            className="h-11 w-full rounded-xl border border-[#262626] bg-[#080808] px-4 text-sm text-white focus:border-[#E32636] focus:outline-none"
+                            className="h-11 w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] px-4 text-sm text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
                           />
                         </div>
                       </div>
@@ -5170,21 +5371,19 @@ export const MemberAccountPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-xl bg-[#E32636] hover:bg-[#B91C2B] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto min-h-[44px] rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {saving ? 'Saving Settings...' : 'Save Settings'}
                 </button>
               </form>
               )}
 
-              {accountSubTab === 'support' && <MemberSupportHub />}
-
               {accountSubTab === 'security' && (
-              <div className="rounded-2xl border border-[#262626] bg-[#121212] p-6 sm:p-8 space-y-4 shadow-xl">
-                <div className="flex items-center justify-between border-b border-[#202020] pb-4">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-widest text-[#E32636]">
-                      LOGIN SECURITY
+              <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                      Login Security
                     </p>
                     <h3 className="font-display text-xl font-bold uppercase text-white mt-0.5">
                       Active Browser Sessions
@@ -5195,28 +5394,31 @@ export const MemberAccountPage: React.FC = () => {
                       type="button"
                       disabled={authBusy}
                       onClick={() => void revokeOtherSessions()}
-                      className="rounded-lg border border-[#303030] bg-[#161616] px-3 py-1.5 text-xs text-white hover:border-[#E32636] transition-colors cursor-pointer disabled:opacity-50"
+                      className="min-h-[38px] shrink-0 rounded-lg border border-[#303030] bg-[#101010] px-3.5 py-1.5 text-xs font-semibold text-white hover:border-[#DC2626] hover:bg-[#222222] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       Sign Out Other Devices
                     </button>
                   )}
                 </div>
 
-                <div className="divide-y divide-[#1E1E1E]">
+                <div className="divide-y divide-[#303030]/70">
                   {activeSessions.map((sess) => {
                     const isCurrent = sess.sessionId === currentSessionId;
                     return (
-                      <div key={sess.sessionId} className="py-3 flex items-center justify-between gap-3 text-xs">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-white">{sess.deviceLabel || 'Web Browser'}</span>
+                      <div
+                        key={sess.sessionId}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-white break-words">{sess.deviceLabel || 'Web Browser'}</span>
                             {isCurrent && (
-                              <span className="rounded bg-[#064E3B] px-2 py-0.5 text-[9px] font-bold uppercase text-[#34D399]">
+                              <span className="rounded bg-emerald-950/60 border border-emerald-700/50 px-2 py-0.5 text-[9px] font-bold uppercase text-emerald-300 shrink-0">
                                 Current Device
                               </span>
                             )}
                           </div>
-                          <p className="text-[#8E8E8E] text-[11px] mt-0.5">
+                          <p className="text-[#A3A3A3] text-[11px] mt-0.5 tabular-nums">
                             Last active {sess.lastSeenIso ? new Date(sess.lastSeenIso).toLocaleString() : 'Recently'}
                           </p>
                         </div>
@@ -5225,7 +5427,7 @@ export const MemberAccountPage: React.FC = () => {
                             type="button"
                             disabled={authBusy}
                             onClick={() => void revokeSession(sess.sessionId)}
-                            className="text-xs text-[#E32636] hover:underline cursor-pointer disabled:opacity-50"
+                            className="self-start sm:self-auto text-xs font-semibold text-[#EF4444] hover:text-white hover:underline cursor-pointer disabled:opacity-50"
                           >
                             Revoke
                           </button>
@@ -5238,41 +5440,79 @@ export const MemberAccountPage: React.FC = () => {
               )}
             </div>
           )}
-        </div>
+        </main>
 
         {/* FOOTER */}
-        <footer className="mt-auto border-t border-[#1C1C1C] bg-[#0B0B0B] py-8 px-6 lg:px-10 text-xs text-[#8E8E8E]">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+        <footer className="mt-auto border-t gr-portal-footer pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:py-8 gr-portal-header-bar text-xs text-[#A3A3A3]">
+          <div className="gr-portal-container flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <span className="font-display font-bold uppercase text-white">{businessProfile.gymName}</span>
-              <span>&copy; 2025 All rights reserved.</span>
+              <span className="text-[#525252]">&middot;</span>
+              <span>&copy; {new Date().getFullYear()} GYM REVOLUTION. All rights reserved.</span>
             </div>
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center gap-5">
               <button
                 type="button"
                 onClick={() => navigate('/member/support')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
-                Help &amp; Support
+                Support
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/member/membership')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
-                Membership &amp; Payments
+                Membership
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/member/security')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
-                Account Security
+                Login Security
               </button>
             </div>
           </div>
         </footer>
-      </main>
+      </div>
+
+      {/* COMPACT MOBILE BOTTOM NAVIGATION BAR */}
+      <nav
+        aria-label="Member mobile navigation"
+        className="gr-portal-bottom-bar lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[60px] h-auto pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-md border-t grid grid-cols-5 px-0.5"
+      >
+        {navItems.map((item) => {
+          const isActive = activeTab === item.id;
+          const shortLabel =
+            item.id === 'membership_payments'
+              ? 'Pass'
+              : item.id === 'attendance'
+              ? 'Attend'
+              : item.id === 'workouts'
+              ? 'Train'
+              : item.label;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigate(item.route)}
+              className={`relative flex flex-col items-center justify-center gap-1 text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wide transition-colors cursor-pointer min-w-0 px-0.5 py-0.5 ${
+                isActive ? 'text-[#EF4444]' : 'text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-2 inset-x-2 h-[2px] rounded-b bg-[#DC2626]"
+                />
+              )}
+              <span className="shrink-0">{item.icon}</span>
+              <span className="truncate max-w-full leading-none">{shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {rulesModalOpen && (
         <div
@@ -5283,18 +5523,18 @@ export const MemberAccountPage: React.FC = () => {
           onClick={() => setRulesModalOpen(false)}
         >
           <div
-            className="relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#2B2B2B] bg-[#0B0B0B] p-4 sm:p-6 shadow-2xl my-auto"
+            className="relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#303030] bg-[#101010] p-4 sm:p-6 shadow-2xl my-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3 mb-4">
-              <p className="font-display text-sm font-bold uppercase tracking-wider text-white">
+            <div className="flex items-center justify-between gap-3 border-b border-[#303030] pb-3 mb-4">
+              <p className="font-display text-sm font-bold uppercase tracking-wider text-white truncate">
                 Club Rules, Timings &amp; Floor Guidelines
               </p>
               <button
                 type="button"
                 onClick={() => setRulesModalOpen(false)}
                 aria-label="Close Gym Rules & Guidelines"
-                className="rounded-lg border border-[#303030] bg-[#161616] p-1.5 text-[#A1A1A1] hover:text-white cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white hover:bg-[#222222] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

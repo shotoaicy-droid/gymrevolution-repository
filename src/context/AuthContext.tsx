@@ -7,6 +7,7 @@ import {
   browserSessionPersistence,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
@@ -94,6 +95,7 @@ interface AuthContextValue {
   pendingInvite: StaffInvitation | null;
   loading: boolean;
   roleLoading: boolean;
+  waiverLoading: boolean;
   authBusy: boolean;
   authError: string | null;
   authErrorCode: string | null;
@@ -128,6 +130,7 @@ interface AuthContextValue {
   cancelPhoneOtp: () => void;
   sendPasswordReset: (email: string) => Promise<boolean>;
   resendEmailVerification: () => Promise<boolean>;
+  refreshVerificationStatus: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
   updateProfilePreferences: (input: {
     displayName: string;
@@ -167,8 +170,73 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const OWNER_ADMIN_EMAIL = 'vikramakhade10@gmail.com';
 const SESSION_ID_STORAGE_KEY = 'gymrev_device_session_id';
+const SIGNUP_META_STORAGE_KEY = 'gymrev_signup_meta_v1';
 const MANAGER_PERMISSIONS_STORAGE_KEY = 'gymrev_manager_permissions';
 const CROWD_CONFIG_STORAGE_KEY = 'gymrev_crowd_config';
+
+interface StoredSignupMeta {
+  uid?: string;
+  email?: string;
+  username?: string;
+  displayName?: string;
+  phone?: string;
+}
+
+function readSignupMetaStore(): Record<string, StoredSignupMeta> {
+  try {
+    const raw = window.localStorage.getItem(SIGNUP_META_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return parsed as Record<string, StoredSignupMeta>;
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return {};
+}
+
+function saveStoredSignupMeta(meta: StoredSignupMeta): void {
+  const safeUid = (meta.uid || '').trim();
+  const safeEmail = (meta.email || '').trim().toLowerCase();
+  const safeUsername = sanitizeUsername(meta.username);
+  const safeDisplayName = clampString(meta.displayName, 80);
+  const safePhone = clampString(meta.phone, 24);
+  if (!safeUid && !safeEmail) return;
+
+  try {
+    const store = readSignupMetaStore();
+    const existing =
+      (safeUid ? store[`uid:${safeUid}`] : undefined) ||
+      (safeEmail ? store[`email:${safeEmail}`] : undefined) ||
+      {};
+    const merged: StoredSignupMeta = {
+      uid: safeUid || existing.uid,
+      email: safeEmail || existing.email,
+      username: safeUsername || existing.username,
+      displayName: safeDisplayName || existing.displayName,
+      phone: safePhone || existing.phone,
+    };
+    if (safeUid) store[`uid:${safeUid}`] = merged;
+    if (safeEmail) store[`email:${safeEmail}`] = merged;
+    window.localStorage.setItem(SIGNUP_META_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function readStoredSignupMeta(uid?: string | null, email?: string | null): StoredSignupMeta | null {
+  const safeUid = (uid || '').trim();
+  const safeEmail = (email || '').trim().toLowerCase();
+  if (!safeUid && !safeEmail) return null;
+  const store = readSignupMetaStore();
+  return (
+    (safeUid ? store[`uid:${safeUid}`] : undefined) ||
+    (safeEmail ? store[`email:${safeEmail}`] : undefined) ||
+    null
+  );
+}
 
 function readStoredManagerPermissions(): StaffPermissionSet {
   try {
@@ -215,15 +283,23 @@ export function normalizePhoneE164(raw: string): string {
   return `+${cleaned}`;
 }
 
+function createNewSessionId(): string {
+  const generated = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    window.sessionStorage.setItem(SESSION_ID_STORAGE_KEY, generated);
+  } catch {
+    // Ignore storage failure
+  }
+  return generated;
+}
+
 function getOrCreateSessionId(): string {
   try {
     const existing = window.sessionStorage.getItem(SESSION_ID_STORAGE_KEY);
     if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
       return existing;
     }
-    const generated = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-    window.sessionStorage.setItem(SESSION_ID_STORAGE_KEY, generated);
-    return generated;
+    return createNewSessionId();
   } catch {
     return `sess_${Date.now().toString(36)}`;
   }
@@ -281,6 +357,18 @@ function mapAuthErrorMessage(code: string): string {
     case 'auth/captcha-check-failed':
     case 'auth/invalid-app-credential':
       return 'Phone verification challenge could not be verified for this domain. Ensure Phone Auth and authorized domain are enabled in Firebase Console.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for sign-in in Firebase Console Authentication settings.';
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using another sign-in method. Sign in with your email and password or mobile number first.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting authentication service. Please check your connection and try again.';
+    case 'auth/internal-error':
+      return 'Authentication service encountered a temporary error. Please try again.';
+    case 'auth/requires-recent-login':
+      return 'For security, please sign in again to complete this action.';
     case 'auth/operation-not-allowed':
     case 'auth/configuration-not-found':
       return 'This sign-in provider is not yet enabled in Firebase Console.';
@@ -304,9 +392,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [membership, setMembership] = useState<MembershipRecord | null>(null);
   const [activeSessions, setActiveSessions] = useState<ActiveSessionRecord[]>([]);
   const [pendingInvite, setPendingInvite] = useState<StaffInvitation | null>(null);
+  const [emailVerifiedState, setEmailVerifiedState] = useState<boolean>(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [roleLoading, setRoleLoading] = useState<boolean>(false);
+  const [waiverLoading, setWaiverLoading] = useState<boolean>(false);
   const [authBusy, setAuthBusy] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
@@ -318,7 +408,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [lockoutUntilMs, setLockoutUntilMs] = useState<number>(0);
   const [lockoutSecondsRemaining, setLockoutSecondsRemaining] = useState<number>(0);
 
-  const [currentSessionId] = useState<string>(getOrCreateSessionId);
+  const [currentSessionId, setCurrentSessionId] = useState<string>(getOrCreateSessionId);
+  const currentSessionIdRef = useRef<string>(currentSessionId);
+  currentSessionIdRef.current = currentSessionId;
+
+  const rotateSessionId = useCallback((): string => {
+    const next = createNewSessionId();
+    currentSessionIdRef.current = next;
+    setCurrentSessionId(next);
+    return next;
+  }, []);
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const confirmationResultRef = useRef<ConfirmationResult | null>(null);
@@ -328,10 +427,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email?: string;
     phone?: string;
   }>({});
+  const realAuthRoleRef = useRef<{ role: UserRole; staffRole: StaffPortalRole }>({
+    role: 'member',
+    staffRole: 'receptionist',
+  });
+  const isDemoOverrideRef = useRef<boolean>(false);
+  const suppressAuthSyncRef = useRef<boolean>(false);
+  const deferredAuthUserRef = useRef<User | null>(null);
+  const activateUserSessionRef = useRef<((firebaseUser: User) => void) | null>(null);
 
   const isVerifiedUser = Boolean(
     user &&
-      (user.emailVerified ||
+      (emailVerifiedState ||
+        user.emailVerified ||
         user.providerData.some((provider) => provider.providerId === 'phone') ||
         Boolean(user.phoneNumber))
   );
@@ -397,15 +505,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const profilePath = `users/${firebaseUser.uid}`;
       const userRef = doc(db, 'users', firebaseUser.uid);
+      const storedMeta = readStoredSignupMeta(
+        firebaseUser.uid,
+        extra?.email || firebaseUser.email
+      );
       const safeDisplayName =
         clampString(extra?.displayName, 80) ||
+        clampString(storedMeta?.displayName, 80) ||
         clampString(firebaseUser.displayName, 80) ||
         clampString(firebaseUser.email?.split('@')[0], 80) ||
         clampString(firebaseUser.phoneNumber, 24) ||
         'Gym Revolution Member';
-      const safeUsername = sanitizeUsername(extra?.username);
+      const safeUsername =
+        sanitizeUsername(extra?.username) || sanitizeUsername(storedMeta?.username);
       const safeEmail = clampString(extra?.email || firebaseUser.email, 160);
-      const safePhone = clampString(extra?.phone || firebaseUser.phoneNumber, 24);
+      const safePhone = clampString(
+        extra?.phone || storedMeta?.phone || firebaseUser.phoneNumber,
+        24
+      );
       const safePhoto = clampString(firebaseUser.photoURL, 500);
 
       try {
@@ -424,6 +541,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          if (safeUsername) {
+            saveStoredSignupMeta({
+              uid: firebaseUser.uid,
+              email: safeEmail,
+              username: safeUsername,
+              displayName: safeDisplayName,
+              phone: safePhone,
+            });
+          }
         } else {
           const existingData = snap.data();
           const nextName =
@@ -448,8 +574,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               updatedAt: serverTimestamp(),
             });
           }
+          if (nextUsername) {
+            saveStoredSignupMeta({
+              uid: firebaseUser.uid,
+              email: nextEmail,
+              username: nextUsername,
+              displayName: nextName,
+              phone: nextPhone,
+            });
+          }
         }
       } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (msg.includes('offline') || msg.includes('unavailable') || msg.includes('network')) {
+          console.warn('Firestore offline during background profile sync:', msg);
+          return;
+        }
         handleFirestoreError(error, OperationType.WRITE, profilePath);
       }
     },
@@ -464,8 +604,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         Boolean(firebaseUser.phoneNumber);
       if (!verified) return;
 
-      const sessionPath = `users/${firebaseUser.uid}/sessions/${currentSessionId}`;
-      const sessionRef = doc(db, 'users', firebaseUser.uid, 'sessions', currentSessionId);
+      const sessionId = currentSessionIdRef.current;
+      const sessionPath = `users/${firebaseUser.uid}/sessions/${sessionId}`;
+      const sessionRef = doc(db, 'users', firebaseUser.uid, 'sessions', sessionId);
       const providerId = firebaseUser.providerData[0]?.providerId ?? 'password';
 
       try {
@@ -473,7 +614,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!snap.exists()) {
           await setDoc(sessionRef, {
             uid: firebaseUser.uid,
-            sessionId: currentSessionId,
+            sessionId,
             deviceLabel: getDeviceLabel(),
             authMethod: clampString(providerId, 32),
             active: true,
@@ -483,6 +624,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           const data = snap.data();
           if (data?.active === false) {
+            rotateSessionId();
             await signOut(auth);
             return;
           }
@@ -492,10 +634,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
         }
       } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (msg.includes('offline') || msg.includes('unavailable') || msg.includes('network')) {
+          console.warn('Firestore offline during background session registration:', msg);
+          return;
+        }
         handleFirestoreError(error, OperationType.WRITE, sessionPath);
       }
     },
-    [currentSessionId]
+    [rotateSessionId]
   );
 
   useEffect(() => {
@@ -506,47 +653,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubs = [];
     };
 
-    const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+    const activateUserSession = (firebaseUser: User) => {
       clearAllListeners();
       setUser(firebaseUser);
-
-      if (!firebaseUser) {
-        setProfile(null);
-        setRole('member');
-        setStaffRole('receptionist');
-        setIsDemoOverride(false);
-        setHealthDisclosure(null);
-        setWaiverAgreement(null);
-        setMembership(null);
-        setActiveSessions([]);
-        setPendingInvite(null);
-        setProfileModalOpen(false);
-        setRoleLoading(false);
-        setLoading(false);
-        return;
-      }
+      setEmailVerifiedState(Boolean(firebaseUser.emailVerified));
 
       const meta = pendingSignupMetaRef.current;
+      const storedMeta = readStoredSignupMeta(
+        firebaseUser.uid,
+        meta.email || firebaseUser.email
+      );
       const fallbackProfile: UserProfile = {
         uid: firebaseUser.uid,
         displayName:
           clampString(meta.displayName, 80) ||
+          clampString(storedMeta?.displayName, 80) ||
           clampString(firebaseUser.displayName, 80) ||
           clampString(firebaseUser.email?.split('@')[0], 80) ||
           clampString(firebaseUser.phoneNumber, 24) ||
           'Member',
-        username: sanitizeUsername(meta.username),
+        username: sanitizeUsername(meta.username) || sanitizeUsername(storedMeta?.username),
         email: clampString(meta.email || firebaseUser.email, 160),
-        phone: clampString(meta.phone || firebaseUser.phoneNumber, 24),
+        phone: clampString(meta.phone || storedMeta?.phone || firebaseUser.phoneNumber, 24),
         photoURL: clampString(firebaseUser.photoURL, 500),
       };
       setProfile(fallbackProfile);
       const isBootstrappedOwner =
-        firebaseUser.email === OWNER_ADMIN_EMAIL;
-      setRole(isBootstrappedOwner ? 'admin' : 'member');
-      setStaffRole(isBootstrappedOwner ? 'owner' : 'receptionist');
+        firebaseUser.email === OWNER_ADMIN_EMAIL && firebaseUser.emailVerified;
+      const initialAuthRole: UserRole = isBootstrappedOwner ? 'admin' : 'member';
+      const initialStaffRole: StaffPortalRole = isBootstrappedOwner ? 'owner' : 'receptionist';
+      realAuthRoleRef.current = { role: initialAuthRole, staffRole: initialStaffRole };
+      isDemoOverrideRef.current = false;
+      setRole(initialAuthRole);
+      setStaffRole(initialStaffRole);
       setIsDemoOverride(false);
       setRoleLoading(true);
+      setWaiverLoading(true);
+      const roleTimer = window.setTimeout(() => {
+        setRoleLoading(false);
+        setWaiverLoading(false);
+      }, 1500);
+      unsubs.push(() => window.clearTimeout(roleTimer));
       setLoading(false);
 
       void syncUserProfile(firebaseUser, meta).catch((err) => {
@@ -586,7 +733,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           },
           (error) => {
-            handleFirestoreError(error, OperationType.GET, profilePath);
+            try {
+              handleFirestoreError(error, OperationType.GET, profilePath);
+            } catch (err) {
+              console.warn('Profile listener warning:', err);
+            }
           }
         )
       );
@@ -597,9 +748,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         onSnapshot(
           doc(db, 'staffRoles', firebaseUser.uid),
           (snapshot) => {
-            if (firebaseUser.email === OWNER_ADMIN_EMAIL) {
-              setRole('admin');
-              setStaffRole('owner');
+            if (firebaseUser.email === OWNER_ADMIN_EMAIL && firebaseUser.emailVerified) {
+              realAuthRoleRef.current = { role: 'admin', staffRole: 'owner' };
+              if (!isDemoOverrideRef.current) {
+                setRole('admin');
+                setStaffRole('owner');
+              }
               setRoleLoading(false);
               return;
             }
@@ -611,19 +765,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ['admin', 'owner', 'manager', 'receptionist', 'trainer', 'staff'].includes(rawRole)
               ) {
                 const resolvedStaff = mapRawRoleToStaffPortalRole(rawRole);
-                setRole(mapStaffPortalRoleToUserRole(resolvedStaff));
-                setStaffRole(resolvedStaff);
+                const resolvedUserRole = mapStaffPortalRoleToUserRole(resolvedStaff);
+                realAuthRoleRef.current = { role: resolvedUserRole, staffRole: resolvedStaff };
+                if (!isDemoOverrideRef.current) {
+                  setRole(resolvedUserRole);
+                  setStaffRole(resolvedStaff);
+                }
                 setRoleLoading(false);
                 return;
               }
             }
-            setRole('member');
-            setStaffRole('receptionist');
+            realAuthRoleRef.current = { role: 'member', staffRole: 'receptionist' };
+            if (!isDemoOverrideRef.current) {
+              setRole('member');
+              setStaffRole('receptionist');
+            }
             setRoleLoading(false);
           },
           (error) => {
             setRoleLoading(false);
-            handleFirestoreError(error, OperationType.GET, rolePath);
+            try {
+              handleFirestoreError(error, OperationType.GET, rolePath);
+            } catch (err) {
+              console.warn('Staff role listener warning:', err);
+            }
           }
         )
       );
@@ -696,7 +861,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           },
           (error) => {
-            handleFirestoreError(error, OperationType.GET, healthPath);
+            try {
+              handleFirestoreError(error, OperationType.GET, healthPath);
+            } catch (err) {
+              console.warn('Health disclosure listener warning:', err);
+            }
           }
         )
       );
@@ -724,9 +893,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             } else {
               setWaiverAgreement(null);
             }
+            setWaiverLoading(false);
           },
           (error) => {
-            handleFirestoreError(error, OperationType.GET, waiverPath);
+            setWaiverLoading(false);
+            try {
+              handleFirestoreError(error, OperationType.GET, waiverPath);
+            } catch (err) {
+              console.warn('Waiver listener warning:', err);
+            }
           }
         )
       );
@@ -799,13 +974,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           },
           (error) => {
-            handleFirestoreError(error, OperationType.GET, membershipPath);
+            try {
+              handleFirestoreError(error, OperationType.GET, membershipPath);
+            } catch (err) {
+              console.warn('Membership listener warning:', err);
+            }
           }
         )
       );
 
       // 6. Active Sessions listener (Detects remote revocation & multi-device sessions)
       const sessionsPath = `users/${firebaseUser.uid}/sessions`;
+      const activeSessionId = currentSessionIdRef.current;
       unsubs.push(
         onSnapshot(
           query(
@@ -817,7 +997,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             let currentRevoked = false;
             snapshot.forEach((docSnap) => {
               const data = docSnap.data();
-              if (data.sessionId === currentSessionId && data.active === false) {
+              if (data.sessionId === activeSessionId && data.active === false) {
                 currentRevoked = true;
               }
               if (data.active === true) {
@@ -840,61 +1020,157 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             });
             setActiveSessions(list);
             if (currentRevoked) {
+              rotateSessionId();
               void signOut(auth);
             }
           },
           (error) => {
-            handleFirestoreError(error, OperationType.GET, sessionsPath);
+            try {
+              handleFirestoreError(error, OperationType.GET, sessionsPath);
+            } catch (err) {
+              console.warn('Sessions listener warning:', err);
+            }
           }
         )
       );
 
-      // 7. Pending Staff Invitation listener (only for verified email users)
-      if (firebaseUser.emailVerified && firebaseUser.email) {
-        const invitePath = 'staffInvitations';
-        const normalizedEmail = firebaseUser.email.trim().toLowerCase();
-        unsubs.push(
-          onSnapshot(
-            query(
-              collection(db, 'staffInvitations'),
-              where('email', '==', normalizedEmail)
-            ),
-            (snapshot) => {
-              let found: StaffInvitation | null = null;
-              snapshot.forEach((docSnap) => {
-                const data = docSnap.data();
-                if (data.status === 'pending') {
-                  const invRole =
-                    data.role === 'manager' ||
-                    data.role === 'receptionist' ||
-                    data.role === 'trainer'
-                      ? data.role
-                      : 'staff';
-                  found = {
-                    inviteId: clampString(data.inviteId as string, 128),
-                    email: clampString(data.email as string, 160),
-                    fullName: clampString(data.fullName as string, 80),
-                    role: invRole,
-                    status: 'pending',
-                    invitedBy: clampString(data.invitedBy as string, 128),
-                  };
-                }
-              });
-              setPendingInvite(found);
-            },
-            (error) => {
-              handleFirestoreError(error, OperationType.GET, invitePath);
-            }
-          )
-        );
+    };
+
+    activateUserSessionRef.current = activateUserSession;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!firebaseUser) {
+        clearAllListeners();
+        deferredAuthUserRef.current = null;
+        realAuthRoleRef.current = { role: 'member', staffRole: 'receptionist' };
+        isDemoOverrideRef.current = false;
+        setUser(null);
+        setEmailVerifiedState(false);
+        setProfile(null);
+        setRole('member');
+        setStaffRole('receptionist');
+        setIsDemoOverride(false);
+        setHealthDisclosure(null);
+        setWaiverAgreement(null);
+        setMembership(null);
+        setActiveSessions([]);
+        setPendingInvite(null);
+        setProfileModalOpen(false);
+        setRoleLoading(false);
+        setWaiverLoading(false);
+        setLoading(false);
+        return;
       }
+
+      if (suppressAuthSyncRef.current) {
+        deferredAuthUserRef.current = firebaseUser;
+        return;
+      }
+
+      activateUserSession(firebaseUser);
     });
 
     return () => {
+      activateUserSessionRef.current = null;
       unsubscribeAuth();
       clearAllListeners();
     };
-  }, [currentSessionId, registerDeviceSession, syncUserProfile]);
+  }, [registerDeviceSession, rotateSessionId, syncUserProfile]);
+
+  // Pending Staff Invitation listener (reactive to email verification status)
+  useEffect(() => {
+    const normalizedEmail = user?.email?.trim().toLowerCase() || '';
+    if (
+      !user ||
+      !emailVerifiedState ||
+      !normalizedEmail ||
+      normalizedEmail === OWNER_ADMIN_EMAIL.toLowerCase()
+    ) {
+      setPendingInvite(null);
+      return;
+    }
+
+    const unsubscribeInvite = onSnapshot(
+      query(collection(db, 'staffInvitations'), where('email', '==', normalizedEmail)),
+      (snapshot) => {
+        let found: StaffInvitation | null = null;
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data.status === 'pending') {
+            const invRole =
+              data.role === 'manager' ||
+              data.role === 'receptionist' ||
+              data.role === 'trainer'
+                ? data.role
+                : 'staff';
+            found = {
+              inviteId: clampString(data.inviteId as string, 128),
+              email: clampString(data.email as string, 160),
+              fullName: clampString(data.fullName as string, 80),
+              role: invRole,
+              status: 'pending',
+              invitedBy: clampString(data.invitedBy as string, 128),
+            };
+          }
+        });
+        setPendingInvite(found);
+      },
+      (error) => {
+        console.warn('Unable to query pending staff invitations:', error);
+        setPendingInvite(null);
+      }
+    );
+
+    return () => unsubscribeInvite();
+  }, [user, emailVerifiedState]);
+
+  // Automatically detect when an unverified email user verifies via link and returns to tab
+  useEffect(() => {
+    if (!user || isVerifiedUser) return;
+    let cancelled = false;
+
+    const checkVerificationSilently = async () => {
+      const current = auth.currentUser;
+      if (!current || cancelled) return;
+      try {
+        await reload(current);
+        const refreshed = auth.currentUser;
+        if (!cancelled && refreshed?.emailVerified) {
+          await refreshed.getIdToken(true);
+          setEmailVerifiedState(true);
+          setUser(refreshed);
+          if (refreshed.email?.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()) {
+            realAuthRoleRef.current = { role: 'admin', staffRole: 'owner' };
+            if (!isDemoOverrideRef.current) {
+              setRole('admin');
+              setStaffRole('owner');
+            }
+          }
+          void syncUserProfile(refreshed).catch(() => {});
+          void registerDeviceSession(refreshed).catch(() => {});
+        }
+      } catch {
+        // Silent background check
+      }
+    };
+
+    const onFocus = () => {
+      void checkVerificationSilently();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void checkVerificationSilently();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [user, isVerifiedUser, registerDeviceSession, syncUserProfile]);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
     setAuthBusy(true);
@@ -909,11 +1185,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setAuthError(null);
         setAuthErrorCode(null);
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Sign-in popup was blocked by your browser. Allow popups and try again.');
-        setAuthErrorCode(code);
       } else {
-        setAuthError('Unable to complete Google sign-in right now. Please try again.');
+        setAuthError(mapAuthErrorMessage(code));
         setAuthErrorCode(code || 'auth/unknown');
       }
       return false;
@@ -933,41 +1206,93 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthError('Too many failed attempts. Please wait until the security cooldown finishes.');
         return false;
       }
+      const safeUsername = sanitizeUsername(username);
+      if (safeUsername && safeUsername.length < 2) {
+        setAuthError('Username must be at least 2 characters if provided.');
+        return false;
+      }
+
       setAuthBusy(true);
       setAuthError(null);
       setAuthErrorCode(null);
-      const safeUsername = sanitizeUsername(username);
-      if (safeUsername) {
-        pendingSignupMetaRef.current = { username: safeUsername };
-      }
-      const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      suppressAuthSyncRef.current = true;
+      deferredAuthUserRef.current = null;
+
+      const isMobileDevice =
+        typeof navigator !== 'undefined' &&
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
       const effectiveRemember = isMobileDevice ? true : rememberDevice;
 
       try {
         await setPersistence(
           auth,
           effectiveRemember ? browserLocalPersistence : browserSessionPersistence
-        );
+        ).catch(() => {});
+
         const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-        if (safeUsername) {
-          try {
-            const snap = await getDoc(doc(db, 'users', credential.user.uid));
-            if (snap.exists()) {
-              const storedUsername = sanitizeUsername(snap.data()?.username as string | undefined);
-              if (storedUsername && storedUsername.toLowerCase() !== safeUsername.toLowerCase()) {
-                await signOut(auth);
-                recordFailedAttempt();
-                setAuthError('The username you entered does not match this account.');
-                return false;
-              }
-            }
-          } catch {
-            // Non-blocking profile check if profile document is not readable yet
+
+        let firestoreUsername = '';
+        let firestoreDisplayName = '';
+        let firestorePhone = '';
+        try {
+          const snap = await getDoc(doc(db, 'users', credential.user.uid));
+          if (snap.exists()) {
+            const data = snap.data();
+            firestoreUsername = sanitizeUsername(data?.username as string | undefined);
+            firestoreDisplayName = clampString(data?.displayName as string | undefined, 80);
+            firestorePhone = clampString(data?.phone as string | undefined, 24);
           }
+        } catch {
+          // Non-blocking profile check if Firestore is offline; check local signup cache below
         }
+
+        const localMeta = readStoredSignupMeta(credential.user.uid, credential.user.email);
+        const expectedUsername = firestoreUsername || sanitizeUsername(localMeta?.username);
+
+        if (
+          safeUsername &&
+          expectedUsername &&
+          expectedUsername.toLowerCase() !== safeUsername.toLowerCase()
+        ) {
+          suppressAuthSyncRef.current = false;
+          deferredAuthUserRef.current = null;
+          pendingSignupMetaRef.current = {};
+          await signOut(auth).catch(() => {});
+          recordFailedAttempt();
+          setAuthError(
+            'The username does not match the username saved on this account.'
+          );
+          return false;
+        }
+
+        const resolvedUsername = expectedUsername || safeUsername || undefined;
+        const resolvedDisplayName =
+          firestoreDisplayName || localMeta?.displayName || credential.user.displayName || '';
+        const resolvedPhone = firestorePhone || localMeta?.phone || credential.user.phoneNumber || '';
+
+        saveStoredSignupMeta({
+          uid: credential.user.uid,
+          email: credential.user.email || email.trim(),
+          username: resolvedUsername,
+          displayName: resolvedDisplayName,
+          phone: resolvedPhone,
+        });
+        pendingSignupMetaRef.current = {
+          displayName: resolvedDisplayName || undefined,
+          username: resolvedUsername,
+          email: credential.user.email || email.trim(),
+          phone: resolvedPhone || undefined,
+        };
+
+        suppressAuthSyncRef.current = false;
+        const targetUser = deferredAuthUserRef.current || credential.user;
+        deferredAuthUserRef.current = null;
+        activateUserSessionRef.current?.(targetUser);
         resetFailedAttempts();
         return true;
       } catch (error) {
+        suppressAuthSyncRef.current = false;
+        deferredAuthUserRef.current = null;
         pendingSignupMetaRef.current = {};
         const code = (error as { code?: string })?.code ?? 'auth/unknown';
         recordFailedAttempt();
@@ -989,38 +1314,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       phone?: string;
       password: string;
     }): Promise<boolean> => {
+      const safeName = clampString(input.displayName, 80);
+      const safeUsername = sanitizeUsername(input.username);
+      const safePhone = clampString(input.phone, 24);
+      const safeEmail = input.email.trim();
+
+      if (safeUsername && safeUsername.length < 2) {
+        setAuthError('Username must be at least 2 characters if provided.');
+        return false;
+      }
+
       setAuthBusy(true);
       setAuthError(null);
       setAuthErrorCode(null);
       try {
-        const safeName = clampString(input.displayName, 80);
-        const safeUsername = sanitizeUsername(input.username);
-        const safePhone = clampString(input.phone, 24);
         pendingSignupMetaRef.current = {
           displayName: safeName,
-          username: safeUsername,
-          email: input.email.trim(),
+          username: safeUsername || undefined,
+          email: safeEmail,
           phone: safePhone,
         };
-        const credential = await createUserWithEmailAndPassword(
-          auth,
-          input.email.trim(),
-          input.password
-        );
+        const credential = await createUserWithEmailAndPassword(auth, safeEmail, input.password);
         if (safeName) {
-          await updateProfile(credential.user, { displayName: safeName });
+          await updateProfile(credential.user, { displayName: safeName }).catch(() => {});
         }
+        saveStoredSignupMeta({
+          uid: credential.user.uid,
+          email: credential.user.email || safeEmail,
+          username: safeUsername || undefined,
+          displayName: safeName,
+          phone: safePhone,
+        });
         setProfile({
           uid: credential.user.uid,
-          displayName: safeName || clampString(input.email.split('@')[0], 80) || 'Member',
-          username: safeUsername,
-          email: clampString(credential.user.email, 160),
+          displayName: safeName || clampString(safeEmail.split('@')[0], 80) || 'Member',
+          username: safeUsername || undefined,
+          email: clampString(credential.user.email || safeEmail, 160),
           phone: safePhone,
         });
         void sendEmailVerification(credential.user).catch(() => {});
         resetFailedAttempts();
         return true;
       } catch (error) {
+        pendingSignupMetaRef.current = {};
         const code = (error as { code?: string })?.code ?? 'auth/unknown';
         setAuthErrorCode(code);
         setAuthError(mapAuthErrorMessage(code));
@@ -1067,6 +1403,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           recaptchaVerifierRef.current = null;
         }
+        const recaptchaEl =
+          typeof document !== 'undefined' ? document.getElementById(recaptchaContainerId) : null;
+        if (recaptchaEl) {
+          recaptchaEl.innerHTML = '';
+        }
 
         const verifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
           size: 'invisible',
@@ -1095,6 +1436,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Ignore cleanup failure
           }
           recaptchaVerifierRef.current = null;
+        }
+        const recaptchaEl =
+          typeof document !== 'undefined' ? document.getElementById(recaptchaContainerId) : null;
+        if (recaptchaEl) {
+          recaptchaEl.innerHTML = '';
         }
         return false;
       } finally {
@@ -1172,14 +1518,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resendEmailVerification = useCallback(async (): Promise<boolean> => {
-    if (!user) return false;
+    const current = auth.currentUser || user;
+    if (!current) return false;
     setAuthBusy(true);
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
-      await sendEmailVerification(user);
+      await sendEmailVerification(current);
       return true;
     } catch (error) {
       const code = (error as { code?: string })?.code ?? 'auth/unknown';
+      setAuthErrorCode(code);
       setAuthError(mapAuthErrorMessage(code));
       return false;
     } finally {
@@ -1187,18 +1536,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
-  const signOutUser = useCallback(async () => {
+  const refreshVerificationStatus = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
     setAuthBusy(true);
     setAuthError(null);
     setAuthErrorCode(null);
     try {
+      await reload(current);
+      const refreshed = auth.currentUser;
+      const verifiedNow = Boolean(
+        refreshed &&
+          (refreshed.emailVerified ||
+            refreshed.providerData.some((provider) => provider.providerId === 'phone') ||
+            Boolean(refreshed.phoneNumber))
+      );
+      if (verifiedNow && refreshed) {
+        await refreshed.getIdToken(true);
+        setUser(refreshed);
+        setEmailVerifiedState(Boolean(refreshed.emailVerified));
+        if (refreshed.email?.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase() && refreshed.emailVerified) {
+          realAuthRoleRef.current = { role: 'admin', staffRole: 'owner' };
+          if (!isDemoOverrideRef.current) {
+            setRole('admin');
+            setStaffRole('owner');
+          }
+        }
+        await syncUserProfile(refreshed).catch((err) => {
+          console.error('Failed to sync profile after verification:', err);
+        });
+        await registerDeviceSession(refreshed).catch((err) => {
+          console.error('Failed to register session after verification:', err);
+        });
+      }
+      return verifiedNow;
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? 'auth/unknown';
+      setAuthErrorCode(code);
+      setAuthError(mapAuthErrorMessage(code));
+      return false;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [registerDeviceSession, syncUserProfile]);
+
+  const signOutUser = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthErrorCode(null);
+    suppressAuthSyncRef.current = false;
+    deferredAuthUserRef.current = null;
+    const activeSid = currentSessionIdRef.current;
+    try {
       if (user && isVerifiedUser) {
-        await updateDoc(doc(db, 'users', user.uid, 'sessions', currentSessionId), {
+        await updateDoc(doc(db, 'users', user.uid, 'sessions', activeSid), {
           active: false,
           lastSeenAt: serverTimestamp(),
         }).catch(() => {});
       }
+      rotateSessionId();
       await signOut(auth);
+      await setPersistence(auth, browserLocalPersistence).catch(() => {});
+      isDemoOverrideRef.current = false;
+      setIsDemoOverride(false);
+      setEmailVerifiedState(false);
       setProfileModalOpen(false);
       setOtpPendingPhone(null);
     } catch {
@@ -1206,9 +1607,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setAuthBusy(false);
     }
-  }, [currentSessionId, isVerifiedUser, user]);
+  }, [isVerifiedUser, rotateSessionId, user]);
 
   const setDemoRole = useCallback((newRole: UserRole, staffSubRole?: StaffPortalRole) => {
+    isDemoOverrideRef.current = true;
     setIsDemoOverride(true);
     setRole(newRole);
     if (staffSubRole) {
@@ -1221,7 +1623,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const clearDemoRole = useCallback(() => {
+    isDemoOverrideRef.current = false;
     setIsDemoOverride(false);
+    setRole(realAuthRoleRef.current.role);
+    setStaffRole(realAuthRoleRef.current.staffRole);
   }, []);
 
   const saveManagerPermissions = useCallback(
@@ -1512,7 +1917,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await batch.commit();
-      setRole(mapStaffPortalRoleToUserRole(resolvedPortalRole));
+      const acceptedUserRole = mapStaffPortalRoleToUserRole(resolvedPortalRole);
+      realAuthRoleRef.current = { role: acceptedUserRole, staffRole: resolvedPortalRole };
+      isDemoOverrideRef.current = false;
+      setIsDemoOverride(false);
+      setRole(acceptedUserRole);
       setStaffRole(resolvedPortalRole);
       setPendingInvite(null);
       return resolvedPortalRole;
@@ -1526,6 +1935,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearAuthError = useCallback(() => {
     setAuthError(null);
     setAuthErrorCode(null);
+    setAuthBusy(false);
   }, []);
 
   const hasSuspiciousSessions = activeSessions.length > 1;
@@ -1552,6 +1962,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pendingInvite,
         loading,
         roleLoading,
+        waiverLoading,
         authBusy,
         authError,
         authErrorCode,
@@ -1570,6 +1981,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         cancelPhoneOtp,
         sendPasswordReset,
         resendEmailVerification,
+        refreshVerificationStatus,
         signOutUser,
         updateProfilePreferences,
         saveProfileCompletion,

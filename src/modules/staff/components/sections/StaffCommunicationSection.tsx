@@ -53,12 +53,12 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5">
         <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-          <Megaphone className="h-5 w-5 text-[#EF3340]" />
+          <Megaphone className="h-5 w-5 text-[#EF4444]" />
           <span>Club Communication &amp; Announcements</span>
         </h2>
-        <p className="text-xs text-[#8E8E8E] mt-0.5">
+        <p className="text-xs text-[#A3A3A3] mt-0.5">
           Broadcast operational updates, timetable notices, or team alerts to targeted audiences.
         </p>
       </div>
@@ -68,10 +68,10 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
         {staffPermissions.sendAnnouncements && (
           <form
             onSubmit={handleSubmit}
-            className="lg:col-span-5 rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4 h-fit text-xs"
+            className="lg:col-span-5 rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4 h-fit text-xs"
           >
             <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-              <Plus className="h-4 w-4 text-[#EF3340]" />
+              <Plus className="h-4 w-4 text-[#EF4444]" />
               <span>Compose Announcement</span>
             </h3>
 
@@ -83,7 +83,7 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Sunday Steam Maintenance Schedule"
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
               />
             </div>
 
@@ -93,7 +93,7 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                 <select
                   value={audience}
                   onChange={(e) => setAudience(e.target.value as AnnouncementRecord['audience'])}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="all_members">All Members</option>
                   <option value="active_members">Active Members</option>
@@ -106,7 +106,7 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                 <select
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as AnnouncementRecord['priority'])}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="normal">Normal</option>
                   <option value="important">Important</option>
@@ -121,7 +121,7 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                 type="date"
                 value={publishDateIso}
                 onChange={(e) => setPublishDateIso(e.target.value)}
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
               />
             </div>
 
@@ -133,14 +133,14 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Write a concise, clear club announcement..."
-                className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
               />
             </div>
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#E11D2E] font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{busy ? 'Publishing...' : 'Publish Announcement'}</span>
@@ -152,20 +152,20 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
         <div
           className={`${
             staffPermissions.sendAnnouncements ? 'lg:col-span-7' : 'lg:col-span-12'
-          } rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4`}
+          } rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4`}
         >
           <h3 className="font-display text-lg font-bold uppercase text-white">
             Published Announcements ({announcements.length})
           </h3>
 
           {announcements.length === 0 ? (
-            <p className="text-xs text-[#8E8E8E]">No announcements broadcast yet.</p>
+            <p className="text-xs text-[#A3A3A3]">No announcements broadcast yet.</p>
           ) : (
             <div className="space-y-3">
               {announcements.map((ann) => (
                 <div
                   key={ann.announcementId}
-                  className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-4 space-y-2 text-xs"
+                  className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-2 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -175,24 +175,24 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                             ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
                             : ann.priority === 'important'
                             ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
-                            : 'border-[#2C2C2C] bg-[#161616] text-[#D4D4D4]'
+                            : 'border-[#303030] bg-[#181818] text-[#D4D4D4]'
                         }`}
                       >
                         {ann.priority}
                       </span>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
                         {ann.audience.replace('_', ' ')}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-mono text-[11px] text-[#7A7A7A] tabular-nums">
+                      <span className="font-mono text-[11px] text-[#A3A3A3] tabular-nums">
                         {ann.publishDateIso}
                       </span>
                       {staffPermissions.sendAnnouncements && (
                         <button
                           type="button"
                           onClick={() => void onDeleteAnnouncement(ann.announcementId)}
-                          className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                           title="Delete announcement"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -202,7 +202,7 @@ export const StaffCommunicationSection: React.FC<StaffCommunicationSectionProps>
                   </div>
                   <h4 className="font-display text-base font-bold uppercase text-white">{ann.title}</h4>
                   <p className="text-[#C4C4C4] leading-relaxed whitespace-pre-line">{ann.message}</p>
-                  <p className="text-[11px] text-[#7A7A7A]">Posted by {ann.authorName}</p>
+                  <p className="text-[11px] text-[#A3A3A3]">Posted by {ann.authorName}</p>
                 </div>
               ))}
             </div>

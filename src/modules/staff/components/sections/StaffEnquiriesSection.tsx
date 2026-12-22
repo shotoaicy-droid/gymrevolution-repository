@@ -307,7 +307,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
   if (!staffPermissions.viewEnquiries) {
     return (
       <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
-        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF3340]" />
+        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF4444]" />
         <h2 className="font-display text-lg font-bold uppercase text-white">
           Enquiries Access Restricted
         </h2>
@@ -584,44 +584,44 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('all')}
-          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#383838] transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#383838] transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[#8E8E8E]">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[10px] font-bold uppercase tracking-wider">Total Enquiries</span>
-            <MessageSquare className="h-4 w-4 text-[#EF3340]" />
+            <MessageSquare className="h-4 w-4 text-[#EF4444]" />
           </div>
           <p className="font-display text-2xl font-bold text-white tabular-nums">{metrics.total}</p>
-          <p className="text-[11px] text-[#7A7A7A]">Website &amp; front desk</p>
+          <p className="text-[11px] text-[#A3A3A3]">Website &amp; front desk</p>
         </button>
 
         <button
           type="button"
           onClick={() => setStatusFilter('new')}
-          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#E11D2E]/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#DC2626]/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[#8E8E8E]">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[10px] font-bold uppercase tracking-wider">New Enquiries</span>
             <Plus className="h-4 w-4 text-[#FCA5A5]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
             {metrics.newCount}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">Awaiting first contact</p>
+          <p className="text-[11px] text-[#A3A3A3]">Awaiting first contact</p>
         </button>
 
         <button
           type="button"
           onClick={() => setStatusFilter('follow_ups_due')}
-          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#F59E0B]/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#F59E0B]/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[#8E8E8E]">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[10px] font-bold uppercase tracking-wider">Follow-Ups Due</span>
             <Clock className="h-4 w-4 text-[#FBBF24]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#FBBF24] tabular-nums">
             {metrics.followUpsDue}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">
+          <p className="text-[11px] text-[#A3A3A3]">
             {metrics.followUpsOverdue} overdue &middot; {metrics.followUpsDueToday} today
           </p>
         </button>
@@ -629,42 +629,42 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('trial_scheduled')}
-          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#A855F7]/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#A855F7]/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[#8E8E8E]">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[10px] font-bold uppercase tracking-wider">Trial Visits</span>
             <Calendar className="h-4 w-4 text-[#D8B4FE]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#D8B4FE] tabular-nums">
             {metrics.trialVisitsScheduled}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">Scheduled visits</p>
+          <p className="text-[11px] text-[#A3A3A3]">Scheduled visits</p>
         </button>
 
         <button
           type="button"
           onClick={() => setStatusFilter('converted')}
-          className="text-left rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1 hover:border-[#10B981]/60 transition-colors cursor-pointer"
+          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#10B981]/60 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[#8E8E8E]">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[10px] font-bold uppercase tracking-wider">Converted</span>
             <CheckCircle2 className="h-4 w-4 text-[#34D399]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums">
             {metrics.converted}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">{conversionRate}% conversion rate</p>
+          <p className="text-[11px] text-[#A3A3A3]">{conversionRate}% conversion rate</p>
         </button>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-          <div className="flex items-center justify-between text-[#8E8E8E]">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[10px] font-bold uppercase tracking-wider">Unconverted</span>
             <Users className="h-4 w-4 text-[#A3A3A3]" />
           </div>
           <p className="font-display text-2xl font-bold text-white tabular-nums">
             {metrics.unconverted}
           </p>
-          <p className="text-[11px] text-[#7A7A7A]">Open &amp; closed leads</p>
+          <p className="text-[11px] text-[#A3A3A3]">Open &amp; closed leads</p>
         </div>
       </div>
 
@@ -699,7 +699,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   onClick={() => openManage(enq)}
                   className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors cursor-pointer ${
                     overdue
-                      ? 'border-[#7F1D1D] bg-[#2B0E11] text-[#FCA5A5] hover:border-[#EF3340]'
+                      ? 'border-[#7F1D1D] bg-[#2B0E11] text-[#FCA5A5] hover:border-[#EF4444]'
                       : 'border-[#78350F] bg-[#2D1A08] text-[#FDE68A] hover:border-[#F59E0B]'
                   }`}
                 >
@@ -715,14 +715,14 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
       )}
 
       {/* 3. Search, Filter Tabs & Action Bar */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-[#EF3340]" />
+              <MessageSquare className="h-5 w-5 text-[#EF4444]" />
               <span>Enquiries &amp; Follow-Ups ({filtered.length})</span>
             </h2>
-            <p className="text-xs text-[#8E8E8E] mt-0.5">
+            <p className="text-xs text-[#A3A3A3] mt-0.5">
               Track website leads, walk-ins, trial visits, follow-up calls, and convert visitors into members.
             </p>
           </div>
@@ -735,14 +735,14 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name or phone number..."
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E11D2E]"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626]"
               />
             </div>
 
             <select
               value={assigneeFilter}
               onChange={(e) => setAssigneeFilter(e.target.value as typeof assigneeFilter)}
-              className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-[#D4D4D4] focus:outline-none focus:border-[#E11D2E]"
+              className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-[#D4D4D4] focus:outline-none focus:border-[#DC2626]"
               aria-label="Filter by assigned staff"
             >
               <option value="all">All Assignees</option>
@@ -754,7 +754,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add Enquiry</span>
@@ -770,8 +770,8 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
             onClick={() => setStatusFilter('all')}
             className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer transition-colors ${
               statusFilter === 'all'
-                ? 'bg-[#E11D2E] text-white'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             All ({enquiries.length})
@@ -794,8 +794,8 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
               onClick={() => setStatusFilter(st.id)}
               className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer transition-colors ${
                 statusFilter === st.id
-                  ? 'bg-[#E11D2E] text-white'
-                  : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                  ? 'bg-[#DC2626] text-white'
+                  : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
               }`}
             >
               {st.label} ({enquiries.filter((e) => e.status === st.id).length})
@@ -805,12 +805,12 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
       </div>
 
       {/* 4. Enquiries Table */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] overflow-hidden shadow-lg">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] overflow-hidden shadow-lg">
         {filtered.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <MessageSquare className="h-8 w-8 text-[#444444] mx-auto" />
             <p className="text-sm font-semibold text-white">No enquiries match these filters</p>
-            <p className="text-xs text-[#8E8E8E]">
+            <p className="text-xs text-[#A3A3A3]">
               Try clearing your search query or switching the status filter above.
             </p>
           </div>
@@ -818,7 +818,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#202020] bg-[#0B0B0B] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                <tr className="border-b border-[#303030] bg-[#101010] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   <th className="py-3 px-4">Person &amp; Contact</th>
                   <th className="py-3 px-4 hidden sm:table-cell">Date &amp; Source</th>
                   <th className="py-3 px-4">Interested Plan</th>
@@ -836,13 +836,13 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   const interactionCount = enq.interactions?.length || 0;
 
                   return (
-                    <tr key={enq.enquiryId} className="hover:bg-[#151515] transition-colors">
+                    <tr key={enq.enquiryId} className="hover:bg-[#181818] transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => openManage(enq)}
-                            className="font-semibold text-white hover:text-[#EF3340] text-left cursor-pointer"
+                            className="font-semibold text-white hover:text-[#EF4444] text-left cursor-pointer"
                           >
                             {enq.name}
                           </button>
@@ -859,20 +859,20 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         </div>
                         <p className="text-[11px] text-[#A3A3A3] mt-0.5 font-mono">
                           {enq.phone}
-                          {enq.email ? <span className="font-sans text-[#7A7A7A]"> · {enq.email}</span> : null}
+                          {enq.email ? <span className="font-sans text-[#A3A3A3]"> · {enq.email}</span> : null}
                         </p>
                       </td>
 
                       <td className="py-3.5 px-4 hidden sm:table-cell">
                         <p className="text-[#D4D4D4]">{formatDateLabel(enq.createdAtIso)}</p>
-                        <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E] mt-0.5">
+                        <p className="text-[10px] uppercase tracking-wider text-[#A3A3A3] mt-0.5">
                           {enq.source || 'Direct / Walk-In'}
                         </p>
                       </td>
 
                       <td className="py-3.5 px-4 max-w-[220px]">
                         <p className="text-[#E5E5E5] font-medium truncate">{enq.interest}</p>
-                        <p className="text-[11px] text-[#7A7A7A] truncate">
+                        <p className="text-[11px] text-[#A3A3A3] truncate">
                           {enq.message
                             ? enq.message
                             : interactionCount > 0
@@ -952,7 +952,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                                     onStartConvertEnquiry(enq);
                                   }
                                 }}
-                                className="rounded-md bg-[#E11D2E] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer whitespace-nowrap"
+                                className="rounded-md bg-[#DC2626] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
                               >
                                 Convert
                               </button>
@@ -972,7 +972,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => openManage(enq)}
-                            className="rounded-md border border-[#2C2C2C] bg-[#181818] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer whitespace-nowrap"
+                            className="rounded-md border border-[#303030] bg-[#181818] px-2.5 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer whitespace-nowrap"
                           >
                             {canManage ? 'Details' : 'View'}
                           </button>
@@ -990,10 +990,10 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
       {/* 5. Add Walk-In / Phone Enquiry Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   FRONT DESK ENQUIRY
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -1003,7 +1003,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1034,7 +1034,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Rohan Mehta"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -1047,7 +1047,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 98250 00000"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
@@ -1062,7 +1062,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="visitor@example.com"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -1072,7 +1072,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   <select
                     value={source}
                     onChange={(e) => setSource(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {ENQUIRY_SOURCES.map((src) => (
                       <option key={src} value={src}>
@@ -1091,7 +1091,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   <select
                     value={interest}
                     onChange={(e) => setInterest(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {planOptions.map((pl) => (
                       <option key={pl.id} value={pl.name}>
@@ -1110,7 +1110,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   <select
                     value={createStatus}
                     onChange={(e) => setCreateStatus(e.target.value as EnquiryStatus)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {ENQUIRY_STATUS_OPTIONS.filter((s) => s.id !== 'converted').map((st) => (
                       <option key={st.id} value={st.id}>
@@ -1130,7 +1130,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                     type="date"
                     value={createFollowUp}
                     onChange={(e) => setCreateFollowUp(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -1140,7 +1140,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   <select
                     value={createAssigneeId}
                     onChange={(e) => setCreateAssigneeId(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="">Unassigned</option>
                     {activeStaff.map((s) => (
@@ -1161,7 +1161,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Preferred batch timing, fitness goal, or questions asked..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
@@ -1169,14 +1169,14 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {creating ? 'Saving...' : 'Save Enquiry'}
                 </button>
@@ -1189,12 +1189,12 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
       {/* 6. Enquiry Details, Follow-Up Log, Trial Visits & Member Conversion Modal */}
       {selectedEnquiry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-5xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
+          <div className="w-full max-w-5xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[#202020] bg-[#0B0B0B] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-6 py-4 border-b border-[#303030] bg-[#101010] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                     ENQUIRY DETAILS
                   </span>
                   <span
@@ -1205,7 +1205,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                     {getEnquiryStatusLabel(selectedEnquiry.status)}
                   </span>
                   {selectedEnquiry.source && (
-                    <span className="rounded border border-[#2A2A2A] bg-[#161616] px-2 py-0.5 text-[10px] text-[#B8B8B8]">
+                    <span className="rounded border border-[#303030] bg-[#181818] px-2 py-0.5 text-[10px] text-[#B8B8B8]">
                       Source: {selectedEnquiry.source}
                     </span>
                   )}
@@ -1213,7 +1213,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 <h3 className="font-display text-xl font-bold uppercase text-white mt-1">
                   {selectedEnquiry.name}
                 </h3>
-                <p className="text-[11px] text-[#8E8E8E]">
+                <p className="text-[11px] text-[#A3A3A3]">
                   Enquired {formatDateLabel(selectedEnquiry.createdAtIso)} &middot; {selectedEnquiry.phone}
                   {selectedEnquiry.email ? ` · ${selectedEnquiry.email}` : ''}
                 </p>
@@ -1233,9 +1233,9 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                     </button>
                     <a
                       href={`tel:${selectedEnquiry.phone}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#E11D2E]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#DC2626]"
                     >
-                      <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <Phone className="h-3.5 w-3.5 text-[#EF4444]" />
                       <span>Call</span>
                     </a>
                   </>
@@ -1243,9 +1243,9 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 {selectedEnquiry.email && (
                   <a
                     href={`mailto:${selectedEnquiry.email}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#E11D2E]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold text-white hover:border-[#DC2626]"
                   >
-                    <Mail className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <Mail className="h-3.5 w-3.5 text-[#EF4444]" />
                     <span>Email</span>
                   </a>
                 )}
@@ -1273,7 +1273,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         closeManage();
                         onStartConvertEnquiry(target);
                       }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                       <span>Convert to Member</span>
@@ -1284,7 +1284,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 <button
                   type="button"
                   onClick={closeManage}
-                  className="p-2 text-[#8E8E8E] hover:text-white cursor-pointer"
+                  className="p-2 text-[#A3A3A3] hover:text-white cursor-pointer"
                   aria-label="Close details"
                 >
                   <X className="h-5 w-5" />
@@ -1358,8 +1358,8 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 )}
 
                 {/* Questions / Original Visitor Message */}
-                <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                     Prospect Questions &amp; Initial Interest
                   </p>
                   <p className="text-white font-semibold">{selectedEnquiry.interest}</p>
@@ -1371,10 +1371,10 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 {/* Follow-Up, Status & Assignment Form */}
                 <form
                   onSubmit={handleSaveManage}
-                  className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3.5"
+                  className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3.5"
                 >
                   <div className="flex items-center justify-between border-b border-[#1D1D1D] pb-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       Follow-Up Schedule &amp; Assignment
                     </p>
                     {!canManage && (
@@ -1405,7 +1405,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         type="button"
                         disabled={saving}
                         onClick={() => handleQuickStatus('closed')}
-                        className="rounded border border-[#2C2C2C] bg-[#161616] px-2.5 py-1 text-[10px] font-bold uppercase text-[#8E8E8E] hover:text-white cursor-pointer"
+                        className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-bold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                       >
                         Close Lead
                       </button>
@@ -1421,7 +1421,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         disabled={!canManage}
                         value={editStatus}
                         onChange={(e) => setEditStatus(e.target.value as EnquiryStatus)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                       >
                         {ENQUIRY_STATUS_OPTIONS.map((st) => (
                           <option key={st.id} value={st.id}>
@@ -1438,7 +1438,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         disabled={!canManage}
                         value={editAssigneeId}
                         onChange={(e) => setEditAssigneeId(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                       >
                         <option value="">Unassigned</option>
                         {activeStaff.map((s) => (
@@ -1460,7 +1460,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => setEditFollowUp(todayIso)}
-                            className="text-[#EF3340] hover:underline cursor-pointer"
+                            className="text-[#EF4444] hover:underline cursor-pointer"
                           >
                             Today
                           </button>
@@ -1486,7 +1486,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setEditFollowUp('')}
-                                className="text-[#8E8E8E] hover:underline cursor-pointer"
+                                className="text-[#A3A3A3] hover:underline cursor-pointer"
                               >
                                 Clear
                               </button>
@@ -1500,7 +1500,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       disabled={!canManage}
                       value={editFollowUp}
                       onChange={(e) => setEditFollowUp(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                     />
                   </div>
 
@@ -1514,7 +1514,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         disabled={!canManage}
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                       />
                     </div>
                     <div>
@@ -1526,7 +1526,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         disabled={!canManage}
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                       />
                     </div>
                   </div>
@@ -1541,7 +1541,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         disabled={!canManage}
                         value={editEmail}
                         onChange={(e) => setEditEmail(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                       />
                     </div>
                     <div>
@@ -1552,7 +1552,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         disabled={!canManage}
                         value={editSource}
                         onChange={(e) => setEditSource(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                       >
                         {ENQUIRY_SOURCES.map((src) => (
                           <option key={src} value={src}>
@@ -1575,7 +1575,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       disabled={!canManage}
                       value={editInterest}
                       onChange={(e) => setEditInterest(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white disabled:opacity-60"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
                     />
                   </div>
 
@@ -1589,7 +1589,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       value={editNotes}
                       onChange={(e) => setEditNotes(e.target.value)}
                       placeholder="Preferred batch timing, fee discussion, special requests..."
-                      className="w-full rounded-lg border border-[#262626] bg-[#141414] p-2.5 text-white disabled:opacity-60"
+                      className="w-full rounded-lg border border-[#303030] bg-[#181818] p-2.5 text-white disabled:opacity-60"
                     />
                   </div>
 
@@ -1598,7 +1598,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       <button
                         type="submit"
                         disabled={saving}
-                        className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                        className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                       >
                         {saving ? 'Saving...' : 'Save Lead Changes'}
                       </button>
@@ -1610,14 +1610,14 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
               {/* Right Column: Trial Visits & Previous Interactions Timeline */}
               <div className="lg:col-span-6 space-y-5">
                 {/* Trial Visits Section (inside Enquiry workflow) */}
-                <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3">
+                <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2 border-b border-[#1D1D1D] pb-2">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-[#D8B4FE] flex items-center gap-1.5">
                         <Calendar className="h-3.5 w-3.5" />
                         <span>Trial Visits ({selectedEnquiry.trialVisits?.length || 0})</span>
                       </p>
-                      <p className="text-[11px] text-[#7A7A7A]">
+                      <p className="text-[11px] text-[#A3A3A3]">
                         Schedule and track gym floor trials directly on this enquiry.
                       </p>
                     </div>
@@ -1647,7 +1647,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                             required
                             value={trialVisitorName}
                             onChange={(e) => setTrialVisitorName(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2.5 text-white"
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2.5 text-white"
                           />
                         </div>
                         <div>
@@ -1659,7 +1659,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                             required
                             value={trialVisitorPhone}
                             onChange={(e) => setTrialVisitorPhone(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2.5 text-white"
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2.5 text-white"
                           />
                         </div>
                       </div>
@@ -1674,7 +1674,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                             required
                             value={trialVisitDate}
                             onChange={(e) => setTrialVisitDate(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2 text-white"
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2 text-white"
                           />
                         </div>
                         <div>
@@ -1685,7 +1685,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                             type="time"
                             value={trialVisitTime}
                             onChange={(e) => setTrialVisitTime(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2 text-white"
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2 text-white"
                           />
                         </div>
                         <div>
@@ -1695,7 +1695,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                           <select
                             value={trialAssigneeId}
                             onChange={(e) => setTrialAssigneeId(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2 text-white"
+                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2 text-white"
                           >
                             <option value="">Unassigned</option>
                             {activeStaff.map((s) => (
@@ -1716,7 +1716,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                           value={trialNotes}
                           onChange={(e) => setTrialNotes(e.target.value)}
                           placeholder="e.g. Wants facility tour + strength assessment"
-                          className="w-full h-8 rounded border border-[#3B2654] bg-[#0B0B0B] px-2.5 text-white"
+                          className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2.5 text-white"
                         />
                       </div>
 
@@ -1733,7 +1733,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   )}
 
                   {(selectedEnquiry.trialVisits || []).length === 0 ? (
-                    <p className="text-[11px] text-[#7A7A7A]">
+                    <p className="text-[11px] text-[#A3A3A3]">
                       No trial visits recorded yet for this prospect.
                     </p>
                   ) : (
@@ -1741,7 +1741,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       {(selectedEnquiry.trialVisits || []).map((tv) => (
                         <div
                           key={tv.visitId}
-                          className="rounded-lg border border-[#222222] bg-[#121212] p-3 space-y-2"
+                          className="rounded-lg border border-[#303030] bg-[#181818] p-3 space-y-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
@@ -1749,7 +1749,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                                 {tv.visitDate}
                                 {tv.visitTime ? ` · ${tv.visitTime}` : ''} — {tv.visitorName}
                               </p>
-                              <p className="text-[11px] text-[#8E8E8E]">
+                              <p className="text-[11px] text-[#A3A3A3]">
                                 {tv.visitorPhone}
                                 {tv.assignedStaffName ? ` · Host: ${tv.assignedStaffName}` : ''}
                               </p>
@@ -1815,17 +1815,17 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 {canManage && (
                   <form
                     onSubmit={handleLogInteraction}
-                    className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3"
+                    className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between border-b border-[#1D1D1D] pb-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340] flex items-center gap-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444] flex items-center gap-1.5">
                         <PhoneCall className="h-3.5 w-3.5" />
                         <span>Record Call / Conversation / Follow-Up Note</span>
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[10px] font-semibold uppercase text-[#8E8E8E] mb-1">
+                        <label className="block text-[10px] font-semibold uppercase text-[#A3A3A3] mb-1">
                           Interaction Type
                         </label>
                         <select
@@ -1833,7 +1833,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                           onChange={(e) =>
                             setInteractionType(e.target.value as EnquiryInteractionType)
                           }
-                          className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white"
+                          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white"
                         >
                           {ENQUIRY_INTERACTION_TYPES.map((opt) => (
                             <option key={opt.id} value={opt.id}>
@@ -1843,7 +1843,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         </select>
                       </div>
                       <div className="flex items-end">
-                        <p className="text-[10px] text-[#7A7A7A] pb-1">
+                        <p className="text-[10px] text-[#A3A3A3] pb-1">
                           Logs manual staff communication for front-desk continuity.
                         </p>
                       </div>
@@ -1854,13 +1854,13 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       value={interactionSummary}
                       onChange={(e) => setInteractionSummary(e.target.value)}
                       placeholder="What was discussed? e.g. Called prospect, asked for 7 PM visit tomorrow..."
-                      className="w-full rounded-lg border border-[#262626] bg-[#141414] p-2.5 text-white"
+                      className="w-full rounded-lg border border-[#303030] bg-[#181818] p-2.5 text-white"
                     />
                     <div className="flex justify-end">
                       <button
                         type="submit"
                         disabled={loggingInteraction || !interactionSummary.trim()}
-                        className="h-8 rounded-lg bg-[#1F1F1F] border border-[#333333] hover:border-[#E11D2E] px-3.5 text-[11px] font-semibold uppercase text-white cursor-pointer disabled:opacity-50"
+                        className="h-8 rounded-lg bg-[#1F1F1F] border border-[#303030] hover:border-[#DC2626] px-3.5 text-[11px] font-semibold uppercase text-white cursor-pointer disabled:opacity-50"
                       >
                         {loggingInteraction ? 'Logging...' : 'Log Interaction'}
                       </button>
@@ -1869,12 +1869,12 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 )}
 
                 {/* Previous Interactions History */}
-                <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 space-y-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] border-b border-[#1D1D1D] pb-2">
+                <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#1D1D1D] pb-2">
                     Previous Interactions ({selectedEnquiry.interactions?.length || 0})
                   </p>
                   {(selectedEnquiry.interactions || []).length === 0 ? (
-                    <p className="text-[11px] text-[#7A7A7A]">
+                    <p className="text-[11px] text-[#A3A3A3]">
                       No interactions logged yet. Record a phone call or conversation above.
                     </p>
                   ) : (
@@ -1882,18 +1882,18 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       {(selectedEnquiry.interactions || []).map((item) => (
                         <div
                           key={item.interactionId}
-                          className="rounded-lg border border-[#1E1E1E] bg-[#131313] p-3 space-y-1"
+                          className="rounded-lg border border-[#303030] bg-[#131313] p-3 space-y-1"
                         >
                           <div className="flex items-center justify-between gap-2 text-[10px]">
-                            <span className="font-bold uppercase tracking-wider text-[#EF3340]">
+                            <span className="font-bold uppercase tracking-wider text-[#EF4444]">
                               {item.type.replace('_', ' ')}
                             </span>
-                            <span className="text-[#7A7A7A] font-mono">
+                            <span className="text-[#A3A3A3] font-mono">
                               {formatTimestampLabel(item.createdAtIso)}
                             </span>
                           </div>
                           <p className="text-white text-xs">{item.summary}</p>
-                          <p className="text-[10px] text-[#7A7A7A]">
+                          <p className="text-[10px] text-[#A3A3A3]">
                             Logged by {item.staffName} ({item.staffRole})
                           </p>
                         </div>

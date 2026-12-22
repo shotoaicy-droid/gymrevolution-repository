@@ -46,8 +46,21 @@ type CheckoutPolicyModal = 'refund' | 'privacy' | null;
 
 export const CheckoutPage: React.FC = () => {
   const { navigate, selectedPlan, clearSelectedPlan } = useRouter();
-  const { user, profile, role, membership, waiverAgreement, isVerifiedUser, loading, resendEmailVerification } =
-    useAuth();
+  const {
+    user,
+    profile,
+    role,
+    membership,
+    waiverAgreement,
+    isVerifiedUser,
+    isDemoOverride,
+    loading,
+    waiverLoading,
+    authBusy,
+    resendEmailVerification,
+    refreshVerificationStatus,
+    clearDemoRole,
+  } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const { effectivePlans } = useManagedMembershipPlans();
 
@@ -71,6 +84,7 @@ export const CheckoutPage: React.FC = () => {
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [allowRetryAttempt, setAllowRetryAttempt] = useState(false);
   const [activeOrder, setActiveOrder] = useState<MembershipOrder | null>(null);
+  const [existingPendingOrder, setExistingPendingOrder] = useState<MembershipOrder | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [verificationResent, setVerificationResent] = useState(false);
@@ -80,17 +94,32 @@ export const CheckoutPage: React.FC = () => {
   const [ownerRulesText, setOwnerRulesText] = useState(DEFAULT_GYM_LEGAL_CONTENT.gymRulesText);
 
   useEffect(() => {
-    if (!loading && !user) {
-      navigate('/signin');
+    if (!loading && !user && !isDemoOverride) {
+      navigate('/signin?redirect=/checkout');
     }
-  }, [loading, user, navigate]);
+  }, [loading, user, isDemoOverride, navigate]);
+
+  const effectiveProfile = useMemo(() => {
+    if (profile) return profile;
+    if (isDemoOverride && !user) {
+      return {
+        uid: 'demo_member_1',
+        displayName: 'Demo Member',
+        email: 'member.demo@gymrevolution.in',
+        phone: '+91 97272 52239',
+        profileCompleted: true,
+        waiverAccepted: true,
+      };
+    }
+    return null;
+  }, [profile, isDemoOverride, user]);
 
   useEffect(() => {
-    if (!profile) return;
-    setContactName(profile.displayName || '');
-    setContactPhone(profile.phone || '');
-    setContactEmail(profile.email || '');
-  }, [profile]);
+    if (!effectiveProfile) return;
+    setContactName(effectiveProfile.displayName || '');
+    setContactPhone(effectiveProfile.phone || '');
+    setContactEmail(effectiveProfile.email || '');
+  }, [effectiveProfile]);
 
   const upiEnabled = upiConfig.enabled && isValidUpiId(upiConfig.upiId);
 
@@ -130,14 +159,14 @@ export const CheckoutPage: React.FC = () => {
     };
   }, []);
 
-  // Prevent duplicate pending checkout orders across refreshes
+  // Check for existing pending checkout orders without auto-blocking form
   useEffect(() => {
     if (!user || !selectedPlan || activeOrder || allowRetryAttempt) return;
     let active = true;
     findExistingPendingOrder(user.uid, selectedPlan.id)
       .then((existing) => {
         if (active && existing) {
-          setActiveOrder(existing);
+          setExistingPendingOrder(existing);
         }
       })
       .catch(() => {
@@ -198,7 +227,10 @@ export const CheckoutPage: React.FC = () => {
 
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user) {
+      setErrorMsg('Demo Preview Mode is read-only. Please Sign In with Google, Email, or Mobile OTP to save contact details.');
+      return;
+    }
     setErrorMsg(null);
 
     const safeName = contactName.trim();
@@ -244,7 +276,11 @@ export const CheckoutPage: React.FC = () => {
 
   const handlePayNow = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !profile || !selectedPlan || submitting) return;
+    if (!selectedPlan || submitting) return;
+    if (!user || !profile) {
+      setErrorMsg('Demo Preview Mode cannot submit a live payment order. Please Sign In with a real account to proceed with Direct UPI or Front-Desk checkout.');
+      return;
+    }
 
     setErrorMsg(null);
     setStatusNote(null);
@@ -370,9 +406,11 @@ export const CheckoutPage: React.FC = () => {
             }}
             className="inline-flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-[#DC2626]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded bg-[#DC2626] font-display text-sm font-bold tracking-tight text-[#FFFFFF] shrink-0">
-              GR
-            </span>
+            <img
+              src={businessProfile.logoUrl}
+              alt={`${businessProfile.gymName} Logo`}
+              className="h-11 w-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+            />
             <span className="font-display text-base font-bold uppercase tracking-wider text-[#FFFFFF]">
               GYM <span className="text-[#DC2626]">REVOLUTION</span>
             </span>
@@ -396,7 +434,7 @@ export const CheckoutPage: React.FC = () => {
     </header>
   );
 
-  if (loading || !user || !profile) {
+  if (loading || (Boolean(user) && waiverLoading) || (!user && !isDemoOverride) || !effectiveProfile) {
     return (
       <div className="min-h-screen bg-[#090909] text-[#FFFFFF]">
         <CheckoutHeader />
@@ -448,7 +486,7 @@ export const CheckoutPage: React.FC = () => {
   }
 
   // Enforce digital waiver acceptance before checkout/activation
-  if (!waiverAgreement) {
+  if (!isDemoOverride && !waiverAgreement && !effectiveProfile.waiverAccepted) {
     return (
       <div className="min-h-screen bg-[#090909] text-[#FFFFFF]">
         <CheckoutHeader />
@@ -771,8 +809,52 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </div>
 
+        {existingPendingOrder && (
+          <div className="mb-6 rounded-xl border border-[#593D10] bg-[#211808] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-[#FCD34D]">
+              <p className="font-bold uppercase tracking-wider text-[#FFFFFF]">
+                Pending Order Found ({existingPendingOrder.orderId.slice(-8).toUpperCase()})
+              </p>
+              <p className="mt-1">
+                You have a pending {existingPendingOrder.planName} order awaiting verification. You can view its status or proceed below to submit a new checkout.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveOrder(existingPendingOrder)}
+              className="shrink-0 rounded bg-[#FCD34D] hover:bg-[#FDE047] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#18181B] cursor-pointer"
+            >
+              View Pending Status
+            </button>
+          </div>
+        )}
+
+        {/* Demo Preview Banner */}
+        {isDemoOverride && !user && (
+          <div className="mb-6 rounded-xl border border-[#593D10] bg-[#211808] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-[#FCD34D]">
+              <p className="font-bold uppercase tracking-wider text-[#FFFFFF]">
+                Demo Member Checkout Preview
+              </p>
+              <p className="mt-1">
+                You are previewing the checkout screen in Demo Mode. Sign in with Email, Google, or Mobile OTP to submit a live payment order.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearDemoRole();
+                navigate('/signin?redirect=/checkout');
+              }}
+              className="shrink-0 rounded bg-[#FCD34D] hover:bg-[#FDE047] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#18181B] cursor-pointer"
+            >
+              Sign In with Account
+            </button>
+          </div>
+        )}
+
         {/* Unverified Email / Phone Guard Notice */}
-        {!isVerifiedUser && (
+        {!isDemoOverride && !isVerifiedUser && (
           <div className="mb-6 rounded-xl border border-[#5A181D] bg-[#19090A] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-[#FCA5A5]">
               <p className="font-bold uppercase tracking-wider text-[#FFFFFF]">
@@ -783,21 +865,38 @@ export const CheckoutPage: React.FC = () => {
                 access can be safely linked to your account.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                setErrorMsg(null);
-                const ok = await resendEmailVerification();
-                if (ok) {
-                  setVerificationResent(true);
-                } else {
-                  setErrorMsg('Unable to send verification email right now. Please wait a moment and try again.');
-                }
-              }}
-              className="shrink-0 rounded border border-[#DC2626] bg-[#DC2626] hover:bg-[#EF4444] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] cursor-pointer"
-            >
-              {verificationResent ? 'Verification Link Sent' : 'Resend Verification Email'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  const verified = await refreshVerificationStatus();
+                  if (!verified) {
+                    setErrorMsg('Email is not verified yet. Please click the verification link sent to your email and try again.');
+                  }
+                }}
+                className="rounded border border-[#DC2626] bg-[#DC2626] hover:bg-[#EF4444] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] cursor-pointer disabled:opacity-50"
+              >
+                {authBusy ? 'Checking...' : "I've Verified"}
+              </button>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={async () => {
+                  setErrorMsg(null);
+                  const ok = await resendEmailVerification();
+                  if (ok) {
+                    setVerificationResent(true);
+                  } else {
+                    setErrorMsg('Unable to send verification email right now. Please wait a moment and try again.');
+                  }
+                }}
+                className="rounded border border-[#DC2626] hover:bg-[#DC2626] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] cursor-pointer disabled:opacity-50"
+              >
+                {verificationResent ? 'Verification Link Sent' : 'Resend Verification Email'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -820,10 +919,10 @@ export const CheckoutPage: React.FC = () => {
                   onClick={() => {
                     setErrorMsg(null);
                     setEditingContact((prev) => {
-                      if (prev && profile) {
-                        setContactName(profile.displayName || '');
-                        setContactPhone(profile.phone || '');
-                        setContactEmail(profile.email || '');
+                      if (prev && effectiveProfile) {
+                        setContactName(effectiveProfile.displayName || '');
+                        setContactPhone(effectiveProfile.phone || '');
+                        setContactEmail(effectiveProfile.email || '');
                       }
                       return !prev;
                     });
@@ -908,7 +1007,7 @@ export const CheckoutPage: React.FC = () => {
                       <span>Full Name</span>
                     </p>
                     <p className="mt-1.5 font-semibold text-[#FFFFFF] truncate">
-                      {profile.displayName || 'Not provided'}
+                      {effectiveProfile.displayName || 'Not provided'}
                     </p>
                   </div>
 
@@ -918,7 +1017,7 @@ export const CheckoutPage: React.FC = () => {
                       <span>Mobile Number</span>
                     </p>
                     <p className="mt-1.5 font-semibold text-[#FFFFFF] tabular-nums truncate">
-                      {profile.phone || 'Not added'}
+                      {effectiveProfile.phone || 'Not added'}
                     </p>
                   </div>
 
@@ -928,7 +1027,7 @@ export const CheckoutPage: React.FC = () => {
                       <span>Email Address</span>
                     </p>
                     <p className="mt-1.5 font-semibold text-[#FFFFFF] truncate">
-                      {profile.email || 'Not added'}
+                      {effectiveProfile.email || 'Not added'}
                     </p>
                   </div>
                 </div>

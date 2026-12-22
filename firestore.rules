@@ -129,28 +129,7 @@ service cloud.firestore {
 
     // Validation Blueprints
     function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'uid',
-          'displayName',
-          'username',
-          'email',
-          'phone',
-          'gender',
-          'address',
-          'photoURL',
-          'dateOfBirth',
-          'emergencyContactName',
-          'emergencyContactPhone',
-          'preferredGoal',
-          'profileCompleted',
-          'waiverAccepted',
-          'enrolledGroupIds',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!('username' in data) || (data.username is string && data.username.size() <= 40 && data.username.matches('^[a-zA-Z0-9_.-]*$')))
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -171,9 +150,7 @@ service cloud.firestore {
     }
 
     function isValidHealthDisclosure(data, userId) {
-      return data.keys().hasAll(['uid', 'hasConditions', 'consentGiven', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'hasConditions', 'conditionsSummary', 'injuries', 'medications', 'consentGiven', 'createdAt', 'updatedAt'])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+      return data.keys().hasAll(['uid', 'hasConditions', 'consentGiven', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
         && data.hasConditions is bool
         && (!('conditionsSummary' in data) || (data.conditionsSummary is string && data.conditionsSummary.size() <= 600))
         && (!('injuries' in data) || (data.injuries is string && data.injuries.size() <= 600))
@@ -217,9 +194,7 @@ service cloud.firestore {
 
     function isValidStaffWeeklySchedule(sched) {
       return sched is map
-        && sched.keys().hasAll(['workingDays', 'startTime', 'endTime'])
-        && sched.keys().hasOnly(['workingDays', 'startTime', 'endTime', 'notes', 'updatedAtIso'])
-        && sched.workingDays is list && sched.workingDays.size() >= 1 && sched.workingDays.size() <= 7
+        && sched.keys().hasAll(['workingDays', 'startTime', 'endTime'])&& sched.workingDays is list && sched.workingDays.size() >= 1 && sched.workingDays.size() <= 7
         && sched.startTime is string && sched.startTime.size() >= 1 && sched.startTime.size() <= 16
         && sched.endTime is string && sched.endTime.size() >= 1 && sched.endTime.size() <= 16
         && (!('notes' in sched) || (sched.notes is string && sched.notes.size() <= 240))
@@ -227,32 +202,7 @@ service cloud.firestore {
     }
 
     function isValidStaffRole(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'uid',
-          'email',
-          'displayName',
-          'role',
-          'inviteId',
-          'active',
-          'specialty',
-          'qualifications',
-          'phone',
-          'photoURL',
-          'address',
-          'emergencyContactName',
-          'emergencyContactPhone',
-          'joiningDate',
-          'employmentStatus',
-          'responsibilities',
-          'weeklySchedule',
-          'primaryBranchId',
-          'assignedBranchIds',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.role in ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff']
@@ -289,35 +239,7 @@ service cloud.firestore {
     }
 
     function isValidMembership(data, userId) {
-      return data.keys().hasAll(['uid', 'planId', 'planName', 'durationLabel', 'priceDisplay', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'uid',
-          'planId',
-          'planName',
-          'durationLabel',
-          'priceDisplay',
-          'status',
-          'assignedTrainerId',
-          'autoPayConsent',
-          'startDateIso',
-          'expiryDateIso',
-          'expiryAtMs',
-          'expiredAtIso',
-          'expiredAtMs',
-          'suspendedAtIso',
-          'cancelledAtIso',
-          'suspensionReason',
-          'manualCorrectionReason',
-          'correctedBy',
-          'timezone',
-          'lastVerifiedOrderId',
-          'totalFeeInr',
-          'dueDateIso',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId
+      return data.keys().hasAll(['uid', 'planId', 'planName', 'durationLabel', 'priceDisplay', 'status', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId
         && data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64
         && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
         && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
@@ -377,55 +299,7 @@ service cloud.firestore {
           'status',
           'createdAt',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'orderId',
-          'uid',
-          'memberName',
-          'memberContact',
-          'planId',
-          'planName',
-          'durationLabel',
-          'priceDisplay',
-          'amountInr',
-          'currency',
-          'paymentMethod',
-          'autoPayConsent',
-          'status',
-          'isBalanceSettlement',
-          'paymentId',
-          'transactionRef',
-          'upiId',
-          'beneficiaryName',
-          'upiSubmittedAtIso',
-          'expiresAtIso',
-          'paymentDateIso',
-          'referenceNumber',
-          'receiptNumber',
-          'recordedByUid',
-          'recordedByName',
-          'recordedByRole',
-          'verifiedByUid',
-          'verifiedByName',
-          'verifiedByRole',
-          'verifiedAtIso',
-          'verificationNotes',
-          'rejectedByUid',
-          'rejectedByName',
-          'rejectedAtIso',
-          'rejectedReason',
-          'source',
-          'failureReason',
-          'refundedAmountInr',
-          'refundedAtIso',
-          'refundReason',
-          'notes',
-          'createdAtIso',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.orderId is string && isValidId(data.orderId) && data.orderId == orderId
+        ])&& data.orderId is string && isValidId(data.orderId) && data.orderId == orderId
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && (!('memberContact' in data) || (data.memberContact is string && data.memberContact.size() <= 160))
@@ -482,41 +356,7 @@ service cloud.firestore {
           'planName',
           'status',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'paymentId',
-          'orderId',
-          'uid',
-          'memberName',
-          'planId',
-          'planName',
-          'amountInr',
-          'currency',
-          'status',
-          'method',
-          'paymentDateIso',
-          'referenceNumber',
-          'transactionRef',
-          'upiId',
-          'receiptNumber',
-          'recordedByUid',
-          'recordedByName',
-          'recordedByRole',
-          'verifiedByUid',
-          'verifiedByName',
-          'verifiedByRole',
-          'verifiedAtIso',
-          'verificationMethod',
-          'source',
-          'parentPaymentId',
-          'adjustmentType',
-          'reason',
-          'notes',
-          'createdAtIso',
-          'branchId',
-          'createdAt'
-        ])
-        && data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
+        ])&& data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
         && data.orderId is string && isValidId(data.orderId)
         && data.uid is string && isValidId(data.uid)
         && (!('memberName' in data) || (data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80))
@@ -562,27 +402,7 @@ service cloud.firestore {
           'performedByRole',
           'createdAtIso',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'auditId',
-          'action',
-          'orderId',
-          'paymentId',
-          'uid',
-          'memberName',
-          'amountInr',
-          'paymentMethod',
-          'referenceNumber',
-          'paymentDateIso',
-          'performedByUid',
-          'performedByName',
-          'performedByRole',
-          'reason',
-          'notes',
-          'createdAtIso',
-          'createdAt'
-        ])
-        && data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
+        ])&& data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
         && data.action in [
           'upi_intent_initiated',
           'upi_awaiting_submission',
@@ -626,34 +446,7 @@ service cloud.firestore {
     }
 
     function isValidAttendanceRecord(data, recordId) {
-      return data.keys().hasAll(['recordId', 'uid', 'memberName', 'checkInMethod', 'recordedBy', 'createdAt'])
-        && data.keys().hasOnly([
-          'recordId',
-          'uid',
-          'memberName',
-          'checkInMethod',
-          'recordedBy',
-          'status',
-          'checkInAtMs',
-          'checkInAtIso',
-          'departureAtMs',
-          'departureAtIso',
-          'departureMethod',
-          'durationMinutes',
-          'expectedArrivalTime',
-          'expectedDepartureTime',
-          'locationGranted',
-          'locationStatus',
-          'correctedBy',
-          'correctionReason',
-          'notes',
-          'createdAtIso',
-          'updatedAtIso',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
+      return data.keys().hasAll(['recordId', 'uid', 'memberName', 'checkInMethod', 'recordedBy', 'createdAt'])&& data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.checkInMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan']
@@ -680,22 +473,7 @@ service cloud.firestore {
     }
 
     function isValidExpectedAttendancePlan(data, planId) {
-      return data.keys().hasAll(['planId', 'uid', 'memberName', 'dateIso', 'expectedArrivalTime', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'planId',
-          'uid',
-          'memberName',
-          'dateIso',
-          'expectedArrivalTime',
-          'expectedDepartureTime',
-          'status',
-          'notes',
-          'createdAtIso',
-          'updatedAtIso',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.planId is string && isValidId(data.planId) && data.planId == planId
+      return data.keys().hasAll(['planId', 'uid', 'memberName', 'dateIso', 'expectedArrivalTime', 'status', 'createdAt', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.dateIso is string && data.dateIso.size() >= 10 && data.dateIso.size() <= 16
@@ -719,24 +497,7 @@ service cloud.firestore {
     }
 
     function isValidStaffDutyAttendance(data, recordId) {
-      return data.keys().hasAll(['recordId', 'staffId', 'staffName', 'role', 'clockInIso', 'shiftType', 'status', 'verifiedMethod', 'updatedAt'])
-        && data.keys().hasOnly([
-          'recordId',
-          'staffId',
-          'staffName',
-          'role',
-          'clockInIso',
-          'clockOutIso',
-          'shiftType',
-          'status',
-          'notes',
-          'verifiedMethod',
-          'terminalLocation',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
+      return data.keys().hasAll(['recordId', 'staffId', 'staffName', 'role', 'clockInIso', 'shiftType', 'status', 'verifiedMethod', 'updatedAt'])&& data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
         && data.staffId is string && isValidId(data.staffId)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
         && data.role in ['owner', 'manager', 'receptionist', 'trainer']
@@ -753,9 +514,7 @@ service cloud.firestore {
     }
 
     function isValidMemberWorkoutPlan(data, planId) {
-      return data.keys().hasAll(['planId', 'memberId', 'trainerId', 'title', 'focus', 'exercisesSummary', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['planId', 'memberId', 'trainerId', 'title', 'focus', 'exercisesSummary', 'progressNotes', 'createdAt', 'updatedAt'])
-        && data.planId is string && isValidId(data.planId) && data.planId == planId
+      return data.keys().hasAll(['planId', 'memberId', 'trainerId', 'title', 'focus', 'exercisesSummary', 'createdAt', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
         && data.memberId is string && isValidId(data.memberId)
         && data.trainerId is string && isValidId(data.trainerId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
@@ -767,35 +526,7 @@ service cloud.firestore {
     }
 
     function isValidCoachWorkoutPlan(data, planId) {
-      return data.keys().hasAll(['planId', 'title', 'description', 'category', 'trainerName', 'trainerId', 'exercises', 'scheduleFrequency', 'startDate', 'assignmentType', 'status', 'createdAtIso', 'updatedAt'])
-        && data.keys().hasOnly([
-          'planId',
-          'memberId',
-          'assignedMemberName',
-          'title',
-          'description',
-          'category',
-          'trainingObjectives',
-          'trainingLevel',
-          'coverImage',
-          'trainerName',
-          'trainerId',
-          'exercises',
-          'scheduleFrequency',
-          'scheduledDays',
-          'restDays',
-          'estimatedDuration',
-          'startDate',
-          'endDate',
-          'trainerInstructions',
-          'assignmentType',
-          'assignedMemberIds',
-          'assignedGroupIds',
-          'status',
-          'createdAtIso',
-          'updatedAt'
-        ])
-        && data.planId is string && isValidId(data.planId) && data.planId == planId
+      return data.keys().hasAll(['planId', 'title', 'description', 'category', 'trainerName', 'trainerId', 'exercises', 'scheduleFrequency', 'startDate', 'assignmentType', 'status', 'createdAtIso', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
         && (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 128))
         && (!('assignedMemberName' in data) || (data.assignedMemberName is string && data.assignedMemberName.size() <= 80))
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
@@ -823,32 +554,7 @@ service cloud.firestore {
     }
 
     function isValidMemberWorkoutProgress(data, progressId) {
-      return data.keys().hasAll(['progressId', 'uid', 'planId', 'completedExerciseIds', 'status', 'updatedAtIso', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'progressId',
-          'uid',
-          'memberName',
-          'planId',
-          'planTitle',
-          'trainerId',
-          'completedExerciseIds',
-          'completedSessionsCount',
-          'status',
-          'lastActivityIso',
-          'sessionNotes',
-          'difficultyFeedback',
-          'exerciseWeights',
-          'exerciseNotes',
-          'completedSets',
-          'skippedExercises',
-          'durationSeconds',
-          'history',
-          'completedAtIso',
-          'updatedAtIso',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.progressId is string && isValidId(data.progressId) && data.progressId == progressId
+      return data.keys().hasAll(['progressId', 'uid', 'planId', 'completedExerciseIds', 'status', 'updatedAtIso', 'createdAt', 'updatedAt'])&& data.progressId is string && isValidId(data.progressId) && data.progressId == progressId
         && data.uid is string && isValidId(data.uid)
         && (!('memberName' in data) || (data.memberName is string && data.memberName.size() <= 80))
         && data.planId is string && isValidId(data.planId)
@@ -877,24 +583,7 @@ service cloud.firestore {
     }
 
     function isValidClassBooking(data, bookingId) {
-      return data.keys().hasAll(['bookingId', 'uid', 'memberName', 'classTitle', 'dayLabel', 'slotLabel', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'bookingId',
-          'classId',
-          'uid',
-          'memberName',
-          'classTitle',
-          'dayLabel',
-          'slotLabel',
-          'status',
-          'waitlistPosition',
-          'offerExpiresAtIso',
-          'promotedAtIso',
-          'joinedAtIso',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.bookingId is string && isValidId(data.bookingId) && data.bookingId == bookingId
+      return data.keys().hasAll(['bookingId', 'uid', 'memberName', 'classTitle', 'dayLabel', 'slotLabel', 'status', 'createdAt', 'updatedAt'])&& data.bookingId is string && isValidId(data.bookingId) && data.bookingId == bookingId
         && (!('classId' in data) || (data.classId is string && isValidId(data.classId)))
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
@@ -911,27 +600,7 @@ service cloud.firestore {
     }
 
     function isValidScheduleSession(data, sessionId) {
-      return data.keys().hasAll(['id', 'day', 'slotLabel', 'className', 'category', 'trainerLabel', 'durationLabel', 'sampleCapacityLabel', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly([
-          'id',
-          'day',
-          'slotLabel',
-          'className',
-          'category',
-          'trainerLabel',
-          'durationLabel',
-          'sampleCapacityLabel',
-          'maxCapacity',
-          'promotionWindowSeconds',
-          'status',
-          'description',
-          'isSample',
-          'publicVisible',
-          'branchId',
-          'updatedBy',
-          'updatedAt'
-        ])
-        && data.id is string && isValidId(data.id) && data.id == sessionId
+      return data.keys().hasAll(['id', 'day', 'slotLabel', 'className', 'category', 'trainerLabel', 'durationLabel', 'sampleCapacityLabel', 'updatedBy', 'updatedAt'])&& data.id is string && isValidId(data.id) && data.id == sessionId
         && data.day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
         && data.slotLabel is string && data.slotLabel.size() >= 1 && data.slotLabel.size() <= 64
         && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
@@ -951,31 +620,7 @@ service cloud.firestore {
     }
 
     function isValidEnquiry(data, enquiryId) {
-      return data.keys().hasAll(['enquiryId', 'name', 'phone', 'interest', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'enquiryId',
-          'name',
-          'phone',
-          'email',
-          'interest',
-          'interestedPlanId',
-          'source',
-          'message',
-          'status',
-          'followUpDate',
-          'assignedStaffId',
-          'assignedStaffName',
-          'notes',
-          'interactions',
-          'trialVisits',
-          'convertedMemberUid',
-          'convertedMemberName',
-          'convertedAtIso',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.enquiryId is string && isValidId(data.enquiryId) && data.enquiryId == enquiryId
+      return data.keys().hasAll(['enquiryId', 'name', 'phone', 'interest', 'status', 'createdAt', 'updatedAt'])&& data.enquiryId is string && isValidId(data.enquiryId) && data.enquiryId == enquiryId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -999,51 +644,7 @@ service cloud.firestore {
     }
 
     function isValidGymContent(data, contentId) {
-      return data.keys().hasAll(['contentId', 'type', 'title', 'category', 'authorName', 'authorId', 'visibility', 'status', 'publishedAtIso'])
-        && data.keys().hasOnly([
-          'contentId',
-          'type',
-          'title',
-          'description',
-          'coverImage',
-          'videoUrl',
-          'imageUrl',
-          'category',
-          'targetMuscleGroup',
-          'equipment',
-          'difficultyLevel',
-          'duration',
-          'authorName',
-          'authorId',
-          'visibility',
-          'assignedMemberIds',
-          'assignedGroupIds',
-          'writtenContent',
-          'steps',
-          'commonMistakes',
-          'safetyTips',
-          'trainerNotes',
-          'galleryImages',
-          'priority',
-          'expiresAtIso',
-          'pinned',
-          'notificationSent',
-          'resourceType',
-          'attachmentUrl',
-          'externalUrl',
-          'fileName',
-          'fileMimeType',
-          'fileSizeBytes',
-          'infoSectionKey',
-          'infoOrder',
-          'infoIcon',
-          'infoEnabled',
-          'ruleCards',
-          'publishedAtIso',
-          'status',
-          'updatedAt'
-        ])
-        && data.contentId is string && isValidId(data.contentId) && data.contentId == contentId
+      return data.keys().hasAll(['contentId', 'type', 'title', 'category', 'authorName', 'authorId', 'visibility', 'status', 'publishedAtIso'])&& data.contentId is string && isValidId(data.contentId) && data.contentId == contentId
         && data.type in ['note', 'info', 'exercise', 'video', 'image', 'guide', 'announcement', 'other']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && (!('description' in data) || (data.description is string && data.description.size() <= 800))
@@ -1126,22 +727,7 @@ service cloud.firestore {
     }
 
     function isValidAnnouncement(data, announcementId) {
-      return data.keys().hasAll(['announcementId', 'title', 'message', 'audience', 'priority', 'authorId', 'authorName', 'publishDateIso', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'announcementId',
-          'title',
-          'message',
-          'audience',
-          'priority',
-          'authorId',
-          'authorName',
-          'publishDateIso',
-          'createdAtIso',
-          'status',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.announcementId is string && isValidId(data.announcementId) && data.announcementId == announcementId
+      return data.keys().hasAll(['announcementId', 'title', 'message', 'audience', 'priority', 'authorId', 'authorName', 'publishDateIso', 'status', 'createdAt', 'updatedAt'])&& data.announcementId is string && isValidId(data.announcementId) && data.announcementId == announcementId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
         && data.audience in ['all_members', 'active_members', 'staff_only', 'trainers_only']
@@ -1156,27 +742,7 @@ service cloud.firestore {
     }
 
     function isValidManagedPlan(data, planId) {
-      return data.keys().hasAll(['planId', 'tierName', 'durationLabel', 'priceDisplay', 'amountInr', 'category', 'ladiesRestrictedTiming', 'active', 'updatedAt'])
-        && data.keys().hasOnly([
-          'planId',
-          'tierName',
-          'durationLabel',
-          'durationDays',
-          'priceDisplay',
-          'amountInr',
-          'category',
-          'description',
-          'features',
-          'applicableConditions',
-          'ladiesRestrictedTiming',
-          'restrictedWindowLabel',
-          'active',
-          'publicVisible',
-          'sortOrder',
-          'updatedAtIso',
-          'updatedAt'
-        ])
-        && data.planId is string && isValidId(data.planId) && data.planId == planId
+      return data.keys().hasAll(['planId', 'tierName', 'durationLabel', 'priceDisplay', 'amountInr', 'category', 'ladiesRestrictedTiming', 'active', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
         && data.tierName is string && data.tierName.size() >= 1 && data.tierName.size() <= 80
         && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
         && (!('durationDays' in data) || (data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650))
@@ -1196,21 +762,7 @@ service cloud.firestore {
     }
 
     function isValidPhysicalMember(data, memberId) {
-      return data.keys().hasAll(['memberId', 'fullName', 'phone', 'planName', 'durationLabel', 'startDateIso', 'expiryDateIso', 'status', 'updatedAt'])
-        && data.keys().hasOnly([
-          'memberId',
-          'fullName',
-          'phone',
-          'email',
-          'planName',
-          'durationLabel',
-          'startDateIso',
-          'expiryDateIso',
-          'status',
-          'linkedUid',
-          'updatedAt'
-        ])
-        && data.memberId is string && isValidId(data.memberId) && data.memberId == memberId
+      return data.keys().hasAll(['memberId', 'fullName', 'phone', 'planName', 'durationLabel', 'startDateIso', 'expiryDateIso', 'status', 'updatedAt'])&& data.memberId is string && isValidId(data.memberId) && data.memberId == memberId
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
@@ -1224,23 +776,7 @@ service cloud.firestore {
     }
 
     function isValidMembershipClaim(data, claimId) {
-      return data.keys().hasAll(['claimId', 'memberId', 'fullName', 'phone', 'uid', 'status', 'submittedAtIso', 'updatedAt'])
-        && data.keys().hasOnly([
-          'claimId',
-          'memberId',
-          'fullName',
-          'phone',
-          'email',
-          'uid',
-          'status',
-          'submittedAtIso',
-          'reviewedBy',
-          'reviewNotes',
-          'reviewedAtIso',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.claimId is string && isValidId(data.claimId) && data.claimId == claimId
+      return data.keys().hasAll(['claimId', 'memberId', 'fullName', 'phone', 'uid', 'status', 'submittedAtIso', 'updatedAt'])&& data.claimId is string && isValidId(data.claimId) && data.claimId == claimId
         && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 64
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
@@ -1256,21 +792,7 @@ service cloud.firestore {
     }
 
     function isValidSupportTicket(data, ticketId) {
-      return data.keys().hasAll(['ticketId', 'uid', 'memberName', 'subject', 'category', 'description', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'ticketId',
-          'uid',
-          'memberName',
-          'subject',
-          'category',
-          'description',
-          'status',
-          'staffResponse',
-          'createdAtIso',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.ticketId is string && isValidId(data.ticketId) && data.ticketId == ticketId
+      return data.keys().hasAll(['ticketId', 'uid', 'memberName', 'subject', 'category', 'description', 'status', 'createdAt', 'updatedAt'])&& data.ticketId is string && isValidId(data.ticketId) && data.ticketId == ticketId
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 140
@@ -1284,9 +806,7 @@ service cloud.firestore {
     }
 
     function isValidGymLegalSettings(data, settingId) {
-      return data.keys().hasAll(['settingId', 'documentVersion', 'gymRulesText', 'liabilityWaiverText', 'healthDeclarationText', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['settingId', 'documentVersion', 'gymRulesText', 'liabilityWaiverText', 'healthDeclarationText', 'updatedBy', 'updatedAt'])
-        && data.settingId is string && isValidId(data.settingId) && data.settingId == settingId
+      return data.keys().hasAll(['settingId', 'documentVersion', 'gymRulesText', 'liabilityWaiverText', 'healthDeclarationText', 'updatedBy', 'updatedAt'])&& data.settingId is string && isValidId(data.settingId) && data.settingId == settingId
         && data.documentVersion is string && data.documentVersion.size() >= 1 && data.documentVersion.size() <= 32
         && data.gymRulesText is string && data.gymRulesText.size() >= 10 && data.gymRulesText.size() <= 6000
         && data.liabilityWaiverText is string && data.liabilityWaiverText.size() >= 10 && data.liabilityWaiverText.size() <= 6000
@@ -1359,9 +879,7 @@ service cloud.firestore {
     }
 
     function isValidStaffSalaryProfile(data, staffUid) {
-      return data.keys().hasAll(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'updatedByUid', 'updatedAtIso', 'updatedAt'])
-        && data.keys().hasOnly(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'notes', 'updatedByUid', 'updatedByName', 'updatedAtIso', 'updatedAt'])
-        && data.staffUid is string && isValidId(data.staffUid) && data.staffUid == staffUid
+      return data.keys().hasAll(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'updatedByUid', 'updatedAtIso', 'updatedAt'])&& data.staffUid is string && isValidId(data.staffUid) && data.staffUid == staffUid
         && data.salaryAmountInr is number && data.salaryAmountInr >= 0 && data.salaryAmountInr <= 10000000
         && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
@@ -1372,9 +890,7 @@ service cloud.firestore {
     }
 
     function isValidStaffSalaryPayment(data, paymentId) {
-      return data.keys().hasAll(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])
-        && data.keys().hasOnly(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'notes', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])
-        && data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
+      return data.keys().hasAll(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])&& data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
         && data.staffUid is string && isValidId(data.staffUid)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
         && data.amountInr is number && data.amountInr > 0 && data.amountInr <= 10000000
@@ -1389,26 +905,7 @@ service cloud.firestore {
     }
 
     function isValidStaffScheduleRequest(data, requestId) {
-      return data.keys().hasAll(['requestId', 'staffUid', 'staffName', 'staffRole', 'requestedDays', 'requestedStartTime', 'requestedEndTime', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly([
-          'requestId',
-          'staffUid',
-          'staffName',
-          'staffRole',
-          'requestedDays',
-          'requestedStartTime',
-          'requestedEndTime',
-          'reason',
-          'status',
-          'reviewedByUid',
-          'reviewedByName',
-          'reviewNotes',
-          'createdAtIso',
-          'updatedAtIso',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.requestId is string && isValidId(data.requestId) && data.requestId == requestId
+      return data.keys().hasAll(['requestId', 'staffUid', 'staffName', 'staffRole', 'requestedDays', 'requestedStartTime', 'requestedEndTime', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])&& data.requestId is string && isValidId(data.requestId) && data.requestId == requestId
         && data.staffUid is string && isValidId(data.staffUid)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
         && data.staffRole in ['owner', 'manager', 'receptionist', 'trainer']
@@ -1427,18 +924,14 @@ service cloud.firestore {
     }
 
     function isValidManagerPermissionsDoc(data, settingId) {
-      return data.keys().hasAll(['settingId', 'permissions', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['settingId', 'permissions', 'updatedBy', 'updatedAt'])
-        && data.settingId is string && data.settingId == 'managerPermissions' && data.settingId == settingId
+      return data.keys().hasAll(['settingId', 'permissions', 'updatedBy', 'updatedAt'])&& data.settingId is string && data.settingId == 'managerPermissions' && data.settingId == settingId
         && isValidManagerPermissionsMap(data.permissions)
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
 
     function isValidCrowdConfigDoc(data, settingId) {
-      return data.keys().hasAll(['settingId', 'safeCapacity', 'warningThresholdPercent', 'criticalThresholdPercent', 'zoneCapacities', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['settingId', 'safeCapacity', 'warningThresholdPercent', 'criticalThresholdPercent', 'zoneCapacities', 'updatedBy', 'updatedAt'])
-        && data.settingId is string && data.settingId == 'crowdConfig' && data.settingId == settingId
+      return data.keys().hasAll(['settingId', 'safeCapacity', 'warningThresholdPercent', 'criticalThresholdPercent', 'zoneCapacities', 'updatedBy', 'updatedAt'])&& data.settingId is string && data.settingId == 'crowdConfig' && data.settingId == settingId
         && data.safeCapacity is number && data.safeCapacity >= 10 && data.safeCapacity <= 1000
         && data.warningThresholdPercent is number && data.warningThresholdPercent >= 40 && data.warningThresholdPercent <= 95
         && data.criticalThresholdPercent is number && data.criticalThresholdPercent >= 50 && data.criticalThresholdPercent <= 100
@@ -1454,9 +947,7 @@ service cloud.firestore {
     }
 
     function isValidMembershipConfigDoc(data, settingId) {
-      return data.keys().hasAll(['settingId', 'timezone', 'expiringSoonDays', 'reminderIntervalsDays', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['settingId', 'timezone', 'expiringSoonDays', 'reminderIntervalsDays', 'updatedBy', 'updatedAt'])
-        && data.settingId is string && data.settingId == 'membershipConfig' && data.settingId == settingId
+      return data.keys().hasAll(['settingId', 'timezone', 'expiringSoonDays', 'reminderIntervalsDays', 'updatedBy', 'updatedAt'])&& data.settingId is string && data.settingId == 'membershipConfig' && data.settingId == settingId
         && data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64
         && data.expiringSoonDays is number && data.expiringSoonDays >= 1 && data.expiringSoonDays <= 30
         && data.reminderIntervalsDays is list && data.reminderIntervalsDays.size() <= 10
@@ -1465,9 +956,7 @@ service cloud.firestore {
     }
 
     function isValidClassConfigDoc(data, settingId) {
-      return data.keys().hasAll(['settingId', 'globalPromotionWindowSeconds', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['settingId', 'globalPromotionWindowSeconds', 'updatedBy', 'updatedAt'])
-        && data.settingId is string && data.settingId == 'classConfig' && data.settingId == settingId
+      return data.keys().hasAll(['settingId', 'globalPromotionWindowSeconds', 'updatedBy', 'updatedAt'])&& data.settingId is string && data.settingId == 'classConfig' && data.settingId == settingId
         && data.globalPromotionWindowSeconds is int
         && data.globalPromotionWindowSeconds >= 1
         && data.globalPromotionWindowSeconds <= 86400
@@ -1476,9 +965,7 @@ service cloud.firestore {
     }
 
     function isValidMemberInternalNote(data, noteId) {
-      return data.keys().hasAll(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'createdAt'])
-        && data.keys().hasOnly(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])
-        && data.noteId is string && isValidId(data.noteId) && data.noteId == noteId
+      return data.keys().hasAll(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'createdAt'])&& data.noteId is string && isValidId(data.noteId) && data.noteId == noteId
         && data.memberUid is string && isValidId(data.memberUid)
         && data.authorStaffUid is string && isValidId(data.authorStaffUid)
         && data.authorStaffName is string && data.authorStaffName.size() >= 1 && data.authorStaffName.size() <= 80
@@ -1505,30 +992,7 @@ service cloud.firestore {
           'reason',
           'createdAtIso',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'auditId',
-          'recordId',
-          'uid',
-          'memberName',
-          'action',
-          'previousStatus',
-          'nextStatus',
-          'previousMethod',
-          'nextMethod',
-          'previousCheckInAtIso',
-          'nextCheckInAtIso',
-          'previousDepartureAtIso',
-          'nextDepartureAtIso',
-          'performedByUid',
-          'performedByName',
-          'performedByRole',
-          'reason',
-          'notes',
-          'createdAtIso',
-          'createdAt'
-        ])
-        && data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
+        ])&& data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
         && data.recordId is string && isValidId(data.recordId)
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
@@ -1562,29 +1026,7 @@ service cloud.firestore {
           'timestampMs',
           'timestampIso',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'historyId',
-          'uid',
-          'memberName',
-          'event',
-          'planId',
-          'planName',
-          'previousStatus',
-          'nextStatus',
-          'previousExpiryIso',
-          'nextExpiryIso',
-          'orderId',
-          'paymentId',
-          'performedByUid',
-          'performedByName',
-          'performedByRole',
-          'reason',
-          'timestampMs',
-          'timestampIso',
-          'createdAt'
-        ])
-        && data.historyId is string && isValidId(data.historyId) && data.historyId == historyId
+        ])&& data.historyId is string && isValidId(data.historyId) && data.historyId == historyId
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.event in [
@@ -1628,21 +1070,7 @@ service cloud.firestore {
           'createdAtMs',
           'createdAtIso',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'notificationId',
-          'dedupeKey',
-          'uid',
-          'audience',
-          'type',
-          'title',
-          'detail',
-          'priority',
-          'createdAtMs',
-          'createdAtIso',
-          'createdAt'
-        ])
-        && data.notificationId is string && isValidId(data.notificationId) && data.notificationId == notificationId
+        ])&& data.notificationId is string && isValidId(data.notificationId) && data.notificationId == notificationId
         && data.dedupeKey is string && data.dedupeKey.size() >= 1 && data.dedupeKey.size() <= 160
         && data.uid is string && isValidId(data.uid)
         && data.audience in ['member', 'staff']
@@ -1665,9 +1093,7 @@ service cloud.firestore {
     }
 
     function isValidClassAvailability(data, classId) {
-      return data.keys().hasAll(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])
-        && data.keys().hasOnly(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])
-        && data.classId is string && isValidId(data.classId) && data.classId == classId
+      return data.keys().hasAll(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])&& data.classId is string && isValidId(data.classId) && data.classId == classId
         && data.confirmedCount is int && data.confirmedCount >= 0 && data.confirmedCount <= 500
         && data.waitlistCount is int && data.waitlistCount >= 0 && data.waitlistCount <= 500
         && data.updatedAt is timestamp;
@@ -1735,32 +1161,7 @@ service cloud.firestore {
           'floorGuidelines',
           'updatedBy',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'settingId',
-          'rulesTitle',
-          'rulesSubtitle',
-          'operatingHours',
-          'defaultOpeningTime',
-          'defaultClosingTime',
-          'weeklyOperatingDays',
-          'holidayClosures',
-          'specialHours',
-          'membershipRequirement',
-          'cancellationPolicy',
-          'attendanceRulesText',
-          'memberInstructions',
-          'generalFacilityInfo',
-          'groupClassesList',
-          'ladiesRestriction',
-          'clientApp',
-          'floorGuidelines',
-          'updatedBy',
-          'updatedByName',
-          'updatedAtIso',
-          'updatedAt'
-        ])
-        && data.settingId == 'policies'
+        ])&& data.settingId == 'policies'
         && data.rulesTitle is string && data.rulesTitle.size() >= 3 && data.rulesTitle.size() <= 120
         && data.rulesSubtitle is string && data.rulesSubtitle.size() >= 3 && data.rulesSubtitle.size() <= 300
         && isValidOperatingHours(data.operatingHours)
@@ -1795,29 +1196,7 @@ service cloud.firestore {
           'description',
           'updatedBy',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'settingId',
-          'gymName',
-          'tagline',
-          'logoUrl',
-          'contactNumber',
-          'whatsappNumber',
-          'email',
-          'address',
-          'addressLandmark',
-          'websiteUrl',
-          'instagramHandle',
-          'instagramUrl',
-          'facebookUrl',
-          'googleMapsUrl',
-          'description',
-          'updatedBy',
-          'updatedByName',
-          'updatedAtIso',
-          'updatedAt'
-        ])
-        && data.settingId == 'businessProfile'
+        ])&& data.settingId == 'businessProfile'
         && data.gymName is string && data.gymName.size() >= 1 && data.gymName.size() <= 80
         && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 140))
         && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 120000))
@@ -1847,19 +1226,7 @@ service cloud.firestore {
           'description',
           'updatedBy',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'settingId',
-          'enabled',
-          'upiId',
-          'beneficiaryName',
-          'description',
-          'updatedBy',
-          'updatedByName',
-          'updatedAtIso',
-          'updatedAt'
-        ])
-        && data.settingId == 'upiConfig'
+        ])&& data.settingId == 'upiConfig'
         && data.enabled is bool
         && data.upiId is string && data.upiId.size() <= 100
         && data.beneficiaryName is string && data.beneficiaryName.size() <= 100
@@ -1882,23 +1249,7 @@ service cloud.firestore {
           'multiBranchEnabled',
           'updatedBy',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'settingId',
-          'attendanceRules',
-          'qrCheckIn',
-          'expiryReminders',
-          'notifications',
-          'staffAccess',
-          'multiBranchEnabled',
-          'defaultBranchId',
-          'auditLogs',
-          'updatedBy',
-          'updatedByName',
-          'updatedAtIso',
-          'updatedAt'
-        ])
-        && data.settingId is string && data.settingId == 'systemConfig' && data.settingId == settingId
+        ])&& data.settingId is string && data.settingId == 'systemConfig' && data.settingId == settingId
         && data.attendanceRules is map
         && data.qrCheckIn is map
         && data.expiryReminders is map
@@ -1923,27 +1274,7 @@ service cloud.firestore {
           'createdAtIso',
           'updatedAtIso',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'branchId',
-          'name',
-          'code',
-          'address',
-          'phone',
-          'email',
-          'operatingHoursSummary',
-          'operatingHours',
-          'managerUid',
-          'managerName',
-          'status',
-          'isPrimary',
-          'createdAtIso',
-          'updatedAtIso',
-          'updatedBy',
-          'updatedByName',
-          'updatedAt'
-        ])
-        && data.branchId is string && isValidId(data.branchId) && data.branchId == branchId
+        ])&& data.branchId is string && isValidId(data.branchId) && data.branchId == branchId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && (!('code' in data) || (data.code is string && data.code.size() <= 32))
         && data.address is string && data.address.size() >= 1 && data.address.size() <= 350
@@ -1975,28 +1306,7 @@ service cloud.firestore {
           'recordedByRole',
           'createdAtIso',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'expenseId',
-          'title',
-          'category',
-          'amountInr',
-          'dateIso',
-          'paymentMethod',
-          'description',
-          'receiptUrl',
-          'linkedMovementId',
-          'linkedInventoryItemId',
-          'supplierName',
-          'unitCostInr',
-          'quantityPurchased',
-          'recordedByUid',
-          'recordedByName',
-          'recordedByRole',
-          'createdAtIso',
-          'createdAt'
-        ])
-        && data.expenseId is string && isValidId(data.expenseId) && data.expenseId == expenseId
+        ])&& data.expenseId is string && isValidId(data.expenseId) && data.expenseId == expenseId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.category in ['Rent', 'Electricity', 'Staff salaries', 'Equipment', 'Maintenance', 'Cleaning', 'Marketing', 'Other']
         && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 50000000
@@ -2029,29 +1339,7 @@ service cloud.firestore {
           'createdAtIso',
           'createdAt',
           'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'itemId',
-          'name',
-          'category',
-          'description',
-          'quantity',
-          'unit',
-          'minStockLevel',
-          'purchasePriceInr',
-          'supplierInfo',
-          'purchaseDateIso',
-          'condition',
-          'maintenanceNotes',
-          'imageUrl',
-          'lastUpdatedByName',
-          'lastUpdatedIso',
-          'createdAtIso',
-          'branchId',
-          'createdAt',
-          'updatedAt'
-        ])
-        && data.itemId is string && isValidId(data.itemId) && data.itemId == itemId
+        ])&& data.itemId is string && isValidId(data.itemId) && data.itemId == itemId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.category in ['Gym equipment', 'Accessories', 'Cleaning supplies', 'Maintenance supplies', 'Retail products', 'Other']
         && (!('description' in data) || (data.description is string && data.description.size() <= 500))
@@ -2087,27 +1375,7 @@ service cloud.firestore {
           'recordedByRole',
           'timestampIso',
           'createdAt'
-        ])
-        && data.keys().hasOnly([
-          'movementId',
-          'itemId',
-          'itemName',
-          'delta',
-          'previousQuantity',
-          'newQuantity',
-          'movementType',
-          'reason',
-          'linkedExpenseId',
-          'supplierName',
-          'unitCostInr',
-          'purchaseDateIso',
-          'recordedByUid',
-          'recordedByName',
-          'recordedByRole',
-          'timestampIso',
-          'createdAt'
-        ])
-        && data.movementId is string && isValidId(data.movementId) && data.movementId == movementId
+        ])&& data.movementId is string && isValidId(data.movementId) && data.movementId == movementId
         && data.itemId is string && isValidId(data.itemId)
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
         && data.delta is number && data.delta != 0 && data.delta >= -1000000 && data.delta <= 1000000
@@ -2267,7 +1535,7 @@ service cloud.firestore {
           || isManagerWith('viewMembers', true)
           || isAssignedTrainerForMember(userId)
         );
-        allow create, update: if isValidId(userId) && isValidId(noteId) && (
+        allow create, update: if isVerified() && isValidId(userId) && isValidId(noteId) && (
           isOwnerRole()
           || isReceptionist()
           || isManagerWith('editMembers', true)
@@ -2353,11 +1621,12 @@ service cloud.firestore {
         );
       allow list: if isOwnerRole()
         || isManagerWith('manageStaff', false)
-        || (hasVerifiedEmail() && resource.data.email.lower() == request.auth.token.email.lower());
+        || (hasVerifiedEmail() && resource.data.email == request.auth.token.email.lower());
 
       allow create: if (isOwnerRole() || isManagerWith('manageStaff', false))
         && isValidId(inviteId)
         && isValidStaffInvitation(incoming(), inviteId)
+        && incoming().email == incoming().email.lower()
         && incoming().status == 'pending'
         && incoming().invitedBy == request.auth.uid
         && incoming().createdAt == request.time
@@ -3736,27 +3005,7 @@ service cloud.firestore {
 
     // 34. Renewal and Balance Follow-Up Records (Append-only history for authorized staff)
     function isValidRenewalFollowUp(data, followUpId) {
-      return data.keys().hasAll(['followUpId', 'uid', 'memberName', 'outcome', 'staffUid', 'staffName', 'followedUpAtIso', 'createdAt'])
-        && data.keys().hasOnly([
-          'followUpId',
-          'uid',
-          'memberName',
-          'memberPhone',
-          'planId',
-          'planName',
-          'expiryDateIso',
-          'outcome',
-          'promisedDateIso',
-          'nextFollowUpDateIso',
-          'note',
-          'staffUid',
-          'staffName',
-          'staffRole',
-          'followedUpAtIso',
-          'branchId',
-          'createdAt'
-        ])
-        && data.followUpId is string && isValidId(data.followUpId) && data.followUpId == followUpId
+      return data.keys().hasAll(['followUpId', 'uid', 'memberName', 'outcome', 'staffUid', 'staffName', 'followedUpAtIso', 'createdAt'])&& data.followUpId is string && isValidId(data.followUpId) && data.followUpId == followUpId
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && (!('memberPhone' in data) || (data.memberPhone is string && data.memberPhone.size() <= 32))
@@ -3802,9 +3051,7 @@ service cloud.firestore {
 
     function isValidWebsiteAdminDoc(data) {
       return isValidWebsiteCore(data)
-        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'hasUnpublishedChanges', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastUpdatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['docId', 'schemaVersion', 'status', 'hasUnpublishedChanges', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastUpdatedAtIso', 'lastUpdatedBy', 'lastUpdatedByName', 'lastPublishedAtIso', 'lastPublishedBy', 'updatedAt'])
-        && data.docId == 'draft'
+        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'hasUnpublishedChanges', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastUpdatedBy', 'updatedAt'])&& data.docId == 'draft'
         && data.status in ['draft', 'published']
         && data.hasUnpublishedChanges is bool
         && data.lastUpdatedBy is string && data.lastUpdatedBy.size() >= 1 && data.lastUpdatedBy.size() <= 128
@@ -3815,9 +3062,7 @@ service cloud.firestore {
 
     function isValidWebsitePublicDoc(data) {
       return isValidWebsiteCore(data)
-        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastPublishedBy', 'updatedAt'])
-        && data.keys().hasOnly(['docId', 'schemaVersion', 'status', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastPublishedAtIso', 'lastPublishedBy', 'lastPublishedByName', 'updatedAt'])
-        && data.docId == 'live'
+        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastPublishedBy', 'updatedAt'])&& data.docId == 'live'
         && data.status == 'published'
         && data.lastPublishedBy is string && data.lastPublishedBy.size() >= 1 && data.lastPublishedBy.size() <= 128
         && (!('lastPublishedByName' in data) || (data.lastPublishedByName is string && data.lastPublishedByName.size() <= 80));

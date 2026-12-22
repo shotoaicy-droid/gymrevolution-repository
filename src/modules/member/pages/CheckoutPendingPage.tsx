@@ -13,9 +13,13 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  FileText,
+  Image as ImageIcon,
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
@@ -49,6 +53,12 @@ export const CheckoutPendingPage: React.FC = () => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [utrInput, setUtrInput] = useState('');
   const [proofNotes, setProofNotes] = useState('');
+  
+  // Screenshot upload state
+  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+  const [confirmMatch, setConfirmMatch] = useState(false);
+
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -285,6 +295,31 @@ export const CheckoutPendingPage: React.FC = () => {
     });
   };
 
+  const handleScreenshotChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('Please upload a valid image file (PNG, JPG, JPEG).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('Screenshot file size must be under 5MB.');
+      return;
+    }
+    setErrorMsg(null);
+    setScreenshotFile(file);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setScreenshotPreview(event.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveScreenshot = () => {
+    setScreenshotFile(null);
+    setScreenshotPreview(null);
+  };
+
   const handleSubmitUtr = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!order || !user || submittingProof) return;
@@ -292,6 +327,10 @@ export const CheckoutPendingPage: React.FC = () => {
     const cleanUtr = utrInput.trim();
     if (!isValidUpiUtr(cleanUtr)) {
       setErrorMsg('Enter a valid 12-digit UPI UTR / Transaction Reference ID (6-40 alphanumeric characters).');
+      return;
+    }
+    if (!confirmMatch) {
+      setErrorMsg('Please check the confirmation box confirming that the submitted details match the actual transaction.');
       return;
     }
 
@@ -302,7 +341,9 @@ export const CheckoutPendingPage: React.FC = () => {
       const res = await submitUpiProofOnBackend({
         orderId: order.orderId,
         referenceNumber: cleanUtr,
-        notes: proofNotes.trim() || undefined,
+        notes: [proofNotes.trim(), screenshotFile ? `[Screenshot attached: ${screenshotFile.name}]` : '']
+          .filter(Boolean)
+          .join(' · ') || undefined,
         uid: user.uid,
       });
 
@@ -324,7 +365,7 @@ export const CheckoutPendingPage: React.FC = () => {
       );
       setStatusNote(
         res.message ||
-          'UTR reference submitted. Your payment remains awaiting staff verification until confirmed against the bank statement.'
+          'Payment proof submitted successfully. Your payment remains awaiting staff verification until confirmed against the club bank statement.'
       );
     } catch (err: any) {
       setErrorMsg(err?.message || 'Unable to submit UPI transaction reference.');
@@ -367,7 +408,7 @@ export const CheckoutPendingPage: React.FC = () => {
           ? 'Payment is awaiting confirmation by our front-desk team.'
           : order.referenceNumber
           ? 'Your UTR has been logged and is awaiting verification by GYM REVOLUTION staff.'
-          : 'Complete the UPI transfer using the UPI app intent or QR code above, then submit your 12-digit UTR reference.'
+          : 'Complete the UPI transfer using the UPI app intent or QR code above, then submit your UTR reference.'
       );
     } catch {
       setErrorMsg('Unable to reach verification server right now.');
@@ -407,6 +448,37 @@ export const CheckoutPendingPage: React.FC = () => {
     }
   };
 
+  // Seven-day verification window calculation
+  const verificationWindowInfo = useMemo(() => {
+    const timestampStr = order?.upiSubmittedAtIso || order?.createdAtIso;
+    if (!timestampStr) return { deadlineText: 'Within 7 days', remainingText: '7 days remaining' };
+    const subTime = new Date(timestampStr).getTime();
+    const deadlineTime = subTime + 7 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const diffMs = deadlineTime - now;
+    const deadlineDate = new Date(deadlineTime).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    if (diffMs <= 0) {
+      return {
+        deadlineText: deadlineDate,
+        remainingText: 'Verification window elapsed (contact support)',
+        isElapsed: true,
+      };
+    }
+
+    const daysLeft = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+    const hoursLeft = Math.floor((diffMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+    return {
+      deadlineText: deadlineDate,
+      remainingText: daysLeft > 0 ? `${daysLeft} days ${hoursLeft} hours remaining` : `${hoursLeft} hours remaining`,
+      isElapsed: false,
+    };
+  }, [order?.upiSubmittedAtIso, order?.createdAtIso]);
+
   const isDirectUpi = order?.paymentMethod === 'upi';
   const utrSubmitted = Boolean(order?.referenceNumber);
 
@@ -418,77 +490,83 @@ export const CheckoutPendingPage: React.FC = () => {
             <Clock className="h-3.5 w-3.5" />
             <span>
               {utrSubmitted
-                ? 'UTR SUBMITTED · AWAITING STAFF VERIFICATION'
+                ? 'PENDING VERIFICATION · 7-DAY WINDOW'
                 : isDirectUpi
-                ? 'DIRECT UPI PAYMENT · PENDING'
+                ? 'SUBMIT PAYMENT PROOF'
                 : 'FRONT-DESK VERIFICATION · PENDING'}
             </span>
           </span>
           <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-white">
-            {isDirectUpi ? 'Complete Direct UPI Payment' : 'Front-Desk Verification Pending'}
+            {utrSubmitted ? 'Payment Submission Received' : 'Submit Payment Proof'}
           </h1>
           <p className="text-sm text-[#A1A1A1] max-w-lg mx-auto">
-            {isDirectUpi
-              ? 'Scan the QR code below or open your UPI app to transfer the exact membership fee, then submit your 12-digit UTR number. Your pass activates once staff confirms the receipt.'
-              : 'Your membership order has been logged. Please complete payment at the GYM REVOLUTION reception desk for activation.'}
+            Complete your payment submission by entering your transaction details. Our team will verify your payment before activating your membership.
           </p>
         </div>
 
         {order && (
           <div className="rounded-2xl border border-[#202020] bg-[#0B0B0B] p-5 space-y-2.5 text-xs">
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
-              <span className="text-[#8E8E8E]">Selected Plan</span>
+              <span className="text-[#8E8E8E]">Membership Plan</span>
               <span className="font-bold text-white">
                 {order.planName} ({order.durationLabel})
               </span>
             </div>
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
-              <span className="text-[#8E8E8E]">Exact Payable Amount</span>
-              <span className="font-mono text-base font-bold text-[#FFFFFF]">
+              <span className="text-[#8E8E8E]">Submitted Amount</span>
+              <span className="font-mono text-base font-bold text-[#FFFFFF] tabular-nums">
                 ₹{order.amountInr.toLocaleString('en-IN')}
               </span>
             </div>
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
-              <span className="text-[#8E8E8E]">Order / Payment ID</span>
+              <span className="text-[#8E8E8E]">Order Reference</span>
               <span className="font-mono text-[#D4D4D8]">
                 {order.orderId}
-                {order.paymentId ? ` · ${order.paymentId}` : ''}
               </span>
             </div>
-            {order.transactionRef && (
+            {order.referenceNumber && (
               <div className="flex justify-between items-center pb-2 border-b border-[#1A1A1A]">
-                <span className="text-[#8E8E8E]">Transaction Reference</span>
+                <span className="text-[#8E8E8E]">UTR Number</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[#EF4444]">{order.transactionRef}</span>
+                  <span className="font-mono font-bold text-[#EF4444]">{order.referenceNumber}</span>
                   <button
                     type="button"
-                    onClick={() => handleCopy('ref', order.transactionRef || '')}
+                    onClick={() => handleCopy('utr', order.referenceNumber || '')}
                     className="rounded border border-[#2A2A2E] bg-[#161618] px-2 py-0.5 text-[10px] text-[#D4D4D8] hover:text-white cursor-pointer"
                   >
-                    {copiedField === 'ref' ? 'Copied' : 'Copy'}
+                    {copiedField === 'utr' ? 'Copied' : 'Copy'}
                   </button>
                 </div>
               </div>
             )}
             <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
-              <span className="text-[#8E8E8E]">Verification Status</span>
-              <span className="font-semibold uppercase text-[#FCD34D]">
-                {formatOrderStatusLabel(order.status)}
+              <span className="text-[#8E8E8E]">Submission Date</span>
+              <span className="font-mono text-[#D4D4D8]">
+                {new Date(order.upiSubmittedAtIso || order.createdAtIso).toLocaleString()}
               </span>
             </div>
-            {order.expiresAtIso && (
-              <div className="flex justify-between">
-                <span className="text-[#8E8E8E]">Payment Window Expires</span>
-                <span className="font-mono text-[#D4D4D8]">
-                  {new Date(order.expiresAtIso).toLocaleString()}
-                </span>
-              </div>
-            )}
+            <div className="flex justify-between pb-2 border-b border-[#1A1A1A]">
+              <span className="text-[#8E8E8E]">Current Status</span>
+              <span className="font-semibold uppercase text-[#FCD34D]">
+                Pending Verification
+              </span>
+            </div>
+            <div className="rounded-xl border border-[#3A2810] bg-[#1A1305] p-3.5 space-y-1 mt-2">
+              <p className="font-bold uppercase tracking-wider text-[#FCD34D] text-[11px]">
+                Seven-Day Verification Window
+              </p>
+              <p className="text-[#D4D4D8] text-[11px] leading-relaxed">
+                Your payment is awaiting verification. Our team will review your submission within 7 days ({verificationWindowInfo.remainingText}, deadline: {verificationWindowInfo.deadlineText}).
+              </p>
+              <p className="text-[10px] text-[#A1A1AA] pt-1">
+                Note: Verified staff approval is required to activate membership. If verification is delayed past 7 days, please contact support at +91 97272 52239.
+              </p>
+            </div>
           </div>
         )}
 
         {/* Dynamic Direct UPI QR Code & App Intent */}
-        {isDirectUpi && effectiveUpiId && (
+        {isDirectUpi && effectiveUpiId && !utrSubmitted && (
           <div className="rounded-2xl border border-[#27272A] bg-[#0B0B0B] p-5 sm:p-6 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
               <div className="sm:col-span-5 flex flex-col items-center justify-center">
@@ -513,7 +591,7 @@ export const CheckoutPendingPage: React.FC = () => {
               <div className="sm:col-span-7 space-y-3 text-xs">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                    Beneficiary Name
+                    Recipient Name
                   </p>
                   <p className="mt-0.5 font-display text-base font-bold uppercase text-white">
                     {effectiveBeneficiary}
@@ -522,7 +600,7 @@ export const CheckoutPendingPage: React.FC = () => {
 
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                    Official Business UPI ID
+                    Configured UPI ID
                   </p>
                   <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2">
                     <span className="font-mono text-white truncate flex-1">{effectiveUpiId}</span>
@@ -546,14 +624,12 @@ export const CheckoutPendingPage: React.FC = () => {
                   </div>
                 </div>
 
-
-
                 {upiUri && (
                   <div className="pt-2 space-y-2">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                      Choose UPI Application to Pay:
+                      Pay via UPI App:
                     </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <a
                         href={appUpiUris.gpay || upiUri}
                         className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2A2A2E] bg-[#141416] hover:border-[#DC2626] px-3 py-2.5 text-[11px] font-semibold text-white transition-colors"
@@ -580,107 +656,174 @@ export const CheckoutPendingPage: React.FC = () => {
                         className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2A2A2E] bg-[#141416] hover:border-[#DC2626] px-3 py-2.5 text-[11px] font-semibold text-white transition-colors"
                       >
                         <Smartphone className="h-3.5 w-3.5 text-[#DC2626]" />
-                        <span>BHIM / Other</span>
+                        <span>Other App</span>
                       </a>
                     </div>
-                    <a
-                      href={upiUri}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors"
-                    >
-                      <Smartphone className="h-4 w-4" />
-                      <span>Launch Default UPI App / Intent</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
                   </div>
                 )}
               </div>
             </div>
+          </div>
+        )}
 
-            {/* UTR Submission Form & Confirmation Question */}
-            <form
-              onSubmit={(e) => void handleSubmitUtr(e)}
-              className="border-t border-[#1E1E22] pt-5 space-y-3.5"
-            >
-              <div className="rounded-xl border border-[#27272A] bg-[#141417] p-4 space-y-1.5">
-                <p className="font-display text-sm font-bold uppercase text-white">
-                  Did you complete the payment?
-                </p>
-                <p className="text-xs text-[#A1A1AA]">
-                  Once you have successfully transferred ₹{order?.amountInr.toLocaleString('en-IN')} via your UPI app, enter your 12-digit UTR or UPI reference number below to submit for verification.
-                </p>
-              </div>
-              <div className="flex items-center justify-between gap-2">
+        {/* Submit Payment Proof Form */}
+        <form
+          onSubmit={(e) => void handleSubmitUtr(e)}
+          className="rounded-2xl border border-[#27272A] bg-[#0B0B0B] p-5 sm:p-6 space-y-4"
+        >
+          <div>
+            <h2 className="font-display text-base font-bold uppercase text-white">
+              Submit Payment Proof
+            </h2>
+            <p className="mt-0.5 text-xs text-[#A1A1AA]">
+              Complete your payment submission by entering your transaction details. Our team will verify your payment before activating your membership.
+            </p>
+          </div>
+
+          <div className="space-y-3.5 pt-2">
+            {/* 1. UTR / Transaction Reference Number */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
                 <label
                   htmlFor="upi-utr-input"
                   className="text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] flex items-center gap-1.5"
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-[#DC2626]" />
-                  <span>Submit Payment Proof (12-Digit UTR / UPI Ref No.)</span>
+                  <span>1. UTR / Transaction Reference Number</span>
                 </label>
-                {utrSubmitted && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-emerald-400">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Recorded</span>
-                  </span>
-                )}
+                <span className="text-[10px] text-[#8E8E93]">6–40 characters</span>
               </div>
+              <input
+                id="upi-utr-input"
+                type="text"
+                maxLength={40}
+                required
+                value={utrInput}
+                onChange={(e) => setUtrInput(e.target.value)}
+                placeholder="e.g. 421985412367 (found in your UPI app transaction history)"
+                className="h-11 w-full rounded-xl border border-[#2E2E34] bg-[#121215] px-3.5 font-mono text-xs text-white focus:border-[#DC2626] focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-[#8E8E93]">
+                Where to find: Open your Google Pay, PhonePe, or Paytm app &rarr; go to History / Transactions &rarr; copy the UPI Transaction ID or UTR number.
+              </p>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <input
-                  id="upi-utr-input"
-                  type="text"
-                  maxLength={40}
-                  value={utrInput}
-                  onChange={(e) => setUtrInput(e.target.value)}
-                  placeholder="Enter 12-digit UTR (e.g. 421985412367)"
-                  className="sm:col-span-8 h-11 rounded-xl border border-[#2E2E34] bg-[#121215] px-3.5 font-mono text-xs text-white focus:border-[#DC2626] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={submittingProof}
-                  className="sm:col-span-4 h-11 rounded-xl border border-[#DC2626] bg-[#220B0D] hover:bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {submittingProof
-                    ? 'Saving UTR...'
-                    : utrSubmitted
-                    ? 'Update UTR'
-                    : 'Submit UTR'}
-                </button>
+            {/* 2. Payment Amount (Pre-filled) */}
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] mb-1.5">
+                2. Payment Amount (INR)
+              </label>
+              <div className="h-11 w-full rounded-xl border border-[#2E2E34] bg-[#141418] px-3.5 flex items-center justify-between font-mono text-sm text-white tabular-nums">
+                <span>₹{order?.amountInr?.toLocaleString('en-IN') || '0'}</span>
+                <span className="rounded bg-[#202024] px-2 py-0.5 text-[10px] uppercase text-[#A1A1AA]">
+                  Pre-filled &amp; Locked
+                </span>
               </div>
+            </div>
+
+            {/* 3. Payment Screenshot Upload */}
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] mb-1.5">
+                3. Payment Screenshot (Optional but Recommended)
+              </label>
+              {screenshotPreview ? (
+                <div className="relative rounded-xl border border-[#3A3A40] bg-[#141416] p-3 flex items-center gap-4">
+                  <img
+                    src={screenshotPreview}
+                    alt="Payment screenshot preview"
+                    className="h-16 w-16 rounded-lg object-cover border border-[#2E2E34]"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">
+                      {screenshotFile?.name || 'receipt_screenshot.png'}
+                    </p>
+                    <p className="text-[10px] text-emerald-400 mt-0.5">Ready for upload</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveScreenshot}
+                    className="rounded-lg border border-[#3A2225] bg-[#220B0D] px-3 py-1.5 text-xs font-semibold text-[#EF4444] hover:bg-[#DC2626] hover:text-white transition-colors cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#2E2E34] bg-[#121215] hover:border-[#DC2626] p-4 text-center cursor-pointer transition-colors">
+                  <Upload className="h-5 w-5 text-[#8E8E93] mb-1.5" />
+                  <span className="text-xs font-semibold text-white">Upload transaction screenshot</span>
+                  <span className="text-[10px] text-[#8E8E93] mt-0.5">PNG, JPG, JPEG up to 5MB</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleScreenshotChange}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
+            {/* Optional Notes */}
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF] mb-1.5">
+                Additional Notes (Optional)
+              </label>
               <input
                 type="text"
                 maxLength={140}
                 value={proofNotes}
                 onChange={(e) => setProofNotes(e.target.value)}
-                placeholder="Optional note (e.g. Paid via Google Pay from HDFC account)"
+                placeholder="e.g. Paid via Google Pay from personal account"
                 className="h-10 w-full rounded-xl border border-[#222226] bg-[#101012] px-3.5 text-xs text-[#D4D4D8] focus:border-[#DC2626] focus:outline-none"
               />
-            </form>
-          </div>
-        )}
+            </div>
 
-        {errorMsg && (
-          <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5] flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
+            {/* Confirmation Checkbox */}
+            <label className="flex items-start gap-3 cursor-pointer select-none pt-2">
+              <input
+                type="checkbox"
+                required
+                checked={confirmMatch}
+                onChange={(e) => setConfirmMatch(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[#3F3F46] accent-[#DC2626] cursor-pointer shrink-0"
+              />
+              <span className="text-xs leading-relaxed text-[#D4D4D8]">
+                I confirm that the submitted UTR reference and details match the actual transaction made to {effectiveBeneficiary}.
+              </span>
+            </label>
           </div>
-        )}
 
-        {statusNote && (
-          <div className="rounded-xl border border-[#593D10] bg-[#211808] p-4 text-xs text-[#FCD34D] text-center">
-            {statusNote}
-          </div>
-        )}
+          {errorMsg && (
+            <div className="rounded-xl border border-[#451417] bg-[#19090A] p-4 text-xs text-[#FCA5A5] flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
-        <div className="space-y-3">
+          {statusNote && (
+            <div className="rounded-xl border border-[#593D10] bg-[#211808] p-4 text-xs text-[#FCD34D] text-center">
+              {statusNote}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submittingProof || !confirmMatch}
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] py-4 font-display text-xs font-bold uppercase tracking-[0.14em] text-white transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>{submittingProof ? 'SUBMITTING PROOF...' : 'SUBMIT FOR VERIFICATION'}</span>
+          </button>
+        </form>
+
+        <div className="space-y-3 pt-2">
           <button
             type="button"
             disabled={checking || submittingProof || cancelling}
             onClick={() => void handleVerifyStatus()}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] py-4 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#2E2E34] bg-[#161618] hover:border-white py-3.5 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-            <span>{checking ? 'Checking Verification Status...' : 'Check Verification Status'}</span>
+            <span>{checking ? 'Checking Status...' : 'Check Verification Status'}</span>
           </button>
 
           {order && (
@@ -688,7 +831,7 @@ export const CheckoutPendingPage: React.FC = () => {
               type="button"
               disabled={cancelling || checking || submittingProof}
               onClick={() => void handleCancelPaymentAttempt()}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#2C2C2C] bg-[#161616] hover:border-[#DC2626] py-3 font-display text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#2C2C2C] bg-[#121214] hover:border-[#DC2626] py-3 font-display text-xs font-semibold uppercase tracking-wider text-[#D4D4D8] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
             >
               <XCircle className="h-4 w-4 text-[#EF4444]" />
               <span>{cancelling ? 'Cancelling Attempt...' : 'Cancel Payment Attempt'}</span>

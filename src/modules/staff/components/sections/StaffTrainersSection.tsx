@@ -43,6 +43,8 @@ interface StaffTrainersSectionProps extends StaffPortalSharedProps {
   onSaveGymContent?: (item: GymContentRecord, isNew: boolean) => Promise<void>;
   onDeleteGymContent?: (contentId: string) => Promise<void>;
   initialSubTab?: 'directory' | 'workouts' | 'exercises';
+  hideDirectoryTab?: boolean;
+  hideInternalSubTabBar?: boolean;
 }
 
 export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
@@ -64,10 +66,12 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
   onSaveGymContent,
   onDeleteGymContent,
   initialSubTab,
+  hideDirectoryTab = false,
+  hideInternalSubTabBar = false,
 }) => {
-  const canViewTrainerDirectory = staffRole !== 'trainer';
+  const canViewTrainerDirectory = staffRole !== 'trainer' && !hideDirectoryTab;
   const [subTab, setSubTab] = useState<'directory' | 'workouts' | 'exercises'>(
-    initialSubTab || (staffRole === 'trainer' ? 'workouts' : 'directory')
+    initialSubTab || (!canViewTrainerDirectory ? 'workouts' : 'directory')
   );
 
   React.useEffect(() => {
@@ -197,13 +201,14 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* Switch between Exercise Studio, Workout Programming Hub & Trainer Directory */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-wrap items-center justify-between gap-4">
+      {!hideInternalSubTabBar && (
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-            <Dumbbell className="h-5 w-5 text-[#EF3340]" />
+            <Dumbbell className="h-5 w-5 text-[#EF4444]" />
             <span>{canViewTrainerDirectory ? 'Trainer Management & Staff Operations' : 'Workouts & Exercise Studio'}</span>
           </h2>
-          <p className="text-xs text-[#8E8E8E] mt-0.5">
+          <p className="text-xs text-[#A3A3A3] mt-0.5">
             {canViewTrainerDirectory
               ? 'Manage coaching staff, member allocations, specializations, and class responsibilities.'
               : 'Build workout plans for assigned athletes, submit session coaching feedback, and manage exercise demonstrations.'}
@@ -217,8 +222,8 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
               onClick={() => setSubTab('directory')}
               className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
                 effectiveSubTab === 'directory'
-                  ? 'bg-[#E11D2E] text-white'
-                  : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                  ? 'bg-[#DC2626] text-white'
+                  : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
               }`}
             >
               Trainer Directory ({coachingStaff.length})
@@ -229,8 +234,8 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
             onClick={() => setSubTab('workouts')}
             className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
               effectiveSubTab === 'workouts'
-                ? 'bg-[#E11D2E] text-white'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             Workout Plans Hub ({workoutPlans.length})
@@ -240,14 +245,15 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
             onClick={() => setSubTab('exercises')}
             className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
               effectiveSubTab === 'exercises'
-                ? 'bg-[#E11D2E] text-white'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             Exercise Studio ({exerciseCount})
           </button>
         </div>
       </div>
+      )}
 
       {effectiveSubTab === 'exercises' ? (
         <TrainerExerciseStudioHub
@@ -278,58 +284,58 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
         <div className="space-y-6">
           {/* Trainer Overview KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Total Trainers</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Total Trainers</p>
                 <p className="font-display text-2xl font-extrabold text-white mt-1">{coachingStaff.length}</p>
               </div>
-              <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+              <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444]">
                 <Users className="h-5 w-5" />
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Active Trainers</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Active Trainers</p>
                 <p className="font-display text-2xl font-extrabold text-emerald-400 mt-1">{activeTrainersCount}</p>
               </div>
-              <div className="rounded-xl bg-[#1A1A1A] p-3 text-emerald-400">
+              <div className="rounded-xl bg-[#222222] p-3 text-emerald-400">
                 <UserCheck className="h-5 w-5" />
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Inactive / On Leave</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Inactive / On Leave</p>
                 <p className="font-display text-2xl font-extrabold text-[#A3A3A3] mt-1">{inactiveTrainersCount}</p>
               </div>
-              <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#A3A3A3]">
+              <div className="rounded-xl bg-[#222222] p-3 text-[#A3A3A3]">
                 <UserX className="h-5 w-5" />
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Assigned Members</p>
-                <p className="font-display text-2xl font-extrabold text-[#EF3340] mt-1">{totalAssignedMembersCount}</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Assigned Members</p>
+                <p className="font-display text-2xl font-extrabold text-[#EF4444] mt-1">{totalAssignedMembersCount}</p>
               </div>
-              <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+              <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444]">
                 <Dumbbell className="h-5 w-5" />
               </div>
             </div>
           </div>
 
           {/* Search, Filter & Add Trainer Bar */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3 flex-1">
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search trainers by name, email or specialty..."
-                className="w-full sm:w-80 h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-xs text-white placeholder-[#6E6E6E] focus:border-[#E11D2E]"
+                className="w-full sm:w-80 h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-xs text-white placeholder-[#6E6E6E] focus:border-[#DC2626]"
               />
-              <div className="flex items-center gap-1.5 bg-[#090909] border border-[#262626] rounded-lg p-1">
+              <div className="flex items-center gap-1.5 bg-[#0A0A0A] border border-[#303030] rounded-lg p-1">
                 {(['all', 'active', 'inactive'] as const).map((st) => (
                   <button
                     key={st}
@@ -337,7 +343,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                     onClick={() => setStatusFilter(st)}
                     className={`rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
                       statusFilter === st
-                        ? 'bg-[#E11D2E] text-white'
+                        ? 'bg-[#DC2626] text-white'
                         : 'text-[#A3A3A3] hover:text-white'
                     }`}
                   >
@@ -351,7 +357,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAddingTrainer(true)}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#E11D2E] px-4 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer shadow-lg shadow-red-950/40"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-4 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer shadow-lg shadow-red-950/40"
               >
                 <Plus className="h-4 w-4" />
                 <span>Add New Trainer</span>
@@ -362,7 +368,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
           {/* Trainer Directory Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredCoachingStaff.length === 0 ? (
-              <div className="col-span-full rounded-xl border border-[#242424] bg-[#111111] p-12 text-center text-[#8E8E8E]">
+              <div className="col-span-full rounded-xl border border-[#303030] bg-[#181818] p-12 text-center text-[#A3A3A3]">
                 <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
                 <p className="text-sm font-semibold uppercase">No trainers found matching your search.</p>
               </div>
@@ -377,7 +383,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                 return (
                   <div
                     key={staff.uid}
-                    className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-col justify-between space-y-4 hover:border-[#383838] transition-colors"
+                    className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-col justify-between space-y-4 hover:border-[#383838] transition-colors"
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
@@ -385,8 +391,8 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                           <p className="font-display text-base font-bold uppercase text-white">
                             {staff.displayName}
                           </p>
-                          <p className="text-[11px] text-[#8E8E8E] flex items-center gap-1 mt-0.5">
-                            <Mail className="h-3 w-3 text-[#EF3340]" />
+                          <p className="text-[11px] text-[#A3A3A3] flex items-center gap-1 mt-0.5">
+                            <Mail className="h-3 w-3 text-[#EF4444]" />
                             <span>{staff.email}</span>
                           </p>
                         </div>
@@ -395,12 +401,12 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                             className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                               staff.active
                                 ? 'border border-emerald-900 bg-emerald-950/60 text-emerald-400'
-                                : 'border border-zinc-800 bg-zinc-900 text-[#8E8E8E]'
+                                : 'border border-zinc-800 bg-zinc-900 text-[#A3A3A3]'
                             }`}
                           >
                             {staff.active ? 'Active' : 'Inactive'}
                           </span>
-                          <span className="rounded border border-[#2C2C2C] bg-[#161616] px-2 py-0.5 text-[9px] font-bold uppercase text-[#EF3340]">
+                          <span className="rounded border border-[#303030] bg-[#181818] px-2 py-0.5 text-[9px] font-bold uppercase text-[#EF4444]">
                             {staff.role}
                           </span>
                         </div>
@@ -408,44 +414,44 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
 
                       <div className="space-y-1 text-xs text-[#D4D4D4]">
                         <p>
-                          <strong className="text-[#8E8E8E]">Specialty:</strong>{' '}
+                          <strong className="text-[#A3A3A3]">Specialty:</strong>{' '}
                           {staff.specialty || 'General Floor & Strength'}
                         </p>
                         {staff.qualifications && (
                           <p className="text-[11px] text-[#9E9E9E]">
-                            <strong className="text-[#7A7A7A]">Certs:</strong> {staff.qualifications}
+                            <strong className="text-[#A3A3A3]">Certs:</strong> {staff.qualifications}
                           </p>
                         )}
                         {staff.phone && (
                           <p className="text-[11px] text-[#9E9E9E] flex items-center gap-1">
-                            <Phone className="h-3 w-3 text-[#EF3340]" />
+                            <Phone className="h-3 w-3 text-[#EF4444]" />
                             <span>{staff.phone}</span>
                           </p>
                         )}
                       </div>
 
                       {/* Workload summary chips */}
-                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#1E1E1E] text-center">
-                        <div className="rounded-lg bg-[#090909] p-2 border border-[#1C1C1C]">
-                          <p className="text-[10px] text-[#8E8E8E] uppercase">Members</p>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#303030] text-center">
+                        <div className="rounded-lg bg-[#0A0A0A] p-2 border border-[#303030]">
+                          <p className="text-[10px] text-[#A3A3A3] uppercase">Members</p>
                           <p className="font-display text-sm font-bold text-white mt-0.5">{assignedCount}</p>
                         </div>
-                        <div className="rounded-lg bg-[#090909] p-2 border border-[#1C1C1C]">
-                          <p className="text-[10px] text-[#8E8E8E] uppercase">Workouts</p>
+                        <div className="rounded-lg bg-[#0A0A0A] p-2 border border-[#303030]">
+                          <p className="text-[10px] text-[#A3A3A3] uppercase">Workouts</p>
                           <p className="font-display text-sm font-bold text-white mt-0.5">{assignedWorkoutsCount}</p>
                         </div>
-                        <div className="rounded-lg bg-[#090909] p-2 border border-[#1C1C1C]">
-                          <p className="text-[10px] text-[#8E8E8E] uppercase">Classes</p>
+                        <div className="rounded-lg bg-[#0A0A0A] p-2 border border-[#303030]">
+                          <p className="text-[10px] text-[#A3A3A3] uppercase">Classes</p>
                           <p className="font-display text-sm font-bold text-white mt-0.5">{upcomingClassesCount}</p>
                         </div>
                       </div>
                     </div>
 
-                    <div className="border-t border-[#1C1C1C] pt-3 flex items-center justify-between gap-2">
+                    <div className="border-t border-[#303030] pt-3 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setSelectedTrainer(staff)}
-                        className="flex-1 rounded-lg border border-[#2C2C2C] bg-[#181818] py-2 text-xs font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                        className="flex-1 rounded-lg border border-[#303030] bg-[#181818] py-2 text-xs font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
                       >
                         Trainer Profile &amp; Load
                       </button>
@@ -456,15 +462,15 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                             type="button"
                             onClick={() => openEdit(staff)}
                             title="Edit Trainer Profile"
-                            className="p-2 rounded-lg border border-[#2C2C2C] bg-[#181818] text-white hover:border-[#E11D2E] cursor-pointer"
+                            className="p-2 rounded-lg border border-[#303030] bg-[#181818] text-white hover:border-[#DC2626] cursor-pointer"
                           >
-                            <Edit3 className="h-3.5 w-3.5 text-[#EF3340]" />
+                            <Edit3 className="h-3.5 w-3.5 text-[#EF4444]" />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleToggleActiveStatus(staff)}
                             title={staff.active ? 'Deactivate Trainer' : 'Activate Trainer'}
-                            className="p-2 rounded-lg border border-[#2C2C2C] bg-[#181818] text-white hover:border-[#E11D2E] cursor-pointer"
+                            className="p-2 rounded-lg border border-[#303030] bg-[#181818] text-white hover:border-[#DC2626] cursor-pointer"
                           >
                             {staff.active ? (
                               <UserX className="h-3.5 w-3.5 text-amber-400" />
@@ -481,47 +487,48 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
             )}
           </div>
 
-          {/* Public Website Role Placeholders Reference */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
-            <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                <Award className="h-4 w-4 text-[#EF3340]" />
-                <span>Public Website Role Placeholders (Reference)</span>
-              </h3>
-              <p className="text-xs text-[#8E8E8E] mt-0.5">
-                Sample public showcase bios displayed on the visitor website until live staff profiles are appointed.
-              </p>
+          {TRAINER_PROFILES.length > 0 && (
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+              <div>
+                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <Award className="h-4 w-4 text-[#EF4444]" />
+                  <span>Public Website Role Placeholders (Reference)</span>
+                </h3>
+                <p className="text-xs text-[#A3A3A3] mt-0.5">
+                  Sample public showcase bios displayed on the visitor website until live staff profiles are appointed.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {TRAINER_PROFILES.map((tp) => (
+                  <div key={tp.id} className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2 text-xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                      {tp.sampleLabel}
+                    </span>
+                    <p className="font-display text-base font-bold uppercase text-white">{tp.roleTitle}</p>
+                    <p className="text-[#EF4444] font-semibold">{tp.specialty}</p>
+                    <p className="text-[11px] text-[#9E9E9E]">{tp.bio}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {TRAINER_PROFILES.map((tp) => (
-                <div key={tp.id} className="rounded-xl border border-[#202020] bg-[#0B0B0B] p-4 space-y-2 text-xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
-                    {tp.sampleLabel}
-                  </span>
-                  <p className="font-display text-base font-bold uppercase text-white">{tp.roleTitle}</p>
-                  <p className="text-[#EF3340] font-semibold">{tp.specialty}</p>
-                  <p className="text-[11px] text-[#9E9E9E]">{tp.bio}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       )}
 
       {/* Trainer Profile & Workload Modal */}
       {selectedTrainer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-6">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-4">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-6">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-4">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-[#1C1C1C] p-3 text-[#EF3340] border border-[#2C2C2C]">
+                <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444] border border-[#303030]">
                   <Dumbbell className="h-6 w-6" />
                 </div>
                 <div>
                   <h3 className="font-display text-xl font-bold uppercase text-white">
                     {selectedTrainer.displayName}
                   </h3>
-                  <p className="text-xs text-[#8E8E8E]">
+                  <p className="text-xs text-[#A3A3A3]">
                     {selectedTrainer.email} &middot; Role: <strong className="text-white uppercase">{selectedTrainer.role}</strong>
                   </p>
                 </div>
@@ -529,7 +536,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedTrainer(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-6 w-6" />
               </button>
@@ -537,20 +544,20 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
 
             {/* Trainer Personal & Specialization Info */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="rounded-xl border border-[#202020] bg-[#090909] p-4 space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Specialization</p>
+              <div className="rounded-xl border border-[#303030] bg-[#0A0A0A] p-4 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">Specialization</p>
                 <p className="font-semibold text-white text-sm">
                   {selectedTrainer.specialty || 'General Strength Coaching'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#202020] bg-[#090909] p-4 space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Qualifications &amp; Certs</p>
+              <div className="rounded-xl border border-[#303030] bg-[#0A0A0A] p-4 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">Qualifications &amp; Certs</p>
                 <p className="font-semibold text-white text-sm">
                   {selectedTrainer.qualifications || 'Certified Professional Trainer'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#202020] bg-[#090909] p-4 space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">Contact Number</p>
+              <div className="rounded-xl border border-[#303030] bg-[#0A0A0A] p-4 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">Contact Number</p>
                 <p className="font-semibold text-white text-sm">
                   {selectedTrainer.phone || 'Not provided'}
                 </p>
@@ -558,18 +565,18 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
             </div>
 
             {/* Assigned Members Section */}
-            <div className="rounded-xl border border-[#202020] bg-[#090909] p-5 space-y-4">
+            <div className="rounded-xl border border-[#303030] bg-[#0A0A0A] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h4 className="font-display text-sm font-bold uppercase text-white flex items-center gap-2">
-                    <Users className="h-4 w-4 text-[#EF3340]" />
+                    <Users className="h-4 w-4 text-[#EF4444]" />
                     <span>Assigned Members (</span>
                     <span>
                       {members.filter((m) => m.assignedTrainerId === selectedTrainer.uid).length}
                     </span>
                     <span>)</span>
                   </h4>
-                  <p className="text-[11px] text-[#8E8E8E]">Members managed directly by this coach.</p>
+                  <p className="text-[11px] text-[#A3A3A3]">Members managed directly by this coach.</p>
                 </div>
 
                 {onAssignTrainer && (
@@ -577,7 +584,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                     <select
                       value={selectedMemberToAssign}
                       onChange={(e) => setSelectedMemberToAssign(e.target.value)}
-                      className="h-9 rounded-lg border border-[#262626] bg-[#161616] px-3 text-xs text-white"
+                      className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white"
                     >
                       <option value="">Select member to assign...</option>
                       {members
@@ -596,7 +603,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                         await onAssignTrainer(selectedMemberToAssign, selectedTrainer.uid);
                         setSelectedMemberToAssign('');
                       }}
-                      className="h-9 rounded-lg bg-[#E11D2E] px-3 text-xs font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                      className="h-9 rounded-lg bg-[#DC2626] px-3 text-xs font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                     >
                       Assign
                     </button>
@@ -605,7 +612,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
               </div>
 
               {members.filter((m) => m.assignedTrainerId === selectedTrainer.uid).length === 0 ? (
-                <p className="text-xs text-[#7A7A7A] py-2">No members currently assigned to this trainer.</p>
+                <p className="text-xs text-[#A3A3A3] py-2">No members currently assigned to this trainer.</p>
               ) : (
                 <div className="space-y-2">
                   {members
@@ -613,11 +620,11 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                     .map((m) => (
                       <div
                         key={m.uid}
-                        className="rounded-lg border border-[#202020] bg-[#111111] p-3 flex items-center justify-between gap-2 text-xs"
+                        className="rounded-lg border border-[#303030] bg-[#181818] p-3 flex items-center justify-between gap-2 text-xs"
                       >
                         <div>
                           <p className="font-bold text-white uppercase">{m.displayName}</p>
-                          <p className="text-[11px] text-[#8E8E8E]">
+                          <p className="text-[11px] text-[#A3A3A3]">
                             {m.planName} &middot; Expiry: {m.expiryDateIso || 'N/A'}
                           </p>
                         </div>
@@ -625,7 +632,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onAssignTrainer(m.uid, '')}
-                            className="rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#EF3340] hover:border-[#E11D2E] cursor-pointer"
+                            className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#EF4444] hover:border-[#DC2626] cursor-pointer"
                           >
                             Unassign
                           </button>
@@ -638,42 +645,42 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
 
             {/* Assigned Workout Plans & Class Responsibilities */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-[#202020] bg-[#090909] p-4 space-y-3">
+              <div className="rounded-xl border border-[#303030] bg-[#0A0A0A] p-4 space-y-3">
                 <h4 className="font-display text-sm font-bold uppercase text-white flex items-center gap-2">
-                  <Dumbbell className="h-4 w-4 text-[#EF3340]" />
+                  <Dumbbell className="h-4 w-4 text-[#EF4444]" />
                   <span>Assigned Workout Templates</span>
                 </h4>
                 {workoutPlans.filter((w) => w.trainerId === selectedTrainer.uid).length === 0 ? (
-                  <p className="text-xs text-[#7A7A7A]">No workout plans associated with this trainer.</p>
+                  <p className="text-xs text-[#A3A3A3]">No workout plans associated with this trainer.</p>
                 ) : (
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {workoutPlans
                       .filter((w) => w.trainerId === selectedTrainer.uid)
                       .map((wp) => (
-                        <div key={wp.planId} className="rounded-lg border border-[#202020] bg-[#111111] p-2.5 text-xs">
+                        <div key={wp.planId} className="rounded-lg border border-[#303030] bg-[#181818] p-2.5 text-xs">
                           <p className="font-bold text-white">{wp.title}</p>
-                          <p className="text-[10px] text-[#8E8E8E]">{wp.trainingLevel} &middot; {wp.category}</p>
+                          <p className="text-[10px] text-[#A3A3A3]">{wp.trainingLevel} &middot; {wp.category}</p>
                         </div>
                       ))}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-xl border border-[#202020] bg-[#090909] p-4 space-y-3">
+              <div className="rounded-xl border border-[#303030] bg-[#0A0A0A] p-4 space-y-3">
                 <h4 className="font-display text-sm font-bold uppercase text-white flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#EF3340]" />
+                  <Calendar className="h-4 w-4 text-[#EF4444]" />
                   <span>Class Responsibilities</span>
                 </h4>
                 {scheduleSessions.filter((s) => s.trainerLabel?.toLowerCase().includes(selectedTrainer.displayName.toLowerCase())).length === 0 ? (
-                  <p className="text-xs text-[#7A7A7A]">No upcoming scheduled classes assigned to this trainer.</p>
+                  <p className="text-xs text-[#A3A3A3]">No upcoming scheduled classes assigned to this trainer.</p>
                 ) : (
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {scheduleSessions
                       .filter((s) => s.trainerLabel?.toLowerCase().includes(selectedTrainer.displayName.toLowerCase()))
                       .map((cls) => (
-                        <div key={cls.id} className="rounded-lg border border-[#202020] bg-[#111111] p-2.5 text-xs">
+                        <div key={cls.id} className="rounded-lg border border-[#303030] bg-[#181818] p-2.5 text-xs">
                           <p className="font-bold text-white">{cls.className}</p>
-                          <p className="text-[10px] text-[#8E8E8E]">{cls.day} &middot; {cls.slotLabel}</p>
+                          <p className="text-[10px] text-[#A3A3A3]">{cls.day} &middot; {cls.slotLabel}</p>
                         </div>
                       ))}
                   </div>
@@ -681,7 +688,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-[#202020]">
+            <div className="flex justify-end pt-2 border-t border-[#303030]">
               <button
                 type="button"
                 onClick={() => setSelectedTrainer(null)}
@@ -697,12 +704,12 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
       {/* Edit Trainer Modal */}
       {editingStaff && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-lg font-bold uppercase text-white">
                 Edit Trainer Profile
               </h3>
-              <button type="button" onClick={() => setEditingStaff(null)} className="text-[#8E8E8E] hover:text-white">
+              <button type="button" onClick={() => setEditingStaff(null)} className="text-[#A3A3A3] hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -714,7 +721,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -724,7 +731,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={editSpecialty}
                   onChange={(e) => setEditSpecialty(e.target.value)}
                   placeholder="e.g. Strength, Powerlifting, Yoga"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -734,7 +741,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={editQual}
                   onChange={(e) => setEditQual(e.target.value)}
                   placeholder="e.g. ACE Certified PT, CrossFit L1"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -743,7 +750,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   type="tel"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div className="flex items-center gap-2 pt-2">
@@ -752,25 +759,25 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   id="editActiveStatus"
                   checked={editActive}
                   onChange={(e) => setEditActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#262626] bg-[#090909] text-[#E11D2E]"
+                  className="h-4 w-4 rounded border-[#303030] bg-[#0A0A0A] text-[#EF4444]"
                 />
                 <label htmlFor="editActiveStatus" className="font-semibold uppercase text-[#D4D4D4]">
                   Active Employment Status
                 </label>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setEditingStaff(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50"
                 >
                   {editBusy ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -783,12 +790,12 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
       {/* Add New Trainer Modal */}
       {isAddingTrainer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-lg font-bold uppercase text-white">
                 Add New Trainer Account
               </h3>
-              <button type="button" onClick={() => setIsAddingTrainer(false)} className="text-[#8E8E8E] hover:text-white">
+              <button type="button" onClick={() => setIsAddingTrainer(false)} className="text-[#A3A3A3] hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -801,7 +808,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={addName}
                   onChange={(e) => setAddName(e.target.value)}
                   placeholder="e.g. Rahul Sharma"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -812,7 +819,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={addEmail}
                   onChange={(e) => setAddEmail(e.target.value)}
                   placeholder="rahul@gymrevolution.in"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -822,7 +829,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={addPhone}
                   onChange={(e) => setAddPhone(e.target.value)}
                   placeholder="+91 98250 00000"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -832,7 +839,7 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={addSpecialty}
                   onChange={(e) => setAddSpecialty(e.target.value)}
                   placeholder="e.g. Strength & Conditioning"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
               <div>
@@ -842,22 +849,22 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
                   value={addQual}
                   onChange={(e) => setAddQual(e.target.value)}
                   placeholder="e.g. ACE CPT, NASM"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#090909] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#0A0A0A] px-3 text-white"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#202020]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setIsAddingTrainer(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50"
                 >
                   {addBusy ? 'Adding...' : 'Create Trainer'}
                 </button>

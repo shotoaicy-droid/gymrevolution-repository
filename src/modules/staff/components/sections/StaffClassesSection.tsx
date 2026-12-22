@@ -153,16 +153,20 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
       if (active) applyEngineState(state);
     }, 4000);
 
-    const ticker = setInterval(() => {
-      setEngineNowMs(Date.now());
-    }, 1000);
-
     return () => {
       active = false;
       clearInterval(poll);
-      clearInterval(ticker);
     };
   }, [classes, classBookings]);
+
+  const hasActivePromotedOffer = classSummaries.some((c) => Boolean(c.activePromotion));
+  useEffect(() => {
+    if (!hasActivePromotedOffer) return;
+    const ticker = setInterval(() => {
+      setEngineNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(ticker);
+  }, [hasActivePromotedOffer]);
 
   const refreshEngineNow = async () => {
     const state = await fetchClassWaitlistState();
@@ -552,16 +556,16 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Strip */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF3340]">
+          <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
             <Calendar className="h-4 w-4" />
             <span>Class Capacity, Waitlist &amp; Automated Seat Promotion</span>
           </div>
           <h2 className="font-display text-2xl font-bold uppercase text-white mt-1">
             Group Classes &amp; Studio Schedule
           </h2>
-          <p className="text-xs text-[#8E8E8E] mt-0.5">
+          <p className="text-xs text-[#A3A3A3] mt-0.5">
             Enforce class capacity, inspect FIFO waitlists, configure promotion acceptance windows, and manage cancellations.
           </p>
         </div>
@@ -570,11 +574,11 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <form
               onSubmit={handleSaveGlobalPromotionWindow}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#161616] px-2.5 py-1"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1"
             >
               <label
                 htmlFor="global-promo-window"
-                className="text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E]"
+                className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3]"
               >
                 Default Offer Window (s)
               </label>
@@ -585,12 +589,12 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                 max={86400}
                 value={globalWindowInput}
                 onChange={(e) => setGlobalWindowInput(e.target.value)}
-                className="w-16 h-7 rounded border border-[#2E2E2E] bg-[#0B0B0B] px-2 text-xs text-white font-mono"
+                className="w-16 h-7 rounded border border-[#303030] bg-[#101010] px-2 text-xs text-white font-mono"
               />
               <button
                 type="submit"
                 disabled={globalSaving}
-                className="h-7 rounded bg-[#242424] px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#323232] cursor-pointer disabled:opacity-50"
+                className="h-7 rounded bg-[#222222] px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#323232] cursor-pointer disabled:opacity-50"
               >
                 {globalSaving ? 'Saving' : 'Save'}
               </button>
@@ -599,7 +603,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               type="button"
               onClick={handleResetToDefaultSchedule}
               title="Reset to default schedule"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#161616] px-3 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white hover:border-[#404040] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white hover:border-[#404040] cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset Defaults</span>
@@ -607,7 +611,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
             <button
               type="button"
               onClick={openCreateClassModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Class Slot</span>
@@ -618,45 +622,45 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
       {/* Class Overview KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Active Classes</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Active Classes</p>
             <p className="font-display text-2xl font-extrabold text-white mt-1">
               {classes.filter((c) => (c.status || 'active') !== 'cancelled').length}
             </p>
           </div>
-          <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+          <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444]">
             <Calendar className="h-5 w-5" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Today&apos;s Classes</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Today&apos;s Classes</p>
             <p className="font-display text-2xl font-extrabold text-emerald-400 mt-1">
               {classes.filter((c) => c.day === (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()]) && (c.status || 'active') !== 'cancelled').length}
             </p>
           </div>
-          <div className="rounded-xl bg-[#1A1A1A] p-3 text-emerald-400">
+          <div className="rounded-xl bg-[#222222] p-3 text-emerald-400">
             <Clock className="h-5 w-5" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Total Bookings</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Total Bookings</p>
             <p className="font-display text-2xl font-extrabold text-white mt-1">
               {mergedBookings.filter((b) => b.status === 'booked').length}
             </p>
           </div>
-          <div className="rounded-xl bg-[#1A1A1A] p-3 text-[#EF3340]">
+          <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444]">
             <Users className="h-5 w-5" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex items-center justify-between">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Classes at Capacity</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Classes at Capacity</p>
             <p className="font-display text-2xl font-extrabold text-amber-400 mt-1">
               {classes.filter((c) => {
                 const live = classSummaries.find((s) => s.classId === c.id);
@@ -669,14 +673,14 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               }).length}
             </p>
           </div>
-          <div className="rounded-xl bg-[#1A1A1A] p-3 text-amber-400">
+          <div className="rounded-xl bg-[#222222] p-3 text-amber-400">
             <AlertTriangle className="h-5 w-5" />
           </div>
         </div>
       </div>
 
       {/* Day Filter Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#202020] pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3">
         {days.map((d) => (
           <button
             key={d}
@@ -684,8 +688,8 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
             onClick={() => setDayFilter(d)}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
               dayFilter === d
-                ? 'bg-[#E11D2E] text-white'
-                : 'border border-[#262626] bg-[#141414] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             {d}
@@ -696,7 +700,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
       {/* Class Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredClasses.length === 0 ? (
-          <div className="col-span-full rounded-xl border border-[#242424] bg-[#111111] p-8 text-center text-[#8E8E8E] text-xs">
+          <div className="col-span-full rounded-xl border border-[#303030] bg-[#181818] p-8 text-center text-[#A3A3A3] text-xs">
             No classes scheduled for {dayFilter}. Use the &quot;Add Class Slot&quot; button above to schedule a new class.
           </div>
         ) : (
@@ -720,12 +724,12 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                 className={`rounded-xl border p-5 space-y-3 flex flex-col justify-between transition-colors ${
                   isCancelled
                     ? 'border-[#3E1A1E] bg-[#120B0C]'
-                    : 'border-[#242424] bg-[#111111] hover:border-[#383838]'
+                    : 'border-[#303030] bg-[#181818] hover:border-[#383838]'
                 }`}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                       {cls.day} &middot; {cls.category}
                     </span>
                     {isCancelled ? (
@@ -744,17 +748,17 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   </div>
                   <h3 className="font-display text-lg font-bold uppercase text-white">{cls.className}</h3>
                   <div className="flex items-center gap-2 text-xs text-[#A3A3A3]">
-                    <Clock className="h-3.5 w-3.5 text-[#EF3340]" />
+                    <Clock className="h-3.5 w-3.5 text-[#EF4444]" />
                     <span className="font-mono text-white tabular-nums">{cls.slotLabel}</span>
                   </div>
-                  <p className="text-[11px] text-[#7A7A7A]">
+                  <p className="text-[11px] text-[#A3A3A3]">
                     Lead: {cls.trainerLabel} &middot; {cls.durationLabel}
                   </p>
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                         cls.publicVisible === false
-                          ? 'border-[#333333] bg-[#161616] text-[#9E9E9E]'
+                          ? 'border-[#303030] bg-[#181818] text-[#9E9E9E]'
                           : 'border-[#1E3A5F] bg-[#0B1726] text-[#93C5FD]'
                       }`}
                     >
@@ -778,7 +782,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                 <div className="border-t border-[#1D1D1D] pt-3 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 text-[#D4D4D4] tabular-nums">
-                      <Users className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <Users className="h-3.5 w-3.5 text-[#EF4444]" />
                       <strong>{confirmedCount}</strong> / {maxCap} booked
                     </span>
                     <span className="text-[11px] text-[#FCD34D] font-semibold tabular-nums">
@@ -790,7 +794,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => setInspectedClassId(cls.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer"
                     >
                       <Settings className="h-3 w-3" />
                       <span>Queue &amp; Settings</span>
@@ -801,14 +805,14 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditClassModal(cls)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF3340] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer"
                         >
                           <span>Edit Details</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleTogglePublicVisible(cls)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
                         >
                           {cls.publicVisible === false ? (
                             <Eye className="h-3 w-3 text-[#93C5FD]" />
@@ -856,19 +860,19 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
       {/* Live Member Class Reservations Table (Hidden from Trainers unless managing classes) */}
       {(staffRole !== 'trainer' || staffPermissions.manageClasses) && (
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
           <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
             <span>Member Class Reservations ({mergedBookings.length})</span>
           </h3>
 
           {mergedBookings.length === 0 ? (
-            <p className="text-xs text-[#8E8E8E]">No member class reservations recorded yet.</p>
+            <p className="text-xs text-[#A3A3A3]">No member class reservations recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                     <th className="py-2.5 px-4">Class</th>
                     <th className="py-2.5 px-4">Member</th>
                     <th className="py-2.5 px-4">Day &amp; Slot</th>
@@ -876,12 +880,12 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     <th className="py-2.5 px-4 text-right">Manage</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1A1A1A]">
+                <tbody className="divide-y divide-[#303030]/70">
                   {mergedBookings.map((booking) => (
-                    <tr key={booking.bookingId} className="hover:bg-[#141414]">
+                    <tr key={booking.bookingId} className="hover:bg-[#181818]">
                       <td className="py-2.5 px-4 font-semibold text-white">{booking.classTitle}</td>
                       <td className="py-2.5 px-4 text-[#D4D4D4]">{booking.memberName}</td>
-                      <td className="py-2.5 px-4 text-[#8E8E8E]">
+                      <td className="py-2.5 px-4 text-[#A3A3A3]">
                         {booking.dayLabel} ({booking.slotLabel})
                       </td>
                       <td className="py-2.5 px-4">
@@ -903,13 +907,13 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                               await onCancelBooking(booking.bookingId, booking.classId);
                               await refreshEngineNow();
                             }}
-                            className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
                           >
                             <XCircle className="h-3 w-3" />
                             <span>Cancel</span>
                           </button>
                         ) : (
-                          <span className="text-[10px] text-[#7A7A7A]">—</span>
+                          <span className="text-[10px] text-[#A3A3A3]">—</span>
                         )}
                       </td>
                     </tr>
@@ -923,21 +927,21 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
       {/* Promotion & Expiry History Log */}
       {(staffRole !== 'trainer' || staffPermissions.manageClasses) && (
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
           <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
             <History className="h-4 w-4 text-[#F59E0B]" />
             <span>Waitlist Promotion &amp; Expiry Audit History ({promotionHistory.length})</span>
           </h3>
 
           {promotionHistory.length === 0 ? (
-            <p className="text-xs text-[#8E8E8E]">
+            <p className="text-xs text-[#A3A3A3]">
               Automatic waitlist promotion offers, acceptances, expirations, and cancellations will be logged here.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                     <th className="py-2.5 px-4">Time</th>
                     <th className="py-2.5 px-4">Class</th>
                     <th className="py-2.5 px-4">Member</th>
@@ -945,10 +949,10 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     <th className="py-2.5 px-4">Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1A1A1A]">
+                <tbody className="divide-y divide-[#303030]/70">
                   {promotionHistory.slice(0, 25).map((item) => (
-                  <tr key={item.historyId} className="hover:bg-[#141414]">
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-[#8E8E8E] tabular-nums">
+                  <tr key={item.historyId} className="hover:bg-[#181818]">
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-[#A3A3A3] tabular-nums">
                       {new Date(item.timestampMs).toLocaleTimeString()}
                     </td>
                     <td className="py-2.5 px-4 font-semibold text-white">{item.classTitle}</td>
@@ -979,10 +983,10 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
       {/* Queue & Settings Modal */}
       {inspectedClassId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   Class Capacity &amp; Waitlist Queue
                 </p>
                 <h3 className="font-display text-xl font-bold uppercase text-white">
@@ -992,7 +996,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setInspectedClassId(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1001,7 +1005,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
             {staffPermissions.manageClasses && (
               <form
                 onSubmit={handleSaveClassSettings}
-                className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-4 space-y-3 text-xs"
+                className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3 text-xs"
               >
                 <p className="font-semibold uppercase text-white">Capacity &amp; Promotion Window</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1015,7 +1019,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                       max={200}
                       value={editCapacityInput}
                       onChange={(e) => setEditCapacityInput(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white font-mono"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white font-mono"
                     />
                   </div>
                   <div>
@@ -1028,7 +1032,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                       max={86400}
                       value={editWindowSecondsInput}
                       onChange={(e) => setEditWindowSecondsInput(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white font-mono"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white font-mono"
                     />
                   </div>
                 </div>
@@ -1036,7 +1040,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   <button
                     type="submit"
                     disabled={settingsSaving}
-                    className="h-9 rounded-lg bg-[#E11D2E] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                    className="h-9 rounded-lg bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                   >
                     {settingsSaving ? 'Saving...' : 'Save Capacity & Window'}
                   </button>
@@ -1071,9 +1075,9 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                 FIFO Waitlist Queue ({inspectedSummary?.waitlistQueue.length || 0})
               </h4>
               {!inspectedSummary || inspectedSummary.waitlistQueue.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E]">No members currently waiting for this class.</p>
+                <p className="text-xs text-[#A3A3A3]">No members currently waiting for this class.</p>
               ) : (
-                <div className="divide-y divide-[#1D1D1D] rounded-xl border border-[#202020] bg-[#0B0B0B]">
+                <div className="divide-y divide-[#1D1D1D] rounded-xl border border-[#303030] bg-[#101010]">
                   {inspectedSummary.waitlistQueue.map((entry) => (
                     <div key={entry.entryId} className="p-3 flex items-center justify-between gap-3 text-xs">
                       <div>
@@ -1081,7 +1085,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                           #{entry.waitlistPosition}
                         </span>
                         <span className="font-semibold text-white">{entry.memberName}</span>
-                        <span className="ml-2 text-[11px] text-[#7A7A7A]">
+                        <span className="ml-2 text-[11px] text-[#A3A3A3]">
                           Joined {new Date(entry.joinedAtMs).toLocaleTimeString()}
                         </span>
                       </div>
@@ -1091,7 +1095,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                           onClick={() =>
                             void handleRemoveWaitlistMember(entry.classId, entry.uid, entry.entryId)
                           }
-                          className="rounded border border-[#2C2C2C] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#E11D2E] cursor-pointer"
+                          className="rounded border border-[#303030] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
                         >
                           Remove
                         </button>
@@ -1144,14 +1148,14 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setClassToCancelSession(null)}
-                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 Keep Active
               </button>
               <button
                 type="button"
                 onClick={() => void handleConfirmCancelEntireClass()}
-                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 Cancel Entire Class
               </button>
@@ -1165,7 +1169,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF3340]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF4444]">
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <div>
@@ -1188,14 +1192,14 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setClassToRemove(null)}
-                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRemoveClass}
-                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 Yes, Remove Class
               </button>
@@ -1207,13 +1211,13 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
       {/* Add / Edit Class Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
                 {editingClassSession ? (
-                  <Settings className="h-4 w-4 text-[#EF3340]" />
+                  <Settings className="h-4 w-4 text-[#EF4444]" />
                 ) : (
-                  <Plus className="h-4 w-4 text-[#EF3340]" />
+                  <Plus className="h-4 w-4 text-[#EF4444]" />
                 )}
                 <span>{editingClassSession ? 'Edit Studio Class Slot' : 'Add Studio Class Slot'}</span>
               </h3>
@@ -1223,7 +1227,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   setCreateOpen(false);
                   setEditingClassSession(null);
                 }}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1238,7 +1242,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="e.g. Zumba & Dance Fitness, Power Yoga, Aerobics"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
 
@@ -1248,7 +1252,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   <select
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value as ScheduleSession['category'])}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="Conditioning">Conditioning (Zumba, Aerobics)</option>
                     <option value="Combat & Mobility">Combat &amp; Mobility (Yoga)</option>
@@ -1261,7 +1265,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   <select
                     value={newDay}
                     onChange={(e) => setNewDay(e.target.value as ScheduleSession['day'])}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => (
                       <option key={d} value={d}>{d}</option>
@@ -1279,7 +1283,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     value={newTimeLabel}
                     onChange={(e) => setNewTimeLabel(e.target.value)}
                     placeholder="e.g. 6:30 PM – 7:30 PM or 7:15"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                   />
                 </div>
 
@@ -1290,7 +1294,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     value={newCoach}
                     onChange={(e) => setNewCoach(e.target.value)}
                     placeholder="e.g. Master Yoga Coach"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
@@ -1303,7 +1307,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     value={newDuration}
                     onChange={(e) => setNewDuration(e.target.value)}
                     placeholder="e.g. 60 min"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
 
@@ -1315,7 +1319,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     max={200}
                     value={newCapacity}
                     onChange={(e) => setNewCapacity(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                   />
                 </div>
 
@@ -1327,7 +1331,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     max={86400}
                     value={newPromoWindowSeconds}
                     onChange={(e) => setNewPromoWindowSeconds(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                   />
                 </div>
               </div>
@@ -1339,34 +1343,34 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
                   placeholder="Details about class pace, equipment needed or requirements..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 rounded-lg border border-[#202020] bg-[#0B0B0B] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
+              <label className="flex items-center gap-2.5 rounded-lg border border-[#303030] bg-[#101010] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={newPublicVisible}
                   onChange={(e) => setNewPublicVisible(e.target.checked)}
-                  className="accent-[#E11D2E]"
+                  className="accent-[#DC2626]"
                 />
                 <span>Show this class slot on public website schedule (/schedule)</span>
               </label>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#202020]">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => {
                     setCreateOpen(false);
                     setEditingClassSession(null);
                   }}
-                  className="h-10 rounded-xl border border-[#262626] bg-[#171717] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                  className="h-10 rounded-xl border border-[#303030] bg-[#171717] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                  className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   {editingClassSession ? 'Save Class Changes' : 'Add Class to Schedule'}
                 </button>

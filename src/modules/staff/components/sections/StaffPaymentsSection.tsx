@@ -79,9 +79,25 @@ interface StaffPaymentsSectionProps extends StaffPortalSharedProps {
   onSyncGatewayLedger: () => Promise<void>;
   onOpenMemberProfile: (uid: string) => void;
   onOpenUpiSettings?: () => void;
+  controlledTab?: PaymentTab;
+  controlledStatusFilter?:
+    | 'all'
+    | 'open'
+    | 'initiated'
+    | 'awaiting_member_submission'
+    | 'pending_verification'
+    | 'verified'
+    | 'rejected'
+    | 'failed'
+    | 'expired'
+    | 'refunded'
+    | 'cancelled';
+  hideInternalTabBar?: boolean;
+  onTabChange?: (tab: PaymentTab) => void;
+  sectionHint?: string;
 }
 
-type PaymentTab = 'transactions' | 'reports' | 'audit';
+export type PaymentTab = 'transactions' | 'reports' | 'audit';
 type DatePreset = 'all' | 'today' | 'week' | 'month' | 'custom';
 
 function getOrderDateKey(order: MembershipOrder): string {
@@ -160,8 +176,18 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   onSyncGatewayLedger,
   onOpenMemberProfile,
   onOpenUpiSettings,
+  controlledTab,
+  controlledStatusFilter,
+  hideInternalTabBar = false,
+  onTabChange,
+  sectionHint,
 }) => {
-  const [activeTab, setActiveTab] = useState<PaymentTab>('transactions');
+  const [internalTab, setInternalTab] = useState<PaymentTab>(controlledTab || 'transactions');
+  const activeTab: PaymentTab = controlledTab || internalTab;
+  const setActiveTab = (next: PaymentTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<
     | 'all'
@@ -175,7 +201,12 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
     | 'expired'
     | 'refunded'
     | 'cancelled'
-  >('all');
+  >(controlledStatusFilter || 'all');
+  React.useEffect(() => {
+    if (controlledStatusFilter) {
+      setStatusFilter(controlledStatusFilter);
+    }
+  }, [controlledStatusFilter]);
   const [methodFilter, setMethodFilter] = useState<string>('all');
   const [planFilter, setPlanFilter] = useState<string>('all');
   const [datePreset, setDatePreset] = useState<DatePreset>('all');
@@ -578,7 +609,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   if (!staffPermissions.viewPayments && staffRole !== 'owner') {
     return (
       <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
-        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF3340]" />
+        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF4444]" />
         <h2 className="font-display text-lg font-bold uppercase text-white">
           Financial Access Restricted
         </h2>
@@ -823,10 +854,10 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-white flex items-center gap-2.5">
-            <CreditCard className="h-6 w-6 text-[#EF3340]" />
+            <CreditCard className="h-6 w-6 text-[#EF4444]" />
             <span>Payment Management &amp; Financial Ledger</span>
           </h1>
-          <p className="text-xs text-[#8E8E8E] mt-0.5">
+          <p className="text-xs text-[#A3A3A3] mt-0.5">
             Verified Direct UPI transfers, offline counter collections, receipts, refunds, and collection reports.
           </p>
         </div>
@@ -836,9 +867,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             <button
               type="button"
               onClick={onOpenUpiSettings}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#3B181B] bg-[#160B0C] px-3 text-xs font-semibold text-[#FCA5A5] hover:border-[#E11D2E] hover:text-white cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#3B181B] bg-[#160B0C] px-3 text-xs font-semibold text-[#FCA5A5] hover:border-[#DC2626] hover:text-white cursor-pointer"
             >
-              <QrCode className="h-3.5 w-3.5 text-[#EF3340]" />
+              <QrCode className="h-3.5 w-3.5 text-[#EF4444]" />
               <span>UPI Settings</span>
             </button>
           )}
@@ -854,7 +885,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 setSyncBusy(false);
               }
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#141414] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
             <span>Sync Ledger</span>
@@ -863,7 +894,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           <button
             type="button"
             onClick={handleExportTransactionsCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2A2A2A] bg-[#141414] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export CSV</span>
@@ -873,7 +904,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             <button
               type="button"
               onClick={handleOpenOfflineModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Record Offline Payment</span>
@@ -884,8 +915,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
       {/* 6 Financial Overview KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
             Today&apos;s Collections
           </p>
           <p className="font-display text-2xl font-bold text-[#10B981] tabular-nums">
@@ -894,8 +925,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           <p className="text-[10px] text-[#737373]">Net verified today</p>
         </div>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
             This Month&apos;s Collections
           </p>
           <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums">
@@ -904,8 +935,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           <p className="text-[10px] text-[#737373]">Net verified this month</p>
         </div>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
             Total Recorded Revenue
           </p>
           <p className="font-display text-2xl font-bold text-white tabular-nums">
@@ -940,8 +971,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
             Refunds &amp; Reversals
           </p>
           <p className="font-display text-2xl font-bold text-[#F87171] tabular-nums">
@@ -954,42 +985,60 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       </div>
 
       {/* Main Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#202020] pb-3">
-        {[
-          { id: 'transactions', label: 'Transaction Ledger', count: orders.length, icon: CreditCard },
-          { id: 'reports', label: 'Daily & Monthly Reports', count: collectionReports.dailyRows.length, icon: Calendar },
-          { id: 'audit', label: 'Financial Audit Log', count: paymentAuditLogs.length, icon: History },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as PaymentTab)}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
-                active
-                  ? 'bg-[#E11D2E] text-white'
-                  : 'border border-[#262626] bg-[#121212] text-[#A3A3A3] hover:text-white'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{tab.label}</span>
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
-                  active ? 'bg-black/25 text-white' : 'bg-[#1D1D1D] text-[#8E8E8E]'
+      {!hideInternalTabBar && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3">
+          {[
+            { id: 'transactions', label: 'Transaction Ledger', count: orders.length, icon: CreditCard },
+            { id: 'reports', label: 'Daily & Monthly Reports', count: collectionReports.dailyRows.length, icon: Calendar },
+            { id: 'audit', label: 'Financial Audit Log', count: paymentAuditLogs.length, icon: History },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as PaymentTab)}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[#DC2626] text-white'
+                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                 }`}
               >
-                {tab.count}
-              </span>
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                    active ? 'bg-black/25 text-white' : 'bg-[#1D1D1D] text-[#A3A3A3]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {sectionHint && activeTab === 'transactions' && (
+        <div className="rounded-xl border border-[#303030] bg-[#101010] px-4 py-3 text-xs text-[#A3A3A3] flex flex-wrap items-center justify-between gap-2">
+          <span>{sectionHint}</span>
+          {canRecordOrVerify && sectionHint.toLowerCase().includes('offline') && (
+            <button
+              type="button"
+              onClick={handleOpenOfflineModal}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Record Offline Payment</span>
             </button>
-          );
-        })}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: TRANSACTIONS LEDGER */}
       {activeTab === 'transactions' && (
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
           {/* Search & Filter Controls */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="relative lg:col-span-2">
@@ -999,7 +1048,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search member name, member ID, transaction ID, reference #..."
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555]"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373]"
               />
             </div>
 
@@ -1008,7 +1057,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               <select
                 value={methodFilter}
                 onChange={(e) => setMethodFilter(e.target.value)}
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
               >
                 <option value="all">All Methods</option>
                 <option value="upi">UPI</option>
@@ -1023,7 +1072,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               <select
                 value={planFilter}
                 onChange={(e) => setPlanFilter(e.target.value)}
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
               >
                 <option value="all">All Membership Plans</option>
                 {distinctPlans.map((p) => (
@@ -1038,7 +1087,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               <select
                 value={datePreset}
                 onChange={(e) => setDatePreset(e.target.value as DatePreset)}
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
               >
                 <option value="all">All Dates</option>
                 <option value="today">Today</option>
@@ -1050,20 +1099,20 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </div>
 
           {datePreset === 'custom' && (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 text-xs">
-              <span className="text-[#8E8E8E] font-semibold uppercase text-[10px]">Custom Range:</span>
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#303030] bg-[#101010] p-3 text-xs">
+              <span className="text-[#A3A3A3] font-semibold uppercase text-[10px]">Custom Range:</span>
               <input
                 type="date"
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
-                className="h-8 rounded border border-[#2C2C2C] bg-[#141414] px-2 text-xs text-white"
+                className="h-8 rounded border border-[#303030] bg-[#181818] px-2 text-xs text-white"
               />
               <span className="text-[#737373]">to</span>
               <input
                 type="date"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
-                className="h-8 rounded border border-[#2C2C2C] bg-[#141414] px-2 text-xs text-white"
+                className="h-8 rounded border border-[#303030] bg-[#181818] px-2 text-xs text-white"
               />
             </div>
           )}
@@ -1111,8 +1160,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 onClick={() => setStatusFilter(pill.id as typeof statusFilter)}
                 className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
                   statusFilter === pill.id
-                    ? 'bg-[#E11D2E] text-white'
-                    : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                    ? 'bg-[#DC2626] text-white'
+                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                 }`}
               >
                 {pill.label}
@@ -1123,7 +1172,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           {/* Transaction Table */}
           {filteredOrders.length === 0 ? (
             <div className="py-10 text-center space-y-2">
-              <p className="text-xs text-[#8E8E8E]">No matching transactions found for the current filters.</p>
+              <p className="text-xs text-[#A3A3A3]">No matching transactions found for the current filters.</p>
               {(search || statusFilter !== 'all' || methodFilter !== 'all' || planFilter !== 'all' || datePreset !== 'all') && (
                 <button
                   type="button"
@@ -1134,17 +1183,17 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     setPlanFilter('all');
                     setDatePreset('all');
                   }}
-                  className="text-xs font-semibold text-[#EF3340] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#EF4444] hover:underline cursor-pointer"
                 >
                   Reset Filters
                 </button>
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                     <th className="py-3 px-4">Transaction ID</th>
                     <th className="py-3 px-4">Member</th>
                     <th className="py-3 px-4">Related Membership</th>
@@ -1156,7 +1205,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1A1A1A]">
+                <tbody className="divide-y divide-[#303030]/70">
                   {filteredOrders.map((order) => {
                     const childAdjs = orderAdjustmentsMap.get(order.orderId) || [];
                     const refundedSum =
@@ -1167,7 +1216,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       order.receiptNumber || `REC-${order.orderId.slice(-8).toUpperCase()}`;
 
                     return (
-                      <tr key={order.orderId} className="hover:bg-[#141414]">
+                      <tr key={order.orderId} className="hover:bg-[#181818]">
                         <td className="py-3 px-4 align-top">
                           <p className="font-mono text-[11px] font-semibold text-white">
                             {order.paymentId || order.transactionRef || order.orderId}
@@ -1181,7 +1230,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                             onClick={() => setHistoryUid(order.uid)}
                             className="text-left group cursor-pointer"
                           >
-                            <p className="font-semibold text-white group-hover:text-[#EF3340] transition-colors">
+                            <p className="font-semibold text-white group-hover:text-[#EF4444] transition-colors">
                               {order.memberName}
                             </p>
                             <p className="font-mono text-[10px] text-[#737373]">{order.uid}</p>
@@ -1190,7 +1239,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
                         <td className="py-3 px-4 align-top">
                           <p className="text-[#E5E5E5]">{order.planName}</p>
-                          <p className="text-[10px] text-[#7A7A7A]">{order.durationLabel}</p>
+                          <p className="text-[10px] text-[#A3A3A3]">{order.durationLabel}</p>
                         </td>
 
                         <td className="py-3 px-4 align-top">
@@ -1198,7 +1247,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                             {formatMethodLabel(order.paymentMethod)}
                           </p>
                           {order.transactionRef && (
-                            <p className="font-mono text-[10px] text-[#8E8E8E] truncate max-w-[155px]">
+                            <p className="font-mono text-[10px] text-[#A3A3A3] truncate max-w-[155px]">
                               Txn: {order.transactionRef}
                             </p>
                           )}
@@ -1245,7 +1294,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                                   order.status === 'expired' ||
                                   order.status === 'refunded'
                                 ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                                : 'border-[#333333] bg-[#1B1B1B] text-[#A3A3A3]'
+                                : 'border-[#303030] bg-[#1B1B1B] text-[#A3A3A3]'
                             }`}
                           >
                             {formatOrderStatusLabel(order.status)}
@@ -1280,7 +1329,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                                   type="button"
                                   disabled={busyOrderId === order.orderId}
                                   onClick={() => void handleDecision(order, 'verified')}
-                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#DC2626] px-2 text-[10px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                                   title="Verify & Activate"
                                 >
                                   <CheckCircle2 className="h-3 w-3" />
@@ -1300,7 +1349,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                                   type="button"
                                   disabled={busyOrderId === order.orderId}
                                   onClick={() => void handleDecision(order, 'cancelled')}
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                                   title="Cancel Pending Order"
                                 >
                                   <XCircle className="h-3 w-3" />
@@ -1323,7 +1372,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setHistoryUid(order.uid)}
-                              className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
                               title="Member Payment History"
                             >
                               <User className="h-3 w-3" />
@@ -1344,9 +1393,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setDetailOrder(order)}
-                              className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
                             >
-                              <Receipt className="h-3 w-3 text-[#EF3340]" />
+                              <Receipt className="h-3 w-3 text-[#EF4444]" />
                               <span>{receiptAvailable ? 'Receipt' : 'Details'}</span>
                             </button>
                           </div>
@@ -1364,13 +1413,13 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* TAB 2: DAILY & MONTHLY COLLECTION REPORTS */}
       {activeTab === 'reports' && (
         <div className="space-y-5">
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-lg font-bold uppercase text-white">
                   Collection Report Period
                 </h2>
-                <p className="text-[11px] text-[#8E8E8E]">
+                <p className="text-[11px] text-[#A3A3A3]">
                   Includes verified online &amp; offline collections net of refunds and audit adjustments. Pending &amp; failed orders are excluded.
                 </p>
               </div>
@@ -1379,14 +1428,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   type="date"
                   value={reportFrom}
                   onChange={(e) => setReportFrom(e.target.value)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
                 />
                 <span className="text-[#737373]">to</span>
                 <input
                   type="date"
                   value={reportTo}
                   onChange={(e) => setReportTo(e.target.value)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-2.5 text-xs text-white"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
                 />
                 <button
                   type="button"
@@ -1394,7 +1443,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     setReportFrom('');
                     setReportTo('');
                   }}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
                 >
                   All Time
                 </button>
@@ -1403,7 +1452,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </div>
 
           {/* Monthly Summary */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold uppercase text-white">
                 Monthly Collection Summary
@@ -1427,7 +1476,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     ])
                   )
                 }
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#262626] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
               >
                 <Download className="h-3 w-3" />
                 <span>Export Monthly CSV</span>
@@ -1435,12 +1484,12 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             </div>
 
             {collectionReports.monthlyRows.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E] py-4">No verified collections inside the selected dates.</p>
+              <p className="text-xs text-[#A3A3A3] py-4">No verified collections inside the selected dates.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Month</th>
                       <th className="py-3 px-4 text-right">Txns</th>
                       <th className="py-3 px-4 text-right">Cash / Desk</th>
@@ -1451,9 +1500,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <th className="py-3 px-4 text-right">Net Collected</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A] tabular-nums font-mono">
+                  <tbody className="divide-y divide-[#303030]/70 tabular-nums font-mono">
                     {collectionReports.monthlyRows.map((r) => (
-                      <tr key={r.key} className="hover:bg-[#141414]">
+                      <tr key={r.key} className="hover:bg-[#181818]">
                         <td className="py-3 px-4 font-bold text-white">{r.key}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{r.txCount}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.cash)}</td>
@@ -1475,7 +1524,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </div>
 
           {/* Daily Summary */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold uppercase text-white">
                 Daily Collection Summary
@@ -1499,7 +1548,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     ])
                   )
                 }
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#262626] bg-[#161616] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
               >
                 <Download className="h-3 w-3" />
                 <span>Export Daily CSV</span>
@@ -1507,12 +1556,12 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             </div>
 
             {collectionReports.dailyRows.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E] py-4">No daily verified collections inside the selected dates.</p>
+              <p className="text-xs text-[#A3A3A3] py-4">No daily verified collections inside the selected dates.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Date</th>
                       <th className="py-3 px-4 text-right">Txns</th>
                       <th className="py-3 px-4 text-right">Cash / Desk</th>
@@ -1523,9 +1572,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <th className="py-3 px-4 text-right">Net Collected</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A] tabular-nums font-mono">
+                  <tbody className="divide-y divide-[#303030]/70 tabular-nums font-mono">
                     {collectionReports.dailyRows.map((r) => (
-                      <tr key={r.key} className="hover:bg-[#141414]">
+                      <tr key={r.key} className="hover:bg-[#181818]">
                         <td className="py-3 px-4 font-bold text-white">{r.key}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{r.txCount}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.cash)}</td>
@@ -1550,23 +1599,23 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
       {/* TAB 3: IMMUTABLE FINANCIAL AUDIT LOG */}
       {activeTab === 'audit' && (
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
           <div>
             <h2 className="font-display text-lg font-bold uppercase text-white">
               Immutable Payment Audit Trail
             </h2>
-            <p className="text-[11px] text-[#8E8E8E]">
+            <p className="text-[11px] text-[#A3A3A3]">
               Append-only log of offline recordings, pending verifications, cancellations, Direct UPI confirmations, and refunds.
             </p>
           </div>
 
           {paymentAuditLogs.length === 0 ? (
-            <p className="text-xs text-[#8E8E8E] py-6 text-center">No audit events recorded yet.</p>
+            <p className="text-xs text-[#A3A3A3] py-6 text-center">No audit events recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                     <th className="py-3 px-4">Timestamp</th>
                     <th className="py-3 px-4">Action</th>
                     <th className="py-3 px-4">Member &amp; Order</th>
@@ -1576,9 +1625,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     <th className="py-3 px-4">Reason / Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1A1A1A]">
+                <tbody className="divide-y divide-[#303030]/70">
                   {paymentAuditLogs.map((log) => (
-                    <tr key={log.auditId} className="hover:bg-[#141414]">
+                    <tr key={log.auditId} className="hover:bg-[#181818]">
                       <td className="py-3 px-4 text-[11px] text-[#A3A3A3] tabular-nums">
                         {log.createdAtIso ? new Date(log.createdAtIso).toLocaleString() : '—'}
                       </td>
@@ -1590,7 +1639,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                             log.action.includes('rejected')
                               ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
                               : log.action.includes('cancelled') || log.action.includes('expired')
-                              ? 'border-[#333333] bg-[#1B1B1B] text-[#A3A3A3]'
+                              ? 'border-[#303030] bg-[#1B1B1B] text-[#A3A3A3]'
                               : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
                           }`}
                         >
@@ -1606,7 +1655,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                           {log.paymentMethod ? formatMethodLabel(log.paymentMethod) : '—'}
                         </p>
                         {log.referenceNumber && (
-                          <p className="font-mono text-[10px] text-[#8E8E8E]">{log.referenceNumber}</p>
+                          <p className="font-mono text-[10px] text-[#A3A3A3]">{log.referenceNumber}</p>
                         )}
                       </td>
                       <td
@@ -1638,21 +1687,21 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* MODAL 1: RECORD OFFLINE PAYMENT */}
       {showOfflineModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <Banknote className="h-5 w-5 text-[#EF3340]" />
+                  <Banknote className="h-5 w-5 text-[#EF4444]" />
                   <span>Record Offline Payment</span>
                 </h3>
-                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                   Records verified counter collection, generates receipt, and updates audit trail.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowOfflineModal(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1667,14 +1716,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
             <form onSubmit={handleSubmitOfflinePayment} className="space-y-3.5">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Member *
                 </label>
                 <select
                   required
                   value={offMemberUid}
                   onChange={(e) => setOffMemberUid(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 >
                   <option value="">Select member...</option>
                   {members.map((m) => (
@@ -1687,13 +1736,13 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                     Membership Plan *
                   </label>
                   <select
                     value={offPlanId}
                     onChange={(e) => handleOfflinePlanChange(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                   >
                     {managedPlans.map((p) => (
                       <option key={p.planId} value={p.planId}>
@@ -1705,7 +1754,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                     Amount Paid (INR) *
                   </label>
                   <input
@@ -1716,20 +1765,20 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     value={offAmount}
                     onChange={(e) => setOffAmount(e.target.value)}
                     placeholder="e.g. 2000"
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                     Payment Method *
                   </label>
                   <select
                     value={offMethod}
                     onChange={(e) => setOffMethod(e.target.value as PaymentMethodType)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                   >
                     <option value="cash">Cash</option>
                     <option value="upi">UPI</option>
@@ -1740,7 +1789,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                     Payment Date *
                   </label>
                   <input
@@ -1748,13 +1797,13 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     required
                     value={offDateIso}
                     onChange={(e) => setOffDateIso(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Reference / Transaction Number{' '}
                   {offMethod === 'upi' || offMethod === 'card' || offMethod === 'bank_transfer'
                     ? '*'
@@ -1774,17 +1823,17 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       ? 'e.g. UTR-HDFC0019283'
                       : 'Optional cash receipt / voucher #'
                   }
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono"
                 />
               </div>
 
               {offPlanId !== 'custom_charge' && (
-                <label className="flex items-center gap-2 rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 cursor-pointer">
+                <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] p-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={offActivateMembership}
                     onChange={(e) => setOffActivateMembership(e.target.checked)}
-                    className="accent-[#E11D2E]"
+                    className="accent-[#DC2626]"
                   />
                   <span className="text-[#D4D4D4]">
                     Activate or extend member&apos;s membership immediately upon recording
@@ -1793,7 +1842,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               )}
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Notes (Optional)
                 </label>
                 <input
@@ -1802,11 +1851,11 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   onChange={(e) => setOffNotes(e.target.value)}
                   maxLength={240}
                   placeholder="Optional desk remarks..."
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 />
               </div>
 
-              <div className="rounded-lg border border-[#202020] bg-[#0D0D0D] px-3 py-2 flex items-center justify-between text-[11px] text-[#8E8E8E]">
+              <div className="rounded-lg border border-[#303030] bg-[#0D0D0D] px-3 py-2 flex items-center justify-between text-[11px] text-[#A3A3A3]">
                 <span>Recorded By Staff</span>
                 <span className="font-semibold text-white">
                   {currentStaffName} ({staffRole})
@@ -1817,14 +1866,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowOfflineModal(false)}
-                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={offBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                 >
                   {offBusy ? 'Recording...' : 'Confirm & Issue Receipt'}
                 </button>
@@ -1837,13 +1886,13 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* MODAL 2: TRANSACTION DETAIL & PRINTABLE RECEIPT */}
       {detailOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#202020] pb-4">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#303030] pb-4">
               <div>
                 <p className="font-display text-lg font-bold uppercase text-white">
                   {businessProfile?.gymName || 'GYM REVOLUTION'} &middot; Transaction &amp; Receipt
                 </p>
-                <p className="text-[11px] text-[#8E8E8E]">
+                <p className="text-[11px] text-[#A3A3A3]">
                   {businessProfile?.address || 'SP Ring Road, New Shahibaug'} &middot;{' '}
                   {detailOrder.receiptNumber || `REC-${detailOrder.orderId.slice(-8).toUpperCase()}`}
                 </p>
@@ -1851,66 +1900,66 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setDetailOrder(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="space-y-2.5 rounded-lg border border-[#222222] bg-[#0B0B0B] p-4">
+            <div className="space-y-2.5 rounded-lg border border-[#303030] bg-[#101010] p-4">
               <div className="flex justify-between gap-4">
-                <span className="text-[#8E8E8E]">Order ID</span>
+                <span className="text-[#A3A3A3]">Order ID</span>
                 <span className="font-mono text-white">{detailOrder.orderId}</span>
               </div>
               {detailOrder.paymentId && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Payment ID</span>
+                  <span className="text-[#A3A3A3]">Payment ID</span>
                   <span className="font-mono text-white">{detailOrder.paymentId}</span>
                 </div>
               )}
               {detailOrder.transactionRef && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Transaction Ref</span>
+                  <span className="text-[#A3A3A3]">Transaction Ref</span>
                   <span className="font-mono text-white">{detailOrder.transactionRef}</span>
                 </div>
               )}
               {detailOrder.upiId && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Business UPI ID</span>
+                  <span className="text-[#A3A3A3]">Business UPI ID</span>
                   <span className="font-mono text-white">{detailOrder.upiId}</span>
                 </div>
               )}
               {detailOrder.referenceNumber && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">UTR / Reference #</span>
+                  <span className="text-[#A3A3A3]">UTR / Reference #</span>
                   <span className="font-mono text-white">{detailOrder.referenceNumber}</span>
                 </div>
               )}
               <div className="flex justify-between gap-4">
-                <span className="text-[#8E8E8E]">Member</span>
+                <span className="text-[#A3A3A3]">Member</span>
                 <span className="font-semibold text-white">
                   {detailOrder.memberName} ({detailOrder.uid})
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#8E8E8E]">Membership Plan</span>
+                <span className="text-[#A3A3A3]">Membership Plan</span>
                 <span className="text-white">
                   {detailOrder.planName} &middot; {detailOrder.durationLabel}
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#8E8E8E]">Payment Date</span>
+                <span className="text-[#A3A3A3]">Payment Date</span>
                 <span className="text-white">{getOrderDateKey(detailOrder)}</span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#8E8E8E]">Payment Method</span>
+                <span className="text-[#A3A3A3]">Payment Method</span>
                 <span className="uppercase text-white">
                   {formatMethodLabel(detailOrder.paymentMethod)}
                 </span>
               </div>
               {detailOrder.recordedByName && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Recorded By</span>
+                  <span className="text-[#A3A3A3]">Recorded By</span>
                   <span className="text-white">
                     {detailOrder.recordedByName} ({detailOrder.recordedByRole || 'staff'})
                   </span>
@@ -1918,7 +1967,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               )}
               {detailOrder.verifiedByName && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Verified By</span>
+                  <span className="text-[#A3A3A3]">Verified By</span>
                   <span className="text-[#6EE7B7]">
                     {detailOrder.verifiedByName} ({detailOrder.verifiedByRole || 'staff'})
                     {detailOrder.verifiedAtIso
@@ -1929,7 +1978,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               )}
               {detailOrder.rejectedByName && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Rejected By</span>
+                  <span className="text-[#A3A3A3]">Rejected By</span>
                   <span className="text-[#FCA5A5]">
                     {detailOrder.rejectedByName}
                     {detailOrder.rejectedAtIso
@@ -1940,15 +1989,15 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               )}
               {detailOrder.expiresAtIso && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8E8E8E]">Session Expiry</span>
+                  <span className="text-[#A3A3A3]">Session Expiry</span>
                   <span className="font-mono text-[#D4D4D8]">
                     {new Date(detailOrder.expiresAtIso).toLocaleString()}
                   </span>
                 </div>
               )}
               <div className="flex justify-between gap-4">
-                <span className="text-[#8E8E8E]">Status</span>
-                <span className="uppercase font-bold text-[#EF3340]">
+                <span className="text-[#A3A3A3]">Status</span>
+                <span className="uppercase font-bold text-[#EF4444]">
                   {formatOrderStatusLabel(detailOrder.status)}
                 </span>
               </div>
@@ -1957,7 +2006,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   <strong>Reason / Note:</strong> {detailOrder.rejectedReason || detailOrder.failureReason}
                 </div>
               )}
-              <div className="flex justify-between border-t border-[#222222] pt-2.5 mt-2">
+              <div className="flex justify-between border-t border-[#303030] pt-2.5 mt-2">
                 <span className="font-bold uppercase text-white">Order Amount (INR)</span>
                 <span className="font-display text-lg font-bold text-white tabular-nums">
                   {formatInr(detailOrder.amountInr)}
@@ -1978,7 +2027,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                         {(adj.adjustmentType || adj.status).replace(/_/g, ' ')}
                       </p>
                       <p className="text-[#FCA5A5]">{adj.reason}</p>
-                      <p className="text-[10px] text-[#8E8E8E]">
+                      <p className="text-[10px] text-[#A3A3A3]">
                         By {adj.recordedByName || 'Management'} &middot; {getTxDateKey(adj)}
                       </p>
                     </div>
@@ -2000,7 +2049,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   setDetailOrder(null);
                   setHistoryUid(targetUid);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#161616] px-3 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
               >
                 <User className="h-3.5 w-3.5" />
                 <span>Member History</span>
@@ -2039,7 +2088,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                           businessProfile,
                         })
                       }
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Download</span>
@@ -2047,7 +2096,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => window.print()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                     >
                       <Printer className="h-3.5 w-3.5" />
                       <span>Print</span>
@@ -2069,13 +2118,13 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* MODAL 3: MEMBER PAYMENT HISTORY */}
       {memberHistoryData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#202020] pb-4">
+          <div className="w-full max-w-2xl rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#303030] pb-4">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
                   {memberHistoryData.name} &mdash; Payment History
                 </h3>
-                <p className="text-[11px] text-[#8E8E8E] font-mono mt-0.5">
+                <p className="text-[11px] text-[#A3A3A3] font-mono mt-0.5">
                   ID: {memberHistoryData.uid} &middot; {memberHistoryData.phone} &middot; Status:{' '}
                   <span className="uppercase text-white">{memberHistoryData.status}</span>
                 </p>
@@ -2083,27 +2132,27 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setHistoryUid(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#8E8E8E]">Total Net Paid</p>
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">Total Net Paid</p>
                 <p className="font-display text-xl font-bold text-[#10B981] tabular-nums">
                   {formatInr(memberHistoryData.netPaid)}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#8E8E8E]">Pending Dues</p>
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">Pending Dues</p>
                 <p className="font-display text-xl font-bold text-[#FCD34D] tabular-nums">
                   {formatInr(memberHistoryData.pendingAmt)}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#8E8E8E]">Refunded</p>
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3">
+                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">Refunded</p>
                 <p className="font-display text-xl font-bold text-[#F87171] tabular-nums">
                   {formatInr(memberHistoryData.refundedAmt)}
                 </p>
@@ -2111,20 +2160,20 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             </div>
 
             {memberHistoryData.orders.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E] py-4 text-center">No billing records for this member.</p>
+              <p className="text-xs text-[#A3A3A3] py-4 text-center">No billing records for this member.</p>
             ) : (
               <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {memberHistoryData.orders.map((ord) => (
                   <div
                     key={ord.orderId}
-                    className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 flex flex-wrap items-center justify-between gap-2"
+                    className="rounded-lg border border-[#303030] bg-[#101010] p-3 flex flex-wrap items-center justify-between gap-2"
                   >
                     <div>
                       <p className="font-semibold text-white">
                         {ord.planName}{' '}
                         <span className="font-mono text-[10px] text-[#737373]">({ord.orderId})</span>
                       </p>
-                      <p className="text-[10px] text-[#8E8E8E]">
+                      <p className="text-[10px] text-[#A3A3A3]">
                         {getOrderDateKey(ord)} &middot; {formatMethodLabel(ord.paymentMethod)}
                         {ord.referenceNumber ? ` · Ref: ${ord.referenceNumber}` : ''}
                       </p>
@@ -2141,7 +2190,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                           setHistoryUid(null);
                           setDetailOrder(ord);
                         }}
-                        className="rounded border border-[#2C2C2C] bg-[#161616] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                        className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
                       >
                         Open
                       </button>
@@ -2151,7 +2200,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#202020]">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
               <button
                 type="button"
                 onClick={() => {
@@ -2159,7 +2208,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   setHistoryUid(null);
                   onOpenMemberProfile(target);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 <span>Open Full Member Profile</span>
@@ -2172,39 +2221,39 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* MODAL 4: REFUND / FINANCIAL ADJUSTMENT (OWNER / AUTHORIZED MANAGER) */}
       {refundOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#181818] p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <RotateCcw className="h-5 w-5 text-[#EF3340]" />
+                  <RotateCcw className="h-5 w-5 text-[#EF4444]" />
                   <span>Refund / Payment Adjustment</span>
                 </h3>
-                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                   Creates an immutable linked adjustment &amp; audit record without erasing original history.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRefundOrder(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3 space-y-1">
+            <div className="rounded-lg border border-[#303030] bg-[#101010] p-3 space-y-1">
               <div className="flex justify-between">
-                <span className="text-[#8E8E8E]">Order / Member</span>
+                <span className="text-[#A3A3A3]">Order / Member</span>
                 <span className="font-semibold text-white">
                   {refundOrder.memberName} ({refundOrder.orderId})
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#8E8E8E]">Original Amount</span>
+                <span className="text-[#A3A3A3]">Original Amount</span>
                 <span className="font-mono font-bold text-white">{formatInr(refundOrder.amountInr)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#8E8E8E]">Already Refunded</span>
+                <span className="text-[#A3A3A3]">Already Refunded</span>
                 <span className="font-mono text-[#FCA5A5]">
                   {formatInr(Number(refundOrder.refundedAmountInr || 0))}
                 </span>
@@ -2219,7 +2268,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
             <form onSubmit={handleSubmitRefundOrAdjustment} className="space-y-3">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Adjustment Type *
                 </label>
                 <select
@@ -2235,7 +2284,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       setAdjAmount(String(rem));
                     }
                   }}
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 >
                   <option value="refund">Full Refund</option>
                   <option value="partial_refund">Partial Refund</option>
@@ -2245,7 +2294,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Amount (INR) *
                 </label>
                 <input
@@ -2256,12 +2305,12 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   readOnly={adjType === 'refund'}
                   value={adjAmount}
                   onChange={(e) => setAdjAmount(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono read-only:opacity-75"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono read-only:opacity-75"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Mandatory Audit Reason *
                 </label>
                 <input
@@ -2272,12 +2321,12 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   value={adjReason}
                   onChange={(e) => setAdjReason(e.target.value)}
                   placeholder="e.g. Member relocation refund approved by owner"
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Internal Notes (Optional)
                 </label>
                 <input
@@ -2286,7 +2335,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   value={adjNotes}
                   onChange={(e) => setAdjNotes(e.target.value)}
                   placeholder="Reference voucher or bank reversal note..."
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 />
               </div>
 
@@ -2294,14 +2343,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setRefundOrder(null)}
-                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={adjBusy}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                 >
                   {adjType === 'correction_credit' ? (
                     <ArrowUpRight className="h-3.5 w-3.5" />
@@ -2319,14 +2368,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* MODAL 5: VERIFY DIRECT UPI PAYMENT */}
       {verifyModalOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#2A2A2A] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
                   <CheckCircle2 className="h-5 w-5 text-[#10B981]" />
                   <span>Verify Direct UPI Payment</span>
                 </h3>
-                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                   Confirm funds settled in the gym bank account before activating membership.
                 </p>
               </div>
@@ -2336,38 +2385,38 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   setVerifyModalOrder(null);
                   setVerifyUtrInput('');
                 }}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-1.5">
+            <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 space-y-1.5">
               <div className="flex justify-between gap-3">
-                <span className="text-[#8E8E8E]">Member</span>
+                <span className="text-[#A3A3A3]">Member</span>
                 <span className="font-semibold text-white">{verifyModalOrder.memberName}</span>
               </div>
               <div className="flex justify-between gap-3">
-                <span className="text-[#8E8E8E]">Plan &amp; Amount</span>
+                <span className="text-[#A3A3A3]">Plan &amp; Amount</span>
                 <span className="font-mono font-bold text-[#10B981]">
                   {verifyModalOrder.planName} &middot; {formatInr(verifyModalOrder.amountInr)}
                 </span>
               </div>
               {verifyModalOrder.transactionRef && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-[#8E8E8E]">Transaction Ref</span>
+                  <span className="text-[#A3A3A3]">Transaction Ref</span>
                   <span className="font-mono text-white">{verifyModalOrder.transactionRef}</span>
                 </div>
               )}
               {verifyModalOrder.upiId && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-[#8E8E8E]">Credited UPI ID</span>
+                  <span className="text-[#A3A3A3]">Credited UPI ID</span>
                   <span className="font-mono text-white">{verifyModalOrder.upiId}</span>
                 </div>
               )}
               {verifyModalOrder.upiSubmittedAtIso && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-[#8E8E8E]">Proof Submitted</span>
+                  <span className="text-[#A3A3A3]">Proof Submitted</span>
                   <span className="text-[#D4D4D4]">
                     {new Date(verifyModalOrder.upiSubmittedAtIso).toLocaleString()}
                   </span>
@@ -2377,7 +2426,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
             <form onSubmit={handleConfirmVerifyModal} className="space-y-3">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   12-Digit UTR / Bank Reference #
                 </label>
                 <input
@@ -2386,7 +2435,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   onChange={(e) => setVerifyUtrInput(e.target.value)}
                   maxLength={60}
                   placeholder="e.g. 412983746102"
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white font-mono"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono"
                 />
                 <p className="text-[10px] text-[#737373] mt-1">
                   Verify this UTR against your bank/UPI app statement before approving.
@@ -2400,7 +2449,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     setVerifyModalOrder(null);
                     setVerifyUtrInput('');
                   }}
-                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -2425,14 +2474,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* MODAL 6: REJECT DIRECT UPI / FRONT-DESK PAYMENT */}
       {rejectModalOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-start justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#181818] p-6 space-y-4 text-xs">
+            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
                   <AlertTriangle className="h-5 w-5 text-[#EF4444]" />
                   <span>Reject Payment Attempt</span>
                 </h3>
-                <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
                   Mark this payment as rejected if funds did not arrive in the gym bank statement.
                 </p>
               </div>
@@ -2442,26 +2491,26 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   setRejectModalOrder(null);
                   setRejectReasonInput('');
                 }}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-1.5">
+            <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 space-y-1.5">
               <div className="flex justify-between gap-3">
-                <span className="text-[#8E8E8E]">Member</span>
+                <span className="text-[#A3A3A3]">Member</span>
                 <span className="font-semibold text-white">{rejectModalOrder.memberName}</span>
               </div>
               <div className="flex justify-between gap-3">
-                <span className="text-[#8E8E8E]">Plan &amp; Amount</span>
+                <span className="text-[#A3A3A3]">Plan &amp; Amount</span>
                 <span className="font-mono font-bold text-[#FCA5A5]">
                   {rejectModalOrder.planName} &middot; {formatInr(rejectModalOrder.amountInr)}
                 </span>
               </div>
               {rejectModalOrder.referenceNumber && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-[#8E8E8E]">Submitted UTR</span>
+                  <span className="text-[#A3A3A3]">Submitted UTR</span>
                   <span className="font-mono text-white">{rejectModalOrder.referenceNumber}</span>
                 </div>
               )}
@@ -2469,7 +2518,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
             <form onSubmit={handleConfirmRejectModal} className="space-y-3">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mb-1">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
                   Rejection Reason (Logged to Member &amp; Audit Trail) *
                 </label>
                 <input
@@ -2480,7 +2529,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   value={rejectReasonInput}
                   onChange={(e) => setRejectReasonInput(e.target.value)}
                   placeholder="e.g. UTR not found in ICICI statement / wrong amount"
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 />
               </div>
 
@@ -2491,14 +2540,14 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     setRejectModalOrder(null);
                     setRejectReasonInput('');
                   }}
-                  className="h-9 rounded-lg border border-[#2A2A2A] bg-[#161616] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
                   disabled={busyOrderId === rejectModalOrder.orderId}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   <span>

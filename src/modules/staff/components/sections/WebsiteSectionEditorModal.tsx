@@ -85,7 +85,7 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5 space-y-2.5">
+    <div className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8B8B8]">
           {label}
@@ -102,16 +102,16 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
             type="button"
             disabled={uploading}
             onClick={() => inputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#323232] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#323232] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer disabled:opacity-50"
           >
             {uploading ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF3340]" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF4444]" />
                 <span>Uploading {progress}%</span>
               </>
             ) : (
               <>
-                <Upload className="h-3.5 w-3.5 text-[#EF3340]" />
+                <Upload className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>Upload Photo</span>
               </>
             )}
@@ -121,13 +121,13 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
 
       {uploadError && (
         <div className="rounded-lg border border-[#7F1D1D] bg-[#240B0E] px-3 py-2 text-[11px] text-[#FCA5A5] flex items-center gap-2">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#EF3340]" />
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#EF4444]" />
           <span>{uploadError}</span>
         </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-3 items-center">
-        <div className="h-20 w-full sm:w-[110px] rounded-lg border border-[#222222] bg-[#141414] overflow-hidden flex items-center justify-center">
+        <div className="h-20 w-full sm:w-[110px] rounded-lg border border-[#303030] bg-[#181818] overflow-hidden flex items-center justify-center">
           {imageUrl ? (
             <img
               src={resolveWebsiteAssetUrl(imageUrl)}
@@ -144,7 +144,7 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
             value={imageUrl}
             onChange={(e) => onChangeUrl(e.target.value)}
             placeholder="Image URL or uploaded cloud URL"
-            className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-xs text-white"
+            className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-xs text-white"
           />
           {onChangeAlt && (
             <input
@@ -152,7 +152,7 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
               value={imageAlt || ''}
               onChange={(e) => onChangeAlt(e.target.value)}
               placeholder="Alt description for accessibility"
-              className="w-full h-8 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-[11px] text-[#D4D4D4]"
+              className="w-full h-8 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-[11px] text-[#D4D4D4]"
             />
           )}
         </div>
@@ -181,7 +181,7 @@ const CtaFieldGroup: React.FC<CtaFieldProps> = ({
   const isCustom = forceCustom || !matchedPreset;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#303030] bg-[#101010] p-3.5">
       <div>
         <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
           {labelPrefix} Button Text
@@ -190,7 +190,7 @@ const CtaFieldGroup: React.FC<CtaFieldProps> = ({
           type="text"
           value={ctaLabel}
           onChange={(e) => onLabelChange(e.target.value)}
-          className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-xs text-white"
+          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs text-white"
         />
       </div>
       <div className="space-y-1.5">
@@ -207,7 +207,7 @@ const CtaFieldGroup: React.FC<CtaFieldProps> = ({
               onLinkChange(e.target.value);
             }
           }}
-          className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-xs text-white"
+          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-xs text-white"
         >
           {CTA_LINK_PRESETS.map((preset) => (
             <option key={preset.value} value={preset.value}>
@@ -222,7 +222,7 @@ const CtaFieldGroup: React.FC<CtaFieldProps> = ({
             value={ctaLink}
             onChange={(e) => onLinkChange(e.target.value)}
             placeholder="e.g. #contact, /membership, or https://..."
-            className="w-full h-8 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-[11px] text-[#D4D4D4]"
+            className="w-full h-8 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-[11px] text-[#D4D4D4]"
           />
         )}
       </div>
@@ -276,14 +276,14 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
           rows={3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-2.5 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
+          className="w-full rounded-lg border border-[#303030] bg-[#101010] p-2.5 text-xs text-white focus:border-[#DC2626] focus:outline-none"
         />
       ) : (
         <input
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white focus:border-[#E11D2E] focus:outline-none"
+          className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white focus:border-[#DC2626] focus:outline-none"
         />
       )}
     </div>
@@ -291,17 +291,17 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-      <div className="w-full max-w-3xl rounded-2xl border border-[#2A2A2A] bg-[#111111] shadow-2xl overflow-hidden my-auto">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
+      <div className="w-full max-w-3xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] bg-[#101010] px-6 py-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
               VISUAL SECTION EDITOR
             </p>
             <h3 className="font-display text-lg font-bold uppercase text-white">
               {meta?.label || sectionKey}
             </h3>
             {meta?.description && (
-              <p className="text-[11px] text-[#8E8E8E] mt-0.5">{meta.description}</p>
+              <p className="text-[11px] text-[#A3A3A3] mt-0.5">{meta.description}</p>
             )}
           </div>
 
@@ -321,7 +321,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
             <button
               type="button"
               onClick={onClose}
-              className="text-[#8E8E8E] hover:text-white cursor-pointer"
+              className="text-[#A3A3A3] hover:text-white cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -372,7 +372,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   onLabelChange={(v) => upd({ secondaryCtaLabel: v })}
                   onLinkChange={(v) => upd({ secondaryCtaLink: v })}
                 />
-                <div className="space-y-2.5 pt-2 border-t border-[#202020]">
+                <div className="space-y-2.5 pt-2 border-t border-[#303030]">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold uppercase text-white">
                       Hero Key Standards Cards ({s.standards.length})
@@ -392,7 +392,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           ],
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                     >
                       <Plus className="h-3 w-3" /> Add Card
                     </button>
@@ -400,10 +400,10 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {s.standards.map((std, idx) => (
                     <div
                       key={std.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 space-y-2"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase text-[#EF3340]">
+                        <span className="text-[10px] font-bold uppercase text-[#EF4444]">
                           Standard #{idx + 1}
                         </span>
                         <button
@@ -411,7 +411,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           onClick={() =>
                             upd({ standards: s.standards.filter((_, i) => i !== idx) })
                           }
-                          className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -480,14 +480,14 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   )}
                   {renderField('Callout Text', s.calloutBody, (v) => upd({ calloutBody: v }))}
                 </div>
-                <div className="space-y-2.5 pt-2 border-t border-[#202020]">
+                <div className="space-y-2.5 pt-2 border-t border-[#303030]">
                   <p className="font-semibold uppercase text-white">
                     About Pillars ({s.pillars.length})
                   </p>
                   {s.pillars.map((p, idx) => (
                     <div
                       key={p.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 space-y-2"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3 space-y-2"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {renderField('Pillar Title', p.title, (v) =>
@@ -544,7 +544,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   onLabelChange={(v) => upd({ ctaLabel: v })}
                   onLinkChange={(v) => upd({ ctaLink: v })}
                 />
-                <div className="space-y-3 pt-2 border-t border-[#202020]">
+                <div className="space-y-3 pt-2 border-t border-[#303030]">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold uppercase text-white">
                       Facility Zone Cards ({s.items.length})
@@ -566,7 +566,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           ],
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                     >
                       <Plus className="h-3 w-3" /> Add Facility Card
                     </button>
@@ -574,10 +574,10 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {s.items.map((item, idx) => (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase text-[#EF3340]">
+                        <span className="text-[10px] font-bold uppercase text-[#EF4444]">
                           Facility #{idx + 1}
                         </span>
                         <button
@@ -585,7 +585,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           onClick={() =>
                             upd({ items: s.items.filter((_, i) => i !== idx) })
                           }
-                          className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -668,7 +668,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {renderField('Title', s.title, (v) => upd({ title: v }))}
                 </div>
                 {renderField('Subtitle', s.subtitle, (v) => upd({ subtitle: v }), true)}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#202020]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#303030]">
                   {renderField('Highlights Eyebrow', s.highlightsEyebrow, (v) =>
                     upd({ highlightsEyebrow: v })
                   )}
@@ -686,7 +686,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {s.highlights.map((hl, idx) => (
                     <div
                       key={hl.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 space-y-2"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3 space-y-2"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         {renderField('Title', hl.title, (v) =>
@@ -721,7 +721,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                     </div>
                   ))}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#202020]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#303030]">
                   {renderField('Philosophy Eyebrow', s.philosophyEyebrow, (v) =>
                     upd({ philosophyEyebrow: v })
                   )}
@@ -749,7 +749,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {renderField('Side Badge', s.badgeText, (v) => upd({ badgeText: v }))}
                 </div>
                 {renderField('Subtitle', s.subtitle, (v) => upd({ subtitle: v }), true)}
-                <div className="space-y-3 pt-2 border-t border-[#202020]">
+                <div className="space-y-3 pt-2 border-t border-[#303030]">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold uppercase text-white">
                       Trainer Cards ({s.items.length})
@@ -774,7 +774,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           ],
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                     >
                       <Plus className="h-3 w-3" /> Add Coach Card
                     </button>
@@ -782,10 +782,10 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {s.items.map((t, idx) => (
                     <div
                       key={t.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase text-[#EF3340]">
+                        <span className="text-[10px] font-bold uppercase text-[#EF4444]">
                           Coach #{idx + 1}
                         </span>
                         <button
@@ -793,7 +793,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           onClick={() =>
                             upd({ items: s.items.filter((_, i) => i !== idx) })
                           }
-                          className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -903,14 +903,14 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   onLabelChange={(v) => upd({ ctaLabel: v })}
                   onLinkChange={(v) => upd({ ctaLink: v })}
                 />
-                <div className="space-y-3 pt-2 border-t border-[#202020]">
+                <div className="space-y-3 pt-2 border-t border-[#303030]">
                   <p className="font-semibold uppercase text-white">
                     Featured Studio Cards ({s.items.length})
                   </p>
                   {s.items.map((item, idx) => (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         {renderField('Class Title', item.title, (v) =>
@@ -1026,14 +1026,14 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   (v) => upd({ ptNoteBody: v }),
                   true
                 )}
-                <div className="space-y-2.5 pt-2 border-t border-[#202020]">
+                <div className="space-y-2.5 pt-2 border-t border-[#303030]">
                   <p className="font-semibold uppercase text-white">
                     Privilege Cards ({s.items.length})
                   </p>
                   {s.items.map((item, idx) => (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 space-y-2"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3 space-y-2"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         {renderField('Title', item.title, (v) =>
@@ -1080,7 +1080,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {renderField('Title', s.title, (v) => upd({ title: v }))}
                 </div>
                 {renderField('Subtitle', s.subtitle, (v) => upd({ subtitle: v }), true)}
-                <div className="space-y-3 pt-2 border-t border-[#202020]">
+                <div className="space-y-3 pt-2 border-t border-[#303030]">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold uppercase text-white">
                       Offer Cards ({s.items.length})
@@ -1106,7 +1106,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           ],
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                     >
                       <Plus className="h-3 w-3" /> Add Offer Card
                     </button>
@@ -1114,10 +1114,10 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {s.items.map((offer, idx) => (
                     <div
                       key={offer.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3.5 space-y-2.5"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase text-[#EF3340]">
+                        <span className="text-[10px] font-bold uppercase text-[#EF4444]">
                           Offer #{idx + 1}
                         </span>
                         <button
@@ -1125,7 +1125,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           onClick={() =>
                             upd({ items: s.items.filter((_, i) => i !== idx) })
                           }
-                          className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1300,7 +1300,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {renderField('Title', s.title, (v) => upd({ title: v }))}
                 </div>
                 {renderField('Subtitle', s.subtitle, (v) => upd({ subtitle: v }), true)}
-                <div className="space-y-3 pt-2 border-t border-[#202020]">
+                <div className="space-y-3 pt-2 border-t border-[#303030]">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold uppercase text-white">
                       Questions ({s.items.length})
@@ -1319,7 +1319,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           ],
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#2C2C2C] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                     >
                       <Plus className="h-3 w-3" /> Add FAQ
                     </button>
@@ -1327,10 +1327,10 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   {s.items.map((faq, idx) => (
                     <div
                       key={faq.id}
-                      className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-3 space-y-2"
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase text-[#EF3340]">
+                        <span className="text-[10px] font-bold uppercase text-[#EF4444]">
                           FAQ #{idx + 1}
                         </span>
                         <button
@@ -1338,7 +1338,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           onClick={() =>
                             upd({ items: s.items.filter((_, i) => i !== idx) })
                           }
-                          className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1507,17 +1507,17 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
             );
           })()}
 
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-[#202020]">
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-[#303030]">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 rounded-xl border border-[#2C2C2C] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+              className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
             >
               Apply Section Changes
             </button>

@@ -92,18 +92,9 @@ export const ProfileModal: React.FC = () => {
       >
         <div className="flex items-start justify-between gap-4 border-b border-[#303030] pb-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            {profile.photoURL ? (
-              <img
-                src={profile.photoURL}
-                alt={profile.displayName}
-                referrerPolicy="no-referrer"
-                className="h-12 w-12 rounded-full object-cover border border-[#303030] shrink-0"
-              />
-            ) : (
-              <div className="h-12 w-12 rounded-full bg-[#090909] border border-[#303030] flex items-center justify-center shrink-0">
-                <User className="w-5 h-5 text-[#E32636]" />
-              </div>
-            )}
+            <div className="h-12 w-12 rounded-full bg-[#090909] border border-[#303030] flex items-center justify-center shrink-0">
+              <User className="w-5 h-5 text-[#E32636]" />
+            </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold tracking-wider uppercase text-[#E32636]">
                 Visitor Profile

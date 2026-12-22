@@ -130,7 +130,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   onNavigateEditorPage,
 }) => {
   const { navigate, setSelectedPlan } = useRouter();
-  const { user, profile, waiverAgreement } = useAuth();
+  const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const { publishedContent } = useWebsiteContent();
   const {
@@ -153,6 +153,17 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const enqSubmitLockRef = useRef(false);
   const [enqError, setEnqError] = useState('');
   const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
+
+  const [facilitiesExpanded, setFacilitiesExpanded] = useState(false);
+  const trainingCarouselRef = useRef<HTMLDivElement>(null);
+  const membershipCarouselRef = useRef<HTMLDivElement>(null);
+  const benefitsCarouselRef = useRef<HTMLDivElement>(null);
+
+  const scrollCarousel = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
+    if (!ref.current) return;
+    const scrollAmount = direction === 'left' ? -380 : 380;
+    ref.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+  };
 
   React.useEffect(() => {
     if (profile) {
@@ -240,19 +251,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       });
     }
 
-    if (!user) {
-      navigate('/signup');
+    if (!user && !isDemoOverride) {
+      navigate('/signup?redirect=/membership');
       return;
     }
-    if (!profile?.profileCompleted) {
-      navigate('/onboarding/profile');
-      return;
-    }
-    if (!waiverAgreement) {
-      navigate('/onboarding/waiver');
-      return;
-    }
-    navigate('/checkout');
+    navigate('/membership');
   };
 
   const handleEnquirySubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -401,11 +404,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (!editorMode && s.hero.primaryCtaLink === '/signup' && user) {
-                        navigate('/membership');
+                      if (!editorMode && s.hero.primaryCtaLink === '/signup') {
+                        navigate(user || isDemoOverride ? '/membership' : '/signup?redirect=/membership');
                         return;
                       }
-                      navigateActionLink(s.hero.primaryCtaLink || '/signup');
+                      navigateActionLink(s.hero.primaryCtaLink || '/signup?redirect=/membership');
                     }}
                     className="inline-flex items-center justify-center gap-1.5 sm:gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 active:bg-[#B91C1C] shadow-lg shadow-black/40 group cursor-pointer"
                   >
@@ -578,10 +581,25 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
-                {s.facilities.items.map((item, idx) => {
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6 transition-all duration-300">
+                {(facilitiesExpanded ? s.facilities.items : s.facilities.items.slice(0, 3)).map((item, idx) => {
+                  const activeItems = facilitiesExpanded ? s.facilities.items : s.facilities.items.slice(0, 3);
                   const isWideLast =
-                    s.facilities.items.length % 3 === 2 && idx === s.facilities.items.length - 1;
+                    activeItems.length % 3 === 2 && idx === activeItems.length - 1;
+                  const resolvedImageUrl = resolveWebsiteAssetUrl(item.imageUrl);
+                  const fallbackIcon = /machine|plate-loaded/i.test(item.title)
+                    ? 'hardware'
+                    : /free\s*weight|dumbbell|barbell/i.test(item.title)
+                    ? 'fitness_center'
+                    : /cardio|treadmill|elliptical/i.test(item.title)
+                    ? 'directions_run'
+                    : /functional|crossfit|turf/i.test(item.title)
+                    ? 'bolt'
+                    : /wellness|environment|steam|sauna|climate/i.test(item.title)
+                    ? 'hot_tub'
+                    : /training|service|personal/i.test(item.title)
+                    ? 'groups'
+                    : 'fitness_center';
                   return (
                     <div
                       key={item.id}
@@ -594,11 +612,22 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           isWideLast ? 'aspect-[21/9]' : 'aspect-[16/10]'
                         } overflow-hidden bg-surface-container-lowest`}
                       >
-                        <img
-                          alt={item.imageAlt || item.title}
-                          className="w-full h-full object-cover object-center filter grayscale group-hover:scale-105 transition-transform duration-300"
-                          src={resolveWebsiteAssetUrl(item.imageUrl)}
-                        />
+                        {resolvedImageUrl ? (
+                          <img
+                            alt={item.imageAlt || item.title}
+                            className="w-full h-full object-cover object-center filter grayscale group-hover:scale-105 transition-transform duration-300"
+                            src={resolvedImageUrl}
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-gradient-to-br from-[#1A1A1A] via-[#111111] to-[#0A0A0A] border-b border-outline-variant/20 flex flex-col items-center justify-center gap-2 sm:gap-3 px-4">
+                            <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 flex items-center justify-center">
+                              <span className="material-symbols-outlined text-[#DC2626] text-[22px] sm:text-[28px]">
+                                {fallbackIcon}
+                              </span>
+                            </div>
+                            <span className="w-8 h-[2px] bg-[#DC2626]/60" />
+                          </div>
+                        )}
                       </div>
                       <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
                         <div>
@@ -606,7 +635,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                             {item.title}
                           </h3>
                           <p
-                            className={`font-body-md text-[11px] sm:text-body-md text-on-surface-variant line-clamp-2 sm:line-clamp-none mb-2 sm:mb-6 ${
+                            className={`font-body-md text-[11px] sm:text-body-md text-on-surface-variant mb-2 sm:mb-6 ${
                               isWideLast ? 'max-w-2xl' : ''
                             }`}
                           >
@@ -626,6 +655,20 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   );
                 })}
               </div>
+              {s.facilities.items.length > 3 && (
+                <div className="mt-10 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setFacilitiesExpanded((prev) => !prev)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-outline-variant/40 bg-surface-container hover:border-[#DC2626] hover:bg-surface-container-high px-8 py-3.5 text-xs font-bold uppercase tracking-wider text-white transition-all duration-200 cursor-pointer shadow-lg"
+                  >
+                    <span>{facilitiesExpanded ? 'Show Less Facilities' : `View All Facilities (${s.facilities.items.length})`}</span>
+                    <span className="material-symbols-outlined text-[18px] text-[#DC2626]">
+                      {facilitiesExpanded ? 'expand_less' : 'expand_more'}
+                    </span>
+                  </button>
+                </div>
+              )}
               <div className="mt-16 pt-8 bg-surface-container-lowest p-space-lg rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">
                 <div className="flex items-center gap-space-md text-on-surface-variant">
                   <span className="material-symbols-outlined text-[#DC2626] text-[22px]">info</span>
@@ -666,19 +709,41 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               }
             />
             <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.training.eyebrow} ]
-                  </span>
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+                <div>
+                  <div className="flex items-center gap-space-sm mb-3">
+                    <span className="w-2 h-2 bg-[#DC2626]" />
+                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                      [ {s.training.eyebrow} ]
+                    </span>
+                  </div>
+                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+                    {s.training.title}
+                  </h2>
+                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
+                    {s.training.subtitle}
+                  </p>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.training.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                  {s.training.subtitle}
-                </p>
+                {homePrograms.length > 0 && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => scrollCarousel(trainingCarouselRef, 'left')}
+                      aria-label="Scroll left"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollCarousel(trainingCarouselRef, 'right')}
+                      aria-label="Scroll right"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {homePrograms.length === 0 ? (
@@ -704,11 +769,14 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6">
+                <div
+                  ref={trainingCarouselRef}
+                  className="flex gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none"
+                >
                   {homePrograms.map((program) => (
                     <div
                       key={program.id}
-                      className="relative rounded-xl overflow-hidden border border-outline-variant/30 group shadow-xl min-h-[220px] sm:min-h-[280px] flex flex-col justify-between p-4 sm:p-space-lg transition-all duration-200 hover:border-[#DC2626]/70"
+                      className="relative rounded-xl overflow-hidden border border-outline-variant/30 group shadow-xl min-h-[260px] sm:min-h-[300px] flex flex-col justify-between p-4 sm:p-space-lg transition-all duration-200 hover:border-[#DC2626]/70 w-[85%] sm:w-[350px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start"
                     >
                       <img
                         alt={program.imageAlt || program.title}
@@ -865,9 +933,6 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                         className="w-full h-full object-cover object-top filter grayscale contrast-[1.15] brightness-[0.88] group-hover:scale-105 group-hover:grayscale-0 transition-all duration-300"
                         src={resolveWebsiteAssetUrl(trainer.imageUrl)}
                       />
-                      <div className="absolute top-3 right-3 bg-surface-container-lowest/80 backdrop-blur-md px-2.5 py-1 rounded text-[10px] uppercase font-label-sm tracking-wider text-on-surface-variant border border-outline-variant/30">
-                        COACHING STAFF
-                      </div>
                       <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-surface-container via-surface-container/60 to-transparent p-3 sm:p-space-md">
                         <span className="font-label-sm text-[10px] sm:text-label-sm uppercase tracking-widest text-[#DC2626] font-bold">
                           {trainer.specialty}
@@ -951,11 +1016,6 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                         className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
                         src={resolveWebsiteAssetUrl(cls.imageUrl)}
                       />
-                      {cls.badge && (
-                        <div className="absolute top-3 left-3 bg-surface-container-lowest/80 backdrop-blur-md px-2.5 py-1 rounded text-[10px] uppercase font-label-sm tracking-wider text-white border border-outline-variant/30">
-                          {cls.badge}
-                        </div>
-                      )}
                     </div>
                     <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
                       <div>
@@ -1025,19 +1085,41 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               }
             />
             <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.membership.eyebrow} ]
-                  </span>
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+                <div>
+                  <div className="flex items-center gap-space-sm mb-3">
+                    <span className="w-2 h-2 bg-[#DC2626]" />
+                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                      [ {s.membership.eyebrow} ]
+                    </span>
+                  </div>
+                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+                    {s.membership.title}
+                  </h2>
+                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-3xl leading-relaxed">
+                    {s.membership.subtitle}
+                  </p>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.membership.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-3xl leading-relaxed">
-                  {s.membership.subtitle}
-                </p>
+                {effectivePlans.length > 0 && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => scrollCarousel(membershipCarouselRef, 'left')}
+                      aria-label="Previous plans"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollCarousel(membershipCarouselRef, 'right')}
+                      aria-label="Next plans"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+                    </button>
+                  </div>
+                )}
               </div>
               {plansLoading && effectivePlans.length === 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1067,14 +1149,17 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
+                <div
+                  ref={membershipCarouselRef}
+                  className="flex gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none items-stretch"
+                >
                   {effectivePlans.map((plan) => {
                     const isRestricted = isPlanRestrictedByLadiesBatch(plan.id, policies);
                     const isHighlighted = Boolean(plan.highlighted);
                     return (
                       <div
                         key={plan.id}
-                        className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 ${
+                        className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 w-[85%] sm:w-[350px] md:w-[360px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start ${
                           isHighlighted
                             ? 'border-2 border-[#DC2626] shadow-2xl hover:border-[#EF4444]'
                             : 'border border-outline-variant/30 hover:border-outline-variant/60 shadow-xl'
@@ -1218,25 +1303,50 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
             <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.benefits.eyebrow} ]
-                  </span>
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+                <div>
+                  <div className="flex items-center gap-space-sm mb-3">
+                    <span className="w-2 h-2 bg-[#DC2626]" />
+                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                      [ {s.benefits.eyebrow} ]
+                    </span>
+                  </div>
+                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+                    {s.benefits.title}
+                  </h2>
+                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
+                    {s.benefits.subtitle}
+                  </p>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.benefits.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                  {s.benefits.subtitle}
-                </p>
+                {s.benefits.items.length > 0 && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => scrollCarousel(benefitsCarouselRef, 'left')}
+                      aria-label="Previous benefits"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollCarousel(benefitsCarouselRef, 'right')}
+                      aria-label="Next benefits"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+                    </button>
+                  </div>
+                )}
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div
+                ref={benefitsCarouselRef}
+                className="flex gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none items-stretch"
+              >
                 {s.benefits.items.map((benefit) => (
                   <div
                     key={benefit.id}
-                    className="bg-surface-container/60 rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between hover:bg-surface-container transition-colors"
+                    className="bg-surface-container/60 rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between hover:bg-surface-container transition-colors w-[80%] sm:w-[300px] md:w-[320px] lg:w-[calc(25%-18px)] shrink-0 snap-start"
                   >
                     <div>
                       <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 mb-6 text-[#DC2626]">
@@ -2339,7 +2449,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                 <div className="flex items-center gap-space-md">
                   <img
                     alt={`${businessProfile.gymName} Logo`}
-                    className="h-8 w-auto object-contain"
+                    className="h-14 w-14 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
                     src={businessProfile.logoUrl}
                   />
                   <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-white">

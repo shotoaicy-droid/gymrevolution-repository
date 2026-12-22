@@ -460,58 +460,68 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
       ],
     },
     facilities: {
-      eyebrow: 'FACILITY OVERVIEW',
-      title: 'GYM FACILITIES & EQUIPMENT',
-      subtitle: 'Essential equipment and training areas available for strength, cardio, and general fitness.',
+      eyebrow: 'EQUIPMENT & FACILITIES',
+      title: 'GYM EQUIPMENT & FACILITIES',
+      subtitle:
+        'Verified strength machines, free weights, cardio equipment, functional turf area, amenities, and training services at GYM REVOLUTION.',
       items: [
         {
           id: 'fac-1',
-          title: 'TITANIUM IRON & PLATE MATRIX',
-          description: 'Equipped with biometric resistance pods and precision-calibrated dumbbells ranging from 2 kg to 60 kg.',
-          tag: 'BIOMETRIC RESISTANCE',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuC3aXcGrFTWulo3oartHu6yMzxBMuJa8Lhk4Ol19bdr2iUMib8BiSafP34ZPCQYra4SQKzCC-juznOE10Bqt5xHFUwE9-XtRCF1-ysV9EpuGep2RHMU6_3JDsLOxFPW-uTAiwTYgsnzWiQVnammVm9NaFi7uqWvFUUXhTDj7bOtrVAZSQw7sFlYwuh8I4J9xOdZDzxZ0hSASkNMyfgjIIT4K-R-ZRvNjrHrCh3cWALm',
-          imageAlt: 'Heavy duty power rack station with calibrated weight plates',
+          title: 'STRENGTH MACHINES',
+          description:
+            'Commercial pin-loaded and plate-loaded strength machines, GR Fitness branded machines, a specialized incline chest fly machine, and a forearm machine with three variations.',
+          tag: 'STRENGTH MACHINES',
+          imageUrl: '',
+          imageAlt: 'Strength machines zone at GYM REVOLUTION',
         },
         {
           id: 'fac-2',
-          title: 'HYPER-VELOCITY CARDIO ARENA',
-          description: 'Features kinetic self-powered runners, simulated altitude stair climbers, and virtual rowing decks.',
-          tag: 'KINETIC ENDURANCE',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuBgaxZxwUUnxGOXkMx_PC6XhNjRf_PgO9vuuXFTPT__uFWPUh0oGEBvFPyghn2c2iWTkseTkKsSRsYxURRU60wSz33Fd5Opqlaf9q5gR0Od3_vwTAvPF25mkuh7j1O7yCYrccUzZ57QGnb78YudMaimIim9SXN3o06p6Eh9gAmDcL3An3_pHCgaFe7zUlaJjeFxRIOBveQAv_WEYsmofk4vIsLfFBecoog4vays605i',
-          imageAlt: 'Commercial treadmills and conditioning cardio arena',
+          title: 'FREE WEIGHTS',
+          description:
+            'Dumbbells ranging from 1 kg to 45 kg, Olympic barbells, weight plates, and adjustable workout benches.',
+          tag: 'FREE WEIGHTS',
+          imageUrl: '',
+          imageAlt: 'Free weights area at GYM REVOLUTION',
         },
         {
           id: 'fac-3',
-          title: 'FREE WEIGHTS & GROUP STUDIO',
-          description: 'Dedicated free-weight racks plus studio space used for immersive Zumba, aerobics, and power yoga sessions.',
-          tag: 'IMMERSIVE GROUP SESSIONS',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuACknMGCa3k9_qCmg06lDrCWp5-9bgQ15eiMx4lhLZ0M1OikQCsknm4doQQ8_4vrgtvf_7RfHAbvbU4TWn58iY4QS88rJExG-nJLgsETBWDYdcrqfYsYu6q1DgSn46BU-pira3KKyFrS-RVdXfIogACo0A7aeE76T1otcylFzRGhH9TFmHwY6VH_c1J1N8Sw75Z6uNBTlVsEUgfoMf8t9iZg1WTVHS1Ec96BU14ukOJ',
-          imageAlt: 'Tiered urethane dumbbells on steel weight racks',
+          title: 'CARDIO EQUIPMENT',
+          description:
+            'Commercial treadmills and elliptical cross-trainers for cardiovascular workouts.',
+          tag: 'CARDIO EQUIPMENT',
+          imageUrl: '',
+          imageAlt: 'Cardio equipment zone at GYM REVOLUTION',
         },
         {
           id: 'fac-4',
-          title: 'STEAM BATH & RECOVERY LOUNGE',
-          description: 'On-site eucalyptus steam bath facilities, private changing rooms, and sanitized recovery lounges.',
-          tag: 'SAUNA, STEAM & RECOVERY',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuCp0Vq4q9KjEPEG0ZGLKfEN7HcVAdkXWO43N3QH5_QEXztwqNy3abNBtm_kfhH26IE9QiflcYZNW4IZnPq3URPBUy_twzlN760ihTsZJ3xlLgt69x1zDklFYTPIeg5nCcK-1JQzQJWgHNbZJsTdJWkKu4xT6h8aU39_r1GAhzfZK2KsYqnff6eRIA5rQ2egCvVSvwWWolWux5xL7nq2RV3MUYF-h6A5fSBfFY0LXdmt',
-          imageAlt: 'Selectorized and plate-loaded machines in dark club interior',
+          title: 'FUNCTIONAL & CROSSFIT ZONE',
+          description:
+            'Dedicated green artificial turf area with battle ropes, a heavy tire for tire-flip exercises, medicine balls, and a yellow overhead monkey-bar / ladder rig.',
+          tag: 'FUNCTIONAL & CROSSFIT',
+          imageUrl: '',
+          imageAlt: 'Functional and CrossFit zone at GYM REVOLUTION',
         },
         {
           id: 'fac-5',
-          title: 'FUNCTIONAL & CROSSFIT AREA',
-          description: 'Artificial green turf strip, battle ropes, heavy tractor tires, medicine balls, and an overhead monkey-bar ladder rig.',
-          tag: 'TURF & CONDITIONING RIG',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuB8M0hkim3RGXX6BEc1M-dW1ZncH_PkEuuMTXlI7JJA3ggTVRG3g_u1EWaauvNuxvEAglURLqxMUHR7vWKZsRfd4A8LGh59tbl-onbWI79amGfxAFNzRX5-OPah4vMMFWpv_9SDYBswVoOGDcJe9NvY1Q6WsmqyBXpZNVWySCZ5yZt1-qn0PPXlPgR6lFBikhf6d0Y7rM5nHwNuTzHynsPbbWh6Ln7HQn__rNymyk3-',
-          imageAlt: 'Turf sprint sled lane with kettlebells and battle ropes',
+          title: 'WELLNESS & ENVIRONMENT',
+          description:
+            'Steam bath / sauna facility and sanitized restrooms. Central air conditioning, ceiling-mounted AC units, rubberized gym flooring, full-wall mirrors, and an on-site water dispenser.',
+          tag: 'AMENITIES & RECOVERY',
+          imageUrl: '',
+          imageAlt: 'Wellness and climate amenities at GYM REVOLUTION',
+        },
+        {
+          id: 'fac-6',
+          title: 'TRAINING & SERVICES',
+          description:
+            'Certified floor trainers, occasional outdoor group workout sessions, and paid one-on-one personal training with customized workout plans (offered separately from general gym access).',
+          tag: 'PAID PT AVAILABLE',
+          imageUrl: '',
+          imageAlt: 'Training and services at GYM REVOLUTION',
         },
       ],
       disclaimerText:
-        'Facility specifications and equipment orientations are provided during your club walkthrough. Private orientation sessions are available upon enrollment.',
+        'One-on-one personal training and customized workout plans through personal training are paid services offered separately from general gym membership access.',
       ctaLabel: 'Schedule A Facility Tour',
       ctaLink: '#contact',
     },

@@ -7,6 +7,16 @@ export type StaffPortalRole = 'owner' | 'manager' | 'receptionist' | 'trainer';
 export type StaffPortalSection =
   | 'dashboard'
   | 'members'
+  | 'front-desk'
+  | 'finance'
+  | 'training'
+  | 'team'
+  | 'communication'
+  | 'inventory'
+  | 'reports'
+  | 'settings'
+  | 'website'
+  // Legacy section IDs kept for backward-compatible deep links & notifications
   | 'verification'
   | 'attendance'
   | 'memberships'
@@ -14,12 +24,7 @@ export type StaffPortalSection =
   | 'classes'
   | 'trainers'
   | 'enquiries'
-  | 'communication'
-  | 'reports'
-  | 'inventory'
-  | 'staff'
-  | 'settings'
-  | 'website';
+  | 'staff';
 
 export interface StaffPermissionSet {
   viewDashboard: boolean;
@@ -126,12 +131,23 @@ export type VisitorRoute =
   | '/member/payments'
   | '/member/attendance'
   | '/attendance'
+  | '/member/training'
   | '/member/workouts'
   | '/member/classes'
   | '/member/security'
   | '/trainer'
   | '/staff'
   | '/staff/members'
+  | '/staff/front-desk'
+  | '/staff/finance'
+  | '/staff/training'
+  | '/staff/team'
+  | '/staff/communication'
+  | '/staff/inventory'
+  | '/staff/reports'
+  | '/staff/settings'
+  | '/staff/website'
+  // Legacy staff routes preserved for backward compatibility
   | '/staff/verification'
   | '/staff/attendance'
   | '/staff/memberships'
@@ -139,12 +155,7 @@ export type VisitorRoute =
   | '/staff/classes'
   | '/staff/trainers'
   | '/staff/enquiries'
-  | '/staff/communication'
-  | '/staff/reports'
-  | '/staff/inventory'
   | '/staff/staff'
-  | '/staff/settings'
-  | '/staff/website'
   | '/admin'
   | '/member/support';
 

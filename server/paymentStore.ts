@@ -5,8 +5,8 @@
 
 import crypto from 'crypto';
 import {
-  FirestoreCommitWrite,
-  FirestoreDocResult,
+  type FirestoreCommitWrite,
+  type FirestoreDocResult,
   FirestoreRestError,
   SERVER_TIMESTAMP,
   assertValidDocId,
@@ -20,11 +20,11 @@ import {
 import {
   DEFAULT_GYM_TIMEZONE,
   MEMBERSHIP_PLAN_CATALOG,
-  MembershipLifecycleStatus,
-  PlanCatalogEntry,
+  type MembershipLifecycleStatus,
+  type PlanCatalogEntry,
   computeRenewalWindowFromMembershipDoc,
 } from './membershipUtils.ts';
-import { VerifiedActorContext, canActorAccessBranch, isStaffRole } from './requestAuth.ts';
+import { type VerifiedActorContext, canActorAccessBranch, isStaffRole } from './requestAuth.ts';
 
 export type BackendPaymentMethod =
   | 'upi'
@@ -94,6 +94,7 @@ export interface BackendOrderRecord {
   refundReason?: string;
   notes?: string;
   branchId?: string;
+  isBalanceSettlement?: boolean;
   startDateIso?: string;
   expiryDateIso?: string;
   createdAt: string;
@@ -371,6 +372,7 @@ export function mapOrderDocToRecord(doc: FirestoreDocResult<Record<string, any>>
     refundReason: d.refundReason ? String(d.refundReason) : undefined,
     notes: d.notes ? String(d.notes) : undefined,
     branchId: d.branchId ? String(d.branchId) : undefined,
+    isBalanceSettlement: Boolean(d.isBalanceSettlement),
     createdAt,
     updatedAt,
     verifiedAt: d.verifiedAtIso ? String(d.verifiedAtIso) : undefined,
@@ -1771,6 +1773,23 @@ export async function verifyOrCancelOrderByStaffPersistent(params: {
     fsGetDoc<Record<string, any>>('payments', paymentId, actor.idToken),
     getCanonicalPlan(order.planId, actor.idToken),
   ]);
+
+  if (
+    isDirectUpiOnlineOrder &&
+    !order.isBalanceSettlement &&
+    plan &&
+    plan.amountInr > 0 &&
+    (!Number.isFinite(order.amountInr) || order.amountInr <= 0 || order.amountInr < plan.amountInr)
+  ) {
+    return {
+      statusCode: 409,
+      body: {
+        success: false,
+        errorCode: 'AMOUNT_MISMATCH',
+        error: `Order amount (₹${Number(order.amountInr || 0).toLocaleString('en-IN')}) does not match the canonical plan price (₹${plan.amountInr.toLocaleString('en-IN')}) for ${plan.tierName}. Verification blocked.`,
+      },
+    };
+  }
 
   const activation = await buildMembershipActivationWrites({
     uid: order.uid,

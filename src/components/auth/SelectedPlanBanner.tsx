@@ -5,11 +5,13 @@ import { useRouter } from '../../context/RouterContext';
 interface SelectedPlanBannerProps {
   allowClear?: boolean;
   className?: string;
+  action?: React.ReactNode;
 }
 
 export const SelectedPlanBanner: React.FC<SelectedPlanBannerProps> = ({
   allowClear = false,
   className = '',
+  action,
 }) => {
   const { selectedPlan, clearSelectedPlan } = useRouter();
 
@@ -17,7 +19,7 @@ export const SelectedPlanBanner: React.FC<SelectedPlanBannerProps> = ({
 
   return (
     <div
-      className={`rounded-xl border border-[#451417] bg-[#160A0B] px-4 py-3 flex items-center justify-between gap-3 ${className}`}
+      className={`rounded-xl border border-[#451417] bg-[#160A0B] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${className}`}
     >
       <div className="flex items-start gap-3 min-w-0">
         <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-[#E11D2E]/15 text-[#EF3340] shrink-0">
@@ -36,15 +38,20 @@ export const SelectedPlanBanner: React.FC<SelectedPlanBannerProps> = ({
         </div>
       </div>
 
-      {allowClear && (
-        <button
-          type="button"
-          onClick={clearSelectedPlan}
-          aria-label="Remove selected plan"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#303030] text-[#B8B8B8] hover:text-[#FFFFFF] hover:border-[#EF3340] transition-colors shrink-0 cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
+      {(action || allowClear) && (
+        <div className="flex items-center gap-2.5 shrink-0">
+          {action}
+          {allowClear && (
+            <button
+              type="button"
+              onClick={clearSelectedPlan}
+              aria-label="Remove selected plan"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#303030] text-[#B8B8B8] hover:text-[#FFFFFF] hover:border-[#EF3340] transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

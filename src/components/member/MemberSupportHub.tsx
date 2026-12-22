@@ -174,19 +174,19 @@ export const MemberSupportHub: React.FC = () => {
   };
 
   return (
-    <div className="space-y-10 max-w-5xl">
-      {/* Contact Information Banner */}
-      <div className="rounded-3xl border border-[#262626] bg-[#121212] p-6 sm:p-8 shadow-xl grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div className="space-y-6 max-w-5xl">
+      {/* Contact Information Strip */}
+      <div className="rounded-xl border border-[#303030] bg-[#181818] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#303030] overflow-hidden">
         <a
           href={`tel:${businessProfile.contactNumber.replace(/\s+/g, '')}`}
-          className="flex items-center gap-4 group"
+          className="flex items-center gap-3.5 p-4 sm:p-5 group hover:bg-[#222222]/50 transition-colors min-w-0"
         >
-          <div className="h-12 w-12 rounded-2xl bg-[#1A0A0B] border border-[#DC2626]/30 flex items-center justify-center text-[#DC2626] shrink-0">
-            <Phone className="h-6 w-6" />
+          <div className="h-11 w-11 rounded-xl bg-[#221212] border border-[#DC2626]/30 flex items-center justify-center text-[#EF4444] shrink-0">
+            <Phone className="h-5 w-5" />
           </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Reception Phone</p>
-            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF3340] transition-colors mt-0.5 tabular-nums">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3]">Reception Phone</p>
+            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF4444] transition-colors mt-0.5 tabular-nums truncate">
               {businessProfile.contactNumber}
             </p>
             {(() => {
@@ -203,10 +203,10 @@ export const MemberSupportHub: React.FC = () => {
                     e.preventDefault();
                     window.open(chatUrl, '_blank', 'noopener,noreferrer');
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] text-[#34D399] hover:underline mt-0.5 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:underline mt-0.5 cursor-pointer"
                   title="Chat directly with Front Desk on WhatsApp"
                 >
-                  <MessageCircle className="h-3 w-3" />
+                  <MessageCircle className="h-3 w-3 shrink-0" />
                   <span>WhatsApp Front Desk</span>
                 </span>
               );
@@ -214,58 +214,61 @@ export const MemberSupportHub: React.FC = () => {
           </div>
         </a>
 
-        <a href={`mailto:${businessProfile.email}`} className="flex items-center gap-4 group">
-          <div className="h-12 w-12 rounded-2xl bg-[#1A0A0B] border border-[#DC2626]/30 flex items-center justify-center text-[#DC2626] shrink-0">
-            <Mail className="h-6 w-6" />
+        <a
+          href={`mailto:${businessProfile.email}`}
+          className="flex items-center gap-3.5 p-4 sm:p-5 group hover:bg-[#222222]/50 transition-colors min-w-0"
+        >
+          <div className="h-11 w-11 rounded-xl bg-[#221212] border border-[#DC2626]/30 flex items-center justify-center text-[#EF4444] shrink-0">
+            <Mail className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Support Email</p>
-            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF3340] transition-colors mt-0.5 truncate">
+            <p className="text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3]">Support Email</p>
+            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF4444] transition-colors mt-0.5 break-all">
               {businessProfile.email}
             </p>
           </div>
         </a>
 
-        <div className="flex items-center gap-4">
-          <div className="h-12 w-12 rounded-2xl bg-[#1A0A0B] border border-[#DC2626]/30 flex items-center justify-center text-[#DC2626] shrink-0">
-            <LifeBuoy className="h-6 w-6" />
+        <div className="flex items-center gap-3.5 p-4 sm:p-5 min-w-0">
+          <div className="h-11 w-11 rounded-xl bg-[#221212] border border-[#DC2626]/30 flex items-center justify-center text-[#EF4444] shrink-0">
+            <LifeBuoy className="h-5 w-5" />
           </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-[#8E8E8E]">Club Location &amp; Hours</p>
-            <p className="font-display text-sm font-bold text-white mt-0.5">
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3]">Club Location &amp; Hours</p>
+            <p className="font-display text-sm font-bold text-white mt-0.5 break-words">
               {businessProfile.address}
             </p>
-            <p className="text-[11px] text-[#A1A1A1] mt-0.5">
-              Mon–Sat {policies.operatingHours.monday} · Sun {policies.operatingHours.sunday}
+            <p className="text-[11px] text-[#A3A3A3] mt-0.5 tabular-nums">
+              Mon–Sat {policies.operatingHours.monday} &middot; Sun {policies.operatingHours.sunday}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Submit Support Request Form */}
-        <div className="lg:col-span-7 rounded-3xl border border-[#262626] bg-[#121212] p-8 shadow-xl space-y-6">
-          <div className="border-b border-[#202020] pb-4">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[#DC2626]">MEMBER ASSISTANCE</span>
+        <div className="lg:col-span-7 rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 min-w-0">
+          <div className="border-b border-[#303030] pb-4">
+            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">Member Assistance</span>
             <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white mt-1">
               Submit Support Request
             </h2>
           </div>
 
           {successMsg && (
-            <div className="rounded-xl border border-emerald-900 bg-emerald-950/40 p-4 text-xs text-emerald-300 flex items-center gap-2">
+            <div className="rounded-lg border border-emerald-700/60 bg-emerald-950/35 p-4 text-xs text-emerald-300 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
               <span>{successMsg}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmitTicket} className="space-y-4">
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#A1A1A1] mb-2">Issue Category</label>
+            <div className="min-w-0">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-2">Issue Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as SupportTicket['category'])}
-                className="w-full rounded-xl border border-[#262626] bg-[#161616] p-3 text-xs text-white focus:border-[#DC2626] focus:outline-none"
+                className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#101010] px-3.5 text-xs text-white focus:border-[#DC2626] focus:outline-none"
               >
                 <option value="Membership">Membership</option>
                 <option value="Payment">Payment</option>
@@ -276,34 +279,34 @@ export const MemberSupportHub: React.FC = () => {
               </select>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#A1A1A1] mb-2">Subject</label>
+            <div className="min-w-0">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-2">Subject</label>
               <input
                 type="text"
                 required
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Brief summary of your enquiry..."
-                className="w-full rounded-xl border border-[#262626] bg-[#161616] p-3 text-xs text-white focus:border-[#DC2626] focus:outline-none"
+                className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#101010] px-3.5 text-xs text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#A1A1A1] mb-2">Description</label>
+            <div className="min-w-0">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-2">Description</label>
               <textarea
                 rows={4}
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Provide details so our staff can resolve your issue quickly..."
-                className="w-full rounded-xl border border-[#262626] bg-[#161616] p-3 text-xs text-white focus:border-[#DC2626] focus:outline-none"
+                className="w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] p-3.5 text-xs text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C2B] px-8 py-3.5 font-display text-xs font-bold uppercase tracking-wider text-white shadow-lg shadow-[#DC2626]/25 transition-all cursor-pointer disabled:opacity-50"
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span>{submitting ? 'Submitting...' : 'Submit Support Request'}</span>
@@ -312,53 +315,53 @@ export const MemberSupportHub: React.FC = () => {
         </div>
 
         {/* Support History */}
-        <div className="lg:col-span-5 rounded-3xl border border-[#262626] bg-[#121212] p-8 shadow-xl space-y-6">
-          <div className="border-b border-[#202020] pb-4">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-[#DC2626]">YOUR TICKETS</span>
+        <div className="lg:col-span-5 rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 min-w-0">
+          <div className="border-b border-[#303030] pb-4">
+            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">Your Tickets</span>
             <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white mt-1">
               Support History ({tickets.length})
             </h2>
           </div>
 
           {tickets.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#8E8E8E]">
+            <div className="py-10 text-center text-xs text-[#A3A3A3]">
               No support tickets submitted yet.
             </div>
           ) : (
-            <div className="space-y-4 max-h-[420px] overflow-y-auto pr-2">
+            <div className="space-y-3.5 max-h-[420px] overflow-y-auto pr-1">
               {tickets.map((t) => (
-                <div key={t.ticketId} className="rounded-2xl border border-[#202020] bg-[#161616] p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#DC2626]">
+                <div key={t.ticketId} className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2.5 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
                       {t.category}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                         t.status === 'Resolved'
-                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/60'
                           : t.status === 'In Progress'
-                          ? 'bg-amber-950 text-amber-400 border border-amber-800'
-                          : 'bg-[#1E1E1E] text-[#A1A1A1] border border-[#333]'
+                          ? 'bg-amber-950/50 text-[#FCD34D] border border-amber-700/60'
+                          : 'bg-[#222222] text-[#D4D4D4] border border-[#303030]'
                       }`}
                     >
                       {t.status}
                     </span>
                   </div>
 
-                  <div>
-                    <h4 className="font-display text-sm font-bold uppercase text-white">{t.subject}</h4>
-                    <p className="text-xs text-[#9E9E9E] mt-1 leading-relaxed">{t.description}</p>
+                  <div className="min-w-0">
+                    <h4 className="font-display text-sm font-bold uppercase text-white break-words">{t.subject}</h4>
+                    <p className="text-xs text-[#A3A3A3] mt-1 leading-relaxed break-words">{t.description}</p>
                   </div>
 
                   {t.staffResponse && (
-                    <div className="rounded-xl border border-[#2E1012] bg-[#1D090A] p-3 text-xs text-[#FCA5A5] space-y-1">
+                    <div className="rounded-lg border border-[#DC2626]/35 bg-[#221212] p-3 text-xs text-[#FCA5A5] space-y-1">
                       <p className="font-bold uppercase tracking-wider text-[10px]">Staff Response:</p>
-                      <p>{t.staffResponse}</p>
+                      <p className="break-words">{t.staffResponse}</p>
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-[#222] text-[10px] text-[#7A7A7A] flex items-center justify-between">
-                    <span>ID: {t.ticketId}</span>
+                  <div className="pt-2 border-t border-[#303030]/70 text-[10px] text-[#A3A3A3] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                    <span className="truncate">ID: {t.ticketId}</span>
                     <span>{new Date(t.createdAtIso).toLocaleDateString()}</span>
                   </div>
                 </div>
@@ -369,34 +372,42 @@ export const MemberSupportHub: React.FC = () => {
       </div>
 
       {/* Frequently Asked Questions */}
-      <div className="rounded-3xl border border-[#262626] bg-[#121212] p-8 shadow-xl space-y-6">
-        <div className="border-b border-[#202020] pb-4 flex items-center gap-3">
-          <HelpCircle className="h-6 w-6 text-[#DC2626]" />
-          <div>
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+        <div className="border-b border-[#303030] pb-4 flex items-center gap-3">
+          <HelpCircle className="h-5 w-5 text-[#EF4444] shrink-0" />
+          <div className="min-w-0">
             <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white">
               Frequently Asked Questions
             </h2>
-            <p className="text-xs text-[#8E8E8E]">Quick answers regarding memberships, calendar attendance, and workouts</p>
+            <p className="text-xs text-[#A3A3A3]">Quick answers regarding memberships, calendar attendance, and workouts</p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {FAQS.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
               <div
                 key={idx}
-                onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                className="rounded-2xl border border-[#202020] bg-[#161616] p-6 space-y-3 cursor-pointer hover:border-[#DC2626]/50 transition-all"
+                className="rounded-xl border border-[#303030] bg-[#101010] overflow-hidden hover:border-[#DC2626]/50 transition-colors"
               >
-                <div className="flex items-center justify-between gap-4">
-                  <h3 className="font-display text-sm font-bold uppercase text-white">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                  className="w-full p-4 sm:p-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                >
+                  <span className="font-display text-sm font-bold uppercase text-white leading-snug">
                     {faq.q}
-                  </h3>
-                  {isOpen ? <ChevronUp className="h-4 w-4 text-[#DC2626]" /> : <ChevronDown className="h-4 w-4 text-[#8E8E8E]" />}
-                </div>
+                  </span>
+                  {isOpen ? (
+                    <ChevronUp className="h-4 w-4 text-[#EF4444] shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[#A3A3A3] shrink-0" />
+                  )}
+                </button>
                 {isOpen && (
-                  <p className="text-xs text-[#B8B8B8] leading-relaxed pt-2 border-t border-[#222]">
+                  <p className="text-xs text-[#A3A3A3] leading-relaxed px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-[#303030]/70">
                     {faq.a}
                   </p>
                 )}

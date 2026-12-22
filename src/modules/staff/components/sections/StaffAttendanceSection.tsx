@@ -105,9 +105,13 @@ interface StaffAttendanceSectionProps extends StaffPortalSharedProps {
     requestedEndTime: string;
     reason: string;
   }) => Promise<void>;
+  controlledSubTab?: AttendanceSubTab;
+  hideInternalSubTabBar?: boolean;
+  onSubTabChange?: (tab: AttendanceSubTab) => void;
+  visibleSubTabs?: AttendanceSubTab[];
 }
 
-type AttendanceSubTab = 'members' | 'occupancy' | 'reception_qr' | 'reports' | 'staff_shift';
+export type AttendanceSubTab = 'members' | 'occupancy' | 'reception_qr' | 'reports' | 'staff_shift';
 
 function toLocalDatetimeInput(iso?: string): string {
   if (!iso) return '';
@@ -146,9 +150,20 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   onOpenMemberProfile,
   scheduleRequests = [],
   onSubmitScheduleRequest,
+  controlledSubTab,
+  hideInternalSubTabBar = false,
+  onSubTabChange,
+  visibleSubTabs,
 }) => {
   const { policies, businessProfile } = useGymPolicies();
-  const [subTab, setSubTab] = useState<AttendanceSubTab>('members');
+  const [internalSubTab, setInternalSubTab] = useState<AttendanceSubTab>(
+    controlledSubTab || 'members'
+  );
+  const subTab: AttendanceSubTab = controlledSubTab || internalSubTab;
+  const setSubTab = (next: AttendanceSubTab) => {
+    setInternalSubTab(next);
+    onSubTabChange?.(next);
+  };
 
   // Date Filtering & Presets
   const [datePreset, setDatePreset] = useState<AttendanceDatePreset>('all');
@@ -482,48 +497,54 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* Sub-Navigation Bar */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF3340]">
-            GYM REVOLUTION · ATTENDANCE &amp; OCCUPANCY CONTROL
-          </p>
-          <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
-            Member Check-Ins, Live Occupancy, Reports &amp; Audit Logs
-          </h2>
-        </div>
+      {!hideInternalSubTabBar && (
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
+              GYM REVOLUTION · ATTENDANCE &amp; OCCUPANCY CONTROL
+            </p>
+            <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+              {visibleSubTabs && visibleSubTabs.length <= 2
+                ? 'Attendance Audit Logs & Staff Shift Log'
+                : 'Member Check-Ins, Live Occupancy, Reports & Audit Logs'}
+            </h2>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#262626] bg-[#161616] p-1">
-          {[
-            { id: 'members' as const, label: 'Member Ledger', icon: ClipboardCheck },
-            { id: 'occupancy' as const, label: `Occupancy (${currentlyInsideRecords.length})`, icon: Activity },
-            { id: 'reception_qr' as const, label: 'Reception Desk QR', icon: QrCode },
-            { id: 'reports' as const, label: 'Reports & Audit Log', icon: Calendar },
-            { id: 'staff_shift' as const, label: 'Staff Shift Log', icon: ShieldCheck },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSubTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-                  active ? 'bg-[#E11D2E] text-white' : 'text-[#9E9E9E] hover:text-white'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#303030] bg-[#181818] p-1">
+            {[
+              { id: 'members' as const, label: 'Member Ledger', icon: ClipboardCheck },
+              { id: 'occupancy' as const, label: `Occupancy (${currentlyInsideRecords.length})`, icon: Activity },
+              { id: 'reception_qr' as const, label: 'Reception Desk QR', icon: QrCode },
+              { id: 'reports' as const, label: 'Reports & Audit Log', icon: Calendar },
+              { id: 'staff_shift' as const, label: 'Staff Shift Log', icon: ShieldCheck },
+            ]
+              .filter((tab) => !visibleSubTabs || visibleSubTabs.includes(tab.id))
+              .map((tab) => {
+                const Icon = tab.icon;
+                const active = subTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSubTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                      active ? 'bg-[#DC2626] text-white' : 'text-[#9E9E9E] hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Global Date Presets Bar for Ledger & Reports */}
       {(subTab === 'members' || subTab === 'reports') && (
-        <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[#8E8E8E] uppercase font-bold tracking-wider">Date Scope:</span>
+            <span className="text-[#A3A3A3] uppercase font-bold tracking-wider">Date Scope:</span>
             {[
               { id: 'all' as const, label: 'All Dates' },
               { id: 'today' as const, label: 'Today' },
@@ -538,8 +559,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 onClick={() => setDatePreset(p.id)}
                 className={`rounded-lg px-2.5 py-1 font-semibold uppercase transition-colors cursor-pointer ${
                   datePreset === p.id
-                    ? 'border border-[#EF3340] bg-[#1C0A0C] text-white'
-                    : 'border border-[#262626] bg-[#161616] text-[#A1A1A1] hover:text-white'
+                    ? 'border border-[#EF4444] bg-[#1C0A0C] text-white'
+                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                 }`}
               >
                 {p.label}
@@ -554,15 +575,15 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
                 aria-label="Start date filter"
-                className="h-8 rounded border border-[#262626] bg-[#0B0B0B] px-2 text-white text-xs"
+                className="h-8 rounded border border-[#303030] bg-[#101010] px-2 text-white text-xs"
               />
-              <span className="text-[#7A7A7A]">→</span>
+              <span className="text-[#A3A3A3]">→</span>
               <input
                 type="date"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
                 aria-label="End date filter"
-                className="h-8 rounded border border-[#262626] bg-[#0B0B0B] px-2 text-white text-xs"
+                className="h-8 rounded border border-[#303030] bg-[#101010] px-2 text-white text-xs"
               />
             </div>
           )}
@@ -594,11 +615,11 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             const todayHoliday = policies.holidayClosures?.find((h) => h.dateIso === todayIso);
 
             return (
-              <div className="rounded-xl border border-[#242424] bg-[#111111] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="rounded-xl border border-[#303030] bg-[#181818] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-2 text-[#D4D4D8]">
-                  <Clock className="h-4 w-4 text-[#EF3340] shrink-0" />
+                  <Clock className="h-4 w-4 text-[#EF4444] shrink-0" />
                   <span className="font-semibold text-white">{businessProfile.gymName}</span>
-                  <span className="text-[#8E8E8E]">
+                  <span className="text-[#A3A3A3]">
                     · {todayName} Hours:{' '}
                     <strong className={isOpenDay ? 'text-[#34D399]' : 'text-[#F87171]'}>
                       {todayHoursText}
@@ -624,72 +645,72 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
           {/* KPI Summary */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Currently Inside Gym
               </p>
               <p className="font-display text-3xl font-bold text-[#34D399] tabular-nums">
                 {currentlyInsideRecords.length}
               </p>
-              <p className="text-[11px] text-[#7A7A7A]">
+              <p className="text-[11px] text-[#A3A3A3]">
                 of {crowdConfig.safeCapacity || 80} safe floor capacity
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Unique Visitors Today
               </p>
               <p className="font-display text-3xl font-bold text-white tabular-nums">
                 {uniqueVisitorsTodayCount}
               </p>
-              <p className="text-[11px] text-[#7A7A7A]">
+              <p className="text-[11px] text-[#A3A3A3]">
                 {todayMemberRecords.length} total check-in events
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Unique Visitors (Scoped)
               </p>
               <p className="font-display text-3xl font-bold text-white tabular-nums">
                 {uniqueVisitorsScopedCount}
               </p>
-              <p className="text-[11px] text-[#7A7A7A]">{scopedAttendanceRecords.length} total records in scope</p>
+              <p className="text-[11px] text-[#A3A3A3]">{scopedAttendanceRecords.length} total records in scope</p>
             </div>
 
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Reception QR / Online Today
               </p>
               <p className="font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
                 {receptionQrTodayCount}{' '}
-                <span className="text-sm font-normal text-[#7A7A7A]">/ {onlineTodayCount}</span>
+                <span className="text-sm font-normal text-[#A3A3A3]">/ {onlineTodayCount}</span>
               </p>
-              <p className="text-[11px] text-[#7A7A7A]">Desk QR scans vs online self-check-ins</p>
+              <p className="text-[11px] text-[#A3A3A3]">Desk QR scans vs online self-check-ins</p>
             </div>
           </div>
 
           {/* Assisted Check-In Bar & Membership Validity Preview Card */}
           <form
             onSubmit={handleAssistedCheckInSubmit}
-            className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4"
+            className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-base font-bold uppercase text-white">
                   Front-Desk &amp; Coach Assisted Check-In
                 </h3>
-                <p className="text-xs text-[#8E8E8E]">
+                <p className="text-xs text-[#A3A3A3]">
                   Select a member to instantly inspect membership validity, active status, and enforce the 12-hour duplicate check-in lock.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSubTab('reception_qr')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
               >
-                <QrCode className="h-3.5 w-3.5 text-[#EF3340]" />
+                <QrCode className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>View Desk QR Poster</span>
               </button>
             </div>
@@ -701,7 +722,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={selectedMemberUid}
                   onChange={(e) => setSelectedMemberUid(e.target.value)}
                   aria-label="Select member to check in"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="">Select member...</option>
                   {members.map((m) => {
@@ -727,7 +748,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={assistedMethod}
                   onChange={(e) => setAssistedMethod(e.target.value as AttendanceCheckInMethod)}
                   aria-label="Check-in method"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="front_desk">Front Desk Check-In</option>
                   <option value="trainer_session">Trainer Coaching Session</option>
@@ -740,7 +761,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={assistedNote}
                   onChange={(e) => setAssistedNote(e.target.value)}
                   placeholder="Optional note..."
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white placeholder:text-[#555555]"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
                 />
               </div>
 
@@ -748,7 +769,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 <button
                   type="submit"
                   disabled={assistedBusy || !selectedMemberUid || !selectedMemberEligible}
-                  className="w-full h-10 rounded-lg bg-[#E11D2E] font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                  className="w-full h-10 rounded-lg bg-[#DC2626] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                 >
                   {assistedBusy ? 'Saving...' : 'Check In'}
                 </button>
@@ -756,13 +777,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             {selectedMemberRow && (
-              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="space-y-0.5">
                   <p className="font-semibold text-white">
                     {selectedMemberRow.displayName}{' '}
-                    <span className="text-[#8E8E8E] font-normal font-mono">({selectedMemberRow.phone || 'No phone'})</span>
+                    <span className="text-[#A3A3A3] font-normal font-mono">({selectedMemberRow.phone || 'No phone'})</span>
                   </p>
-                  <p className="text-[#A1A1A1]">
+                  <p className="text-[#A3A3A3]">
                     Plan: <strong className="text-white">{selectedMemberRow.planName || 'Standard Membership'}</strong> &middot; Expiry:{' '}
                     <span className="font-mono text-white">{selectedMemberRow.expiryDateIso || 'Not set'}</span>
                   </p>
@@ -791,13 +812,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           </form>
 
           {/* Full Member Attendance Ledger */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
                   Member Attendance Ledger ({filteredMemberRecords.length})
                 </h3>
-                <p className="text-xs text-[#8E8E8E]">
+                <p className="text-xs text-[#A3A3A3]">
                   Filter non-departed check-ins, inspect visit durations, record manual departures, or correct entries.
                 </p>
               </div>
@@ -810,7 +831,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     value={ledgerSearch}
                     onChange={(e) => setLedgerSearch(e.target.value)}
                     placeholder="Search member or note..."
-                    className="h-9 w-48 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555]"
+                    className="h-9 w-48 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373]"
                   />
                 </div>
 
@@ -818,7 +839,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={membershipStatusFilter}
                   onChange={(e) => setMembershipStatusFilter(e.target.value)}
                   aria-label="Filter by membership status"
-                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 >
                   <option value="all">All Membership Statuses</option>
                   <option value="active">Active</option>
@@ -832,7 +853,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={memberFilter}
                   onChange={(e) => setMemberFilter(e.target.value as typeof memberFilter)}
                   aria-label="Filter attendance check-in records"
-                  className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
                 >
                   <option value="all">All Check-Ins ({scopedAttendanceRecords.length})</option>
                   <option value="checked_in">
@@ -848,14 +869,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             {filteredMemberRecords.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[#8E8E8E]">
+              <p className="py-8 text-center text-xs text-[#A3A3A3]">
                 No attendance records match the current filter and date scope.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Member</th>
                       <th className="py-3 px-4">Membership Status</th>
                       <th className="py-3 px-4">Floor Status</th>
@@ -866,7 +887,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A]">
+                  <tbody className="divide-y divide-[#303030]/70">
                     {filteredMemberRecords.slice(0, 75).map((rec) => {
                       const checkInIso = rec.checkInAtIso || rec.createdAtIso;
                       const isInside = rec.status === 'checked_in';
@@ -898,7 +919,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       return (
                         <tr
                           key={rec.recordId}
-                          className={`hover:bg-[#141414] ${
+                          className={`hover:bg-[#181818] ${
                             longStayInside ? 'bg-[#1D1508]/40' : ''
                           }`}
                         >
@@ -906,12 +927,12 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setHistoryModalUid(rec.uid)}
-                              className="font-semibold text-white hover:text-[#EF3340] text-left cursor-pointer"
+                              className="font-semibold text-white hover:text-[#EF4444] text-left cursor-pointer"
                             >
                               {rec.memberName}
                             </button>
                             {rec.notes && (
-                              <p className="text-[11px] text-[#8E8E8E] truncate max-w-[180px]">
+                              <p className="text-[11px] text-[#A3A3A3] truncate max-w-[180px]">
                                 {rec.notes}
                               </p>
                             )}
@@ -932,7 +953,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                   ? 'border border-[#78350F] bg-[#451A03]/60 text-[#FCD34D]'
                                   : isInside
                                   ? 'border border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                                  : 'border border-[#2E2E2E] bg-[#171717] text-[#A1A1A1]'
+                                  : 'border border-[#303030] bg-[#171717] text-[#A3A3A3]'
                               }`}
                             >
                               {longStayInside
@@ -947,7 +968,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                           </td>
                           <td className="py-3 px-4 font-mono whitespace-nowrap">
                             <span className="text-white">{inTimeLabel}</span>
-                            <span className="block text-[10px] text-[#7A7A7A]">{dateLabel}</span>
+                            <span className="block text-[10px] text-[#A3A3A3]">{dateLabel}</span>
                           </td>
                           <td className="py-3 px-4 font-mono text-[#D4D4D4] whitespace-nowrap">
                             {outTimeLabel}
@@ -961,9 +982,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                 type="button"
                                 onClick={() => setHistoryModalUid(rec.uid)}
                                 title="View Member Attendance History"
-                                className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2 py-1 text-[10px] font-semibold text-[#D4D4D4] hover:text-white hover:border-[#EF3340] cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 py-1 text-[10px] font-semibold text-[#D4D4D4] hover:text-white hover:border-[#EF4444] cursor-pointer"
                               >
-                                <History className="h-3 w-3 text-[#EF3340]" />
+                                <History className="h-3 w-3 text-[#EF4444]" />
                                 <span>History</span>
                               </button>
                               {isInside && onRecordMemberDeparture && (
@@ -993,9 +1014,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                     setEditMemberNotes(rec.notes || '');
                                     setEditMemberReason(rec.correctionReason || '');
                                   }}
-                                  className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#E11D2E] cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#DC2626] cursor-pointer"
                                 >
-                                  <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                                  <Edit3 className="h-3 w-3 text-[#EF4444]" />
                                   <span>Correct</span>
                                 </button>
                               )}
@@ -1011,7 +1032,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           </div>
 
           {/* Expected vs Actual Visit Comparison */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
@@ -1020,24 +1041,24 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     Expected vs Actual Visits Today ({expectedComparisonRows.length})
                   </span>
                 </h3>
-                <p className="text-xs text-[#8E8E8E]">
+                <p className="text-xs text-[#A3A3A3]">
                   Member-submitted expected arrival/departure windows compared against actual check-in and departure timestamps.
                 </p>
               </div>
-              <span className="rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FBBF24]">
+              <span className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FBBF24]">
                 Forecast vs Reality
               </span>
             </div>
 
             {expectedComparisonRows.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E] py-3">
+              <p className="text-xs text-[#A3A3A3] py-3">
                 No expected visit schedules submitted by members for today yet.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-2.5 px-4">Member</th>
                       <th className="py-2.5 px-4">Expected Window</th>
                       <th className="py-2.5 px-4">Plan Status</th>
@@ -1045,9 +1066,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       <th className="py-2.5 px-4">Actual Departure</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A]">
+                  <tbody className="divide-y divide-[#303030]/70">
                     {expectedComparisonRows.map(({ plan, actualRec }) => (
-                      <tr key={plan.planId} className="hover:bg-[#141414]">
+                      <tr key={plan.planId} className="hover:bg-[#181818]">
                         <td className="py-2.5 px-4 font-semibold text-white">{plan.memberName}</td>
                         <td className="py-2.5 px-4 font-mono text-[#D4D4D4]">
                           {plan.expectedArrivalTime} → {plan.expectedDepartureTime || 'Not set'}
@@ -1119,10 +1140,10 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           {/* Summary Rollups */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Daily Summary Table */}
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#EF3340]" />
+                  <Calendar className="h-4 w-4 text-[#EF4444]" />
                   <span>Daily Attendance Summary</span>
                 </h3>
                 <button
@@ -1142,7 +1163,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       ])
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#EF3340] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#EF4444] cursor-pointer"
                 >
                   <Download className="h-3 w-3" />
                   <span>CSV</span>
@@ -1150,20 +1171,20 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               {dailySummaryRows.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E] py-4">No daily attendance rollups in range.</p>
+                <p className="text-xs text-[#A3A3A3] py-4">No daily attendance rollups in range.</p>
               ) : (
-                <div className="max-h-64 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                         <th className="py-2 px-3">Date</th>
                         <th className="py-2 px-3">Check-Ins</th>
                         <th className="py-2 px-3">Unique</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1A1A1A]">
+                    <tbody className="divide-y divide-[#303030]/70">
                       {dailySummaryRows.slice(0, 15).map((row) => (
-                        <tr key={row.dateIso} className="hover:bg-[#141414]">
+                        <tr key={row.dateIso} className="hover:bg-[#181818]">
                           <td className="py-2 px-3 font-mono text-white">{row.dateIso}</td>
                           <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
                           <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
@@ -1176,7 +1197,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             {/* Weekly Summary Table */}
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-[#F59E0B]" />
@@ -1197,7 +1218,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       ])
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#F59E0B] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#F59E0B] cursor-pointer"
                 >
                   <Download className="h-3 w-3" />
                   <span>CSV</span>
@@ -1205,20 +1226,20 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               {weeklySummaryRows.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E] py-4">No weekly rollups in range.</p>
+                <p className="text-xs text-[#A3A3A3] py-4">No weekly rollups in range.</p>
               ) : (
-                <div className="max-h-64 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                         <th className="py-2 px-3">Week Start</th>
                         <th className="py-2 px-3">Check-Ins</th>
                         <th className="py-2 px-3">Unique</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1A1A1A]">
+                    <tbody className="divide-y divide-[#303030]/70">
                       {weeklySummaryRows.slice(0, 15).map((row) => (
-                        <tr key={row.weekStartIso} className="hover:bg-[#141414]">
+                        <tr key={row.weekStartIso} className="hover:bg-[#181818]">
                           <td className="py-2 px-3 font-mono text-white">{row.weekStartIso}</td>
                           <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
                           <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
@@ -1231,7 +1252,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             {/* Monthly Summary Table */}
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-3">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-[#10B981]" />
@@ -1251,7 +1272,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       ])
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded border border-[#2E2E2E] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#10B981] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#10B981] cursor-pointer"
                 >
                   <Download className="h-3 w-3" />
                   <span>CSV</span>
@@ -1259,20 +1280,20 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               {monthlySummaryRows.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E] py-4">No monthly rollups in range.</p>
+                <p className="text-xs text-[#A3A3A3] py-4">No monthly rollups in range.</p>
               ) : (
-                <div className="max-h-64 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                         <th className="py-2 px-3">Month</th>
                         <th className="py-2 px-3">Check-Ins</th>
                         <th className="py-2 px-3">Unique</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1A1A1A]">
+                    <tbody className="divide-y divide-[#303030]/70">
                       {monthlySummaryRows.slice(0, 15).map((row) => (
-                        <tr key={row.monthKey} className="hover:bg-[#141414]">
+                        <tr key={row.monthKey} className="hover:bg-[#181818]">
                           <td className="py-2 px-3 font-mono text-white">{row.monthKey}</td>
                           <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
                           <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
@@ -1288,31 +1309,31 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           {/* Frequent Visitors & Low Attendance Members */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Frequent Visitors */}
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
               <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
                 <Users className="h-4 w-4 text-[#34D399]" />
                 <span>Frequent Visitors (Top Ranked)</span>
               </h3>
 
               {visitSummaries.frequentVisitors.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E] py-4">No visitor rankings available for this date scope.</p>
+                <p className="text-xs text-[#A3A3A3] py-4">No visitor rankings available for this date scope.</p>
               ) : (
-                <div className="max-h-72 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                         <th className="py-2.5 px-3">Member</th>
                         <th className="py-2.5 px-3">Visits</th>
                         <th className="py-2.5 px-3">Days</th>
                         <th className="py-2.5 px-3 text-right">Profile</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1A1A1A]">
+                    <tbody className="divide-y divide-[#303030]/70">
                       {visitSummaries.frequentVisitors.slice(0, 20).map((row) => (
-                        <tr key={row.uid} className="hover:bg-[#141414]">
+                        <tr key={row.uid} className="hover:bg-[#181818]">
                           <td className="py-2.5 px-3 font-semibold text-white">
                             {row.memberName}
-                            <span className="block text-[10px] text-[#8E8E8E] font-normal">{row.planName}</span>
+                            <span className="block text-[10px] text-[#A3A3A3] font-normal">{row.planName}</span>
                           </td>
                           <td className="py-2.5 px-3 font-mono text-[#34D399] font-bold">{row.visitCount}</td>
                           <td className="py-2.5 px-3 font-mono text-[#D4D4D4]">{row.distinctDays}</td>
@@ -1321,7 +1342,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setHistoryModalUid(row.uid)}
-                                className="rounded border border-[#2E2E2E] bg-[#181818] px-2 py-1 text-[10px] text-white hover:border-[#EF3340] cursor-pointer"
+                                className="rounded border border-[#303030] bg-[#181818] px-2 py-1 text-[10px] text-white hover:border-[#EF4444] cursor-pointer"
                               >
                                 History
                               </button>
@@ -1329,7 +1350,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenMemberProfile(row.uid)}
-                                  className="rounded bg-[#E11D2E] px-2 py-1 text-[10px] text-white hover:bg-[#DC2626] cursor-pointer"
+                                  className="rounded bg-[#DC2626] px-2 py-1 text-[10px] text-white hover:bg-[#EF4444] cursor-pointer"
                                 >
                                   Profile
                                 </button>
@@ -1345,31 +1366,31 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             {/* Low Attendance Active Members */}
-            <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
               <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
                 <Activity className="h-4 w-4 text-[#FBBF24]" />
                 <span>Low Attendance Active Members (&le; 1 visit)</span>
               </h3>
 
               {visitSummaries.lowAttendanceMembers.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E] py-4">No low-attendance members found in active status.</p>
+                <p className="text-xs text-[#A3A3A3] py-4">No low-attendance members found in active status.</p>
               ) : (
-                <div className="max-h-72 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                         <th className="py-2.5 px-3">Member</th>
                         <th className="py-2.5 px-3">Visits</th>
                         <th className="py-2.5 px-3">Status</th>
                         <th className="py-2.5 px-3 text-right">Profile</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1A1A1A]">
+                    <tbody className="divide-y divide-[#303030]/70">
                       {visitSummaries.lowAttendanceMembers.slice(0, 20).map((row) => (
-                        <tr key={row.uid} className="hover:bg-[#141414]">
+                        <tr key={row.uid} className="hover:bg-[#181818]">
                           <td className="py-2.5 px-3 font-semibold text-white">
                             {row.memberName}
-                            <span className="block text-[10px] text-[#8E8E8E] font-normal">
+                            <span className="block text-[10px] text-[#A3A3A3] font-normal">
                               Expires: {row.expiryDateIso || '—'}
                             </span>
                           </td>
@@ -1388,7 +1409,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setHistoryModalUid(row.uid)}
-                                className="rounded border border-[#2E2E2E] bg-[#181818] px-2 py-1 text-[10px] text-white hover:border-[#EF3340] cursor-pointer"
+                                className="rounded border border-[#303030] bg-[#181818] px-2 py-1 text-[10px] text-white hover:border-[#EF4444] cursor-pointer"
                               >
                                 History
                               </button>
@@ -1396,7 +1417,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenMemberProfile(row.uid)}
-                                  className="rounded bg-[#E11D2E] px-2 py-1 text-[10px] text-white hover:bg-[#DC2626] cursor-pointer"
+                                  className="rounded bg-[#DC2626] px-2 py-1 text-[10px] text-white hover:bg-[#EF4444] cursor-pointer"
                                 >
                                   Profile
                                 </button>
@@ -1413,28 +1434,28 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           </div>
 
           {/* Immutable Attendance Correction Audit Log Viewer */}
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#EF3340]" />
+                  <ShieldCheck className="h-4 w-4 text-[#EF4444]" />
                   <span>Attendance Correction Audit Log ({attendanceAuditLogs.length})</span>
                 </h3>
-                <p className="text-xs text-[#8E8E8E]">
+                <p className="text-xs text-[#A3A3A3]">
                   Append-only immutable audit trail recording every attendance record correction, previous state, new state, staff actor, and mandatory reason.
                 </p>
               </div>
             </div>
 
             {attendanceAuditLogs.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E] py-6 text-center">
+              <p className="text-xs text-[#A3A3A3] py-6 text-center">
                 No attendance corrections logged yet.
               </p>
             ) : (
-              <div className="max-h-80 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Member</th>
                       <th className="py-3 px-4">Staff Actor</th>
                       <th className="py-3 px-4">Changes</th>
@@ -1442,28 +1463,28 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       <th className="py-3 px-4">Timestamp</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A]">
+                  <tbody className="divide-y divide-[#303030]/70">
                     {attendanceAuditLogs.map((log) => (
-                      <tr key={log.auditId} className="hover:bg-[#141414]">
+                      <tr key={log.auditId} className="hover:bg-[#181818]">
                         <td className="py-3 px-4 font-semibold text-white">
                           {log.memberName}
-                          <span className="block text-[10px] font-mono text-[#8E8E8E]">{log.uid}</span>
+                          <span className="block text-[10px] font-mono text-[#A3A3A3]">{log.uid}</span>
                         </td>
                         <td className="py-3 px-4 text-[#D4D4D4]">
                           {log.performedByName}
-                          <span className="block text-[10px] uppercase text-[#EF3340]">({log.performedByRole})</span>
+                          <span className="block text-[10px] uppercase text-[#EF4444]">({log.performedByRole})</span>
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] text-[#A3A3A3]">
                           Status: <span className="text-white">{log.previousStatus || '—'}</span> →{' '}
                           <span className="text-[#34D399]">{log.nextStatus}</span>
-                          <span className="block text-[10px] text-[#8E8E8E]">
+                          <span className="block text-[10px] text-[#A3A3A3]">
                             Method: {log.previousMethod || '—'} → {log.nextMethod}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-white italic max-w-[220px]">
                           &ldquo;{log.reason}&rdquo;
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-[#8E8E8E]">
+                        <td className="py-3 px-4 font-mono text-[11px] text-[#A3A3A3]">
                           {log.createdAtIso ? log.createdAtIso.replace('T', ' ').slice(0, 19) : '—'}
                         </td>
                       </tr>
@@ -1479,16 +1500,16 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {/* TAB 5: STAFF DUTY SHIFT CHECK IN / OUT & LEDGER (PRESERVED) */}
       {subTab === 'staff_shift' && (
         <div className="space-y-6">
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E1E1E] pb-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   STAFF DUTY ATTENDANCE DESK
                 </span>
                 <h2 className="font-display text-xl font-bold uppercase text-white mt-1">
                   My Attendance &amp; Shift Control
                 </h2>
-                <p className="text-xs text-[#8E8E8E] mt-0.5">
+                <p className="text-xs text-[#A3A3A3] mt-0.5">
                   Welcome back, <span className="text-white font-semibold">{currentStaffName}</span> ({staffRole.toUpperCase()}). Record your daily shift presence.
                 </p>
               </div>
@@ -1499,13 +1520,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     isPresent
                       ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
                       : isCheckedOut
-                      ? 'border-[#2E2E2E] bg-[#1A1A1A] text-[#A1A1A1]'
+                      ? 'border-[#303030] bg-[#222222] text-[#A3A3A3]'
                       : 'border-[#78350F] bg-[#451A03]/50 text-[#FBBF24]'
                   }`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      isPresent ? 'bg-[#10B981] animate-pulse' : isCheckedOut ? 'bg-[#737373]' : 'bg-[#F59E0B]'
+                      isPresent ? 'bg-[#10B981]' : isCheckedOut ? 'bg-[#737373]' : 'bg-[#F59E0B]'
                     }`}
                   />
                   <span>
@@ -1516,15 +1537,15 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   Today&apos;s Date
                 </span>
                 <p className="font-mono text-sm font-semibold text-white">{todayDateStr}</p>
               </div>
 
-              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   Check-In Time
                 </span>
                 <p className="font-mono text-sm font-semibold text-white">
@@ -1537,8 +1558,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 </p>
               </div>
 
-              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   Check-Out Time
                 </span>
                 <p className="font-mono text-sm font-semibold text-white">
@@ -1561,7 +1582,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 onChange={(e) => setSelfNotes(e.target.value)}
                 disabled={isPresent || isCheckedOut}
                 placeholder="Optional check-in note (e.g. Morning opening shift)..."
-                className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white placeholder:text-[#555555] disabled:opacity-50"
+                className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white placeholder:text-[#737373] disabled:opacity-50"
               />
 
               <div className="flex flex-wrap items-center gap-3">
@@ -1582,7 +1603,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     type="button"
                     disabled={selfBusy}
                     onClick={() => void handleSelfCheckOut()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#E11D2E] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                   >
                     <Clock className="h-4 w-4" />
                     <span>{selfBusy ? 'Processing...' : 'Check Out Now'}</span>
@@ -1604,25 +1625,25 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             const mySched = normalizeWeeklySchedule(myStaffDoc?.weeklySchedule);
             const myRequests = scheduleRequests.filter((r) => r.staffUid === currentStaffUid);
             return (
-              <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+              <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                       MY WORKING SCHEDULE
                     </span>
                     <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
                       {formatWeekdayShortList(mySched.workingDays)} · {mySched.startTime} – {mySched.endTime}
                     </h3>
                     {mySched.notes && (
-                      <p className="text-xs text-[#8E8E8E] mt-0.5">{mySched.notes}</p>
+                      <p className="text-xs text-[#A3A3A3] mt-0.5">{mySched.notes}</p>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setSchedReqOpen((v) => !v)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#171717] px-3 text-xs font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 text-xs font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                   >
-                    <CalendarClock className="h-4 w-4 text-[#EF3340]" />
+                    <CalendarClock className="h-4 w-4 text-[#EF4444]" />
                     <span>{schedReqOpen ? 'Close Request Form' : 'Request Schedule Change'}</span>
                   </button>
                 </div>
@@ -1646,7 +1667,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                         setSchedReqBusy(false);
                       }
                     }}
-                    className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-4 space-y-3 text-xs"
+                    className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3 text-xs"
                   >
                     <div className="flex flex-wrap gap-1.5">
                       {ALL_WEEKDAYS.map((day) => {
@@ -1664,8 +1685,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                             }
                             className={`h-7 rounded px-2.5 text-[10px] font-bold uppercase cursor-pointer ${
                               active
-                                ? 'bg-[#E11D2E] text-white'
-                                : 'border border-[#2A2A2A] bg-[#141414] text-[#8E8E8E]'
+                                ? 'bg-[#DC2626] text-white'
+                                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3]'
                             }`}
                           >
                             {day.slice(0, 3)}
@@ -1679,14 +1700,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                         value={schedReqStart}
                         onChange={(e) => setSchedReqStart(e.target.value)}
                         aria-label="Requested start time"
-                        className="h-9 rounded-lg border border-[#262626] bg-[#111111] px-3 text-white"
+                        className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                       />
                       <input
                         type="time"
                         value={schedReqEnd}
                         onChange={(e) => setSchedReqEnd(e.target.value)}
                         aria-label="Requested end time"
-                        className="h-9 rounded-lg border border-[#262626] bg-[#111111] px-3 text-white"
+                        className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                       />
                       <input
                         type="text"
@@ -1694,14 +1715,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                         value={schedReqReason}
                         onChange={(e) => setSchedReqReason(e.target.value)}
                         placeholder="Reason for schedule change..."
-                        className="h-9 rounded-lg border border-[#262626] bg-[#111111] px-3 text-white"
+                        className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                       />
                     </div>
                     <div className="flex justify-end">
                       <button
                         type="submit"
                         disabled={schedReqBusy}
-                        className="h-8 rounded-lg bg-[#E11D2E] px-4 text-[11px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                        className="h-8 rounded-lg bg-[#DC2626] px-4 text-[11px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                       >
                         {schedReqBusy ? 'Submitting...' : 'Submit Request'}
                       </button>
@@ -1714,12 +1735,12 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     {myRequests.slice(0, 3).map((req) => (
                       <div
                         key={req.requestId}
-                        className="rounded border border-[#202020] bg-[#0B0B0B] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                        className="rounded border border-[#303030] bg-[#101010] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                       >
                         <span className="text-[#D4D4D4]">
                           {formatWeekdayShortList(req.requestedDays)} ({req.requestedStartTime} – {req.requestedEndTime}) — {req.reason}
                         </span>
-                        <span className="rounded border border-[#2C2C2C] bg-[#161616] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                        <span className="rounded border border-[#303030] bg-[#181818] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                           {req.status}
                         </span>
                       </div>
@@ -1730,14 +1751,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             );
           })()}
 
-          <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#EF3340]" />
+                  <ShieldCheck className="h-4 w-4 text-[#EF4444]" />
                   <span>Staff Attendance History Ledger ({filteredStaffDuty.length})</span>
                 </h3>
-                <p className="text-xs text-[#8E8E8E] mt-0.5">
+                <p className="text-xs text-[#A3A3A3] mt-0.5">
                   Complete staff shift presence logs. Owners and managers can review and correct records when necessary.
                 </p>
               </div>
@@ -1746,7 +1767,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 value={staffDutyFilter}
                 onChange={(e) => setStaffDutyFilter(e.target.value as typeof staffDutyFilter)}
                 aria-label="Filter staff attendance status"
-                className="h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-xs text-white"
+                className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
               >
                 <option value="all">All Records ({staffDutyRecords.length})</option>
                 <option value="on_duty">Present (On Duty)</option>
@@ -1755,14 +1776,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             {filteredStaffDuty.length === 0 ? (
-              <p className="text-xs text-[#8E8E8E] py-6 text-center">
+              <p className="text-xs text-[#A3A3A3] py-6 text-center">
                 No staff attendance records logged yet. Staff can check in using the interface above.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Staff Name</th>
                       <th className="py-3 px-4">Role</th>
                       <th className="py-3 px-4">Date</th>
@@ -1772,7 +1793,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       {canManageStaffAttendance && <th className="py-3 px-4 text-right">Actions</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A]">
+                  <tbody className="divide-y divide-[#303030]/70">
                     {filteredStaffDuty.slice(0, 50).map((rec) => {
                       const dateLabel = rec.clockInIso ? rec.clockInIso.slice(0, 10) : '—';
                       const clockInTime = rec.clockInIso
@@ -1791,9 +1812,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                         : '—';
 
                       return (
-                        <tr key={rec.recordId} className="hover:bg-[#141414]">
+                        <tr key={rec.recordId} className="hover:bg-[#181818]">
                           <td className="py-3 px-4 font-semibold text-white">{rec.staffName}</td>
-                          <td className="py-3 px-4 uppercase text-[11px] text-[#A1A1A1]">{rec.role}</td>
+                          <td className="py-3 px-4 uppercase text-[11px] text-[#A3A3A3]">{rec.role}</td>
                           <td className="py-3 px-4 font-mono text-white">{dateLabel}</td>
                           <td className="py-3 px-4 font-mono text-[#34D399]">{clockInTime}</td>
                           <td className="py-3 px-4 font-mono text-[#D4D4D4]">{clockOutTime}</td>
@@ -1802,7 +1823,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                               className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 rec.status === 'on_duty'
                                   ? 'border border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                                  : 'border border-[#2E2E2E] bg-[#171717] text-[#A1A1A1]'
+                                  : 'border border-[#303030] bg-[#171717] text-[#A3A3A3]'
                               }`}
                             >
                               {rec.status === 'on_duty' ? 'Present' : 'Checked Out'}
@@ -1819,9 +1840,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                   setEditStatus(rec.status);
                                   setEditStaffNotes(rec.notes || '');
                                 }}
-                                className="inline-flex items-center gap-1 rounded border border-[#2C2C2C] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#E11D2E] cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#DC2626] cursor-pointer"
                               >
-                                <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                                <Edit3 className="h-3 w-3 text-[#EF4444]" />
                                 <span>Correct</span>
                               </button>
                             </td>
@@ -1840,13 +1861,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {/* MEMBER ATTENDANCE HISTORY DRAWER / MODAL */}
       {historyModalUid && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-2xl rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
                 <h3 className="font-display text-base font-bold uppercase text-white">
                   Member Attendance History &amp; Profile
                 </h3>
-                <p className="text-[#8E8E8E]">
+                <p className="text-[#A3A3A3]">
                   {historyTargetMember?.displayName || 'Gym Member'} &middot; Total Visits recorded:{' '}
                   <span className="text-[#34D399] font-bold">{historyTargetRecords.length}</span>
                 </p>
@@ -1854,7 +1875,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setHistoryModalUid(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1862,14 +1883,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
             <div className="space-y-3">
               {historyTargetRecords.length === 0 ? (
-                <p className="text-xs text-[#8E8E8E] py-8 text-center">
+                <p className="text-xs text-[#A3A3A3] py-8 text-center">
                   No attendance visits recorded for this member yet.
                 </p>
               ) : (
-                <div className="max-h-80 overflow-y-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+                <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                         <th className="py-2.5 px-3">Date</th>
                         <th className="py-2.5 px-3">Check-In</th>
                         <th className="py-2.5 px-3">Departure</th>
@@ -1877,11 +1898,11 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                         <th className="py-2.5 px-3">Duration</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1A1A1A]">
+                    <tbody className="divide-y divide-[#303030]/70">
                       {historyTargetRecords.map((r) => {
                         const inIso = r.checkInAtIso || r.createdAtIso;
                         return (
-                          <tr key={r.recordId} className="hover:bg-[#141414]">
+                          <tr key={r.recordId} className="hover:bg-[#181818]">
                             <td className="py-2.5 px-3 font-mono text-white">
                               {inIso ? inIso.slice(0, 10) : '—'}
                             </td>
@@ -1897,7 +1918,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                 ? 'Still Inside'
                                 : '—'}
                             </td>
-                            <td className="py-2.5 px-3 text-[#A1A1A1]">
+                            <td className="py-2.5 px-3 text-[#A3A3A3]">
                               {formatAttendanceMethodLabel(r.checkInMethod)}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-[#A3A3A3]">
@@ -1914,7 +1935,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#202020]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#303030]">
               {onOpenMemberProfile && historyTargetMember && (
                 <button
                   type="button"
@@ -1923,7 +1944,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     setHistoryModalUid(null);
                     if (uid) onOpenMemberProfile(uid);
                   }}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Open Full Member Profile
                 </button>
@@ -1931,7 +1952,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setHistoryModalUid(null)}
-                className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
               >
                 Close
               </button>
@@ -1943,15 +1964,15 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {/* Member Attendance Correction Modal */}
       {editingMemberRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-base font-bold uppercase text-white">
                 Correct Member Attendance Record
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingMemberRecord(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1970,7 +1991,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   <select
                     value={editMemberStatus}
                     onChange={(e) => setEditMemberStatus(e.target.value as AttendanceStatus)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="checked_in">Inside Gym (Checked In)</option>
                     <option value="checked_out">Departed (Checked Out)</option>
@@ -1986,7 +2007,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     onChange={(e) =>
                       setEditMemberMethod(e.target.value as AttendanceCheckInMethod)
                     }
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="reception_qr">Reception Desk QR</option>
                     <option value="online">Online Check-In</option>
@@ -2004,7 +2025,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   type="datetime-local"
                   value={editMemberCheckIn}
                   onChange={(e) => setEditMemberCheckIn(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                 />
               </div>
 
@@ -2016,13 +2037,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   type="datetime-local"
                   value={editMemberDeparture}
                   onChange={(e) => setEditMemberDeparture(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                 />
               </div>
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Correction Audit Reason <span className="text-[#EF3340]">*</span>
+                  Correction Audit Reason <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -2031,7 +2052,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={editMemberReason}
                   onChange={(e) => setEditMemberReason(e.target.value)}
                   placeholder="Mandatory audit reason (min 3 chars)..."
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
 
@@ -2042,7 +2063,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={editMemberNotes}
                   onChange={(e) => setEditMemberNotes(e.target.value)}
                   placeholder="Optional attendance note..."
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
 
@@ -2050,14 +2071,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingMemberRecord(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editMemberBusy || editMemberReason.trim().length < 3}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {editMemberBusy ? 'Saving...' : 'Save Correction'}
                 </button>
@@ -2070,15 +2091,15 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {/* Manual Staff Attendance Correction Modal (Owner / Manager) */}
       {editingStaffRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-base font-bold uppercase text-white">
                 Correct Staff Attendance Record
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingStaffRecord(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2100,7 +2121,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   required
                   value={editClockIn}
                   onChange={(e) => setEditClockIn(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                 />
               </div>
 
@@ -2112,7 +2133,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   type="datetime-local"
                   value={editClockOut}
                   onChange={(e) => setEditClockOut(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white font-mono"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
                 />
               </div>
 
@@ -2121,7 +2142,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 <select
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value as 'on_duty' | 'completed')}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="on_duty">Present (On Duty)</option>
                   <option value="completed">Checked Out</option>
@@ -2137,7 +2158,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={editStaffNotes}
                   onChange={(e) => setEditStaffNotes(e.target.value)}
                   placeholder="Reason for correction..."
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
 
@@ -2145,14 +2166,14 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingStaffRecord(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editStaffBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {editStaffBusy ? 'Saving...' : 'Save Correction'}
                 </button>

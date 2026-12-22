@@ -1203,10 +1203,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   return (
     <div className="space-y-6">
       {/* Header + Quick Primary Operations */}
-      <div className="rounded-xl border border-[#242424] bg-[#111111] p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-            <Award className="h-5 w-5 text-[#EF3340]" />
+            <Award className="h-5 w-5 text-[#EF4444]" />
             <span>
               {viewMode === 'catalog_rules'
                 ? 'Membership Plan Catalog & Lifecycle Rules'
@@ -1215,7 +1215,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 : 'Membership Management'}
             </span>
           </h2>
-          <p className="text-xs text-[#8E8E8E] mt-0.5">
+          <p className="text-xs text-[#A3A3A3] mt-0.5">
             {viewMode === 'catalog_rules'
               ? 'Configure public plan tiers, Ladies-Only afternoon window rules, and automated expiry checks.'
               : 'Monitor active, expiring, and expired member passes and process payment-verified renewals.'}
@@ -1228,9 +1228,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => openAssignRenewModal('assign')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#181818] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer"
               >
-                <UserPlus className="h-3.5 w-3.5 text-[#EF3340]" />
+                <UserPlus className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>Assign Plan</span>
               </button>
               <button
@@ -1256,9 +1256,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   setSweepBusy(false);
                 }
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2C2C2C] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] cursor-pointer disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#EF3340] ${sweepBusy ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 text-[#EF4444] ${sweepBusy ? 'animate-spin' : ''}`} />
               <span>{sweepBusy ? 'Checking...' : 'Run Expiry Check'}</span>
             </button>
           )}
@@ -1267,7 +1267,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             <button
               type="button"
               onClick={openCreatePlanModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Create Plan</span>
@@ -1287,7 +1287,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             Section 1 &middot; Membership Overview
           </h3>
           {lifecycleState?.lastSweepAtIso && (
-            <span className="rounded border border-[#262626] bg-[#111111] px-2.5 py-1 font-mono text-[10px] text-[#9E9E9E]">
+            <span className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 font-mono text-[10px] text-[#9E9E9E]">
               Backend Sync: {new Date(lifecycleState.lastSweepAtIso).toLocaleTimeString()} ({timezoneInput})
             </span>
           )}
@@ -1303,16 +1303,16 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
               queueMode === 'directory' && memberFilter === 'active'
                 ? 'border-[#10B981] bg-[#0B2218]/60'
-                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
               Active Memberships
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#10B981] tabular-nums">
               {overviewStats.activeCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+            <p className="mt-1 text-[11px] text-[#A3A3A3]">
               Includes {renewalCounts.expiringSoonCount} expiring soon
             </p>
           </button>
@@ -1326,16 +1326,16 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
               queueMode === 'renewals' && renewalQueueFilter === 'expiring_soon'
                 ? 'border-[#F59E0B] bg-[#2D1A06]/60'
-                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
               Expiring Soon
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
               {renewalCounts.expiringSoonCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+            <p className="mt-1 text-[11px] text-[#A3A3A3]">
               Within {lifecycleState?.config?.expiringSoonDays ?? 7}-day window
             </p>
           </button>
@@ -1348,17 +1348,17 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             }}
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
               queueMode === 'renewals' && renewalQueueFilter === 'expired'
-                ? 'border-[#EF3340] bg-[#1C0A0C]/70'
-                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+                ? 'border-[#EF4444] bg-[#1C0A0C]/70'
+                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
               Expired Members
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#FCA5A5] tabular-nums">
               {renewalCounts.expiredCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+            <p className="mt-1 text-[11px] text-[#A3A3A3]">
               Require renewal follow-up
             </p>
           </button>
@@ -1369,10 +1369,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
               queueMode === 'balances'
                 ? 'border-[#FCD34D] bg-[#211808]/70'
-                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
               Balance Due Queue
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#FCD34D] tabular-nums">
@@ -1392,16 +1392,16 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
               queueMode === 'renewals' && renewalQueueFilter === 'due_today'
                 ? 'border-[#3B82F6] bg-[#0E1D38]/70'
-                : 'border-[#242424] bg-[#111111] hover:border-[#343434]'
+                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E8E]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
               Follow-Ups Due Today
             </p>
             <p className="mt-1 font-display text-3xl font-bold text-[#93C5FD] tabular-nums">
               {renewalCounts.followUpsDueTodayCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+            <p className="mt-1 text-[11px] text-[#A3A3A3]">
               Promised or scheduled calls
             </p>
           </button>
@@ -1411,17 +1411,17 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
       {/* SECTION 2: MEMBERSHIP PLANS */}
       {showCatalog && (
-      <section aria-labelledby="membership-plans-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+      <section aria-labelledby="membership-plans-heading" className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3
               id="membership-plans-heading"
               className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
             >
-              <Award className="h-4 w-4 text-[#EF3340]" />
+              <Award className="h-4 w-4 text-[#EF4444]" />
               <span>Section 2 &middot; Membership Plans Catalog</span>
             </h3>
-            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+            <p className="text-[11px] text-[#A3A3A3] mt-0.5">
               Plans referenced by historical memberships or payment orders are archived rather than deleted to keep billing &amp; attendance history intact.
             </p>
           </div>
@@ -1434,8 +1434,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 onClick={() => setPlanFilter(tab)}
                 className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
                   planFilter === tab
-                    ? 'bg-[#E11D2E] text-white'
-                    : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                    ? 'bg-[#DC2626] text-white'
+                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                 }`}
               >
                 {tab === 'all'
@@ -1450,7 +1450,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
         {/* Ladies-Only Policy Callout */}
         <div className="rounded-lg border border-[#451417] bg-[#17090A] px-4 py-3 flex items-start gap-3 text-xs">
-          <Clock className="h-4 w-4 text-[#EF3340] shrink-0 mt-0.5" />
+          <Clock className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5" />
           <div>
             <p className="font-bold uppercase tracking-wider text-white">
               Plan Restrictions &amp; Ladies-Only Afternoon Policy
@@ -1462,7 +1462,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         </div>
 
         {filteredPlans.length === 0 ? (
-          <div className="rounded-xl border border-[#242424] bg-[#0B0B0B] p-8 text-center space-y-2.5">
+          <div className="rounded-xl border border-[#303030] bg-[#101010] p-8 text-center space-y-2.5">
             <Layers className="h-8 w-8 text-[#525252] mx-auto" />
             <p className="text-sm font-semibold text-white">
               {planFilter === 'archived'
@@ -1471,7 +1471,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 ? 'No Active Membership Plans'
                 : 'No Membership Plans Configured'}
             </p>
-            <p className="text-xs text-[#8E8E8E] max-w-md mx-auto">
+            <p className="text-xs text-[#A3A3A3] max-w-md mx-auto">
               {planFilter === 'all'
                 ? 'Create your first membership tier to make plans available across staff enrollment and the public website.'
                 : 'Switch lifecycle filters above or add a new membership plan.'}
@@ -1481,7 +1481,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <button
                   type="button"
                   onClick={() => setPlanFilter('all')}
-                  className="rounded-lg border border-[#2E2E2E] bg-[#161616] px-3.5 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
+                  className="rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-[11px] font-semibold uppercase text-white cursor-pointer"
                 >
                   View All Plans
                 </button>
@@ -1490,7 +1490,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <button
                   type="button"
                   onClick={openCreatePlanModal}
-                  className="rounded-lg bg-[#E11D2E] px-3.5 py-2 text-[11px] font-semibold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                  className="rounded-lg bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Add New Plan
                 </button>
@@ -1513,14 +1513,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 key={plan.planId}
                 className={`rounded-xl border p-5 flex flex-col justify-between space-y-4 ${
                   plan.active
-                    ? 'border-[#262626] bg-[#0D0D0D]'
-                    : 'border-[#222222] bg-[#080808] opacity-75'
+                    ? 'border-[#303030] bg-[#0D0D0D]'
+                    : 'border-[#303030] bg-[#0A0A0A] opacity-75'
                 }`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                         {plan.category} &middot; {plan.durationLabel}
                         {plan.durationDays ? ` (${plan.durationDays}d)` : ''}
                       </span>
@@ -1533,7 +1533,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                         className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
                           plan.active
                             ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                            : 'border-[#333333] bg-[#1A1A1A] text-[#9E9E9E]'
+                            : 'border-[#303030] bg-[#222222] text-[#9E9E9E]'
                         }`}
                       >
                         {plan.active ? 'Active' : 'Archived'}
@@ -1541,7 +1541,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       <span
                         className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[9px] font-bold uppercase ${
                           plan.publicVisible === false || !plan.active
-                            ? 'border-[#2E2E2E] bg-[#151515] text-[#8E8E8E]'
+                            ? 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
                             : 'border-[#1E3A5F] bg-[#0B1726] text-[#93C5FD]'
                         }`}
                       >
@@ -1568,7 +1568,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                         </li>
                       ))}
                       {plan.features.length > 4 && (
-                        <li className="text-[10px] text-[#8E8E8E] pl-5">
+                        <li className="text-[10px] text-[#A3A3A3] pl-5">
                           +{plan.features.length - 4} more benefit(s)
                         </li>
                       )}
@@ -1579,7 +1579,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     <div className="rounded-md border border-[#5C1A20] bg-[#210B0D] px-2.5 py-1.5 text-[11px] text-[#FCA5A5] space-y-0.5">
                       {plan.ladiesRestrictedTiming && (
                         <p className="flex items-center gap-1.5 font-semibold">
-                          <ShieldAlert className="h-3.5 w-3.5 text-[#EF3340] shrink-0" />
+                          <ShieldAlert className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
                           <span>
                             {plan.restrictedWindowLabel || '12:00 PM – 3:00 PM Restricted Batch'}
                           </span>
@@ -1592,8 +1592,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   )}
                 </div>
 
-                <div className="border-t border-[#1E1E1E] pt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="text-[11px] text-[#8E8E8E] tabular-nums">
+                <div className="border-t border-[#303030] pt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="text-[11px] text-[#A3A3A3] tabular-nums">
                     <strong className="text-white">{subscriberCount}</strong> member(s) &middot;{' '}
                     <strong className="text-white">{orderHistoryCount}</strong> order(s)
                     {isReferenced && (
@@ -1608,9 +1608,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       <button
                         type="button"
                         onClick={() => openEditPlanModal(plan)}
-                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2C2C2C] bg-[#181818] px-2.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#303030] bg-[#181818] px-2.5 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
                       >
-                        <Edit3 className="h-3 w-3 text-[#EF3340]" />
+                        <Edit3 className="h-3 w-3 text-[#EF4444]" />
                         <span>Edit</span>
                       </button>
 
@@ -1622,7 +1622,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                             ? 'Show plan on public homepage & /membership page'
                             : 'Hide plan from public website while keeping it for staff assignments'
                         }
-                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2C2C2C] bg-[#181818] px-2.5 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#303030] bg-[#181818] px-2.5 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
                       >
                         {plan.publicVisible === false ? (
                           <>
@@ -1631,7 +1631,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                           </>
                         ) : (
                           <>
-                            <EyeOff className="h-3 w-3 text-[#8E8E8E]" />
+                            <EyeOff className="h-3 w-3 text-[#A3A3A3]" />
                             <span>Hide Site</span>
                           </>
                         )}
@@ -1688,7 +1688,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
       {/* SECTION 3: MEMBERSHIPS, RENEWALS & BALANCES */}
       {showOverviewAndMembers && (
-      <section aria-labelledby="member-memberships-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-4">
+      <section aria-labelledby="member-memberships-heading" className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h3
@@ -1698,7 +1698,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
               <span>Section 3 &middot; Memberships, Renewals &amp; Dues</span>
             </h3>
-            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+            <p className="text-[11px] text-[#A3A3A3] mt-0.5">
               Live expiry management, balance due collections, and follow-up tracking for gym staff.
             </p>
           </div>
@@ -1711,13 +1711,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
                 placeholder="Search member, phone, plan..."
-                className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] pl-8 pr-3 text-xs text-white placeholder:text-[#555555] focus:outline-none focus:border-[#E11D2E]"
+                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626]"
               />
             </div>
             <button
               type="button"
               onClick={() => onNavigateSection('members')}
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#262626] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
             >
               <span>Members Directory</span>
             </button>
@@ -1725,14 +1725,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         </div>
 
         {/* 3 Main View Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#202020] pb-3 pt-1">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3 pt-1">
           <button
             type="button"
             onClick={() => setQueueMode('renewals')}
             className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
               queueMode === 'renewals'
-                ? 'bg-[#E11D2E] text-white shadow-md shadow-[#E11D2E]/20'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white shadow-md shadow-[#DC2626]/20'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             <Clock className="h-4 w-4" />
@@ -1747,8 +1747,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             onClick={() => setQueueMode('balances')}
             className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
               queueMode === 'balances'
-                ? 'bg-[#E11D2E] text-white shadow-md shadow-[#E11D2E]/20'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white shadow-md shadow-[#DC2626]/20'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             <DollarSign className="h-4 w-4" />
@@ -1765,8 +1765,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             onClick={() => setQueueMode('directory')}
             className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
               queueMode === 'directory'
-                ? 'bg-[#E11D2E] text-white shadow-md shadow-[#E11D2E]/20'
-                : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                ? 'bg-[#DC2626] text-white shadow-md shadow-[#DC2626]/20'
+                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
             <Award className="h-4 w-4" />
@@ -1792,8 +1792,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   onClick={() => setRenewalQueueFilter(tab.id as RenewalFilterTab)}
                   className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
                     renewalQueueFilter === tab.id
-                      ? 'bg-[#E11D2E] text-white shadow-sm'
-                      : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                      ? 'bg-[#DC2626] text-white shadow-sm'
+                      : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -1802,14 +1802,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </div>
 
             {filteredRenewalEntries.length === 0 ? (
-              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-8 text-center text-xs text-[#A3A3A3]">
                 No members found in the current renewals filter.
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Member</th>
                       <th className="py-3 px-4">Current Plan</th>
                       <th className="py-3 px-4">Expiry Date</th>
@@ -1819,7 +1819,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A]">
+                  <tbody className="divide-y divide-[#303030]/70">
                     {filteredRenewalEntries.map((entry) => {
                       const m = entry.member;
                       const latest = entry.latestFollowUp;
@@ -1832,7 +1832,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       );
 
                       return (
-                        <tr key={m.uid} className="hover:bg-[#141414]">
+                        <tr key={m.uid} className="hover:bg-[#181818]">
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2.5">
                               <div className="h-8 w-8 rounded-full border border-[#2D2D2D] bg-[#181818] flex items-center justify-center font-bold text-[11px] text-white shrink-0">
@@ -1840,7 +1840,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                               </div>
                               <div>
                                 <p className="font-semibold text-white">{m.displayName}</p>
-                                <p className="text-[10px] text-[#8E8E8E]">
+                                <p className="text-[10px] text-[#A3A3A3]">
                                   {m.phone || m.email || m.uid.slice(0, 10)}
                                 </p>
                               </div>
@@ -1849,7 +1849,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
                           <td className="py-3 px-4">
                             <p className="font-medium text-white">{entry.planName}</p>
-                            <p className="text-[10px] text-[#8E8E8E]">
+                            <p className="text-[10px] text-[#A3A3A3]">
                               {m.durationLabel || 'Standard Term'}
                               {m.priceDisplay ? ` · ${m.priceDisplay}` : ''}
                             </p>
@@ -1877,7 +1877,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                   : `${entry.daysRemaining}d remaining`}
                               </span>
                             ) : (
-                              <span className="text-[#7A7A7A]">—</span>
+                              <span className="text-[#A3A3A3]">—</span>
                             )}
                           </td>
 
@@ -1902,7 +1902,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                   >
                                     {formatRenewalOutcomeLabel(latest.outcome)}
                                   </span>
-                                  <span className="text-[10px] text-[#8E8E8E]">
+                                  <span className="text-[10px] text-[#A3A3A3]">
                                     {latest.followedUpAtIso ? new Date(latest.followedUpAtIso).toLocaleDateString() : ''}
                                   </span>
                                 </div>
@@ -1923,7 +1923,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 )}
                               </div>
                             ) : (
-                              <span className="inline-block rounded border border-[#2D2D2D] bg-[#1A1A1A] px-2 py-0.5 text-[10px] text-[#8E8E8E]">
+                              <span className="inline-block rounded border border-[#2D2D2D] bg-[#222222] px-2 py-0.5 text-[10px] text-[#A3A3A3]">
                                 No follow-up logged
                               </span>
                             )}
@@ -1935,10 +1935,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 <button
                                   type="button"
                                   onClick={() => openFollowUpModal(entry)}
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                                   title="Record call outcome, promised date or follow-up note"
                                 >
-                                  <Phone className="h-3 w-3 text-[#EF3340]" />
+                                  <Phone className="h-3 w-3 text-[#EF4444]" />
                                   <span>Log Follow-Up</span>
                                 </button>
                               )}
@@ -1957,7 +1957,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 <button
                                   type="button"
                                   onClick={() => openAssignRenewModal('renew', m.uid)}
-                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#DC2626] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                                   title="Renew membership with verified payment"
                                 >
                                   <RotateCcw className="h-3 w-3" />
@@ -1969,7 +1969,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 <button
                                   type="button"
                                   onClick={() => onOpenMemberProfile(m.uid)}
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                                   title="View full member profile"
                                 >
                                   <ExternalLink className="h-3 w-3" />
@@ -2007,14 +2007,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </div>
 
             {filteredBalanceEntries.length === 0 ? (
-              <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-8 text-center text-xs text-[#A3A3A3]">
                 No pending membership balances due. All accounts are settled!
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                       <th className="py-3 px-4">Member Name</th>
                       <th className="py-3 px-4">Plan</th>
                       <th className="py-3 px-4">Total Fee</th>
@@ -2025,7 +2025,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1A1A1A]">
+                  <tbody className="divide-y divide-[#303030]/70">
                     {filteredBalanceEntries.map((entry) => {
                       const m = entry.member;
                       const bal = entry.balanceSummary;
@@ -2038,7 +2038,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       );
 
                       return (
-                        <tr key={m.uid} className="hover:bg-[#141414]">
+                        <tr key={m.uid} className="hover:bg-[#181818]">
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2.5">
                               <div className="h-8 w-8 rounded-full border border-[#2D2D2D] bg-[#181818] flex items-center justify-center font-bold text-[11px] text-white shrink-0">
@@ -2046,7 +2046,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                               </div>
                               <div>
                                 <p className="font-semibold text-white">{m.displayName}</p>
-                                <p className="text-[10px] text-[#8E8E8E]">
+                                <p className="text-[10px] text-[#A3A3A3]">
                                   {m.phone || m.email || m.uid.slice(0, 10)}
                                 </p>
                               </div>
@@ -2055,7 +2055,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
                           <td className="py-3 px-4">
                             <p className="font-medium text-white">{entry.planName}</p>
-                            <p className="text-[10px] text-[#8E8E8E]">
+                            <p className="text-[10px] text-[#A3A3A3]">
                               {m.durationLabel || 'Standard Term'}
                             </p>
                           </td>
@@ -2088,7 +2088,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 <button
                                   type="button"
                                   onClick={() => openBalanceModal(entry)}
-                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded bg-[#DC2626] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                                   title="Collect remaining balance without changing membership dates"
                                 >
                                   <DollarSign className="h-3 w-3" />
@@ -2110,10 +2110,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 <button
                                   type="button"
                                   onClick={() => openFollowUpModal(entry)}
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                                   title="Log follow-up note"
                                 >
-                                  <Phone className="h-3 w-3 text-[#EF3340]" />
+                                  <Phone className="h-3 w-3 text-[#EF4444]" />
                                   <span>Log</span>
                                 </button>
                               )}
@@ -2122,7 +2122,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 <button
                                   type="button"
                                   onClick={() => onOpenMemberProfile(m.uid)}
-                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                                  className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                                   title="View full member profile"
                                 >
                                   <ExternalLink className="h-3 w-3" />
@@ -2162,8 +2162,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   onClick={() => setMemberFilter(tab.id)}
                   className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
                     memberFilter === tab.id
-                      ? 'bg-[#E11D2E] text-white'
-                      : 'border border-[#262626] bg-[#161616] text-[#A3A3A3] hover:text-white'
+                      ? 'bg-[#DC2626] text-white'
+                      : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -2172,14 +2172,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </div>
 
         {filteredMemberRows.length === 0 ? (
-          <div className="rounded-lg border border-[#202020] bg-[#0B0B0B] p-8 text-center text-xs text-[#8E8E8E]">
+          <div className="rounded-lg border border-[#303030] bg-[#101010] p-8 text-center text-xs text-[#A3A3A3]">
             No member subscriptions match your current search or filter.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-[#202020] bg-[#0B0B0B]">
+          <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#1E1E1E] text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+                <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                   <th className="py-3 px-4">Member Name</th>
                   <th className="py-3 px-4">Plan</th>
                   <th className="py-3 px-4">Start Date</th>
@@ -2189,7 +2189,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1A1A1A]">
+              <tbody className="divide-y divide-[#303030]/70">
                 {filteredMemberRows.map((row) => {
                   const {
                     member,
@@ -2204,7 +2204,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     authoritativeStatus === 'suspended' || authoritativeStatus === 'cancelled';
 
                   return (
-                    <tr key={member.uid} className="hover:bg-[#141414]">
+                    <tr key={member.uid} className="hover:bg-[#181818]">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
                           <div className="h-8 w-8 rounded-full border border-[#2D2D2D] bg-[#181818] flex items-center justify-center font-bold text-[11px] text-white shrink-0">
@@ -2212,7 +2212,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                           </div>
                           <div>
                             <p className="font-semibold text-white">{member.displayName}</p>
-                            <p className="text-[10px] text-[#8E8E8E]">
+                            <p className="text-[10px] text-[#A3A3A3]">
                               {member.phone || member.email || member.uid.slice(0, 10)}
                             </p>
                           </div>
@@ -2221,7 +2221,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
                       <td className="py-3 px-4">
                         <p className="font-medium text-white">{member.planName}</p>
-                        <p className="text-[10px] text-[#8E8E8E]">
+                        <p className="text-[10px] text-[#A3A3A3]">
                           {member.durationLabel || 'Standard Term'}
                           {member.priceDisplay ? ` · ${member.priceDisplay}` : ''}
                         </p>
@@ -2242,7 +2242,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                 ? 'text-[#FCA5A5]'
                                 : daysRemaining <= (lifecycleState?.config?.expiringSoonDays ?? 7)
                                 ? 'text-[#FBBF24]'
-                                : 'text-[#8E8E8E]'
+                                : 'text-[#A3A3A3]'
                             }`}
                           >
                             {daysRemaining < 0
@@ -2277,7 +2277,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                           >
                             {paymentStatusLabel}
                           </span>
-                          <p className="text-[10px] text-[#7A7A7A]">{paymentDetail}</p>
+                          <p className="text-[10px] text-[#A3A3A3]">{paymentDetail}</p>
                         </div>
                       </td>
 
@@ -2287,10 +2287,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                             <button
                               type="button"
                               onClick={() => onOpenMemberProfile(member.uid)}
-                              className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF3340] cursor-pointer"
+                              className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
                               title="Open full member profile"
                             >
-                              <ExternalLink className="h-3 w-3 text-[#EF3340]" />
+                              <ExternalLink className="h-3 w-3 text-[#EF4444]" />
                               <span>Profile</span>
                             </button>
                           )}
@@ -2299,7 +2299,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                             <button
                               type="button"
                               onClick={() => void onVerifyOrder(pendingOrder, 'verified')}
-                              className="inline-flex h-7 items-center gap-1 rounded bg-[#E11D2E] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#DC2626] cursor-pointer"
+                              className="inline-flex h-7 items-center gap-1 rounded bg-[#DC2626] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                               title="Confirm pending checkout payment and activate"
                             >
                               <ShieldCheck className="h-3 w-3" />
@@ -2351,10 +2351,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                               <button
                                 type="button"
                                 onClick={() => openCorrectModal(member)}
-                                className="inline-flex h-7 items-center gap-1 rounded border border-[#2C2C2C] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                                className="inline-flex h-7 items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
                                 title="Manual membership correction with mandatory audit reason"
                               >
-                                <FileEdit className="h-3 w-3 text-[#EF3340]" />
+                                <FileEdit className="h-3 w-3 text-[#EF4444]" />
                                 <span>Correct</span>
                               </button>
                             </>
@@ -2375,17 +2375,17 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
       {/* SECTION 4: MEMBERSHIP OPERATIONS & AUTOMATED EXPIRY ENGINE */}
       {showLifecycleAutomation && (
-      <section aria-labelledby="membership-operations-heading" className="rounded-xl border border-[#242424] bg-[#111111] p-5 space-y-5">
+      <section aria-labelledby="membership-operations-heading" className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3
               id="membership-operations-heading"
               className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
             >
-              <BellRing className="h-4 w-4 text-[#EF3340]" />
+              <BellRing className="h-4 w-4 text-[#EF4444]" />
               <span>Section 4 &middot; Membership Operations &amp; Expiry Automation</span>
             </h3>
-            <p className="text-[11px] text-[#8E8E8E] mt-0.5">
+            <p className="text-[11px] text-[#A3A3A3] mt-0.5">
               Payment-linked assignment and renewals, upcoming/expired review shortcuts, and automated server expiry schedule.
             </p>
           </div>
@@ -2393,13 +2393,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
         {/* Action Cards Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 text-xs">
-          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-col justify-between space-y-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                 Payment-Backed Assignment
               </p>
               <h4 className="font-semibold text-white mt-1">Assign Membership Plan</h4>
-              <p className="text-[11px] text-[#8E8E8E] mt-1">
+              <p className="text-[11px] text-[#A3A3A3] mt-1">
                 Links a member to an active tier only with verified payment or a pending checkout order awaiting verification.
               </p>
             </div>
@@ -2407,7 +2407,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => openAssignRenewModal('assign')}
-                className="w-full h-9 rounded-lg bg-[#E11D2E] font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer"
+                className="w-full h-9 rounded-lg bg-[#DC2626] font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 Assign Membership
               </button>
@@ -2416,13 +2416,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             )}
           </div>
 
-          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-col justify-between space-y-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-widest text-[#10B981]">
                 Preserves Remaining Days
               </p>
               <h4 className="font-semibold text-white mt-1">Renew Active / Expired Pass</h4>
-              <p className="text-[11px] text-[#8E8E8E] mt-1">
+              <p className="text-[11px] text-[#A3A3A3] mt-1">
                 Extends from current expiry if active, or starts today if expired, synchronized with verified payment records.
               </p>
             </div>
@@ -2439,13 +2439,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             )}
           </div>
 
-          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-col justify-between space-y-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-widest text-[#FBBF24]">
                 Renewal Follow-Ups
               </p>
               <h4 className="font-semibold text-white mt-1">Review Expiring &amp; Expired</h4>
-              <p className="text-[11px] text-[#8E8E8E] mt-1">
+              <p className="text-[11px] text-[#A3A3A3] mt-1">
                 {overviewStats.expiringCount} expiring soon and {overviewStats.expiredCount} expired passes needing renewal outreach.
               </p>
             </div>
@@ -2467,13 +2467,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#222222] bg-[#0B0B0B] p-4 flex flex-col justify-between space-y-3">
+          <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-col justify-between space-y-3">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-widest text-[#A3A3A3]">
                 Governance &amp; Audit
               </p>
               <h4 className="font-semibold text-white mt-1">Suspend &amp; Audit Corrections</h4>
-              <p className="text-[11px] text-[#8E8E8E] mt-1">
+              <p className="text-[11px] text-[#A3A3A3] mt-1">
                 {canManageLifecycle
                   ? 'Use Suspend, Reactivate, or Correct buttons on any member row above (mandatory audit reason logged).'
                   : 'Read-only view: Management permission is required for manual overrides or suspensions.'}
@@ -2482,7 +2482,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             <button
               type="button"
               onClick={() => setMemberFilter('suspended')}
-              className="w-full h-9 rounded-lg border border-[#2C2C2C] bg-[#161616] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white cursor-pointer"
+              className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white cursor-pointer"
             >
               View Suspended ({overviewStats.suspendedCount})
             </button>
@@ -2500,7 +2500,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               disabled={!canManageLifecycle}
               value={timezoneInput}
               onChange={(e) => setTimezoneInput(e.target.value)}
-              className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white disabled:opacity-60"
+              className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white disabled:opacity-60"
             >
               <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
               <option value="UTC">UTC</option>
@@ -2520,7 +2520,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               disabled={!canManageLifecycle}
               value={expiringSoonDaysInput}
               onChange={(e) => setExpiringSoonDaysInput(Number(e.target.value))}
-              className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums disabled:opacity-60"
+              className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white tabular-nums disabled:opacity-60"
             />
           </div>
           <div>
@@ -2533,14 +2533,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               value={reminderDaysInput}
               onChange={(e) => setReminderDaysInput(e.target.value)}
               placeholder="7, 3, 0"
-              className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white disabled:opacity-60"
+              className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white disabled:opacity-60"
             />
           </div>
           {canManageLifecycle && onSaveLifecycleConfig && (
             <button
               type="submit"
               disabled={configBusy}
-              className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+              className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
             >
               {configBusy ? 'Saving...' : 'Save Expiry Rules'}
             </button>
@@ -2549,12 +2549,12 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
         {/* Lifecycle Audit Trail */}
         {(lifecycleState?.history || []).length > 0 && (
-          <div className="border-t border-[#1E1E1E] pt-4 space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] flex items-center gap-1.5">
-              <History className="h-3.5 w-3.5 text-[#EF3340]" />
+          <div className="border-t border-[#303030] pt-4 space-y-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] flex items-center gap-1.5">
+              <History className="h-3.5 w-3.5 text-[#EF4444]" />
               <span>Recent Automated &amp; Staff Membership Audit Trail</span>
             </p>
-            <div className="divide-y divide-[#1A1A1A] rounded-lg border border-[#202020] bg-[#0B0B0B] max-h-64 overflow-y-auto">
+            <div className="divide-y divide-[#303030]/70 rounded-lg border border-[#303030] bg-[#101010] max-h-64 overflow-y-auto">
               {(lifecycleState?.history || []).slice(0, 10).map((h) => (
                 <div
                   key={h.historyId}
@@ -2563,19 +2563,19 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   <div>
                     <span className="text-white">
                       <strong>{h.memberName}</strong> &middot;{' '}
-                      <span className="text-[#EF3340] font-semibold">
+                      <span className="text-[#EF4444] font-semibold">
                         {h.event.replace('_', ' ').toUpperCase()}
                       </span>{' '}
                       ({h.nextStatus.replace('_', ' ')})
                     </span>
                     {(h.reason || h.performedByName) && (
-                      <p className="text-[10px] text-[#8E8E8E] mt-0.5">
+                      <p className="text-[10px] text-[#A3A3A3] mt-0.5">
                         {h.performedByName ? `By ${h.performedByName} · ` : ''}
                         {h.reason}
                       </p>
                     )}
                   </div>
-                  <span className="font-mono text-[10px] text-[#7A7A7A]">
+                  <span className="font-mono text-[10px] text-[#A3A3A3]">
                     {new Date(h.timestampIso).toLocaleString()}
                   </span>
                 </div>
@@ -2591,10 +2591,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ========================================================================== */}
       {planModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-[#303030] bg-[#101010] px-6 py-4">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   MEMBERSHIP PLAN CATALOG
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -2604,7 +2604,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => setPlanModalOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2613,7 +2613,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             <form onSubmit={handlePlanSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
               {planError && (
                 <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-[#FCA5A5] flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
                   <span>{planError}</span>
                 </div>
               )}
@@ -2629,7 +2629,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     value={tierName}
                     onChange={(e) => setTierName(e.target.value)}
                     placeholder="e.g. Quarterly Transformation Pass"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
 
@@ -2640,7 +2640,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as 'individual' | 'group')}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="individual">Individual</option>
                     <option value="group">Couple / Group</option>
@@ -2657,7 +2657,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   <select
                     value={durationPreset}
                     onChange={(e) => handleDurationPresetChange(e.target.value as DurationPreset)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     {DURATION_PRESETS.map((preset) => (
                       <option key={preset.id} value={preset.id}>
@@ -2677,7 +2677,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     value={durationLabel}
                     onChange={(e) => setDurationLabel(e.target.value)}
                     placeholder="e.g. 6 Months / Half-Yearly"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
 
@@ -2692,7 +2692,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     max={3650}
                     value={durationDays}
                     onChange={(e) => setDurationDays(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white tabular-nums"
                   />
                 </div>
               </div>
@@ -2716,7 +2716,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       }
                     }}
                     placeholder="Enter custom price e.g. 3499"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white tabular-nums"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white tabular-nums"
                   />
                 </div>
 
@@ -2730,7 +2730,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     value={priceDisplay}
                     onChange={(e) => setPriceDisplay(e.target.value)}
                     placeholder="e.g. ₹3,499"
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
@@ -2744,7 +2744,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Describe who this membership tier is designed for..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
@@ -2765,12 +2765,12 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       }
                     }}
                     placeholder="Add benefit e.g. Full Olympic weights & cardio access"
-                    className="flex-1 h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="flex-1 h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                   <button
                     type="button"
                     onClick={handleAddBenefit}
-                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#191919] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                    className="h-9 rounded-lg border border-[#303030] bg-[#191919] px-3 font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
                   >
                     Add
                   </button>
@@ -2779,7 +2779,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   {featuresList.map((feat, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[#202020] bg-[#0B0B0B] px-3 py-1.5"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#303030] bg-[#101010] px-3 py-1.5"
                     >
                       <span className="text-[#E5E5E5]">{feat}</span>
                       <button
@@ -2787,7 +2787,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                         onClick={() =>
                           setFeaturesList((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                        className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
                         title="Remove benefit"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -2807,17 +2807,17 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   value={applicableConditions}
                   onChange={(e) => setApplicableConditions(e.target.value)}
                   placeholder="e.g. Non-transferable · Includes scheduled steam bath days · ID verification required"
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
 
-              <div className="space-y-2 rounded-lg border border-[#202020] bg-[#0B0B0B] p-3">
+              <div className="space-y-2 rounded-lg border border-[#303030] bg-[#101010] p-3">
                 <label className="flex items-center gap-2.5 text-[#D4D4D4] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={ladiesRestrictedTiming}
                     onChange={(e) => setLadiesRestrictedTiming(e.target.checked)}
-                    className="accent-[#E11D2E]"
+                    className="accent-[#DC2626]"
                   />
                   <span>Restrict access to Ladies-Only Afternoon Timing</span>
                 </label>
@@ -2828,7 +2828,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     value={restrictedWindowLabel}
                     onChange={(e) => setRestrictedWindowLabel(e.target.value)}
                     placeholder="12:00 PM – 3:00 PM Afternoon Batch"
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                   />
                 )}
 
@@ -2837,7 +2837,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     type="checkbox"
                     checked={activeFlag}
                     onChange={(e) => setActiveFlag(e.target.checked)}
-                    className="accent-[#E11D2E]"
+                    className="accent-[#DC2626]"
                   />
                   <span>Active plan available for new assignments &amp; signups</span>
                 </label>
@@ -2847,7 +2847,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     type="checkbox"
                     checked={publicVisibleFlag}
                     onChange={(e) => setPublicVisibleFlag(e.target.checked)}
-                    className="accent-[#E11D2E]"
+                    className="accent-[#DC2626]"
                   />
                   <span>Show on public website (/ &amp; /membership pages)</span>
                 </label>
@@ -2862,23 +2862,23 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     max={999}
                     value={sortOrderInput}
                     onChange={(e) => setSortOrderInput(e.target.value)}
-                    className="w-24 h-8 rounded-lg border border-[#262626] bg-[#141414] px-2.5 text-white tabular-nums"
+                    className="w-24 h-8 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setPlanModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingPlan}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {savingPlan ? 'Saving...' : 'Save Plan'}
                 </button>
@@ -2893,7 +2893,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF3340]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF4444]">
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <div>
@@ -2913,7 +2913,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 type="button"
                 onClick={() => setPlanToDelete(null)}
                 disabled={planDeleteBusy}
-                className="h-10 rounded-xl border border-[#2E2E2E] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -2921,7 +2921,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 type="button"
                 onClick={() => void handleConfirmDeletePlan()}
                 disabled={planDeleteBusy}
-                className="h-10 rounded-xl bg-[#E11D2E] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {planDeleteBusy ? 'Deleting...' : 'Delete Plan'}
               </button>
@@ -2935,10 +2935,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ========================================================================== */}
       {assignRenewModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl border border-[#262626] bg-[#111111] shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b border-[#202020] bg-[#0B0B0B] px-6 py-4">
+          <div className="w-full max-w-xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
+            <div className="flex items-center justify-between border-b border-[#303030] bg-[#101010] px-6 py-4">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   PAYMENT-VERIFIED MEMBERSHIP OPERATION
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -2948,7 +2948,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => setAssignRenewModalOpen(false)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2957,7 +2957,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             <form onSubmit={handleAssignRenewSubmit} className="p-6 space-y-4 text-xs">
               {opError && (
                 <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-[#FCA5A5] flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF3340]" />
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
                   <span>{opError}</span>
                 </div>
               )}
@@ -2969,7 +2969,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <select
                   value={opMemberUid}
                   onChange={(e) => setOpMemberUid(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   {enrichedMembers.map((r) => (
                     <option key={r.member.uid} value={r.member.uid}>
@@ -2992,7 +2992,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     const nextPlan = combinedPlans.find((p) => p.planId === nextId);
                     if (nextPlan) setOpAmountOverride(String(nextPlan.amountInr));
                   }}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   {activeCatalogPlans.map((p) => (
                     <option key={p.planId} value={p.planId}>
@@ -3003,9 +3003,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               </div>
 
               {previewWindow && (
-                <div className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-3.5 space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-[#EF3340]" />
+                <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-[#EF4444]" />
                     <span>Calculated Validity Window</span>
                   </p>
                   <p className="font-mono text-white">
@@ -3028,13 +3028,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     type="date"
                     value={opStartDate}
                     onChange={(e) => setOpStartDate(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               )}
 
-              <div className="rounded-lg border border-[#262626] bg-[#0B0B0B] p-4 space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF3340]">
+              <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
                   Payment Verification Requirement
                 </p>
 
@@ -3043,7 +3043,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     className={`rounded-lg border p-3 cursor-pointer flex items-start gap-2 ${
                       opPaymentMode === 'verified'
                         ? 'border-[#10B981] bg-[#0B2218]/60 text-white'
-                        : 'border-[#242424] bg-[#141414] text-[#A3A3A3]'
+                        : 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
                     }`}
                   >
                     <input
@@ -3055,7 +3055,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     />
                     <span>
                       <strong className="block">Payment Verified Now</strong>
-                      <span className="text-[10px] text-[#8E8E8E]">
+                      <span className="text-[10px] text-[#A3A3A3]">
                         Activates membership &amp; marks paid order verified.
                       </span>
                     </span>
@@ -3065,7 +3065,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     className={`rounded-lg border p-3 cursor-pointer flex items-start gap-2 ${
                       opPaymentMode === 'pending_verification'
                         ? 'border-[#FBBF24] bg-[#211808]/60 text-white'
-                        : 'border-[#242424] bg-[#141414] text-[#A3A3A3]'
+                        : 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
                     }`}
                   >
                     <input
@@ -3077,7 +3077,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     />
                     <span>
                       <strong className="block">Pending Payment Order</strong>
-                      <span className="text-[10px] text-[#8E8E8E]">
+                      <span className="text-[10px] text-[#A3A3A3]">
                         Awaiting dues — does NOT activate until payment confirmed.
                       </span>
                     </span>
@@ -3094,7 +3094,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       onChange={(e) =>
                         setOpPaymentMethod(e.target.value as 'upi' | 'front_desk' | 'card')
                       }
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
                     >
                       <option value="upi">UPI / QR</option>
                       <option value="front_desk">Front Desk Cash / POS</option>
@@ -3111,24 +3111,24 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       min={0}
                       value={opAmountOverride}
                       onChange={(e) => setOpAmountOverride(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] px-3 text-white tabular-nums"
+                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white tabular-nums"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setAssignRenewModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={opBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {opBusy
                     ? 'Processing...'
@@ -3147,10 +3147,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ========================================================================== */}
       {statusModalMember && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   MEMBERSHIP STATUS CONTROL
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -3164,7 +3164,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => setStatusModalMember(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -3190,7 +3190,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     onChange={(e) =>
                       setStatusModalAction(e.target.value as 'suspend' | 'cancel')
                     }
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   >
                     <option value="suspend">Suspend Temporarily</option>
                     <option value="cancel">Cancel Membership</option>
@@ -3208,7 +3208,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   value={statusModalReason}
                   onChange={(e) => setStatusModalReason(e.target.value)}
                   placeholder="Provide reason logged in membership audit trail..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
@@ -3216,14 +3216,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <button
                   type="button"
                   onClick={() => setStatusModalMember(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={statusModalBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-4 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {statusModalBusy ? 'Updating...' : 'Confirm Status Change'}
                 </button>
@@ -3238,10 +3238,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ========================================================================== */}
       {correctModalMember && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   AUDITED LIFECYCLE OVERRIDE
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -3251,7 +3251,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => setCorrectModalMember(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -3273,7 +3273,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <select
                   value={correctPlanId}
                   onChange={(e) => setCorrectPlanId(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   {combinedPlans.map((p) => (
                     <option key={p.planId} value={p.planId}>
@@ -3293,7 +3293,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     type="date"
                     value={correctStartDate}
                     onChange={(e) => setCorrectStartDate(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
                 <div>
@@ -3305,7 +3305,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     required
                     value={correctExpiryDate}
                     onChange={(e) => setCorrectExpiryDate(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               </div>
@@ -3320,22 +3320,22 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   value={correctReason}
                   onChange={(e) => setCorrectReason(e.target.value)}
                   placeholder="Explain why dates or plan tier are being corrected (saved to audit history)..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-3 text-white"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setCorrectModalMember(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={correctBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {correctBusy ? 'Saving...' : 'Save Audited Correction'}
                 </button>
@@ -3350,10 +3350,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ========================================================================== */}
       {followUpModalEntry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF3340]">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   RENEWAL &amp; RETENTION WORKFLOW
                 </p>
                 <h3 className="font-display text-lg font-bold uppercase text-white">
@@ -3363,14 +3363,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => setFollowUpModalEntry(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {/* Member Info Strip */}
-            <div className="rounded-xl border border-[#262626] bg-[#0B0B0B] p-3.5 space-y-2">
+            <div className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-bold text-white text-sm">
@@ -3389,7 +3389,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               </div>
 
               {/* Quick Communication Actions */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#1C1C1C]">
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#303030]">
                 {followUpModalEntry.member.phone && (
                   <>
                     <button
@@ -3411,9 +3411,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     </button>
                     <a
                       href={`tel:${followUpModalEntry.member.phone}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#161616] px-3 py-1.5 text-[11px] font-semibold text-white hover:border-[#EF3340] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold text-white hover:border-[#EF4444] cursor-pointer"
                     >
-                      <Phone className="h-3.5 w-3.5 text-[#EF3340]" />
+                      <Phone className="h-3.5 w-3.5 text-[#EF4444]" />
                       <span>Call {followUpModalEntry.member.phone}</span>
                     </a>
                   </>
@@ -3438,7 +3438,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   onChange={(e) =>
                     setFollowUpOutcome(e.target.value as RenewalFollowUpOutcome)
                   }
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="called">Called &middot; General Check-In</option>
                   <option value="no_answer">No Answer / Ringing</option>
@@ -3460,7 +3460,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                     required
                     value={followUpPromisedDate}
                     onChange={(e) => setFollowUpPromisedDate(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                   />
                 </div>
               )}
@@ -3473,7 +3473,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   type="date"
                   value={followUpNextDate}
                   onChange={(e) => setFollowUpNextDate(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
 
@@ -3487,22 +3487,22 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   value={followUpNote}
                   onChange={(e) => setFollowUpNote(e.target.value)}
                   placeholder="Record member's response, discount questions, or callback time..."
-                  className="w-full rounded-lg border border-[#262626] bg-[#0B0B0B] p-2.5 text-white placeholder:text-[#555555]"
+                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-2.5 text-white placeholder:text-[#737373]"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setFollowUpModalEntry(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={followUpBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {followUpBusy ? 'Saving...' : 'Save Follow-Up'}
                 </button>
@@ -3510,12 +3510,12 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             </form>
 
             {/* Follow-Up History Timeline */}
-            <div className="pt-3 border-t border-[#202020] space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">
+            <div className="pt-3 border-t border-[#303030] space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Follow-Up History ({followUpModalEntry.followUpHistory.length})
               </p>
               {followUpModalEntry.followUpHistory.length === 0 ? (
-                <p className="text-[11px] text-[#7A7A7A] italic">
+                <p className="text-[11px] text-[#A3A3A3] italic">
                   No prior follow-up calls recorded for this member.
                 </p>
               ) : (
@@ -3523,7 +3523,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   {followUpModalEntry.followUpHistory.map((h: RenewalFollowUpRecord) => (
                     <div
                       key={h.followUpId}
-                      className="rounded-lg border border-[#222222] bg-[#0B0B0B] p-2.5 space-y-1"
+                      className="rounded-lg border border-[#303030] bg-[#101010] p-2.5 space-y-1"
                     >
                       <div className="flex items-center justify-between flex-wrap gap-1">
                         <span
@@ -3533,7 +3533,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                         >
                           {formatRenewalOutcomeLabel(h.outcome)}
                         </span>
-                        <span className="text-[10px] text-[#7A7A7A] font-mono">
+                        <span className="text-[10px] text-[#A3A3A3] font-mono">
                           {new Date(h.followedUpAtIso).toLocaleString()}
                         </span>
                       </div>
@@ -3552,7 +3552,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                         </p>
                       )}
                       {h.note && (
-                        <p className="text-[10px] text-[#A3A3A3] italic bg-[#141414] p-1.5 rounded">
+                        <p className="text-[10px] text-[#A3A3A3] italic bg-[#181818] p-1.5 rounded">
                           &ldquo;{h.note}&rdquo;
                         </p>
                       )}
@@ -3570,8 +3570,8 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       ========================================================================== */}
       {balanceModalEntry && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-[#202020] pb-3">
+          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#FCD34D]">
                   UNIFIED PAYMENT SERVICE
@@ -3583,7 +3583,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => setBalanceModalEntry(null)}
-                className="text-[#8E8E8E] hover:text-white cursor-pointer"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -3596,19 +3596,19 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               </p>
               <div className="grid grid-cols-3 gap-2 text-center pt-1 font-mono text-[11px]">
                 <div className="rounded border border-[#2E2007] bg-[#140E04] p-2">
-                  <p className="text-[#8E8E8E] text-[10px]">Total Plan Fee</p>
+                  <p className="text-[#A3A3A3] text-[10px]">Total Plan Fee</p>
                   <p className="text-white font-bold">
                     {formatInr(balanceModalEntry.balanceSummary.totalFeeInr)}
                   </p>
                 </div>
                 <div className="rounded border border-[#164E35] bg-[#0B2218] p-2">
-                  <p className="text-[#8E8E8E] text-[10px]">Amount Paid</p>
+                  <p className="text-[#A3A3A3] text-[10px]">Amount Paid</p>
                   <p className="text-[#6EE7B7] font-bold">
                     {formatInr(balanceModalEntry.balanceSummary.amountPaidInr)}
                   </p>
                 </div>
                 <div className="rounded border border-[#593D10] bg-[#2E2007] p-2">
-                  <p className="text-[#8E8E8E] text-[10px]">Balance Due</p>
+                  <p className="text-[#A3A3A3] text-[10px]">Balance Due</p>
                   <p className="text-[#FCD34D] font-bold">
                     {formatInr(balanceModalEntry.balanceSummary.remainingBalanceInr)}
                   </p>
@@ -3636,7 +3636,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   required
                   value={balanceCollectAmount}
                   onChange={(e) => setBalanceCollectAmount(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 font-mono text-base font-bold text-white tabular-nums"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 font-mono text-base font-bold text-white tabular-nums"
                 />
               </div>
 
@@ -3651,7 +3651,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       e.target.value as 'front_desk' | 'upi' | 'card'
                     )
                   }
-                  className="w-full h-10 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 text-white"
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 >
                   <option value="front_desk">Front Desk Cash / POS</option>
                   <option value="upi">UPI / QR Code</option>
@@ -3659,18 +3659,18 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 </select>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#1E1E1E]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
                 <button
                   type="button"
                   onClick={() => setBalanceModalEntry(null)}
-                  className="h-9 rounded-lg border border-[#262626] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={balanceCollectBusy}
-                  className="h-9 rounded-lg bg-[#E11D2E] px-5 font-semibold uppercase text-white hover:bg-[#DC2626] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {balanceCollectBusy ? 'Recording...' : 'Confirm Balance Collection'}
                 </button>

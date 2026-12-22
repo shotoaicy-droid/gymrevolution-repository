@@ -10,7 +10,14 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { fsErrorToHttp, fsGetDoc, SERVER_TIMESTAMP, buildUpdateWrite, fsCommit } from './server/firestoreRest.ts';
+import {
+  fsErrorToHttp,
+  fsGetDoc,
+  isValidFirestoreDocId,
+  SERVER_TIMESTAMP,
+  buildUpdateWrite,
+  fsCommit,
+} from './server/firestoreRest.ts';
 import {
   cancelUpiOrderPersistent,
   createDirectUpiOrderPersistent,
@@ -26,8 +33,8 @@ import {
 } from './server/paymentStore.ts';
 import { classWaitlistEngine } from './server/classWaitlistEngine.ts';
 import {
-  AttendanceCheckInMethod,
-  AttendanceDepartureMethod,
+  type AttendanceCheckInMethod,
+  type AttendanceDepartureMethod,
   membershipLifecycleEngine,
 } from './server/membershipLifecycleEngine.ts';
 import {
@@ -844,7 +851,9 @@ app.post('/api/memberships/run-expiry-sweep', async (req: Request, res: Response
     const staffCaller = isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist']);
     const sweepResult = await membershipLifecycleEngine.runExpirySweep({
       referenceNowMs:
-        typeof referenceNowMs === 'number' && Number.isFinite(referenceNowMs) ? referenceNowMs : undefined,
+        staffCaller && typeof referenceNowMs === 'number' && Number.isFinite(referenceNowMs)
+          ? referenceNowMs
+          : undefined,
       idToken: actorRes.actor.idToken,
       actorUid: actorRes.actor.uid,
       isStaff: staffCaller,
@@ -989,66 +998,123 @@ app.post('/api/memberships/staff/adjust', async (req: Request, res: Response) =>
 app.post('/api/memberships/record-failed-payment', async (req: Request, res: Response) => {
   try {
     const { uid, memberName, planId, orderId, paymentId, reason } = req.body || {};
-    if (!uid || !orderId) {
-      return res.status(400).json({ success: false, error: 'Missing uid or orderId' });
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'Missing orderId' });
     }
-    const actorRes = await resolveRequestActor(req, { actorUid: String(uid) });
-    if (actorRes.ok && actorRes.actor.idToken) {
-      const orderDoc = await fsGetDoc('membershipOrders', String(orderId), actorRes.actor.idToken).catch(() => null);
-      if (
-        orderDoc &&
-        (orderDoc.data.status === 'initiated' ||
-          orderDoc.data.status === 'awaiting_member_submission' ||
-          orderDoc.data.status === 'pending_verification')
-      ) {
-        await fsCommit(
-          [
-            buildUpdateWrite(
-              'membershipOrders',
-              String(orderId),
-              {
-                status: 'failed',
-                failureReason: sanitizeShortText(reason, 240) || 'Payment failed or cancelled',
-                ...(typeof paymentId === 'string' && paymentId.trim()
-                  ? { paymentId: sanitizeShortText(paymentId, 128) }
-                  : {}),
-                updatedAt: SERVER_TIMESTAMP,
-              },
-              orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
-            ),
-          ],
-          actorRes.actor.idToken
-        ).catch(() => undefined);
-      }
+    const actorRes = await resolveRequestActor(req, {
+      actorUid: typeof uid === 'string' ? uid : undefined,
+    });
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
     }
+    const idToken = actorRes.actor.idToken;
+    if (!idToken) {
+      return res.status(401).json({
+        success: false,
+        errorCode: 'AUTH_REQUIRED',
+        error: 'A valid Firebase Authorization Bearer token is required.',
+      });
+    }
+    const safeOrderId = String(orderId).trim();
+    if (!isValidFirestoreDocId(safeOrderId)) {
+      return res.status(400).json({ success: false, error: 'Invalid orderId' });
+    }
+    const canVerifyPayments = hasActorStaffPermission(actorRes.actor, 'verifyPayments');
+    const orderDoc = await fsGetDoc('membershipOrders', safeOrderId, idToken).catch(() => null);
+    if (!orderDoc) {
+      return res.status(404).json({ success: false, error: 'Order not found' });
+    }
+    const orderOwnerUid = String(orderDoc.data?.uid || '');
+    if (orderOwnerUid !== actorRes.actor.uid && !canVerifyPayments) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_ORDER_ACCESS',
+        error: 'You are not authorized to update this payment order.',
+      });
+    }
+
+    if (
+      orderDoc.data.status === 'initiated' ||
+      orderDoc.data.status === 'awaiting_member_submission' ||
+      orderDoc.data.status === 'pending_verification'
+    ) {
+      await fsCommit(
+        [
+          buildUpdateWrite(
+            'membershipOrders',
+            safeOrderId,
+            {
+              status: 'failed',
+              failureReason: sanitizeShortText(reason, 240) || 'Payment failed or cancelled',
+              ...(typeof paymentId === 'string' && paymentId.trim()
+                ? { paymentId: sanitizeShortText(paymentId, 128) }
+                : {}),
+              updatedAt: SERVER_TIMESTAMP,
+            },
+            orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : undefined
+          ),
+        ],
+        idToken
+      );
+    }
+
     const outcome = await membershipLifecycleEngine.recordFailedRenewalPayment({
-      uid: String(uid),
+      uid: orderOwnerUid || actorRes.actor.uid,
       memberName: typeof memberName === 'string' ? memberName : undefined,
       planId: typeof planId === 'string' ? planId : 'plan-monthly',
-      orderId: String(orderId),
+      orderId: safeOrderId,
       paymentId: typeof paymentId === 'string' ? paymentId : undefined,
       reason: typeof reason === 'string' ? reason : undefined,
-      idToken: actorRes.ok ? actorRes.actor.idToken : undefined,
+      idToken,
     });
     return res.json({ success: true, ...outcome });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: 'Failed to record payment failure', message: err.message });
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({
+      success: false,
+      error: mapped.error || 'Failed to record payment failure',
+      errorCode: mapped.errorCode,
+    });
   }
 });
 
 /**
  * 7c. UNIFIED MEMBER ATTENDANCE, RECEPTION QR / ONLINE CHECK-IN, DEPARTURE & STAFF DUTY
  */
-app.post('/api/auth/sync-staff-roles', (req: Request, res: Response) => {
+app.post('/api/auth/sync-staff-roles', async (req: Request, res: Response) => {
   try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canSyncRoles = isStaffRole(actorRes.actor.role, ['owner']);
+    if (!canSyncRoles) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'Only the Club Owner can sync the server role registry.',
+      });
+    }
     const roles = Array.isArray(req.body?.roles) ? req.body.roles : [];
     syncStaffRolesRegistry(roles);
-    if (typeof req.body?.multiBranchEnabled === 'boolean') {
+    if (
+      isStaffRole(actorRes.actor.role, ['owner']) &&
+      typeof req.body?.multiBranchEnabled === 'boolean'
+    ) {
       setMultiBranchModeEnabled(req.body.multiBranchEnabled);
     }
     return res.json({ success: true, synced: roles.length });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
   }
 });
 
@@ -1495,10 +1561,24 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
       });
     }
 
-    const resolvedStaffUid =
+    const requestedStaffUid =
       typeof staffUid === 'string' && staffUid.trim() ? staffUid.trim() : actorRes.actor.uid;
+    const canManageOthers =
+      isStaffRole(actorRes.actor.role, ['owner']) ||
+      hasActorStaffPermission(actorRes.actor, 'manageStaff');
+    if (requestedStaffUid !== actorRes.actor.uid && !canManageOthers) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'You can only clock your own duty shift in or out.',
+      });
+    }
 
-    const normalizedDutyRole = normalizeRole(typeof staffRole === 'string' ? staffRole : 'receptionist');
+    const resolvedStaffUid = requestedStaffUid;
+    const isSelfToggle = resolvedStaffUid === actorRes.actor.uid;
+    const normalizedDutyRole = isSelfToggle
+      ? actorRes.actor.role
+      : normalizeRole(typeof staffRole === 'string' ? staffRole : 'receptionist');
     const safeDutyRole: 'owner' | 'manager' | 'receptionist' | 'trainer' =
       normalizedDutyRole === 'member' ? 'receptionist' : normalizedDutyRole;
 
@@ -1510,7 +1590,7 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
       notes: typeof notes === 'string' ? notes : undefined,
       idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
       branchId: typeof branchId === 'string' ? branchId : undefined,
-      nowMs: typeof nowMs === 'number' ? nowMs : undefined,
+      nowMs: canManageOthers && typeof nowMs === 'number' ? nowMs : undefined,
       idToken: actorRes.actor.idToken,
     });
 
@@ -1767,14 +1847,19 @@ app.use((req: Request, res: Response, next) => {
     reqPath.startsWith('/.env') ||
     reqPath.startsWith('/.git') ||
     reqPath === '/server.ts' ||
-    reqPath.startsWith('/server/')
+    reqPath.startsWith('/server/') ||
+    reqPath === '/firestore.rules' ||
+    reqPath === '/storage.rules' ||
+    reqPath === '/security_spec.md' ||
+    reqPath === '/firestore.rules.test.ts' ||
+    reqPath === '/bun.lock'
   ) {
     return res.status(404).end();
   }
   return next();
 });
 
-async function startServer() {
+async function setupServer() {
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1788,13 +1873,18 @@ async function startServer() {
       app.get('*', (_req, res) => {
         res.sendFile(path.resolve(distPath, 'index.html'));
       });
+    } else {
+      app.get('*', (_req, res) => {
+        res.status(200).send('Gym Revolution Server Active');
+      });
     }
   }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[GYM REVOLUTION Server] Running on http://0.0.0.0:${PORT}`);
-    console.log('[Direct UPI Payments] Bank-to-bank UPI checkout & staff UTR verification active');
-  });
 }
 
-void startServer();
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`[GYM REVOLUTION Server] Running on http://0.0.0.0:${PORT}`);
+  console.log('[Direct UPI Payments] Bank-to-bank UPI checkout & staff UTR verification active');
+});
+
+void setupServer();
+
