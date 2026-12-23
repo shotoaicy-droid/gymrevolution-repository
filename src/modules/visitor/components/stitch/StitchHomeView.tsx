@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, Pencil, Play, X } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../../components/ui/SmartVideoPlayer';
 import { useAuth } from '../../../../context/AuthContext';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
@@ -20,6 +20,10 @@ import {
   WebsiteSectionKey,
 } from '../../../../types/website';
 import { FacilitiesCardDeck } from './FacilitiesCardDeck';
+import {
+  TrainingProgramsCarousel,
+  TrainingProgramsCarouselHandle,
+} from './TrainingProgramsCarousel';
 
 export type WebsiteContentShortcutTab =
   | 'plans'
@@ -163,10 +167,9 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
-  const trainingCarouselRef = useRef<HTMLDivElement>(null);
+  const trainingCarouselRef = useRef<TrainingProgramsCarouselHandle>(null);
   const membershipCarouselRef = useRef<HTMLDivElement>(null);
   const benefitsCarouselRef = useRef<HTMLDivElement>(null);
-  const [trainingAutoPaused, setTrainingAutoPaused] = useState(false);
 
   // About section 4-photo crossfade showcase
   const aboutSlides = useMemo(() => {
@@ -207,6 +210,12 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
 
   const [aboutSlideIdx, setAboutSlideIdx] = useState(0);
   const [aboutSlidePaused, setAboutSlidePaused] = useState(false);
+  const aboutSectionRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: aboutScrollProgress } = useScroll({
+    target: aboutSectionRef,
+    offset: ['start end', 'end start'],
+  });
+  const aboutPhotoParallaxY = useTransform(aboutScrollProgress, [0, 1], [32, -32]);
 
   React.useEffect(() => {
     if (editorMode || shouldReduceMotion || aboutSlidePaused || aboutSlides.length <= 1) return;
@@ -215,6 +224,49 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
     }, 3500);
     return () => window.clearInterval(timer);
   }, [editorMode, shouldReduceMotion, aboutSlidePaused, aboutSlides.length]);
+
+  // Hero Option 1: Cinematic full-bleed 3-photo crossfade
+  const heroSlides = useMemo(() => {
+    const primaryUrl = resolveWebsiteAssetUrl(s.hero.backgroundImageUrl);
+    const candidates = [
+      {
+        src: primaryUrl,
+        alt: s.hero.backgroundImageAlt || 'Gym Revolution training environment',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg'),
+        alt: 'Gym Revolution strength floor with heavy racks',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/facility_strength_machines.jpg'),
+        alt: 'Gym Revolution commercial strength machines',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/facility_cardio_zone.jpg'),
+        alt: 'Gym Revolution cardio zone at evening',
+      },
+    ];
+    const seen = new Set<string>();
+    const unique: { src: string; alt: string }[] = [];
+    for (const item of candidates) {
+      if (item.src && !seen.has(item.src)) {
+        seen.add(item.src);
+        unique.push(item);
+      }
+      if (unique.length === 3) break;
+    }
+    return unique;
+  }, [s.hero.backgroundImageUrl, s.hero.backgroundImageAlt]);
+
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+
+  React.useEffect(() => {
+    if (editorMode || shouldReduceMotion || heroSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % heroSlides.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [editorMode, shouldReduceMotion, heroSlides.length]);
 
   const scrollCarousel = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
     const el = ref.current;
@@ -239,30 +291,6 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       el.scrollBy({ left: -step, behavior: 'smooth' });
     }
   };
-
-  // Auto-scroll Training Programs carousel every 2 seconds (pauses on hover/focus/editor/reduced motion)
-  React.useEffect(() => {
-    if (editorMode || shouldReduceMotion || trainingAutoPaused) return;
-    const timer = window.setInterval(() => {
-      const el = trainingCarouselRef.current;
-      if (!el) return;
-      const maxScrollLeft = el.scrollWidth - el.clientWidth;
-      if (maxScrollLeft <= 8) return;
-
-      const firstCard = el.firstElementChild as HTMLElement | null;
-      const styles = window.getComputedStyle(el);
-      const gap = parseFloat(styles.columnGap || styles.gap || '24') || 24;
-      const step = firstCard ? firstCard.offsetWidth + gap : 380;
-
-      if (el.scrollLeft >= maxScrollLeft - 8) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        el.scrollBy({ left: step, behavior: 'smooth' });
-      }
-    }, 2000);
-
-    return () => window.clearInterval(timer);
-  }, [editorMode, shouldReduceMotion, trainingAutoPaused]);
 
   React.useEffect(() => {
     if (profile) {
@@ -453,10 +481,10 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
       } bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased selection:bg-tertiary-container selection:text-tertiary min-h-screen`}
     >
       <div className="flex flex-col w-full">
-        {/* SECTION 1: HERO */}
+        {/* SECTION 1: HERO — Option 1: Cinematic Full-Bleed */}
         {(editorMode || vis.hero) && (
           <section
-            className={`relative w-full min-h-[82vh] md:min-h-[92vh] flex items-center justify-center overflow-hidden bg-primary-container scroll-mt-20 ${sectionDimClass(
+            className={`relative w-full min-h-[84vh] md:min-h-[92vh] flex items-center justify-center overflow-hidden bg-[#090909] scroll-mt-20 ${sectionDimClass(
               'hero'
             )}`}
             id="hero"
@@ -469,37 +497,77 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="absolute inset-0 z-0">
-              <img
-                alt={s.hero.backgroundImageAlt || 'Gym Revolution training environment'}
-                className="w-full h-full object-cover object-center filter brightness-[0.55] sm:brightness-[0.42] contrast-[1.18]"
-                src={resolveWebsiteAssetUrl(s.hero.backgroundImageUrl)}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-primary-container/40 to-black/30 sm:via-primary-container/60 sm:to-primary-container/80" />
-              <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-black/60 sm:from-primary-container/90 sm:via-transparent sm:to-primary-container/70" />
+
+            {/* Full-bleed crossfading gym photography with slow Ken Burns breathing zoom */}
+            <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+              {heroSlides.map((slide, idx) => {
+                const isActive = idx === heroSlideIdx % heroSlides.length;
+                return (
+                  <img
+                    key={slide.src}
+                    src={slide.src}
+                    alt={slide.alt}
+                    aria-hidden={!isActive}
+                    className={`absolute inset-0 h-full w-full object-cover object-center brightness-[0.72] contrast-[1.08] transition-[opacity,transform] duration-[1800ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                      isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.06]'
+                    }`}
+                  />
+                );
+              })}
+
+              {/* Directional dark scrim ONLY behind left headline so the right gym floor shines */}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#090909]/95 via-[#090909]/62 to-[#090909]/18" />
+              {/* Top navbar legibility & bottom section blend */}
+              <div className="absolute inset-0 bg-gradient-to-b from-[#090909]/70 via-transparent to-[#0E0E0E]" />
+              {/* Subtle athletic crimson atmospheric rim glow on the right */}
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_48%_60%_at_78%_34%,rgba(220,38,38,0.22),transparent_72%)]" />
             </div>
-            <div className="absolute inset-0 pointer-events-none z-10 flex justify-between max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin opacity-20">
-              <div className="w-px h-full bg-outline-variant" />
-              <div className="w-px h-full bg-outline-variant hidden md:block" />
-              <div className="w-px h-full bg-outline-variant" />
-            </div>
-            <div className="relative z-20 max-w-[1440px] w-full mx-auto px-4 sm:px-gutter-mobile lg:px-margin pt-6 sm:pt-12 pb-8 sm:pb-20 flex flex-col justify-between min-h-[75vh] sm:min-h-[82vh]">
-              <div className="my-auto max-w-4xl">
-                <div className="inline-flex items-center gap-2 text-[#DC2626] font-bold text-xs sm:text-lg md:text-2xl tracking-widest uppercase mb-2 sm:mb-4">
-                  <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#DC2626]" />
-                  <span>{s.hero.eyebrow}</span>
-                </div>
-                <h1 className="font-display-hero text-2xl sm:text-4xl md:text-display-hero uppercase tracking-tight text-white mb-2 sm:mb-space-md">
-                  {s.hero.headlineLine1} <br className="hidden sm:inline" />
-                  <span className="text-white">{s.hero.headlineLine2} </span>
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-white to-primary/80">
-                    {s.hero.headlineHighlight}
+
+            <div className="relative z-20 max-w-[1440px] w-full mx-auto px-4 sm:px-gutter-mobile lg:px-margin pt-8 sm:pt-14 pb-8 sm:pb-12 flex flex-col justify-between min-h-[78vh] sm:min-h-[86vh]">
+              {/* Main Focal Headline Block */}
+              <div className="my-auto max-w-4xl py-6 sm:py-10">
+                <motion.div
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-flex items-center gap-2.5 sm:gap-3 mb-3 sm:mb-5"
+                >
+                  <span className="h-[2px] w-7 sm:w-10 bg-[#DC2626]" aria-hidden="true" />
+                  <span className="text-[#EF4444] font-bold text-[11px] sm:text-xs md:text-sm tracking-[0.26em] uppercase">
+                    {s.hero.eyebrow}
                   </span>
-                </h1>
-                <p className="font-body-md text-xs sm:text-body-lg md:text-body-xl text-on-surface-variant max-w-2xl font-normal leading-relaxed mb-4 sm:mb-space-xl">
+                </motion.div>
+
+                <motion.h1
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                  className="font-display-hero uppercase tracking-tight text-white text-[42px] leading-[0.95] sm:text-[62px] md:text-[78px] lg:text-[92px] drop-shadow-[0_10px_34px_rgba(0,0,0,0.65)] mb-4 sm:mb-6"
+                >
+                  <span className="block">{s.hero.headlineLine1}</span>
+                  <span className="block">
+                    <span>{s.hero.headlineLine2} </span>
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#EF4444] via-[#DC2626] to-[#FF6B6B]">
+                      {s.hero.headlineHighlight}
+                    </span>
+                  </span>
+                </motion.h1>
+
+                <motion.p
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="font-body-md text-xs sm:text-base md:text-lg text-[#D4D4D8] max-w-xl leading-relaxed mb-6 sm:mb-9"
+                >
                   {s.hero.subtitle}
-                </p>
-                <div className="flex flex-row items-center gap-3 sm:gap-space-md">
+                </motion.p>
+
+                <motion.div
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-wrap items-center gap-3 sm:gap-4"
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -509,46 +577,128 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       }
                       navigateActionLink(s.hero.primaryCtaLink || '/signup?redirect=/membership');
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 sm:gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 active:bg-[#B91C1C] shadow-lg shadow-black/40 group cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-xs sm:text-label-md uppercase px-5 sm:px-8 py-3 sm:py-4 rounded-lg tracking-[0.16em] transition-all duration-200 shadow-[0_14px_34px_-12px_rgba(220,38,38,0.75)] group cursor-pointer"
                   >
                     <span>{s.hero.primaryCtaLabel}</span>
-                    <span className="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
+                    <span
+                      aria-hidden="true"
+                      className="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-200 group-hover:translate-x-1"
+                    >
                       arrow_forward
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => navigateActionLink(s.hero.secondaryCtaLink || '#facilities')}
-                    className="inline-flex items-center justify-center bg-surface-container/70 hover:bg-white text-white hover:text-primary-container font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 backdrop-blur-sm border border-white/10 cursor-pointer"
+                    className="inline-flex items-center justify-center bg-black/45 hover:bg-white text-white hover:text-[#0A0A0A] font-label-md text-xs sm:text-label-md uppercase px-5 sm:px-8 py-3 sm:py-4 rounded-lg tracking-[0.16em] transition-all duration-200 border border-white/25 hover:border-white cursor-pointer"
                   >
                     {s.hero.secondaryCtaLabel}
                   </button>
-                </div>
+                </motion.div>
               </div>
-              <div className="w-full pt-3 sm:pt-8 mt-4 sm:mt-12 bg-surface-container-lowest/80 backdrop-blur-md rounded-xl p-3 sm:p-space-lg border border-white/5">
-                <div className="grid grid-cols-3 gap-2 sm:gap-x-8">
-                  {s.hero.standards.map((std) => (
-                    <div
-                      key={std.id}
-                      className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-1 sm:gap-space-md"
-                    >
-                      <div className="w-6 h-6 sm:w-8 sm:h-8 rounded bg-surface-container flex items-center justify-center shrink-0 text-[#DC2626]">
-                        <span className="material-symbols-outlined text-[14px] sm:text-[20px]">
-                          {std.icon || 'verified'}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-headline-sm text-[10px] sm:text-headline-sm uppercase text-white tracking-wide font-bold">
-                          {std.title}
-                        </p>
-                        <p className="font-body-sm text-[9px] sm:text-body-sm text-on-surface-variant hidden sm:block">
+
+              {/* Bottom Open Editorial Strip + Scroll Cue & Slide Indicators */}
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-end justify-between gap-8"
+              >
+                <div className="flex-1 grid grid-cols-3 gap-4 sm:gap-8 lg:gap-12 items-start">
+                  {s.hero.standards.map((std) => {
+                    const iconName =
+                      /cardio/i.test(std.title)
+                        ? 'directions_run'
+                        : /strength/i.test(std.title)
+                        ? 'fitness_center'
+                        : /community/i.test(std.title)
+                        ? 'groups'
+                        : std.icon || 'verified';
+                    const targetAnchor = /community/i.test(std.title) ? '#classes' : '#facilities';
+                    return (
+                      <button
+                        key={std.id}
+                        type="button"
+                        onClick={() => navigateActionLink(targetAnchor)}
+                        className="group relative flex flex-col items-center sm:items-start justify-start border-t border-white/[0.15] pt-3.5 sm:pt-4 text-center sm:text-left transition-colors duration-300 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DC2626]"
+                      >
+                        {/* Animated crimson accent bar along top hairline */}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -top-px left-0 h-[2px] w-7 sm:w-10 bg-[#DC2626] transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:w-full"
+                        />
+
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+                          <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="material-symbols-outlined text-[18px] sm:text-[20px] text-[#EF4444] transition-transform duration-300 group-hover:scale-110"
+                            >
+                              {iconName}
+                            </span>
+                            <span className="font-headline-sm text-[11px] sm:text-[15px] uppercase text-white tracking-[0.08em] font-bold">
+                              {std.title}
+                            </span>
+                          </div>
+                          <span
+                            aria-hidden="true"
+                            className="hidden sm:inline-flex material-symbols-outlined text-[15px] text-white/0 group-hover:text-[#EF4444] transition-all duration-300 -translate-x-1 group-hover:translate-x-0"
+                          >
+                            north_east
+                          </span>
+                        </div>
+
+                        <p className="font-body-sm text-[12px] text-[#A3A3A3] group-hover:text-[#D4D4D8] hidden sm:block leading-snug mt-1.5 max-w-[260px] transition-colors duration-300">
                           {std.description}
                         </p>
-                      </div>
-                    </div>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
+
+                {/* Desktop slide dots + animated scroll indicator */}
+                <div className="hidden lg:flex flex-col items-center gap-3 shrink-0 pb-1">
+                  {heroSlides.length > 1 && (
+                    <div className="flex flex-col gap-1.5" role="tablist" aria-label="Hero background photos">
+                      {heroSlides.map((slide, idx) => {
+                        const isActive = idx === heroSlideIdx % heroSlides.length;
+                        return (
+                          <button
+                            key={slide.src}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            aria-label={`Show hero image ${idx + 1}`}
+                            onClick={() => setHeroSlideIdx(idx)}
+                            className={`w-1.5 rounded-[999px] transition-all duration-300 cursor-pointer ${
+                              isActive ? 'h-6 bg-[#DC2626]' : 'h-2 bg-white/30 hover:bg-white/60'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => scrollToSectionById('about')}
+                    aria-label="Scroll to next section"
+                    className="inline-flex flex-col items-center gap-1 text-[9px] font-bold uppercase tracking-[0.22em] text-white/60 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <motion.span
+                      aria-hidden="true"
+                      animate={shouldReduceMotion ? undefined : { y: [0, 5, 0] }}
+                      transition={
+                        shouldReduceMotion
+                          ? undefined
+                          : { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
+                      }
+                      className="material-symbols-outlined text-[18px] text-[#DC2626]"
+                    >
+                      south
+                    </motion.span>
+                  </button>
+                </div>
+              </motion.div>
             </div>
           </section>
         )}
@@ -556,11 +706,17 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         {/* SECTION 2: ABOUT US */}
         {(editorMode || vis.about) && (
           <section
-            className={`w-full bg-surface-container-lowest py-24 relative overflow-hidden scroll-mt-20 ${sectionDimClass(
+            ref={aboutSectionRef}
+            className={`w-full bg-[#0E0E0E] py-24 relative overflow-x-clip border-t border-white/[0.07] scroll-mt-20 ${sectionDimClass(
               'about'
             )}`}
             id="about"
           >
+            {/* Subtle top-edge crimson ambient glow giving depth transitioning out of Hero */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_55%_100%_at_50%_0%,rgba(220,38,38,0.12),transparent_72%)]"
+            />
             <EditorSectionChrome
               sectionKey="about"
               label="About Section"
@@ -569,82 +725,117 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="flex items-center gap-space-sm mb-4">
-                <span className="w-2 h-2 bg-[#DC2626]" />
-                <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                  {s.about.eyebrow}
-                </span>
-              </div>
-              <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight mb-16 max-w-3xl">
-                {s.about.title}
-              </h2>
+            <div className="relative z-10 max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 28 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div className="flex items-center gap-space-sm mb-4">
+                  <span className="h-[2px] w-7 bg-[#DC2626]" aria-hidden="true" />
+                  <span className="font-label-sm text-label-sm uppercase tracking-[0.22em] text-[#DC2626]">
+                    {s.about.eyebrow}
+                  </span>
+                </div>
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight mb-16 max-w-3xl">
+                  {s.about.title}
+                </h2>
+              </motion.div>
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-                <div className="lg:col-span-6 relative">
-                  <div
-                    onMouseEnter={() => setAboutSlidePaused(true)}
-                    onMouseLeave={() => setAboutSlidePaused(false)}
-                    onFocusCapture={() => setAboutSlidePaused(true)}
-                    onBlurCapture={() => setAboutSlidePaused(false)}
-                    className="relative w-full aspect-[4/5] rounded-xl overflow-hidden bg-surface-container shadow-2xl group"
+                {/* Left Photo Showcase — scroll-in + subtle parallax drift */}
+                <motion.div
+                  initial={
+                    editorMode || shouldReduceMotion
+                      ? false
+                      : { opacity: 0, x: -36, y: 24, scale: 0.96 }
+                  }
+                  whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                  viewport={{ once: false, amount: 0.16, margin: '-24px 0px -24px 0px' }}
+                  transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
+                  className="lg:col-span-6 relative"
+                >
+                  <motion.div
+                    style={
+                      editorMode || shouldReduceMotion ? undefined : { y: aboutPhotoParallaxY }
+                    }
+                    className="relative will-change-transform"
                   >
-                    {aboutSlides.map((slide, idx) => {
-                      const isActive = idx === aboutSlideIdx % aboutSlides.length;
-                      return (
-                        <img
-                          key={slide.src}
-                          alt={slide.alt}
-                          src={slide.src}
-                          aria-hidden={!isActive}
-                          className={`absolute inset-0 w-full h-full object-cover object-center filter grayscale contrast-[1.22] brightness-[0.88] transition-[opacity,transform] duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                            isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.05]'
-                          }`}
-                        />
-                      );
-                    })}
-                    <div className="relative z-10 h-full w-full flex flex-col justify-end">
-                      <div className="p-space-lg bg-gradient-to-t from-primary-container via-primary-container/80 to-transparent flex items-end justify-between gap-4">
-                        <div>
-                          <p className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                            {s.about.imageBadgeLabel}
-                          </p>
-                          <p className="font-headline-sm text-headline-sm uppercase text-white mt-1">
-                            {s.about.imageBadgeTitle}
-                          </p>
-                        </div>
-                        {aboutSlides.length > 1 && (
-                          <div
-                            className="flex items-center gap-1.5 shrink-0 pb-1"
-                            role="tablist"
-                            aria-label="About gym photos"
-                          >
-                            {aboutSlides.map((slide, idx) => {
-                              const isActive = idx === aboutSlideIdx % aboutSlides.length;
-                              return (
-                                <button
-                                  key={slide.src}
-                                  type="button"
-                                  role="tab"
-                                  aria-selected={isActive}
-                                  aria-label={`Show photo ${idx + 1}`}
-                                  onClick={() => setAboutSlideIdx(idx)}
-                                  className={`h-1.5 rounded-[999px] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
-                                    isActive
-                                      ? 'w-6 bg-[#DC2626]'
-                                      : 'w-2 bg-white/35 hover:bg-white/70'
-                                  }`}
-                                />
-                              );
-                            })}
+                    <div
+                      onMouseEnter={() => setAboutSlidePaused(true)}
+                      onMouseLeave={() => setAboutSlidePaused(false)}
+                      onFocusCapture={() => setAboutSlidePaused(true)}
+                      onBlurCapture={() => setAboutSlidePaused(false)}
+                      className="relative w-full aspect-[4/5] rounded-xl overflow-hidden bg-surface-container border border-white/[0.08] shadow-2xl group"
+                    >
+                      {aboutSlides.map((slide, idx) => {
+                        const isActive = idx === aboutSlideIdx % aboutSlides.length;
+                        return (
+                          <img
+                            key={slide.src}
+                            alt={slide.alt}
+                            src={slide.src}
+                            aria-hidden={!isActive}
+                            decoding="async"
+                            className={`absolute inset-0 w-full h-full object-cover object-center grayscale contrast-[1.18] brightness-[0.9] transition-[opacity,transform] duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                              isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.05]'
+                            }`}
+                          />
+                        );
+                      })}
+                      <div className="relative z-10 h-full w-full flex flex-col justify-end">
+                        <div className="p-space-lg bg-gradient-to-t from-primary-container via-primary-container/80 to-transparent flex items-end justify-between gap-4">
+                          <div>
+                            <p className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                              {s.about.imageBadgeLabel}
+                            </p>
+                            <p className="font-headline-sm text-headline-sm uppercase text-white mt-1">
+                              {s.about.imageBadgeTitle}
+                            </p>
                           </div>
-                        )}
+                          {aboutSlides.length > 1 && (
+                            <div
+                              className="flex items-center gap-1.5 shrink-0 pb-1"
+                              role="tablist"
+                              aria-label="About gym photos"
+                            >
+                              {aboutSlides.map((slide, idx) => {
+                                const isActive = idx === aboutSlideIdx % aboutSlides.length;
+                                return (
+                                  <button
+                                    key={slide.src}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isActive}
+                                    aria-label={`Show photo ${idx + 1}`}
+                                    onClick={() => setAboutSlideIdx(idx)}
+                                    className={`h-1.5 rounded-[999px] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                                      isActive
+                                        ? 'w-6 bg-[#DC2626]'
+                                        : 'w-2 bg-white/35 hover:bg-white/70'
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-[#DC2626]/10 -z-10 rounded-xl hidden md:block" />
-                </div>
+                    <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-[#DC2626]/12 -z-10 rounded-xl hidden md:block" />
+                  </motion.div>
+                </motion.div>
+
+                {/* Right Narrative & Cascading Pillar Cards */}
                 <div className="lg:col-span-6 flex flex-col justify-center">
-                  <div className="space-y-6 text-on-surface mb-12">
+                  <motion.div
+                    initial={editorMode || shouldReduceMotion ? false : { opacity: 0, x: 28, y: 16 }}
+                    whileInView={{ opacity: 1, x: 0, y: 0 }}
+                    viewport={{ once: false, amount: 0.2, margin: '-20px 0px -24px 0px' }}
+                    transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-6 text-on-surface mb-12"
+                  >
                     <p className="font-body-xl text-body-lg md:text-body-xl text-white font-normal leading-relaxed">
                       {s.about.paragraph1}
                     </p>
@@ -652,23 +843,34 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       {s.about.paragraph2}
                     </p>
                     {(s.about.calloutTitle || s.about.calloutBody) && (
-                      <div className="p-space-md rounded-lg bg-surface-container/60 border-l-4 border-[#DC2626] text-white">
+                      <div className="p-space-md rounded-lg bg-[#161515] border border-white/[0.06] border-l-4 border-l-[#DC2626] text-white">
                         <p className="font-headline-sm text-headline-sm uppercase tracking-wide">
                           {s.about.calloutTitle}
                         </p>
-                        <p className="font-body-md text-body-md text-on-surface-variant mt-1">
+                        <p className="font-body-md text-body-md text-[#C4C7C7] mt-1">
                           {s.about.calloutBody}
                         </p>
                       </div>
                     )}
-                  </div>
+                  </motion.div>
+
                   <div className="grid grid-cols-1 gap-4">
-                    {s.about.pillars.map((pillar) => (
-                      <div
+                    {s.about.pillars.map((pillar, idx) => (
+                      <motion.div
                         key={pillar.id}
-                        className="bg-surface-container/70 rounded-xl p-space-lg flex items-start gap-space-md transition-colors hover:bg-surface-container"
+                        initial={
+                          editorMode || shouldReduceMotion ? false : { opacity: 0, x: 28, y: 16 }
+                        }
+                        whileInView={{ opacity: 1, x: 0, y: 0 }}
+                        viewport={{ once: false, amount: 0.2, margin: '-16px 0px -20px 0px' }}
+                        transition={{
+                          duration: 0.52,
+                          delay: shouldReduceMotion ? 0 : idx * 0.08,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="bg-[#161515]/90 border border-white/[0.07] rounded-xl p-space-lg flex items-start gap-space-md transition-colors duration-200 hover:bg-[#1C1A1A] hover:border-[#DC2626]/35"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-white">
+                        <div className="w-10 h-10 rounded-lg bg-[#0B0B0B] border border-white/[0.08] flex items-center justify-center shrink-0 text-white">
                           <span className="material-symbols-outlined text-[20px] text-[#DC2626]">
                             {pillar.icon || 'bolt'}
                           </span>
@@ -677,11 +879,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           <h3 className="font-headline-sm text-headline-sm uppercase text-white tracking-wide mb-1">
                             {pillar.title}
                           </h3>
-                          <p className="font-body-sm text-body-sm text-on-surface-variant">
+                          <p className="font-body-sm text-body-sm text-[#B8B8B8]">
                             {pillar.description}
                           </p>
                         </div>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 </div>
@@ -741,10 +943,16 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               }
             />
             <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 26 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12"
+              >
                 <div>
                   <div className="flex items-center gap-space-sm mb-3">
-                    <span className="w-2 h-2 bg-[#DC2626]" />
+                    <span className="h-[2px] w-7 bg-[#DC2626]" aria-hidden="true" />
                     <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
                       [ {s.training.eyebrow} ]
                     </span>
@@ -760,7 +968,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => scrollCarousel(trainingCarouselRef, 'left')}
+                      onClick={() => trainingCarouselRef.current?.prev()}
                       aria-label="Scroll left"
                       className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
                     >
@@ -768,7 +976,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => scrollCarousel(trainingCarouselRef, 'right')}
+                      onClick={() => trainingCarouselRef.current?.next()}
                       aria-label="Scroll right"
                       className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
                     >
@@ -776,7 +984,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     </button>
                   </div>
                 )}
-              </div>
+              </motion.div>
 
               {homePrograms.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-outline-variant/40 bg-surface-container p-8 text-center space-y-3">
@@ -801,56 +1009,36 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   )}
                 </div>
               ) : (
-                <div
-                  ref={trainingCarouselRef}
-                  onMouseEnter={() => setTrainingAutoPaused(true)}
-                  onMouseLeave={() => setTrainingAutoPaused(false)}
-                  onFocusCapture={() => setTrainingAutoPaused(true)}
-                  onBlurCapture={() => setTrainingAutoPaused(false)}
-                  onTouchStart={() => setTrainingAutoPaused(true)}
-                  onTouchEnd={() => setTrainingAutoPaused(false)}
-                  className="flex gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none scroll-smooth"
+                <motion.div
+                  initial={
+                    editorMode || shouldReduceMotion
+                      ? false
+                      : { opacity: 0, y: 32, scale: 0.985 }
+                  }
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: false, amount: 0.14, margin: '-20px 0px -24px 0px' }}
+                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  {homePrograms.map((program) => (
-                    <div
-                      key={program.id}
-                      className="relative rounded-xl overflow-hidden border border-outline-variant/30 group shadow-xl min-h-[260px] sm:min-h-[300px] flex flex-col justify-between p-4 sm:p-space-lg transition-all duration-200 hover:border-[#DC2626]/70 w-[85%] sm:w-[350px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start"
-                    >
-                      <img
-                        alt={program.imageAlt || program.title}
-                        className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.38] contrast-[1.15] group-hover:scale-105 transition-transform duration-500"
-                        src={resolveWebsiteAssetUrl(program.imageUrl)}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/35 pointer-events-none" />
-                      <div className="relative z-10">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10 flex items-center justify-center shrink-0 mb-3 sm:mb-6 text-[#DC2626]">
-                          <span className="material-symbols-outlined text-[18px] sm:text-[22px]">
-                            {program.icon || 'fitness_center'}
-                          </span>
-                        </div>
-                        <h3 className="font-headline-sm text-sm sm:text-headline-sm uppercase text-white tracking-wide mb-1 sm:mb-2 font-bold">
-                          {program.title}
-                        </h3>
-                        <p className="text-[11px] sm:text-body-sm text-gray-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
-                          {program.summary}
-                        </p>
-                      </div>
-                      <div className="relative z-10 pt-3 sm:pt-4 border-t border-white/15 flex items-center justify-between text-[10px] sm:text-label-sm uppercase tracking-wider text-gray-300">
-                        <span>{program.tag || program.category}</span>
-                        <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
-                          arrow_forward
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                  <TrainingProgramsCarousel
+                    ref={trainingCarouselRef}
+                    programs={homePrograms}
+                    editorMode={editorMode}
+                    intervalMs={2000}
+                  />
+                </motion.div>
               )}
 
               <div className="mt-20 pt-16 border-t border-outline-variant/30">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+                <motion.div
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12"
+                >
                   <div>
                     <div className="flex items-center gap-space-sm mb-2">
-                      <span className="w-2 h-2 bg-[#DC2626]" />
+                      <span className="h-[2px] w-7 bg-[#DC2626]" aria-hidden="true" />
                       <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
                         [ {s.training.highlightsEyebrow} ]
                       </span>
@@ -862,12 +1050,20 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       {s.training.highlightsSubtitle}
                     </p>
                   </div>
-                </div>
+                </motion.div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
-                  {s.training.highlights.map((hl) => (
-                    <div
+                  {s.training.highlights.map((hl, idx) => (
+                    <motion.div
                       key={hl.id}
-                      className="bg-surface-container/40 rounded-xl p-space-md border border-outline-variant/30 flex flex-col justify-between hover:bg-surface-container transition-colors"
+                      initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 26 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: false, amount: 0.16, margin: '-16px 0px -24px 0px' }}
+                      transition={{
+                        duration: 0.52,
+                        delay: shouldReduceMotion ? 0 : idx * 0.07,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="bg-surface-container/40 rounded-xl p-space-md border border-outline-variant/30 flex flex-col justify-between hover:bg-surface-container hover:border-[#DC2626]/35 transition-colors"
                     >
                       <div>
                         <div className="w-9 h-9 rounded bg-primary-container flex items-center justify-center shrink-0 mb-4 text-[#DC2626]">
@@ -888,12 +1084,20 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           check
                         </span>
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               </div>
 
-              <div className="mt-16 bg-gradient-to-r from-primary-container via-surface-container to-primary-container border border-outline-variant/30 rounded-xl p-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md shadow-xl text-center md:text-left">
+              <motion.div
+                initial={
+                  editorMode || shouldReduceMotion ? false : { opacity: 0, y: 22, scale: 0.985 }
+                }
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: false, amount: 0.2, margin: '-16px 0px -20px 0px' }}
+                transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                className="mt-16 bg-gradient-to-r from-primary-container via-surface-container to-primary-container border border-outline-variant/30 rounded-xl p-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md shadow-xl text-center md:text-left"
+              >
                 <div className="flex items-center gap-space-md">
                   <div className="w-10 h-10 rounded-lg bg-[#DC2626]/10 flex items-center justify-center shrink-0 text-[#DC2626] mx-auto md:mx-0">
                     <span className="material-symbols-outlined text-[24px]">fitness_center</span>
@@ -912,7 +1116,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     {s.training.philosophyBadge}
                   </span>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </section>
         )}

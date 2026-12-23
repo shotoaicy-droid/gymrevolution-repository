@@ -326,17 +326,19 @@ export const Navbar: React.FC = () => {
 
           {/* Right Zone: Join Now CTA + Profile Dropdown Menu */}
           <div className="flex items-center gap-3 shrink-0">
-            <a
+            <motion.a
               href={user || isDemoOverride ? '/membership' : '/signup?redirect=/membership'}
               onClick={handleJoinNowClick}
-              className="hidden md:inline-flex items-center justify-center rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] px-6 py-3 font-label-md text-label-md tracking-widest text-[#FFFFFF] uppercase transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FFFFFF]"
+              whileTap={{ scale: 0.96 }}
+              className="hidden md:inline-flex items-center justify-center rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] px-6 py-3 font-label-md text-label-md tracking-widest text-[#FFFFFF] uppercase transition-colors duration-150 whitespace-nowrap shrink-0 shadow-[0_8px_22px_-10px_rgba(220,38,38,0.75)] focus-visible:outline-2 focus-visible:outline-[#FFFFFF]"
             >
               Join Now
-            </a>
+            </motion.a>
 
             <div className="relative" ref={profileMenuRef}>
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => {
                   clearAuthError();
                   setProfileMenuOpen((prev) => !prev);
@@ -344,9 +346,9 @@ export const Navbar: React.FC = () => {
                 aria-label={user ? 'Open member account menu' : 'Open visitor account menu'}
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
-                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border bg-[#171717]/95 text-[#FFFFFF] transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E32636] ${
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border bg-[#171717]/95 text-[#FFFFFF] transition-[border-color,box-shadow] duration-200 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#E32636] ${
                   profileMenuOpen
-                    ? 'border-[#E32636] ring-1 ring-[#E32636]/40'
+                    ? 'border-[#E32636] ring-2 ring-[#E32636]/35'
                     : 'border-[#303030] hover:border-[#E32636]'
                 }`}
               >
@@ -355,20 +357,24 @@ export const Navbar: React.FC = () => {
                     {initials || 'GR'}
                   </span>
                 ) : (
-                  <User className="w-4 h-4 text-[#FFFFFF]" />
+                  <User
+                    className={`w-4 h-4 transition-colors duration-200 ${
+                      profileMenuOpen ? 'text-[#E32636]' : 'text-[#FFFFFF]'
+                    }`}
+                  />
                 )}
-              </button>
+              </motion.button>
 
               <AnimatePresence>
                 {profileMenuOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                    initial={{ opacity: 0, y: -12, scale: 0.92 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    exit={{ opacity: 0, y: -8, scale: 0.94 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     role="menu"
                     aria-label={user ? 'Member account menu' : 'Visitor account menu'}
-                    className="absolute right-0 mt-2.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#141414] shadow-2xl shadow-black/80 overflow-hidden z-50"
+                    className="absolute right-0 mt-2.5 w-72 max-w-[calc(100vw-2rem)] origin-top-right rounded-xl border border-white/[0.12] bg-[#141414] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.92)] overflow-hidden z-50"
                   >
                     {user ? (
                       <>

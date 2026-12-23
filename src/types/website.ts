@@ -407,19 +407,19 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
       standards: [
         {
           id: 'std-1',
-          icon: 'verified',
+          icon: 'fitness_center',
           title: 'STRENGTH',
           description: 'Barbells, dumbbells, benches, and workout racks',
         },
         {
           id: 'std-2',
-          icon: 'lock_open_right',
+          icon: 'directions_run',
           title: 'CARDIO',
           description: 'Equipment for endurance and everyday fitness',
         },
         {
           id: 'std-3',
-          icon: 'layers',
+          icon: 'groups',
           title: 'COMMUNITY',
           description: 'A welcoming space for all fitness levels',
         },

@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { scrollToSectionById } from '../lib/scroll';
 import { SelectedMembershipPlan, VisitorRoute } from '../types/platform';
 
@@ -102,9 +103,19 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || '/');
   const [currentSearch, setCurrentSearch] = useState<string>(() => window.location.search || '');
   const [inquiryModal, setInquiryModal] = useState<InquiryPreset | null>(null);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const navSwapTimerRef = useRef<number | null>(null);
+  const navEndTimerRef = useRef<number | null>(null);
   const [selectedPlan, setSelectedPlanState] = useState<SelectedMembershipPlan | null>(
     loadInitialSelectedPlan
   );
+
+  useEffect(() => {
+    return () => {
+      if (navSwapTimerRef.current) window.clearTimeout(navSwapTimerRef.current);
+      if (navEndTimerRef.current) window.clearTimeout(navEndTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -121,20 +132,55 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const pathOnly = qIdx >= 0 ? urlWithoutHash.slice(0, qIdx) : urlWithoutHash;
     const searchOnly = qIdx >= 0 ? urlWithoutHash.slice(qIdx) : '';
     const targetPath = pathOnly || '/';
-    const currentFull = `${window.location.pathname || '/'}${window.location.search || ''}`;
+    const currentBasePath = window.location.pathname || '/';
+    const currentFull = `${currentBasePath}${window.location.search || ''}`;
     const targetFull = `${targetPath}${searchOnly}`;
-    if (currentFull !== targetFull) {
-      window.history.pushState({}, '', to);
-      setCurrentPath(targetPath);
-      setCurrentSearch(searchOnly);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const isSamePortalSubNav =
+      (currentBasePath.startsWith('/staff') && targetPath.startsWith('/staff')) ||
+      (currentBasePath.startsWith('/member') && targetPath.startsWith('/member'));
+
+    const isPathChange = targetPath !== currentBasePath;
+    const shouldShowLoader = isPathChange && !isSamePortalSubNav && !prefersReducedMotion;
+
+    const commitNavigation = (instantScroll = false) => {
+      if (currentFull !== targetFull) {
+        window.history.pushState({}, '', to);
+        setCurrentPath(targetPath);
+        setCurrentSearch(searchOnly);
+      }
+      if (hash) {
+        window.setTimeout(() => {
+          scrollToSectionById(hash);
+        }, 60);
+      } else {
+        window.scrollTo({ top: 0, behavior: instantScroll ? 'auto' : 'smooth' });
+      }
+    };
+
+    if (!shouldShowLoader) {
+      commitNavigation(false);
+      return;
     }
-    if (hash) {
-      window.setTimeout(() => {
-        scrollToSectionById(hash);
-      }, 60);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+
+    if (navSwapTimerRef.current) window.clearTimeout(navSwapTimerRef.current);
+    if (navEndTimerRef.current) window.clearTimeout(navEndTimerRef.current);
+
+    setIsTransitioning(true);
+
+    // Swap page underneath the veil at midpoint so new screen appears seamlessly
+    navSwapTimerRef.current = window.setTimeout(() => {
+      commitNavigation(true);
+    }, 220);
+
+    // Smoothly lift the loader veil after the page mounts
+    navEndTimerRef.current = window.setTimeout(() => {
+      setIsTransitioning(false);
+    }, 460);
   }, []);
 
   const openInquiryModal = useCallback((preset: InquiryPreset) => {
@@ -179,6 +225,47 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }}
     >
       {children}
+
+      {/* Branded smooth route transition curtain with crimson loader */}
+      <AnimatePresence>
+        {isTransitioning && (
+          <motion.div
+            key="gr-route-transition"
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-auto fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#090909]/96"
+          >
+            {/* Top racing crimson progress hairline */}
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformOrigin: 'left center' }}
+              className="fixed inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-[#DC2626] via-[#EF4444] to-[#DC2626]"
+            />
+
+            {/* Minimal centered GR emblem with crisp spinning crimson ring */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="relative flex h-20 w-20 items-center justify-center"
+            >
+              <span className="absolute inset-0 rounded-[999px] border-2 border-white/[0.08]" />
+              <span className="absolute inset-0 rounded-[999px] border-2 border-transparent border-t-[#DC2626] animate-spin" />
+              <img
+                src="/assets/gr-logo-symbol.png?v=2"
+                alt=""
+                className="h-11 w-11 object-contain"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </RouterContext.Provider>
   );
 };
