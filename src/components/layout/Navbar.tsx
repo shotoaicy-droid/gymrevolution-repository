@@ -27,6 +27,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { useRouter } from '../../context/RouterContext';
 import { scrollToSectionById } from '../../lib/scroll';
+import { LiveGymLogo } from '../ui/LiveGymLogo';
 
 const HOME_SECTIONS: { label: string; id: string }[] = [
   { label: 'Home', id: 'hero' },
@@ -221,13 +222,24 @@ export const Navbar: React.FC = () => {
     }
   };
 
-  const BrandMark = () => (
+  const isDefaultLogo =
+    !businessProfile.logoUrl || businessProfile.logoUrl.includes('gr-logo-symbol');
+
+  const brandMark = (
     <span className="inline-flex items-center gap-3">
-      <img
-        src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
-        alt={`${businessProfile.gymName} Logo`}
-        className="h-12 w-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
-      />
+      {isDefaultLogo ? (
+        <LiveGymLogo
+          mode="always"
+          alt={`${businessProfile.gymName} Logo`}
+          className="h-12 w-12 shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+        />
+      ) : (
+        <img
+          src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
+          alt={`${businessProfile.gymName} Logo`}
+          className="h-12 w-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+        />
+      )}
       <span className="font-headline-sm text-headline-sm uppercase tracking-wider text-white hidden sm:inline-block">
         {businessProfile.gymName}
       </span>
@@ -273,7 +285,7 @@ export const Navbar: React.FC = () => {
               }}
               className="whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626]"
             >
-              <BrandMark />
+              {brandMark}
             </a>
           </div>
 
@@ -673,11 +685,19 @@ export const Navbar: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 pr-5">
                   <span className="inline-flex items-center gap-2.5">
-                    <img
-                      src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
-                      alt={`${businessProfile.gymName} Logo`}
-                      className="h-11 w-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
-                    />
+                    {isDefaultLogo ? (
+                      <LiveGymLogo
+                        mode="always"
+                        alt={`${businessProfile.gymName} Logo`}
+                        className="h-12 w-12 shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+                      />
+                    ) : (
+                      <img
+                        src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
+                        alt={`${businessProfile.gymName} Logo`}
+                        className="h-11 w-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+                      />
+                    )}
                     <span className="font-display text-lg font-bold tracking-wider text-[#FFFFFF] uppercase">
                       {businessProfile.gymName}
                     </span>

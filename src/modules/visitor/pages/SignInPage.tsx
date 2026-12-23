@@ -19,6 +19,7 @@ import {
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { OtpVerificationPanel } from '../../../components/auth/OtpVerificationPanel';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
+import { LiveGymLogo } from '../../../components/ui/LiveGymLogo';
 import facilityStrengthImg from '../../../assets/images/facility_strength_machines.jpg';
 import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
 import muscleFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
@@ -698,11 +699,19 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
             <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-9 lg:p-12">
               {/* Brand Emblem */}
               <div className="flex items-center gap-3">
-                <img
-                  src={businessProfile.logoUrl}
-                  alt={`${businessProfile.gymName} Logo`}
-                  className="h-10 w-10 md:h-12 md:w-12 object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
-                />
+                {!businessProfile.logoUrl || businessProfile.logoUrl.includes('gr-logo-symbol') ? (
+                  <LiveGymLogo
+                    mode="always"
+                    alt={`${businessProfile.gymName} Logo`}
+                    className="h-11 w-11 md:h-[52px] md:w-[52px] shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
+                  />
+                ) : (
+                  <img
+                    src={businessProfile.logoUrl}
+                    alt={`${businessProfile.gymName} Logo`}
+                    className="h-10 w-10 md:h-12 md:w-12 object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
+                  />
+                )}
                 <div className="leading-none">
                   <p className="font-display text-sm md:text-base font-bold uppercase tracking-wider text-white">
                     {businessProfile.gymName}

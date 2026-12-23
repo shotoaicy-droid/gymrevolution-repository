@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { LiveGymLogo } from '../components/ui/LiveGymLogo';
 import { scrollToSectionById } from '../lib/scroll';
 import { SelectedMembershipPlan, VisitorRoute } from '../types/platform';
 
@@ -247,21 +248,17 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               className="fixed inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-[#DC2626] via-[#EF4444] to-[#DC2626]"
             />
 
-            {/* Minimal centered GR emblem with crisp spinning crimson ring */}
+            {/* Minimal centered live GR logo pressing reps inside spinning crimson ring */}
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="relative flex h-20 w-20 items-center justify-center"
+              className="relative flex h-24 w-24 items-center justify-center"
             >
               <span className="absolute inset-0 rounded-[999px] border-2 border-white/[0.08]" />
               <span className="absolute inset-0 rounded-[999px] border-2 border-transparent border-t-[#DC2626] animate-spin" />
-              <img
-                src="/assets/gr-logo-symbol.png?v=2"
-                alt=""
-                className="h-11 w-11 object-contain"
-              />
+              <LiveGymLogo mode="always" speed="fast" className="h-16 w-16" />
             </motion.div>
           </motion.div>
         )}
