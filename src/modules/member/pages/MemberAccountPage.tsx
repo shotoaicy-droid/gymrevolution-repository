@@ -61,6 +61,7 @@ import { SmartMediaImage, SmartVideoPlayer } from '../../../components/ui/SmartV
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
 import { MEMBERSHIP_PLANS } from '../../../data/membershipData';
 import {
@@ -225,6 +226,12 @@ export const MemberAccountPage: React.FC = () => {
   } = useAuth();
 
   const { policies, businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const memberPortalConfig = activeContent.globalSettings.portals.memberPortal;
+  const showDemoPortalSwitcher = activeContent.globalSettings.behaviour.showDemoPortalSwitcher;
+  const showQrFeature =
+    memberPortalConfig.showQrCheckInCard &&
+    activeContent.globalSettings.behaviour.features.showQrEntranceFeature;
   const [verificationSent, setVerificationSent] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const activeTab = getActiveTab(currentPath);
@@ -2425,7 +2432,16 @@ export const MemberAccountPage: React.FC = () => {
     },
     { id: 'attendance', label: 'Attendance', route: '/member/attendance', icon: <History className="h-4 w-4" /> },
     { id: 'workouts', label: 'Training', route: '/member/training', icon: <Dumbbell className="h-4 w-4" /> },
-    { id: 'support', label: 'Support', route: '/member/support', icon: <LifeBuoy className="h-4 w-4" /> },
+    ...(memberPortalConfig.showSupportHub
+      ? [
+          {
+            id: 'support' as const,
+            label: 'Support',
+            route: '/member/support' as const,
+            icon: <LifeBuoy className="h-4 w-4" />,
+          },
+        ]
+      : []),
   ];
 
   const handleSelectRenewPlan = (plan: {
@@ -2506,10 +2522,10 @@ export const MemberAccountPage: React.FC = () => {
               />
               <div className="leading-tight min-w-0">
                 <span className="block font-display text-sm font-bold uppercase tracking-wider text-[#FFFFFF] truncate">
-                  GYM <span className="text-[#EF4444]">REVOLUTION</span>
+                  {businessProfile.gymName}
                 </span>
                 <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3] truncate">
-                  Member Portal
+                  {memberPortalConfig.portalTitle || 'Member Portal'}
                 </span>
               </div>
             </a>
@@ -2523,7 +2539,7 @@ export const MemberAccountPage: React.FC = () => {
             </button>
           </div>
 
-          {/* 5 Main Member Navigation Items */}
+          {/* Main Member Navigation Items */}
           <nav aria-label="Member Navigation" className="flex-1 overflow-y-auto p-3.5 space-y-1">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
@@ -2537,7 +2553,7 @@ export const MemberAccountPage: React.FC = () => {
                   }}
                   className={`flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-[#DC2626] text-[#FFFFFF] shadow-sm shadow-[#DC2626]/25'
+                      ? 'bg-[var(--gr-portal-accent,#DC2626)] text-[#FFFFFF] shadow-sm shadow-black/30'
                       : 'text-[#A3A3A3] hover:bg-[#222222] hover:text-[#FFFFFF]'
                   }`}
                 >
@@ -2627,8 +2643,8 @@ export const MemberAccountPage: React.FC = () => {
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A]/95 via-[#0A0A0A]/80 to-[#0A0A0A]/60" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/35 to-[#0A0A0A]/75" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.28),transparent_58%)]" />
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#DC2626] via-[#EF4444]/65 to-transparent" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,var(--gr-color-primary-soft,rgba(220,38,38,0.28)),transparent_58%)]" />
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[var(--gr-portal-accent,#DC2626)] via-[var(--gr-portal-accent-hover,#EF4444)] to-transparent" />
           </div>
 
           {/* Integrated Top Navigation Row */}
@@ -2649,11 +2665,11 @@ export const MemberAccountPage: React.FC = () => {
                 className="lg:hidden h-8 w-8 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
               />
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#EF4444] truncate">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--gr-portal-accent-hover,#EF4444)] truncate">
                   {businessProfile.gymName}
                 </p>
                 <p className="hidden sm:block text-[11px] font-medium text-[#D4D4D4] truncate">
-                  Member Portal &middot; {pageTitle}
+                  {memberPortalConfig.portalTitle || 'Member Portal'} &middot; {pageTitle}
                 </p>
               </div>
             </div>
@@ -2956,11 +2972,12 @@ export const MemberAccountPage: React.FC = () => {
                 <span className="text-[#D4D4D4] truncate">{effectivePlanName}</span>
               </div>
               <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-tight text-[#FFFFFF] leading-[1.08] break-words">
-                {activeTab === 'home' ? 'Member Portal' : pageTitle}
+                {activeTab === 'home' ? memberPortalConfig.portalTitle || 'Member Portal' : pageTitle}
               </h1>
               <p className="text-xs sm:text-sm text-[#D4D4D4]/90 max-w-2xl leading-relaxed">
                 {activeTab === 'home'
-                  ? 'Train with focus. Manage your pass, attendance, workouts, and club updates in one place.'
+                  ? memberPortalConfig.welcomeSubtitle ||
+                    'Train with focus. Manage your pass, attendance, workouts, and club updates in one place.'
                   : activeTab === 'membership_payments'
                   ? 'Manage your active plan, renewals, receipts, and payment verification.'
                   : activeTab === 'attendance'
@@ -2984,7 +3001,7 @@ export const MemberAccountPage: React.FC = () => {
         </header>
 
         {/* Temporary Testing Role Switcher Bar */}
-        {(isDemoOverride || role === 'admin' || role === 'staff') && (
+        {(role === 'admin' || role === 'staff' || (isDemoOverride && showDemoPortalSwitcher)) && (
           <div className="border-b border-[#303030] bg-[#101010] py-2 text-xs">
             <div className="gr-portal-container gr-portal-header-bar flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-[#A3A3A3]">
@@ -3166,20 +3183,28 @@ export const MemberAccountPage: React.FC = () => {
             <div className="space-y-6">
               {/* SECTION 1: PERSONALIZED WELCOME & QUICK ACTIONS */}
               <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#303030]">
-                <div className="min-w-0 space-y-1.5 pl-3.5 border-l-2 border-[#DC2626]">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
-                    {activeCheckIn ? 'Currently on the gym floor' : 'Personal Training Overview'}
+                <div className="min-w-0 space-y-1.5 pl-3.5 border-l-2 border-[var(--gr-portal-accent,#DC2626)]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--gr-portal-accent-hover,#EF4444)]">
+                    {activeCheckIn
+                      ? 'Currently on the gym floor'
+                      : memberPortalConfig.welcomeEyebrow || 'Personal Training Overview'}
                   </p>
                   <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[#FFFFFF] leading-tight break-words">
                     Welcome back, {activeProfile.displayName}
                   </h2>
+                  {memberPortalConfig.welcomeHeadline && (
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--gr-portal-accent-hover,#EF4444)]">
+                      {memberPortalConfig.welcomeHeadline}
+                    </p>
+                  )}
                   <p className="text-xs sm:text-sm text-[#A3A3A3] max-w-2xl leading-relaxed">
                     {activeCheckIn
                       ? `You checked in via ${formatAttendanceMethodLabel(activeCheckIn.checkInMethod)} at ${new Date(
                           activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
                         ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Have a strong session.`
                       : membershipAccessAllowed
-                      ? 'Your pass is active and ready. Record attendance, follow your workout split, or reserve a group class.'
+                      ? memberPortalConfig.welcomeSubtitle ||
+                        'Your pass is active and ready. Record attendance, follow your workout split, or reserve a group class.'
                       : accessBlockedReason}
                   </p>
                 </div>
@@ -4256,7 +4281,7 @@ export const MemberAccountPage: React.FC = () => {
               </div>
 
               {/* Reception QR Scan Banner when arriving via Reception Desk QR */}
-              {isReceptionQrEntry && (
+              {isReceptionQrEntry && showQrFeature && (
                 <div className="rounded-xl border border-[#DC2626]/70 bg-[#221212] p-4 sm:p-6 space-y-4 shadow-xl">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DC2626]/30 pb-4">
                     <div className="flex items-center gap-3 min-w-0">
@@ -4485,7 +4510,11 @@ export const MemberAccountPage: React.FC = () => {
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7">
                     {/* Left: Live Check-In / Depart Card */}
-                    <div className="lg:col-span-6 rounded-xl border border-[#303030] bg-[#101010] p-4 sm:p-5 space-y-4 min-w-0">
+                    <div
+                      className={`${
+                        memberPortalConfig.showCrowdOccupancyWidget ? 'lg:col-span-6' : 'lg:col-span-12'
+                      } rounded-xl border border-[#303030] bg-[#101010] p-4 sm:p-5 space-y-4 min-w-0`}
+                    >
                       {activeCheckIn ? (
                         <>
                           <div className="flex flex-wrap items-start justify-between gap-2.5">
@@ -4641,6 +4670,7 @@ export const MemberAccountPage: React.FC = () => {
                     </div>
 
                     {/* Right: Optional Expected Arrival / Departure Time Planner */}
+                    {memberPortalConfig.showCrowdOccupancyWidget && (
                     <form
                       onSubmit={handleSaveExpectedVisit}
                       className="lg:col-span-6 rounded-xl border border-[#303030] bg-[#101010] p-4 sm:p-5 space-y-4 min-w-0"
@@ -4739,6 +4769,7 @@ export const MemberAccountPage: React.FC = () => {
                         )}
                       </div>
                     </form>
+                    )}
                   </div>
                 )}
               </div>
@@ -4836,8 +4867,12 @@ export const MemberAccountPage: React.FC = () => {
               <div className="flex flex-wrap gap-2 border-b border-[#303030] pb-4">
                 {[
                   { id: 'plans' as const, label: 'Workouts', route: '/member/workouts' },
-                  { id: 'library' as const, label: `Exercise Library (${gymContentItems.length})` },
-                  { id: 'classes' as const, label: 'Classes', route: '/member/classes' },
+                  ...(memberPortalConfig.showWorkoutLibrary
+                    ? [{ id: 'library' as const, label: `Exercise Library (${gymContentItems.length})` }]
+                    : []),
+                  ...(memberPortalConfig.showClassBooking
+                    ? [{ id: 'classes' as const, label: 'Classes', route: '/member/classes' }]
+                    : []),
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -4850,7 +4885,7 @@ export const MemberAccountPage: React.FC = () => {
                     }}
                     className={`min-h-[40px] rounded-lg px-3.5 sm:px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
                       workoutsSubTab === tab.id
-                        ? 'bg-[#DC2626] text-white'
+                        ? 'bg-[var(--gr-portal-accent,#DC2626)] text-white'
                         : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:bg-[#222222] hover:text-white'
                     }`}
                   >
@@ -4859,7 +4894,9 @@ export const MemberAccountPage: React.FC = () => {
                 ))}
               </div>
 
-              {workoutsSubTab === 'plans' &&
+              {(workoutsSubTab === 'plans' ||
+                (workoutsSubTab === 'library' && !memberPortalConfig.showWorkoutLibrary) ||
+                (workoutsSubTab === 'classes' && !memberPortalConfig.showClassBooking)) &&
                 (membershipAccessAllowed ? (
                   <MemberWorkoutsHub
                     currentMemberUid={user?.uid}
@@ -4909,7 +4946,7 @@ export const MemberAccountPage: React.FC = () => {
                   </div>
                 ))}
 
-              {workoutsSubTab === 'library' && (
+              {workoutsSubTab === 'library' && memberPortalConfig.showWorkoutLibrary && (
                 <div className="space-y-5">
                   <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -4988,7 +5025,7 @@ export const MemberAccountPage: React.FC = () => {
                 </div>
               )}
 
-              {workoutsSubTab === 'classes' && (
+              {workoutsSubTab === 'classes' && memberPortalConfig.showClassBooking && (
                 <div className="space-y-6">
               {/* Group Classes Access Eligibility Policy Banner */}
               <div
@@ -5401,7 +5438,19 @@ export const MemberAccountPage: React.FC = () => {
           {/* TAB: SUPPORT (Primary Navigation Destination) */}
           {activeTab === 'support' && (
             <div className="space-y-6 max-w-4xl">
-              <MemberSupportHub />
+              {memberPortalConfig.showSupportHub ? (
+                <MemberSupportHub />
+              ) : (
+                <div className="rounded-xl border border-[#303030] bg-[#181818] p-6 space-y-2">
+                  <p className="font-display text-lg font-bold uppercase text-white">
+                    Front Desk Support
+                  </p>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Online support tickets are currently handled directly at club reception. Call{' '}
+                    <span className="text-white font-semibold">{businessProfile.contactNumber}</span> for assistance.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -5659,16 +5708,18 @@ export const MemberAccountPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <span className="font-display font-bold uppercase text-white">{businessProfile.gymName}</span>
               <span className="text-[#525252]">&middot;</span>
-              <span>&copy; {new Date().getFullYear()} GYM REVOLUTION. All rights reserved.</span>
+              <span>&copy; {new Date().getFullYear()} {businessProfile.gymName}. All rights reserved.</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-5">
-              <button
-                type="button"
-                onClick={() => navigate('/member/support')}
-                className="hover:text-white transition-colors cursor-pointer"
-              >
-                Support
-              </button>
+              {memberPortalConfig.showSupportHub && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/member/support')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Support
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => navigate('/member/membership')}
@@ -5691,7 +5742,9 @@ export const MemberAccountPage: React.FC = () => {
       {/* COMPACT MOBILE BOTTOM NAVIGATION BAR */}
       <nav
         aria-label="Member mobile navigation"
-        className="gr-portal-bottom-bar lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[60px] h-auto pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-md border-t grid grid-cols-5 px-0.5"
+        className={`gr-portal-bottom-bar lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[60px] h-auto pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-md border-t grid ${
+          navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
+        } px-0.5`}
       >
         {navItems.map((item) => {
           const isActive = activeTab === item.id;

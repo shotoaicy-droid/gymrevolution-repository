@@ -1,9 +1,21 @@
-import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
-import { db } from './firebase';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   DEFAULT_WEBSITE_CONTENT,
   DEFAULT_WEBSITE_VISIBILITY,
+  normalizeGlobalSettings,
   WebsiteAdminDoc,
+  WebsiteConfigVersionSnapshot,
   WebsiteContentBundle,
   WebsitePublicDoc,
 } from '../types/website';
@@ -45,7 +57,10 @@ export function normalizeWebsiteBundle(raw?: Partial<WebsiteContentBundle> | nul
       : {}),
   };
 
-  const s = raw.sections && typeof raw.sections === 'object' ? raw.sections : ({} as Partial<WebsiteContentBundle['sections']>);
+  const s =
+    raw.sections && typeof raw.sections === 'object'
+      ? raw.sections
+      : ({} as Partial<WebsiteContentBundle['sections']>);
 
   const mergedSections = {
     hero: { ...base.sections.hero, ...(s.hero || {}) },
@@ -78,6 +93,7 @@ export function normalizeWebsiteBundle(raw?: Partial<WebsiteContentBundle> | nul
       ...base.aboutPage,
       ...(raw.aboutPage && typeof raw.aboutPage === 'object' ? raw.aboutPage : {}),
     },
+    globalSettings: normalizeGlobalSettings(raw.globalSettings),
   };
 }
 
@@ -85,6 +101,7 @@ export function buildPublicWebsitePayload(bundle: WebsiteContentBundle): Website
   const normalized = normalizeWebsiteBundle(bundle);
   return {
     ...normalized,
+    schemaVersion: 2,
     programs: normalized.programs.filter((p) => p.visible !== false),
     galleryItems: normalized.galleryItems.filter((g) => g.visible !== false),
     testimonials: normalized.testimonials.filter((t) => t.status === 'published' && t.visible !== false),
@@ -138,7 +155,7 @@ export async function saveWebsiteDraftDoc(
   previousPublishedMeta?: { lastPublishedAtIso?: string; lastPublishedBy?: string }
 ): Promise<WebsiteAdminDoc> {
   const nowIso = new Date().toISOString();
-  const normalized = normalizeWebsiteBundle(bundle);
+  const normalized = normalizeWebsiteBundle({ ...bundle, schemaVersion: 2 });
   const payload = stripUndefinedDeep({
     ...normalized,
     docId: 'draft' as const,
@@ -152,7 +169,11 @@ export async function saveWebsiteDraftDoc(
     updatedAt: serverTimestamp(),
   });
 
-  await setDoc(doc(db, 'websiteAdmin', 'draft'), payload);
+  try {
+    await setDoc(doc(db, 'websiteAdmin', 'draft'), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'websiteAdmin/draft');
+  }
 
   return {
     ...normalized,
@@ -170,15 +191,24 @@ export async function saveWebsiteDraftDoc(
 export async function publishWebsiteLiveDoc(
   bundle: WebsiteContentBundle,
   staffUid: string,
-  staffName: string
-): Promise<{ publicDoc: WebsitePublicDoc; adminDoc: WebsiteAdminDoc }> {
+  staffName: string,
+  changeSummary?: string
+): Promise<{
+  publicDoc: WebsitePublicDoc;
+  adminDoc: WebsiteAdminDoc;
+  versionSnapshot: WebsiteConfigVersionSnapshot;
+}> {
   const nowIso = new Date().toISOString();
-  const normalizedDraft = normalizeWebsiteBundle(bundle);
+  const normalizedDraft = normalizeWebsiteBundle({ ...bundle, schemaVersion: 2 });
   const publicBundle = buildPublicWebsitePayload(normalizedDraft);
   const cleanName = staffName.slice(0, 80) || 'Owner';
+  const cleanSummary =
+    changeSummary && changeSummary.trim()
+      ? changeSummary.trim().slice(0, 180)
+      : 'Published website content & global configuration update';
+  const versionId = `ver_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  // Atomic batch write: both websitePublic/live and websiteAdmin/draft commit together.
-  // If any validation or network check fails, previous websitePublic/live stays completely untouched.
+  // Atomic batch write: websitePublic/live, websiteAdmin/draft, and immutable audit snapshot commit together.
   const publicWritePayload = stripUndefinedDeep({
     ...publicBundle,
     docId: 'live' as const,
@@ -202,10 +232,29 @@ export async function publishWebsiteLiveDoc(
     updatedAt: serverTimestamp(),
   });
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'websitePublic', 'live'), publicWritePayload);
-  batch.set(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
-  await batch.commit();
+  const versionWritePayload = stripUndefinedDeep({
+    versionId,
+    publishedAtIso: nowIso,
+    publishedByUid: staffUid,
+    publishedByName: cleanName,
+    changeSummary: cleanSummary,
+    themePresetId: normalizedDraft.globalSettings.theme.presetId,
+    primaryColor: normalizedDraft.globalSettings.theme.colors.primary,
+    displayFont: normalizedDraft.globalSettings.theme.typography.displayFont,
+    snapshot: normalizedDraft,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'websitePublic', 'live'), publicWritePayload);
+    batch.set(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
+    batch.set(doc(db, 'websiteConfigVersions', versionId), versionWritePayload);
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `websitePublic/live`);
+  }
+
   cachePublicWebsite(publicBundle, nowIso);
 
   return {
@@ -228,6 +277,17 @@ export async function publishWebsiteLiveDoc(
       lastPublishedAtIso: nowIso,
       lastPublishedBy: staffUid,
     },
+    versionSnapshot: {
+      versionId,
+      publishedAtIso: nowIso,
+      publishedByUid: staffUid,
+      publishedByName: cleanName,
+      changeSummary: cleanSummary,
+      themePresetId: normalizedDraft.globalSettings.theme.presetId,
+      primaryColor: normalizedDraft.globalSettings.theme.colors.primary,
+      displayFont: normalizedDraft.globalSettings.theme.typography.displayFont,
+      snapshot: normalizedDraft,
+    },
   };
 }
 
@@ -238,7 +298,7 @@ export async function resetWebsiteDraftToLiveDoc(
   publishedMeta?: { lastPublishedAtIso?: string; lastPublishedBy?: string }
 ): Promise<WebsiteAdminDoc> {
   const nowIso = new Date().toISOString();
-  const normalized = normalizeWebsiteBundle(publishedSnapshot);
+  const normalized = normalizeWebsiteBundle({ ...publishedSnapshot, schemaVersion: 2 });
   const cleanName = staffName.slice(0, 80) || 'Owner';
 
   const adminWritePayload = stripUndefinedDeep({
@@ -254,8 +314,11 @@ export async function resetWebsiteDraftToLiveDoc(
     updatedAt: serverTimestamp(),
   });
 
-  // Only updates websiteAdmin/draft; websitePublic/live stays completely untouched.
-  await setDoc(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
+  try {
+    await setDoc(doc(db, 'websiteAdmin', 'draft'), adminWritePayload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'websiteAdmin/draft');
+  }
 
   return {
     ...normalized,
@@ -270,3 +333,39 @@ export async function resetWebsiteDraftToLiveDoc(
   };
 }
 
+export function subscribeWebsiteConfigVersions(
+  onVersions: (versions: WebsiteConfigVersionSnapshot[]) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const versionsQuery = query(
+    collection(db, 'websiteConfigVersions'),
+    orderBy('createdAt', 'desc'),
+    limit(15)
+  );
+
+  return onSnapshot(
+    versionsQuery,
+    (snap) => {
+      const items: WebsiteConfigVersionSnapshot[] = snap.docs.map((d) => {
+        const data = d.data() as Partial<WebsiteConfigVersionSnapshot>;
+        return {
+          versionId: data.versionId || d.id,
+          publishedAtIso: data.publishedAtIso || new Date().toISOString(),
+          publishedByUid: data.publishedByUid || '',
+          publishedByName: data.publishedByName || 'Owner',
+          changeSummary: data.changeSummary || 'Published configuration snapshot',
+          themePresetId: data.themePresetId || 'obsidian-crimson',
+          primaryColor: data.primaryColor || '#DC2626',
+          displayFont: data.displayFont || 'Oswald',
+          snapshot: normalizeWebsiteBundle(data.snapshot),
+        };
+      });
+      onVersions(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err instanceof Error ? err : new Error('Failed to load version history.'));
+      }
+    }
+  );
+}

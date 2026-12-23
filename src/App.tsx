@@ -3,17 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { MotionConfig } from 'motion/react';
+import { Eye, X } from 'lucide-react';
 import { Footer } from './components/layout/Footer';
 import { Navbar } from './components/layout/Navbar';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { InquiryModal } from './components/ui/InquiryModal';
 import { ProfileModal } from './components/ui/ProfileModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { GymPoliciesProvider } from './context/GymPoliciesContext';
-import { RouterProvider, useRouter } from './context/RouterContext';
-import { WebsiteContentProvider } from './context/WebsiteContentContext';
+import { GymPoliciesProvider, useGymPolicies } from './context/GymPoliciesContext';
+import { RouteLink, RouterProvider, useRouter } from './context/RouterContext';
+import { WebsiteContentProvider, useWebsiteContent } from './context/WebsiteContentContext';
+import { applyGlobalSettingsToDom } from './lib/globalThemeEngine';
 import { AboutPage } from './modules/visitor/pages/AboutPage';
 import { ContactPage } from './modules/visitor/pages/ContactPage';
 import { GalleryPage } from './modules/visitor/pages/GalleryPage';
@@ -44,9 +46,40 @@ const SHOWCASE_ROUTES = new Set([
   '/contact',
 ]);
 
+const FeatureUnavailableNotice: React.FC<{ title: string; message: string }> = ({
+  title,
+  message,
+}) => (
+  <section className="mx-auto max-w-2xl px-4 py-24 text-center space-y-4">
+    <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase text-[var(--gr-color-text,#FFFFFF)]">
+      {title}
+    </h1>
+    <p className="text-sm text-[var(--gr-color-muted,#B8B8B8)] leading-relaxed">{message}</p>
+    <div className="pt-2">
+      <RouteLink
+        to="/"
+        className="inline-flex items-center justify-center rounded-lg bg-[var(--gr-color-primary,#DC2626)] px-6 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[var(--gr-color-primary-hover,#EF4444)]"
+      >
+        Return to Home
+      </RouteLink>
+    </div>
+  </section>
+);
+
 const VisitorShell: React.FC = () => {
   const { matchedRoute } = useRouter();
-  const { user, role } = useAuth();
+  const { user, role, loading, roleLoading } = useAuth();
+  const { businessProfile } = useGymPolicies();
+  const { activeContent, ownerPreviewEnabled, setOwnerPreviewEnabled } = useWebsiteContent();
+
+  useEffect(() => {
+    applyGlobalSettingsToDom(activeContent.globalSettings, businessProfile, matchedRoute);
+  }, [activeContent.globalSettings, businessProfile, matchedRoute]);
+
+  const features = activeContent.globalSettings.behaviour.features;
+  const reducedMotionMode = activeContent.globalSettings.theme.preferences.reducedMotion
+    ? 'always'
+    : 'user';
 
   const isAuthScreen =
     matchedRoute === '/signin' ||
@@ -59,6 +92,8 @@ const VisitorShell: React.FC = () => {
     matchedRoute === '/admin' ||
     matchedRoute === '/trainer';
   const isShowcaseRoute = Boolean(matchedRoute && SHOWCASE_ROUTES.has(matchedRoute));
+  const isAuthResolvingForShowcase =
+    isShowcaseRoute && (loading || (Boolean(user) && roleLoading));
   const isMemberRestricted = Boolean(user && role === 'member');
   const isDashboardScreen =
     matchedRoute === '/member' ||
@@ -92,7 +127,6 @@ const VisitorShell: React.FC = () => {
         return 'settings' as const;
       case '/staff/website':
         return 'website' as const;
-      // Legacy routes kept intact and resolved inside StaffDashboardPage
       case '/staff/verification':
         return 'verification' as const;
       case '/staff/attendance':
@@ -115,6 +149,14 @@ const VisitorShell: React.FC = () => {
   };
 
   const renderPage = () => {
+    if (isAuthResolvingForShowcase) {
+      return (
+        <section className="min-h-screen bg-[var(--gr-color-bg,#090909)] flex items-center justify-center px-4">
+          <div className="h-8 w-8 rounded-full border-2 border-[var(--gr-color-border,#303030)] border-t-[var(--gr-color-primary,#E11D2E)] animate-spin" />
+        </section>
+      );
+    }
+
     if (isMemberRestricted && isShowcaseRoute) {
       return <MemberAccountPage />;
     }
@@ -144,6 +186,14 @@ const VisitorShell: React.FC = () => {
       case '/member/support':
         return <MemberAccountPage />;
       case '/attendance':
+        if (!features.showQrEntranceFeature && role !== 'staff' && role !== 'admin') {
+          return (
+            <FeatureUnavailableNotice
+              title="QR Gate Check-In Unavailable"
+              message="Self-service QR check-in is currently paused by the club administrator. Please check in at the front desk."
+            />
+          );
+        }
         return <AttendanceQrGatePage />;
       case '/about':
         return <AboutPage />;
@@ -152,8 +202,24 @@ const VisitorShell: React.FC = () => {
       case '/membership':
         return <MembershipPage />;
       case '/schedule':
+        if (!features.showClassSchedulePublic && role !== 'staff' && role !== 'admin') {
+          return (
+            <FeatureUnavailableNotice
+              title="Class Schedule Currently Hidden"
+              message="The public class timetable is currently disabled by club administration. Please contact the front desk for live studio timings."
+            />
+          );
+        }
         return <SchedulePage />;
       case '/gallery':
+        if (!features.showGalleryPublic && role !== 'staff' && role !== 'admin') {
+          return (
+            <FeatureUnavailableNotice
+              title="Gallery Currently Private"
+              message="The public gym gallery is currently hidden. Contact the front desk to schedule an in-person facility tour."
+            />
+          );
+        }
         return <GalleryPage />;
       case '/contact':
         return <ContactPage />;
@@ -181,13 +247,37 @@ const VisitorShell: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#090909] text-[#FFFFFF]">
-      {!isAuthScreen && !isCheckoutScreen && !isDashboardScreen && <Navbar />}
-      <main className="flex-1">{renderPage()}</main>
-      {showFooter && <Footer />}
-      <InquiryModal />
-      <ProfileModal />
-    </div>
+    <MotionConfig reducedMotion={reducedMotionMode}>
+      <div className="min-h-screen flex flex-col bg-[var(--gr-color-bg,#090909)] text-[var(--gr-color-text,#FFFFFF)]">
+        {!isAuthScreen && !isCheckoutScreen && !isDashboardScreen && <Navbar />}
+        <main className="flex-1">{renderPage()}</main>
+        {showFooter && <Footer />}
+        <InquiryModal />
+        <ProfileModal />
+
+        {ownerPreviewEnabled && (
+          <div className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl border border-[#F59E0B] bg-[#14110A]/95 px-4 py-2.5 text-xs text-[#FEF3C7] shadow-2xl backdrop-blur-md">
+            <Eye className="h-4 w-4 text-[#FBBF24] shrink-0" />
+            <div>
+              <p className="font-bold uppercase tracking-wider text-[11px] text-[#FCD34D]">
+                Owner Draft Preview Active
+              </p>
+              <p className="text-[10px] text-[#D4D4D8]">
+                Unpublished global config visible only to you.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOwnerPreviewEnabled(false)}
+              className="inline-flex items-center gap-1 rounded-md border border-[#F59E0B]/40 bg-[#1F1A10] px-2.5 py-1 text-[10px] font-bold uppercase text-white hover:bg-[#2E2616] cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+              <span>Exit</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </MotionConfig>
   );
 };
 

@@ -141,7 +141,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const { navigate, setSelectedPlan } = useRouter();
   const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
-  const { publishedContent } = useWebsiteContent();
+  const { activeContent } = useWebsiteContent();
   const shouldReduceMotion = useReducedMotion();
   const {
     effectivePlans,
@@ -149,9 +149,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
     error: plansError,
   } = useManagedMembershipPlans({ onlyPublicVisible: true });
 
-  const content = overrideContent || publishedContent;
+  const content = overrideContent || activeContent;
   const vis = content.sectionVisibility;
   const s = content.sections;
+  const globalBehaviour = content.globalSettings.behaviour;
+  const globalFeatures = globalBehaviour.features;
 
   // Enquiry Form State (Section 14)
   const [enqName, setEnqName] = useState('');
@@ -481,8 +483,10 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const sectionDimClass = (key: WebsiteSectionKey) =>
     editorMode && !vis[key] ? 'opacity-45 ring-2 ring-inset ring-[#DC2626]/60' : '';
 
-  const showTestimonialsSection = editorMode || (vis.testimonials && liveTestimonials.length > 0);
-  const showGallerySection = editorMode || (vis.gallery && liveGalleryItems.length > 0);
+  const showTestimonialsSection =
+    editorMode || (vis.testimonials && globalFeatures.showTestimonialsPublic && liveTestimonials.length > 0);
+  const showGallerySection =
+    editorMode || (vis.gallery && globalFeatures.showGalleryPublic && liveGalleryItems.length > 0);
 
   return (
     <div
@@ -1223,7 +1227,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         )}
 
         {/* SECTION 6: GROUP CLASSES */}
-        {(editorMode || vis.classes) && (
+        {(editorMode || (vis.classes && globalFeatures.showClassSchedulePublic)) && (
           <section
             className={`w-full bg-surface-container-lowest py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
               'classes'
@@ -1339,7 +1343,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         )}
 
         {/* SECTION 7: MEMBERSHIP PLANS */}
-        {(editorMode || vis.membership) && (
+        {(editorMode || (vis.membership && globalFeatures.showPricingOnPublicSite)) && (
           <section
             className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
               'membership'
@@ -2272,19 +2276,21 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     <span className="material-symbols-outlined text-[20px]">call</span>
                     <span>Call {businessProfile.contactNumber}</span>
                   </a>
-                  <a
-                    className="inline-flex items-center justify-center gap-space-sm bg-surface-container hover:bg-white text-white hover:text-primary-container font-label-md text-label-md uppercase px-8 py-4 rounded-lg tracking-wider transition-all duration-150 border border-outline-variant/40"
-                    href={buildWhatsappHref(
-                      businessProfile.whatsappNumber || businessProfile.contactNumber
-                    )}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <span className="material-symbols-outlined text-[20px] text-[#DC2626]">
-                      chat
-                    </span>
-                    <span>Chat on WhatsApp</span>
-                  </a>
+                  {globalFeatures.showWhatsappCta && (
+                    <a
+                      className="inline-flex items-center justify-center gap-space-sm bg-surface-container hover:bg-white text-white hover:text-primary-container font-label-md text-label-md uppercase px-8 py-4 rounded-lg tracking-wider transition-all duration-150 border border-outline-variant/40"
+                      href={buildWhatsappHref(
+                        businessProfile.whatsappNumber || businessProfile.contactNumber
+                      )}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <span className="material-symbols-outlined text-[20px] text-[#DC2626]">
+                        chat
+                      </span>
+                      <span>Chat on WhatsApp</span>
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -2828,26 +2834,28 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           </p>
                         </div>
                       </a>
-                      <a
-                        className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group shadow-lg"
-                        href={buildWhatsappHref(
-                          businessProfile.whatsappNumber || businessProfile.contactNumber
-                        )}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <div className="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
-                          <span className="material-symbols-outlined text-[20px]">chat</span>
-                        </div>
-                        <div>
-                          <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                            WhatsApp Support
-                          </p>
-                          <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                            Chat with Reception
-                          </p>
-                        </div>
-                      </a>
+                      {globalFeatures.showWhatsappCta && (
+                        <a
+                          className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group shadow-lg"
+                          href={buildWhatsappHref(
+                            businessProfile.whatsappNumber || businessProfile.contactNumber
+                          )}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
+                            <span className="material-symbols-outlined text-[20px]">chat</span>
+                          </div>
+                          <div>
+                            <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+                              WhatsApp Support
+                            </p>
+                            <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
+                              Chat with Reception
+                            </p>
+                          </div>
+                        </a>
+                      )}
                       <div className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md shadow-lg">
                         <div className="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 text-[#DC2626]">
                           <span className="material-symbols-outlined text-[20px]">mail</span>
@@ -2874,6 +2882,39 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     <p className="font-body-sm text-body-sm text-on-surface-variant mb-8">
                       {s.contact.formSubtitle}
                     </p>
+                    {!globalFeatures.onlineEnquiryForms && !editorMode ? (
+                      <div className="rounded-xl border border-outline-variant/40 bg-surface-container-lowest p-6 space-y-4">
+                        <p className="font-headline-sm text-headline-sm uppercase text-white">
+                          Direct Reception Enquiries
+                        </p>
+                        <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+                          Online enquiry forms are temporarily paused. Please call our reception desk or visit the club directly for membership plans and tours.
+                        </p>
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          <a
+                            href={buildPhoneHref(businessProfile.contactNumber)}
+                            className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-5 py-3 font-label-md text-label-md uppercase tracking-wider text-white hover:bg-[#EF4444] transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">call</span>
+                            <span>Call {businessProfile.contactNumber}</span>
+                          </a>
+                          {globalFeatures.showWhatsappCta &&
+                            (businessProfile.whatsappNumber || businessProfile.contactNumber) && (
+                              <a
+                                href={buildWhatsappHref(
+                                  businessProfile.whatsappNumber || businessProfile.contactNumber
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 rounded-lg border border-outline-variant/50 bg-surface-container px-5 py-3 font-label-md text-label-md uppercase tracking-wider text-white hover:border-[#DC2626] transition-colors"
+                              >
+                                <span className="material-symbols-outlined text-[18px]">chat</span>
+                                <span>WhatsApp Desk</span>
+                              </a>
+                            )}
+                        </div>
+                      </div>
+                    ) : (
                     <form className="space-y-6" onSubmit={handleEnquirySubmit}>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                         <div>
@@ -3023,6 +3064,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                         </p>
                       )}
                     </form>
+                    )}
                   </div>
                 </div>
               </div>
@@ -3167,15 +3209,17 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                         <span className="material-symbols-outlined text-[#DC2626] text-[18px]">call</span>
                         <span className="font-semibold text-white">{businessProfile.contactNumber}</span>
                       </a>
-                      <a
-                        href={buildWhatsappHref(businessProfile.whatsappNumber || businessProfile.contactNumber)}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                        className="flex items-center gap-2.5 text-sm text-on-surface-variant hover:text-white transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-[#DC2626] text-[18px]">chat</span>
-                        <span>WhatsApp Reception</span>
-                      </a>
+                      {globalFeatures.showWhatsappCta && (
+                        <a
+                          href={buildWhatsappHref(businessProfile.whatsappNumber || businessProfile.contactNumber)}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                          className="flex items-center gap-2.5 text-sm text-on-surface-variant hover:text-white transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[#DC2626] text-[18px]">chat</span>
+                          <span>WhatsApp Reception</span>
+                        </a>
+                      )}
                       <div className="flex items-center gap-2.5 text-sm text-on-surface-variant">
                         <span className="material-symbols-outlined text-[#DC2626] text-[18px]">mail</span>
                         <span className="break-all">{businessProfile.email}</span>
@@ -3251,17 +3295,19 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   >
                     <span className="material-symbols-outlined text-[20px]">call</span>
                   </a>
-                  <a
-                    aria-label="Chat on WhatsApp"
-                    className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
-                    href={buildWhatsappHref(
-                      businessProfile.whatsappNumber || businessProfile.contactNumber
-                    )}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <span className="material-symbols-outlined text-[20px]">chat</span>
-                  </a>
+                  {globalFeatures.showWhatsappCta && (
+                    <a
+                      aria-label="Chat on WhatsApp"
+                      className="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-[#DC2626] transition-colors border border-outline-variant/30"
+                      href={buildWhatsappHref(
+                        businessProfile.whatsappNumber || businessProfile.contactNumber
+                      )}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">chat</span>
+                    </a>
+                  )}
                   {businessProfile.instagramUrl && (
                     <a
                       aria-label="Follow on Instagram"
@@ -3287,90 +3333,94 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     )}
                 </div>
               </div>
-              <div className="lg:col-span-2 space-y-4">
-                <h4 className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                  NAVIGATION
-                </h4>
-                <ul className="space-y-2.5 font-label-md text-label-md uppercase tracking-wider">
-                  {vis.hero && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#hero">
-                        Home
-                      </a>
-                    </li>
-                  )}
-                  {vis.about && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#about">
-                        About Us
-                      </a>
-                    </li>
-                  )}
-                  {vis.facilities && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#facilities">
-                        Facilities
-                      </a>
-                    </li>
-                  )}
-                  {vis.training && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#training">
-                        Training
-                      </a>
-                    </li>
-                  )}
-                  {vis.trainers && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#trainers">
-                        Staff
-                      </a>
-                    </li>
-                  )}
-                </ul>
-              </div>
-              <div className="lg:col-span-2 space-y-4">
-                <h4 className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                  EXPLORE
-                </h4>
-                <ul className="space-y-2.5 font-label-md text-label-md uppercase tracking-wider">
-                  {vis.classes && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#classes">
-                        Group Classes
-                      </a>
-                    </li>
-                  )}
-                  {vis.membership && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#membership">
-                        Memberships
-                      </a>
-                    </li>
-                  )}
-                  {vis.gallery && liveGalleryItems.length > 0 && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#gallery">
-                        Gallery
-                      </a>
-                    </li>
-                  )}
-                  {vis.faq && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#faq">
-                        FAQ
-                      </a>
-                    </li>
-                  )}
-                  {vis.contact && (
-                    <li>
-                      <a className="text-on-surface-variant hover:text-white transition-colors" href="#contact">
-                        Contact
-                      </a>
-                    </li>
-                  )}
-                </ul>
-              </div>
+              {globalBehaviour.footerShowQuickLinks && (
+                <div className="lg:col-span-2 space-y-4">
+                  <h4 className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                    NAVIGATION
+                  </h4>
+                  <ul className="space-y-2.5 font-label-md text-label-md uppercase tracking-wider">
+                    {vis.hero && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#hero">
+                          Home
+                        </a>
+                      </li>
+                    )}
+                    {vis.about && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#about">
+                          About Us
+                        </a>
+                      </li>
+                    )}
+                    {vis.facilities && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#facilities">
+                          Facilities
+                        </a>
+                      </li>
+                    )}
+                    {vis.training && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#training">
+                          Training
+                        </a>
+                      </li>
+                    )}
+                    {vis.trainers && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#trainers">
+                          Staff
+                        </a>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+              {globalBehaviour.footerShowPrograms && (
+                <div className="lg:col-span-2 space-y-4">
+                  <h4 className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                    EXPLORE
+                  </h4>
+                  <ul className="space-y-2.5 font-label-md text-label-md uppercase tracking-wider">
+                    {vis.classes && globalFeatures.showClassSchedulePublic && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#classes">
+                          Group Classes
+                        </a>
+                      </li>
+                    )}
+                    {vis.membership && globalFeatures.showPricingOnPublicSite && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#membership">
+                          Memberships
+                        </a>
+                      </li>
+                    )}
+                    {vis.gallery && globalFeatures.showGalleryPublic && liveGalleryItems.length > 0 && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#gallery">
+                          Gallery
+                        </a>
+                      </li>
+                    )}
+                    {vis.faq && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#faq">
+                          FAQ
+                        </a>
+                      </li>
+                    )}
+                    {vis.contact && (
+                      <li>
+                        <a className="text-on-surface-variant hover:text-white transition-colors" href="#contact">
+                          Contact
+                        </a>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
               <div className="lg:col-span-4 space-y-4">
                 <h4 className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
                   LOCATION &amp; CONTACT
@@ -3389,10 +3439,12 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       {businessProfile.instagramHandle}
                     </p>
                   )}
-                  <p className="text-white">
-                    <span className="text-on-surface-variant">Hours:</span> Mon–Sat{' '}
-                    {policies.operatingHours.monday} | Sun {policies.operatingHours.sunday}
-                  </p>
+                  {globalBehaviour.footerShowHours && (
+                    <p className="text-white">
+                      <span className="text-on-surface-variant">Hours:</span> Mon–Sat{' '}
+                      {policies.operatingHours.monday} | Sun {policies.operatingHours.sunday}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

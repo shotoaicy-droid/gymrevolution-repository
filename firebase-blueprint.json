@@ -1274,6 +1274,7 @@
         "galleryItems": { "type": "array" },
         "testimonials": { "type": "array" },
         "aboutPage": { "type": "object" },
+        "globalSettings": { "type": "object" },
         "lastUpdatedAtIso": { "type": "string", "maxLength": 40 },
         "lastUpdatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "lastUpdatedByName": { "type": "string", "maxLength": 80 },
@@ -1297,12 +1298,31 @@
         "galleryItems": { "type": "array" },
         "testimonials": { "type": "array" },
         "aboutPage": { "type": "object" },
+        "globalSettings": { "type": "object" },
         "lastPublishedAtIso": { "type": "string", "maxLength": 40 },
         "lastPublishedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "lastPublishedByName": { "type": "string", "maxLength": 80 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["docId", "schemaVersion", "status", "sectionVisibility", "sections", "programs", "galleryItems", "testimonials", "aboutPage", "lastPublishedBy", "updatedAt"]
+    },
+    "WebsiteConfigVersionSnapshot": {
+      "title": "WebsiteConfigVersionSnapshot",
+      "description": "Immutable published website CMS and global configuration snapshot for audit history and rollback.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "publishedAtIso": { "type": "string", "maxLength": 40 },
+        "publishedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "publishedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "changeSummary": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "themePresetId": { "type": "string", "maxLength": 40 },
+        "primaryColor": { "type": "string", "maxLength": 16 },
+        "displayFont": { "type": "string", "maxLength": 48 },
+        "snapshot": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "publishedAtIso", "publishedByUid", "publishedByName", "changeSummary", "themePresetId", "primaryColor", "displayFont", "snapshot", "createdAt"]
     }
   },
   "firestore": {
@@ -1493,6 +1513,10 @@
     "/websitePublic/{docId}": {
       "schema": { "$ref": "#/entities/WebsitePublicDoc" },
       "description": "Live published website content snapshot readable by public visitors."
+    },
+    "/websiteConfigVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/WebsiteConfigVersionSnapshot" },
+      "description": "Immutable Owner-only version snapshots and publish audit trail for global configuration and CMS rollback."
     }
   }
 }

@@ -65,6 +65,7 @@ import {
   UpiPaymentSettings,
 } from '../../../../types/platform';
 import { StaffPortalSharedProps } from '../../types/staffPortal';
+import { OwnerGlobalSettingsPanel } from './OwnerGlobalSettingsPanel';
 
 export interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps {
   managerPermissionsConfig: StaffPermissionSet;
@@ -130,6 +131,7 @@ export interface StaffSettingsAndTeamSectionProps extends StaffPortalSharedProps
 }
 
 export type SettingsTabKey =
+  | 'global_settings'
   | 'profile'
   | 'hours'
   | 'plans'
@@ -235,7 +237,9 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   const resolveInitialTab = (): SettingsTabKey => {
     if (initialTab === 'system') return 'attendance_capacity';
     if (initialTab === 'upi_settings' && !isOwner) return 'profile';
+    if (initialTab === 'global_settings' && !isOwner) return 'profile';
     if (initialTab && isTabAllowedByProp(initialTab)) return initialTab;
+    if (isOwner && isTabAllowedByProp('global_settings')) return 'global_settings';
     if (canManageBusinessAndPolicies && isTabAllowedByProp('profile')) return 'profile';
     if (canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity'))
       return 'attendance_capacity';
@@ -257,6 +261,9 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
   useEffect(() => {
     const allowed: SettingsTabKey[] = [];
+    if (isOwner && isTabAllowedByProp('global_settings')) {
+      allowed.push('global_settings');
+    }
     if (canManageBusinessAndPolicies) {
       if (isTabAllowedByProp('profile')) allowed.push('profile');
       if (isTabAllowedByProp('hours')) allowed.push('hours');
@@ -744,6 +751,17 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
       <div className="space-y-3 rounded-xl border border-[#303030] bg-[#181818] p-4">
         {[
           {
+            group: 'Owner Global Config',
+            items: [
+              {
+                id: 'global_settings' as SettingsTabKey,
+                label: 'Global Theme & Site Config',
+                icon: Globe,
+                show: isOwner && isTabAllowedByProp('global_settings'),
+              },
+            ],
+          },
+          {
             group: 'General',
             items: [
               {
@@ -852,6 +870,16 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             </div>
           ))}
       </div>
+
+      {/* TAB 0: OWNER GLOBAL SETTINGS & WEBSITE THEME ENGINE */}
+      {tab === 'global_settings' && isOwner && (
+        <OwnerGlobalSettingsPanel
+          onNavigateSection={onNavigateSection}
+          onSetStatus={onSetStatus}
+          onSetError={onSetError}
+          onRecordSettingsAudit={onRecordSettingsAudit}
+        />
+      )}
 
       {/* TAB 1: BUSINESS PROFILE */}
       {tab === 'profile' && canManageBusinessAndPolicies && (

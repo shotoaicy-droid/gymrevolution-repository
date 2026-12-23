@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
 import { db } from '../lib/firebase';
@@ -10,13 +10,17 @@ import {
   readCachedPublicWebsite,
   resetWebsiteDraftToLiveDoc,
   saveWebsiteDraftDoc,
+  subscribeWebsiteConfigVersions,
 } from '../lib/websiteContentService';
 import {
   DEFAULT_WEBSITE_CONTENT,
   WebsiteAdminDoc,
+  WebsiteConfigVersionSnapshot,
   WebsiteContentBundle,
   WebsitePublicDoc,
 } from '../types/website';
+
+const OWNER_PREVIEW_STORAGE_KEY = 'gymrev_owner_draft_preview_v1';
 
 interface WebsiteContentContextValue {
   publishedContent: WebsiteContentBundle;
@@ -34,14 +38,22 @@ interface WebsiteContentContextValue {
     lastUpdatedByName?: string;
     lastPublishedAtIso?: string;
   };
+  activeContent: WebsiteContentBundle;
+  ownerPreviewEnabled: boolean;
+  canUseOwnerPreview: boolean;
+  setOwnerPreviewEnabled: (enabled: boolean) => void;
+  versionHistory: WebsiteConfigVersionSnapshot[];
+  historyLoading: boolean;
   loading: boolean;
   saveDraft: (
     nextBundle: WebsiteContentBundle
   ) => Promise<{ success: boolean; error?: string }>;
   publishWebsite: (
-    nextBundle?: WebsiteContentBundle
+    nextBundle?: WebsiteContentBundle,
+    changeSummary?: string
   ) => Promise<{ success: boolean; error?: string }>;
   discardDraftChanges: () => Promise<{ success: boolean; error?: string }>;
+  restoreVersionToDraft: (versionId: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const WebsiteContentContext = createContext<WebsiteContentContextValue | undefined>(undefined);
@@ -77,12 +89,55 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
     lastPublishedAtIso: initialCache.lastPublishedAtIso,
   });
 
+  const [ownerPreviewEnabled, setOwnerPreviewEnabledState] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem(OWNER_PREVIEW_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const [versionHistory, setVersionHistory] = useState<WebsiteConfigVersionSnapshot[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const hasRemoteDraftDocRef = useRef(false);
 
   const canAccessOwnerDrafts = Boolean(
     user && isVerifiedUser && !isDemoOverride && staffRole === 'owner'
   );
+  const canUseOwnerPreview = Boolean(user && isVerifiedUser && staffRole === 'owner');
+
+  const setOwnerPreviewEnabled = useCallback(
+    (enabled: boolean) => {
+      if (!canUseOwnerPreview) {
+        setOwnerPreviewEnabledState(false);
+        return;
+      }
+      setOwnerPreviewEnabledState(enabled);
+      try {
+        if (enabled) {
+          window.sessionStorage.setItem(OWNER_PREVIEW_STORAGE_KEY, '1');
+        } else {
+          window.sessionStorage.removeItem(OWNER_PREVIEW_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [canUseOwnerPreview]
+  );
+
+  // Clear owner draft preview automatically if user signs out or switches away from verified owner
+  useEffect(() => {
+    if (!canUseOwnerPreview && ownerPreviewEnabled) {
+      setOwnerPreviewEnabledState(false);
+      try {
+        window.sessionStorage.removeItem(OWNER_PREVIEW_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [canUseOwnerPreview, ownerPreviewEnabled]);
 
   // 1. Public Listener — readable by visitors, members, and staff
   useEffect(() => {
@@ -118,7 +173,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
     return () => unsub();
   }, []);
 
-  // 2. Owner-Only Draft Listener — NEVER attached for visitors, members, or non-owner staff
+  // 2. Owner-Only Draft & Version History Listeners — NEVER attached for visitors, members, or non-owner staff
   useEffect(() => {
     if (!canAccessOwnerDrafts) {
       hasRemoteDraftDocRef.current = false;
@@ -129,10 +184,12 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
         hasUnpublishedChanges: false,
         lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
       });
+      setVersionHistory([]);
+      setHistoryLoading(false);
       return undefined;
     }
 
-    const unsub = onSnapshot(
+    const unsubDraft = onSnapshot(
       doc(db, 'websiteAdmin', 'draft'),
       (snap) => {
         if (snap.exists()) {
@@ -161,7 +218,21 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
       }
     );
 
-    return () => unsub();
+    setHistoryLoading(true);
+    const unsubVersions = subscribeWebsiteConfigVersions(
+      (versions) => {
+        setVersionHistory(versions);
+        setHistoryLoading(false);
+      },
+      () => {
+        setHistoryLoading(false);
+      }
+    );
+
+    return () => {
+      unsubDraft();
+      unsubVersions();
+    };
   }, [canAccessOwnerDrafts, publishedContent, publishedMeta.lastPublishedAtIso]);
 
   const saveDraft = useCallback(
@@ -221,7 +292,10 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
   );
 
   const publishWebsite = useCallback(
-    async (nextBundle?: WebsiteContentBundle): Promise<{ success: boolean; error?: string }> => {
+    async (
+      nextBundle?: WebsiteContentBundle,
+      changeSummary?: string
+    ): Promise<{ success: boolean; error?: string }> => {
       if (!user || !isVerifiedUser || staffRole !== 'owner') {
         return {
           success: false,
@@ -244,7 +318,12 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
 
       try {
         const staffName = profile?.displayName || user.displayName || user.email || 'Owner';
-        const { publicDoc, adminDoc } = await publishWebsiteLiveDoc(sourceBundle, user.uid, staffName);
+        const { publicDoc, adminDoc } = await publishWebsiteLiveDoc(
+          sourceBundle,
+          user.uid,
+          staffName,
+          changeSummary
+        );
         const normalizedPublic = normalizeWebsiteBundle(publicDoc);
         const normalizedAdmin = normalizeWebsiteBundle(adminDoc);
         setPublishedContent(normalizedPublic);
@@ -310,6 +389,28 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
     }
   }, [publishedContent, canAccessOwnerDrafts, profile?.displayName, user, publishedMeta.lastPublishedAtIso]);
 
+  const restoreVersionToDraft = useCallback(
+    async (versionId: string): Promise<{ success: boolean; error?: string }> => {
+      if (!user || !isVerifiedUser || staffRole !== 'owner') {
+        return {
+          success: false,
+          error: 'Only verified Owner accounts can restore published versions.',
+        };
+      }
+      const target = versionHistory.find((v) => v.versionId === versionId);
+      if (!target) {
+        return { success: false, error: 'Selected configuration snapshot was not found.' };
+      }
+      return saveDraft(cloneWebsiteBundle(target.snapshot));
+    },
+    [user, isVerifiedUser, staffRole, versionHistory, saveDraft]
+  );
+
+  const activeContent = useMemo(
+    () => (canUseOwnerPreview && ownerPreviewEnabled ? draftContent : publishedContent),
+    [canUseOwnerPreview, ownerPreviewEnabled, draftContent, publishedContent]
+  );
+
   return (
     <WebsiteContentContext.Provider
       value={{
@@ -317,10 +418,17 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
         publishedMeta,
         draftContent,
         draftMeta,
+        activeContent,
+        ownerPreviewEnabled: canUseOwnerPreview && ownerPreviewEnabled,
+        canUseOwnerPreview,
+        setOwnerPreviewEnabled,
+        versionHistory,
+        historyLoading,
         loading,
         saveDraft,
         publishWebsite,
         discardDraftChanges,
+        restoreVersionToDraft,
       }}
     >
       {children}
