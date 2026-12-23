@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, Pencil, Play, X } from 'lucide-react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { GymIntroPreloader } from '../../../../components/ui/GymIntroPreloader';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../../components/ui/SmartVideoPlayer';
 import { useAuth } from '../../../../context/AuthContext';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
@@ -480,6 +481,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         editorMode ? 'pt-0' : 'pt-20'
       } bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased selection:bg-tertiary-container selection:text-tertiary min-h-screen`}
     >
+      <GymIntroPreloader heroImageSrc={heroSlides[0]?.src || ''} disabled={editorMode} />
       <div className="flex flex-col w-full">
         {/* SECTION 1: HERO — Option 1: Cinematic Full-Bleed */}
         {(editorMode || vis.hero) && (

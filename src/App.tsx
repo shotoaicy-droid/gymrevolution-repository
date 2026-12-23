@@ -44,7 +44,7 @@ const SHOWCASE_ROUTES = new Set([
 
 const VisitorShell: React.FC = () => {
   const { matchedRoute } = useRouter();
-  const { user, role, loading, roleLoading } = useAuth();
+  const { user, role } = useAuth();
 
   const isAuthScreen = matchedRoute === '/signin' || matchedRoute === '/signup';
   const isCheckoutScreen = matchedRoute === '/checkout';
@@ -55,15 +55,12 @@ const VisitorShell: React.FC = () => {
     matchedRoute === '/trainer';
   const isShowcaseRoute = Boolean(matchedRoute && SHOWCASE_ROUTES.has(matchedRoute));
   const isMemberRestricted = Boolean(user && role === 'member');
-  const isAuthResolvingForShowcase = isShowcaseRoute && (loading || Boolean(user && roleLoading));
-
   const isDashboardScreen =
     matchedRoute === '/member' ||
     matchedRoute === '/attendance' ||
     Boolean(matchedRoute && matchedRoute.startsWith('/member/')) ||
     isStaffPortalRoute ||
-    (isMemberRestricted && isShowcaseRoute) ||
-    isAuthResolvingForShowcase;
+    (isMemberRestricted && isShowcaseRoute);
 
   const showFooter =
     !isAuthScreen && !isCheckoutScreen && !isDashboardScreen && matchedRoute !== '/';
@@ -113,14 +110,6 @@ const VisitorShell: React.FC = () => {
   };
 
   const renderPage = () => {
-    if (isAuthResolvingForShowcase) {
-      return (
-        <section className="min-h-screen bg-[#090909] flex items-center justify-center px-4">
-          <div className="h-8 w-8 rounded-full border-2 border-[#303030] border-t-[#E11D2E] animate-spin" />
-        </section>
-      );
-    }
-
     if (isMemberRestricted && isShowcaseRoute) {
       return <MemberAccountPage />;
     }
