@@ -425,3 +425,211 @@ export function computeMemberVisitSummaries(params: {
     lowAttendanceMembers,
   };
 }
+
+export interface BusiestDayRow {
+  dayLabel: string;
+  dayIndex: number;
+  count: number;
+}
+
+export interface BusiestHourRow {
+  hour: number;
+  label: string;
+  count: number;
+}
+
+export interface DecliningMemberRow {
+  uid: string;
+  memberName: string;
+  phone?: string;
+  planName: string;
+  last14DaysVisits: number;
+  previous14DaysVisits: number;
+  lastCheckInIso?: string;
+  status: 'inactive_14d' | 'declining';
+}
+
+export interface AttendanceInsightsResult {
+  averageDurationMinutes: number | null;
+  completedSessionCount: number;
+  totalVisitsInScope: number;
+  uniqueMembersInScope: number;
+  qrCheckInCount: number;
+  staffCheckInCount: number;
+  busiestDays: BusiestDayRow[];
+  busiestHours: BusiestHourRow[];
+  peakDayLabel: string | null;
+  peakHourLabel: string | null;
+  decliningOrInactiveMembers: DecliningMemberRow[];
+}
+
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function formatHourShort(hour: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  if (h === 0) return '12 AM';
+  if (h < 12) return `${h} AM`;
+  if (h === 12) return '12 PM';
+  return `${h - 12} PM`;
+}
+
+export function computeAttendanceInsights(params: {
+  records: AttendanceRecord[];
+  members: MemberDirectoryRow[];
+  fromIso?: string;
+  toIso?: string;
+  timezone?: string;
+  nowMs?: number;
+}): AttendanceInsightsResult {
+  const tz = params.timezone || DEFAULT_GYM_TIMEZONE;
+  const nowMs = params.nowMs ?? Date.now();
+  const scoped = filterAttendanceRecordsByDateRange(params.records, params.fromIso, params.toIso, tz);
+
+  let durationSum = 0;
+  let durationCount = 0;
+  let qrCheckInCount = 0;
+  let staffCheckInCount = 0;
+  const dayCounts = new Array(7).fill(0);
+  const hourCounts = new Array(24).fill(0);
+
+  const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' });
+  const hourFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false });
+
+  for (const r of scoped) {
+    if (r.checkInMethod === 'reception_qr' || r.checkInMethod === 'qr_scan') {
+      qrCheckInCount += 1;
+    } else if (r.checkInMethod === 'front_desk' || r.checkInMethod === 'trainer_session') {
+      staffCheckInCount += 1;
+    }
+
+    if (r.status === 'checked_out' && typeof r.durationMinutes === 'number' && r.durationMinutes > 0 && r.durationMinutes <= 720) {
+      durationSum += r.durationMinutes;
+      durationCount += 1;
+    } else if (r.departureAtMs && r.checkInAtMs && r.departureAtMs > r.checkInAtMs) {
+      const mins = Math.round((r.departureAtMs - r.checkInAtMs) / 60000);
+      if (mins > 0 && mins <= 720) {
+        durationSum += mins;
+        durationCount += 1;
+      }
+    }
+
+    const ms = getAttendanceRecordTimestampMs(r);
+    if (ms > 0) {
+      const d = new Date(ms);
+      const shortDay = dayFmt.format(d);
+      const idx = WEEKDAY_LABELS.findIndex((label) => shortDay.startsWith(label));
+      if (idx >= 0) dayCounts[idx] += 1;
+
+      const hrRaw = Number(hourFmt.format(d));
+      if (Number.isFinite(hrRaw)) {
+        const hr = hrRaw === 24 ? 0 : Math.min(23, Math.max(0, hrRaw));
+        hourCounts[hr] += 1;
+      }
+    }
+  }
+
+  // Order Mon..Sun for nicer reading
+  const monToSunOrder = [1, 2, 3, 4, 5, 6, 0];
+  const busiestDays: BusiestDayRow[] = monToSunOrder.map((idx) => ({
+    dayLabel: WEEKDAY_LABELS[idx],
+    dayIndex: idx,
+    count: dayCounts[idx],
+  }));
+
+  const busiestHours: BusiestHourRow[] = hourCounts
+    .map((count, hour) => ({
+      hour,
+      label: formatHourShort(hour),
+      count,
+    }))
+    .filter((row) => row.count > 0 || (row.hour >= 5 && row.hour <= 22));
+
+  const topDay = busiestDays.reduce<BusiestDayRow | null>(
+    (best, cur) => (cur.count > 0 && (!best || cur.count > best.count) ? cur : best),
+    null
+  );
+  const topHour = busiestHours.reduce<BusiestHourRow | null>(
+    (best, cur) => (cur.count > 0 && (!best || cur.count > best.count) ? cur : best),
+    null
+  );
+
+  // Declining / inactive active members comparing last 14d vs previous 14d across ALL records
+  const fourteenDaysMs = 14 * 86400000;
+  const last14Start = nowMs - fourteenDaysMs;
+  const prev14Start = nowMs - 2 * fourteenDaysMs;
+
+  const last14ByUid = new Map<string, number>();
+  const prev14ByUid = new Map<string, number>();
+  const lastIsoByUid = new Map<string, string>();
+
+  for (const r of params.records) {
+    if (!r.uid) continue;
+    const ms = getAttendanceRecordTimestampMs(r);
+    const iso = r.checkInAtIso || r.createdAtIso;
+    if (iso && (!lastIsoByUid.get(r.uid) || iso > lastIsoByUid.get(r.uid)!)) {
+      lastIsoByUid.set(r.uid, iso);
+    }
+    if (ms >= last14Start && ms <= nowMs) {
+      last14ByUid.set(r.uid, (last14ByUid.get(r.uid) || 0) + 1);
+    } else if (ms >= prev14Start && ms < last14Start) {
+      prev14ByUid.set(r.uid, (prev14ByUid.get(r.uid) || 0) + 1);
+    }
+  }
+
+  const decliningOrInactiveMembers: DecliningMemberRow[] = [];
+  for (const m of params.members) {
+    const eff = evaluateEffectiveMembershipStatus({
+      rawStatus: m.membershipStatus,
+      expiryDateIso: m.expiryDateIso,
+      expiryAtMs: m.expiryAtMs,
+      timezone: m.timezone || tz,
+      nowMs,
+    });
+    if (eff !== 'active' && eff !== 'expiring_soon') continue;
+    const recent = last14ByUid.get(m.uid) || 0;
+    const prev = prev14ByUid.get(m.uid) || 0;
+    if (recent === 0) {
+      decliningOrInactiveMembers.push({
+        uid: m.uid,
+        memberName: m.displayName,
+        phone: m.phone,
+        planName: m.planName || 'Membership',
+        last14DaysVisits: 0,
+        previous14DaysVisits: prev,
+        lastCheckInIso: lastIsoByUid.get(m.uid),
+        status: 'inactive_14d',
+      });
+    } else if (prev >= 3 && recent <= Math.floor(prev / 2)) {
+      decliningOrInactiveMembers.push({
+        uid: m.uid,
+        memberName: m.displayName,
+        phone: m.phone,
+        planName: m.planName || 'Membership',
+        last14DaysVisits: recent,
+        previous14DaysVisits: prev,
+        lastCheckInIso: lastIsoByUid.get(m.uid),
+        status: 'declining',
+      });
+    }
+  }
+
+  decliningOrInactiveMembers.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'inactive_14d' ? -1 : 1;
+    if (a.last14DaysVisits !== b.last14DaysVisits) return a.last14DaysVisits - b.last14DaysVisits;
+    return b.previous14DaysVisits - a.previous14DaysVisits;
+  });
+
+  return {
+    averageDurationMinutes: durationCount > 0 ? Math.round(durationSum / durationCount) : null,
+    completedSessionCount: durationCount,
+    totalVisitsInScope: scoped.length,
+    uniqueMembersInScope: countUniqueMembers(scoped),
+    qrCheckInCount,
+    staffCheckInCount,
+    busiestDays,
+    busiestHours,
+    peakDayLabel: topDay?.dayLabel || null,
+    peakHourLabel: topHour?.label || null,
+    decliningOrInactiveMembers,
+  };
+}

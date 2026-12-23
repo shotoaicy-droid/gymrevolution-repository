@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Calendar,
   CalendarClock,
   CheckCircle2,
@@ -23,7 +24,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ConfirmActionModal } from '../../../../components/attendance/ConfirmActionModal';
 import { PermanentReceptionQrCard } from '../../../../components/attendance/PermanentReceptionQrCard';
+import {
+  AnimatedStatNumber,
+  AnimatedStatusBadge,
+  MotionAlertBanner,
+  MotionButton,
+  MotionModalShell,
+} from '../../../../components/ui/MotionPrimitives';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import {
   computeMemberVisitSummaries,
@@ -36,6 +45,7 @@ import {
   AttendanceDatePreset,
 } from '../../../../lib/attendanceAnalytics';
 import {
+  fetchEntranceQrConfigApi,
   formatAttendanceMethodLabel,
   formatIsoDateInTimezoneClient,
   formatVisitDurationMinutes,
@@ -68,9 +78,20 @@ interface StaffAttendanceSectionProps extends StaffPortalSharedProps {
     staff: StaffRoleRecord,
     shiftType: StaffShiftType,
     notes?: string
-  ) => Promise<void>;
-  onStaffSelfCheckIn?: (notes?: string) => Promise<void>;
-  onStaffSelfCheckOut?: () => Promise<void>;
+  ) => Promise<{ ok: boolean; error?: string } | void>;
+  onStaffSelfCheckIn?: (input?: {
+    notes?: string;
+    verifiedMethod?: 'staff_qr_scan' | 'manual_terminal';
+    qrToken?: string;
+    presenceCode?: string;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
+  onStaffSelfCheckOut?: (input?: {
+    verifiedMethod?: 'staff_qr_scan' | 'manual_terminal';
+    qrToken?: string;
+    presenceCode?: string;
+  }) => Promise<{ ok: boolean; error?: string } | void>;
+  qrSource?: string;
+  qrToken?: string;
   onCorrectStaffAttendanceRecord?: (
     recordId: string,
     clockInIso: string,
@@ -154,6 +175,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   hideInternalSubTabBar = false,
   onSubTabChange,
   visibleSubTabs,
+  qrSource = '',
+  qrToken = '',
 }) => {
   const { policies, businessProfile } = useGymPolicies();
   const [internalSubTab, setInternalSubTab] = useState<AttendanceSubTab>(
@@ -195,12 +218,38 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   const [editMemberDeparture, setEditMemberDeparture] = useState('');
   const [editMemberNotes, setEditMemberNotes] = useState('');
   const [editMemberReason, setEditMemberReason] = useState('');
+  const [editMemberError, setEditMemberError] = useState('');
+  const [pendingDepartRec, setPendingDepartRec] = useState<AttendanceRecord | null>(null);
   const [editMemberBusy, setEditMemberBusy] = useState(false);
 
   // Staff Shift Check-In / Correction State
   const [selfNotes, setSelfNotes] = useState('');
+  const [selfPresenceCode, setSelfPresenceCode] = useState('');
+  const [selfQrError, setSelfQrError] = useState('');
+  const [selfQrSuccess, setSelfQrSuccess] = useState('');
+  const [selfQrPresenceRequired, setSelfQrPresenceRequired] = useState(false);
+  const [confirmStaffClockOutOpen, setConfirmStaffClockOutOpen] = useState(false);
   const [selfBusy, setSelfBusy] = useState(false);
   const [staffDutyFilter, setStaffDutyFilter] = useState<'all' | 'on_duty' | 'completed'>('all');
+
+  const isStaffQrScanEntry = qrSource === 'entrance_qr' && Boolean(qrToken.trim());
+
+  useEffect(() => {
+    if (subTab !== 'staff_shift') return;
+    let active = true;
+    fetchEntranceQrConfigApi()
+      .then((res) => {
+        if (active && res?.config) {
+          setSelfQrPresenceRequired(Boolean(res.config.presenceVerificationEnabled));
+        }
+      })
+      .catch(() => {
+        // Default to fast optional flow when config fetch fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [subTab]);
   const [editingStaffRecord, setEditingStaffRecord] = useState<StaffDutyAttendanceRecord | null>(null);
   const [editClockIn, setEditClockIn] = useState('');
   const [editClockOut, setEditClockOut] = useState('');
@@ -369,6 +418,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       await onRecordMemberDeparture(rec.uid, rec.recordId);
     } finally {
       setDepartingRecordId(null);
+      setPendingDepartRec(null);
     }
   };
 
@@ -377,9 +427,10 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
     if (!editingMemberRecord || editMemberBusy) return;
     const reason = editMemberReason.trim();
     if (reason.length < 3) {
-      alert('Please enter a mandatory correction reason (at least 3 characters) for the audit log.');
+      setEditMemberError('Please enter a mandatory correction reason (at least 3 characters) for the audit log.');
       return;
     }
+    setEditMemberError('');
     setEditMemberBusy(true);
     try {
       const res = await onCorrectAttendanceRecord({
@@ -394,6 +445,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
         correctionReason: reason,
       });
       if (res && res.ok === false) {
+        setEditMemberError('Could not save attendance correction. Please verify the timestamps and reason.');
         return;
       }
       setEditingMemberRecord(null);
@@ -404,25 +456,33 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
   const handleSelfCheckIn = async () => {
     if (selfBusy || isPresent) return;
+    setSelfQrError('');
+    setSelfQrSuccess('');
+    const useQr = isStaffQrScanEntry;
+    const cleanCode = selfPresenceCode.replace(/\D+/g, '').slice(0, 6);
+    if (useQr && selfQrPresenceRequired && cleanCode.length !== 6) {
+      setSelfQrError('Enter the 6-digit verification code currently displayed on the reception screen.');
+      return;
+    }
     setSelfBusy(true);
     try {
-      if (onStaffSelfCheckIn) {
-        await onStaffSelfCheckIn(selfNotes.trim() || undefined);
-      } else {
-        const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === currentStaffUid) || {
-          uid: currentStaffUid,
-          displayName: currentStaffName,
-          role: staffRole,
-          email: '',
-          active: true,
-        };
-        await onManualStaffClockToggle(
-          matchingStaff,
-          'Morning Shift (06:00 - 14:00)' as StaffShiftType,
-          selfNotes.trim() || 'Self check-in'
-        );
+      const res = await onStaffSelfCheckIn?.({
+        notes: selfNotes.trim() || undefined,
+        verifiedMethod: useQr ? 'staff_qr_scan' : 'manual_terminal',
+        qrToken: useQr ? qrToken.trim() : undefined,
+        presenceCode: useQr && selfQrPresenceRequired ? cleanCode : undefined,
+      });
+      if (res && !res.ok) {
+        setSelfQrError(res.error || 'Could not record shift check-in.');
+        return;
       }
       setSelfNotes('');
+      setSelfPresenceCode('');
+      setSelfQrSuccess(
+        useQr
+          ? 'Shift check-in recorded via Common Entrance QR.'
+          : 'Shift check-in recorded.'
+      );
     } finally {
       setSelfBusy(false);
     }
@@ -430,26 +490,35 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
   const handleSelfCheckOut = async () => {
     if (selfBusy || !isPresent) return;
+    setSelfQrError('');
+    setSelfQrSuccess('');
+    const useQr = isStaffQrScanEntry;
+    const cleanCode = selfPresenceCode.replace(/\D+/g, '').slice(0, 6);
+    if (useQr && selfQrPresenceRequired && cleanCode.length !== 6) {
+      setConfirmStaffClockOutOpen(false);
+      setSelfQrError('Enter the 6-digit verification code currently displayed on the reception screen.');
+      return;
+    }
     setSelfBusy(true);
     try {
-      if (onStaffSelfCheckOut && myTodayRecord) {
-        await onStaffSelfCheckOut();
-      } else if (myTodayRecord) {
-        const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === currentStaffUid) || {
-          uid: currentStaffUid,
-          displayName: currentStaffName,
-          role: staffRole,
-          email: '',
-          active: true,
-        };
-        await onManualStaffClockToggle(
-          matchingStaff,
-          'Morning Shift (06:00 - 14:00)' as StaffShiftType,
-          'Self check-out'
-        );
+      const res = await onStaffSelfCheckOut?.({
+        verifiedMethod: useQr ? 'staff_qr_scan' : 'manual_terminal',
+        qrToken: useQr ? qrToken.trim() : undefined,
+        presenceCode: useQr && selfQrPresenceRequired ? cleanCode : undefined,
+      });
+      if (res && !res.ok) {
+        setSelfQrError(res.error || 'Could not record shift check-out.');
+        return;
       }
+      setSelfPresenceCode('');
+      setSelfQrSuccess(
+        useQr
+          ? 'Shift check-out recorded via Common Entrance QR.'
+          : 'Shift check-out recorded.'
+      );
     } finally {
       setSelfBusy(false);
+      setConfirmStaffClockOutOpen(false);
     }
   };
 
@@ -650,7 +719,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 Currently Inside Gym
               </p>
               <p className="font-display text-3xl font-bold text-[#34D399] tabular-nums">
-                {currentlyInsideRecords.length}
+                <AnimatedStatNumber value={currentlyInsideRecords.length} />
               </p>
               <p className="text-[11px] text-[#A3A3A3]">
                 of {crowdConfig.safeCapacity || 80} safe floor capacity
@@ -662,10 +731,10 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 Unique Visitors Today
               </p>
               <p className="font-display text-3xl font-bold text-white tabular-nums">
-                {uniqueVisitorsTodayCount}
+                <AnimatedStatNumber value={uniqueVisitorsTodayCount} />
               </p>
               <p className="text-[11px] text-[#A3A3A3]">
-                {todayMemberRecords.length} total check-in events
+                <AnimatedStatNumber value={todayMemberRecords.length} /> total check-in events
               </p>
             </div>
 
@@ -674,7 +743,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 Unique Visitors (Scoped)
               </p>
               <p className="font-display text-3xl font-bold text-white tabular-nums">
-                {uniqueVisitorsScopedCount}
+                <AnimatedStatNumber value={uniqueVisitorsScopedCount} />
               </p>
               <p className="text-[11px] text-[#A3A3A3]">{scopedAttendanceRecords.length} total records in scope</p>
             </div>
@@ -684,8 +753,10 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 Reception QR / Online Today
               </p>
               <p className="font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
-                {receptionQrTodayCount}{' '}
-                <span className="text-sm font-normal text-[#A3A3A3]">/ {onlineTodayCount}</span>
+                <AnimatedStatNumber value={receptionQrTodayCount} />{' '}
+                <span className="text-sm font-normal text-[#A3A3A3]">
+                  / <AnimatedStatNumber value={onlineTodayCount} />
+                </span>
               </p>
               <p className="text-[11px] text-[#A3A3A3]">Desk QR scans vs online self-check-ins</p>
             </div>
@@ -766,13 +837,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               <div className="md:col-span-2">
-                <button
+                <MotionButton
                   type="submit"
                   disabled={assistedBusy || !selectedMemberUid || !selectedMemberEligible}
-                  className="w-full h-10 rounded-lg bg-[#DC2626] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                  className="w-full h-10 rounded-lg bg-[#DC2626] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50 transition-colors"
                 >
                   {assistedBusy ? 'Saving...' : 'Check In'}
-                </button>
+                </MotionButton>
               </div>
             </div>
 
@@ -991,7 +1062,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                 <button
                                   type="button"
                                   disabled={departingRecordId === rec.recordId}
-                                  onClick={() => void handleManualDepart(rec)}
+                                  onClick={() => setPendingDepartRec(rec)}
                                   className="inline-flex items-center gap-1 rounded border border-[#5C1A20] bg-[#1C0A0C] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:bg-[#351014] cursor-pointer disabled:opacity-50"
                                 >
                                   <LogOut className="h-3 w-3" />
@@ -1129,9 +1200,18 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
         />
       )}
 
-      {/* TAB 3: PERMANENT RECEPTION DESK QR */}
+      {/* TAB 3: COMMON ENTRANCE QR (MEMBERS & STAFF) */}
       {subTab === 'reception_qr' && (
-        <PermanentReceptionQrCard onPreviewAttendance={onOpenReceptionQrDestination} />
+        <PermanentReceptionQrCard
+          isOwner={staffRole === 'owner'}
+          actorName={currentStaffName}
+          canViewPresenceCode={Boolean(
+            staffRole === 'owner' ||
+              staffRole === 'receptionist' ||
+              staffPermissions.viewAttendance
+          )}
+          onPreviewAttendance={onOpenReceptionQrDestination}
+        />
       )}
 
       {/* TAB 4: ATTENDANCE REPORTS & AUDIT LOG */}
@@ -1515,7 +1595,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <span
+                <AnimatedStatusBadge
+                  statusKey={isPresent ? 'present' : isCheckedOut ? 'checked_out' : 'idle'}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase ${
                     isPresent
                       ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
@@ -1532,7 +1613,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   <span>
                     {isPresent ? 'Present (On Duty)' : isCheckedOut ? 'Checked Out' : 'Not Checked In'}
                   </span>
-                </span>
+                </AnimatedStatusBadge>
               </div>
             </div>
 
@@ -1576,38 +1657,102 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             </div>
 
             <div className="space-y-3 pt-2">
-              <input
-                type="text"
-                value={selfNotes}
-                onChange={(e) => setSelfNotes(e.target.value)}
-                disabled={isPresent || isCheckedOut}
-                placeholder="Optional check-in note (e.g. Morning opening shift)..."
-                className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white placeholder:text-[#737373] disabled:opacity-50"
-              />
+              {!isCheckedOut && (
+                isStaffQrScanEntry ? (
+                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+                        <QrCode className="h-4 w-4" />
+                        <span>Entrance QR Shortcut</span>
+                      </span>
+                      <span className="text-[11px] text-emerald-200/80">
+                        {isPresent ? 'Tap Check Out below' : 'Tap Check In below'}
+                      </span>
+                    </div>
+
+                    {selfQrPresenceRequired && (
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="staff-qr-presence-code"
+                          className="block text-[10px] font-bold uppercase tracking-wider text-[#D4D4D4]"
+                        >
+                          6-Digit Reception Verification Code (Optional Security)
+                        </label>
+                        <input
+                          id="staff-qr-presence-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={selfPresenceCode}
+                          onChange={(e) => {
+                            setSelfPresenceCode(e.target.value.replace(/\D+/g, '').slice(0, 6));
+                            if (selfQrError) setSelfQrError('');
+                          }}
+                          placeholder="Enter 6-digit code from reception screen"
+                          className="w-full sm:max-w-xs h-11 rounded-lg border border-zinc-700 bg-[#09090B] px-3.5 text-center font-mono text-lg font-bold tracking-[0.35em] text-white placeholder:text-xs placeholder:tracking-normal placeholder:font-sans placeholder:text-zinc-500 focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#A3A3A3] flex items-center gap-1.5">
+                    <QrCode className="h-3.5 w-3.5 text-[#EF4444] shrink-0" />
+                    <span>QR scanning is optional — you can check in/out directly below, or scan the entrance QR anytime for a quick shortcut.</span>
+                  </p>
+                )
+              )}
+
+              {!isPresent && !isCheckedOut && (
+                <input
+                  type="text"
+                  value={selfNotes}
+                  onChange={(e) => setSelfNotes(e.target.value)}
+                  placeholder="Optional check-in note (e.g. Morning opening shift)..."
+                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white placeholder:text-[#737373]"
+                />
+              )}
+
+              <MotionAlertBanner
+                visible={Boolean(selfQrError)}
+                bannerKey="self-qr-error"
+                role="alert"
+                className="rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300"
+              >
+                {selfQrError}
+              </MotionAlertBanner>
+
+              <MotionAlertBanner
+                visible={Boolean(selfQrSuccess)}
+                bannerKey="self-qr-success"
+                className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{selfQrSuccess}</span>
+              </MotionAlertBanner>
 
               <div className="flex flex-wrap items-center gap-3">
                 {!isPresent && !isCheckedOut && (
-                  <button
+                  <MotionButton
                     type="button"
                     disabled={selfBusy}
                     onClick={() => void handleSelfCheckIn()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-5 py-2.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-5 py-2.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     <UserCheck className="h-4 w-4" />
-                    <span>{selfBusy ? 'Processing...' : 'Check In Now'}</span>
-                  </button>
+                    <span>{selfBusy ? 'Checking In...' : 'Check In Now'}</span>
+                  </MotionButton>
                 )}
 
                 {isPresent && (
-                  <button
+                  <MotionButton
                     type="button"
                     disabled={selfBusy}
-                    onClick={() => void handleSelfCheckOut()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                    onClick={() => setConfirmStaffClockOutOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50 transition-colors"
                   >
-                    <Clock className="h-4 w-4" />
-                    <span>{selfBusy ? 'Processing...' : 'Check Out Now'}</span>
-                  </button>
+                    <LogOut className="h-4 w-4" />
+                    <span>{selfBusy ? 'Checking Out...' : 'Check Out Now'}</span>
+                  </MotionButton>
                 )}
 
                 {isCheckedOut && (
@@ -1618,6 +1763,17 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 )}
               </div>
             </div>
+
+            <ConfirmActionModal
+              open={confirmStaffClockOutOpen}
+              title="Confirm Shift Check-Out"
+              description={`Clock out your shift now, ${currentStaffName}? This will finalize your shift attendance for today.`}
+              confirmLabel="Confirm Check-Out"
+              variant="warning"
+              busy={selfBusy}
+              onCancel={() => setConfirmStaffClockOutOpen(false)}
+              onConfirm={() => void handleSelfCheckOut()}
+            />
           </div>
 
           {onSubmitScheduleRequest && (() => {
@@ -1789,6 +1945,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                       <th className="py-3 px-4">Date</th>
                       <th className="py-3 px-4">Check-In Time</th>
                       <th className="py-3 px-4">Check-Out Time</th>
+                      <th className="py-3 px-4">Method</th>
                       <th className="py-3 px-4">Status</th>
                       {canManageStaffAttendance && <th className="py-3 px-4 text-right">Actions</th>}
                     </tr>
@@ -1818,6 +1975,17 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                           <td className="py-3 px-4 font-mono text-white">{dateLabel}</td>
                           <td className="py-3 px-4 font-mono text-[#34D399]">{clockInTime}</td>
                           <td className="py-3 px-4 font-mono text-[#D4D4D4]">{clockOutTime}</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                rec.verifiedMethod === 'staff_qr_scan'
+                                  ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                                  : 'border border-zinc-700 bg-zinc-800/70 text-zinc-300'
+                              }`}
+                            >
+                              {rec.verifiedMethod === 'staff_qr_scan' ? 'QR Scan' : 'Manual'}
+                            </span>
+                          </td>
                           <td className="py-3 px-4">
                             <span
                               className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -1859,9 +2027,12 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       )}
 
       {/* MEMBER ATTENDANCE HISTORY DRAWER / MODAL */}
-      {historyModalUid && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+      <MotionModalShell
+        open={Boolean(historyModalUid)}
+        onClose={() => setHistoryModalUid(null)}
+        maxWidthClass="max-w-2xl"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
                 <h3 className="font-display text-base font-bold uppercase text-white">
@@ -1872,13 +2043,13 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   <span className="text-[#34D399] font-bold">{historyTargetRecords.length}</span>
                 </p>
               </div>
-              <button
+              <MotionButton
                 type="button"
                 onClick={() => setHistoryModalUid(null)}
                 className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
-              </button>
+              </MotionButton>
             </div>
 
             <div className="space-y-3">
@@ -1937,7 +2108,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#303030]">
               {onOpenMemberProfile && historyTargetMember && (
-                <button
+                <MotionButton
                   type="button"
                   onClick={() => {
                     const uid = historyModalUid;
@@ -1947,35 +2118,40 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Open Full Member Profile
-                </button>
+                </MotionButton>
               )}
-              <button
+              <MotionButton
                 type="button"
                 onClick={() => setHistoryModalUid(null)}
-                className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 Close
-              </button>
+              </MotionButton>
             </div>
-          </div>
-        </div>
-      )}
+      </MotionModalShell>
 
       {/* Member Attendance Correction Modal */}
-      {editingMemberRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+      <MotionModalShell
+        open={Boolean(editingMemberRecord)}
+        onClose={() => setEditingMemberRecord(null)}
+        busy={editMemberBusy}
+        maxWidthClass="max-w-md"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        {editingMemberRecord && (
+          <>
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-base font-bold uppercase text-white">
                 Correct Member Attendance Record
               </h3>
-              <button
+              <MotionButton
                 type="button"
+                disabled={editMemberBusy}
                 onClick={() => setEditingMemberRecord(null)}
                 className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
-              </button>
+              </MotionButton>
             </div>
 
             <form onSubmit={handleSaveMemberCorrection} className="space-y-3.5">
@@ -2050,10 +2226,21 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   required
                   minLength={3}
                   value={editMemberReason}
-                  onChange={(e) => setEditMemberReason(e.target.value)}
+                  onChange={(e) => {
+                    setEditMemberReason(e.target.value);
+                    if (editMemberError) setEditMemberError('');
+                  }}
                   placeholder="Mandatory audit reason (min 3 chars)..."
                   className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
+                <MotionAlertBanner
+                  visible={Boolean(editMemberError)}
+                  bannerKey="staff-att-member-err"
+                  role="alert"
+                  className="text-[11px] font-semibold text-red-400 mt-1"
+                >
+                  {editMemberError}
+                </MotionAlertBanner>
               </div>
 
               <div>
@@ -2068,41 +2255,49 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button
+                <MotionButton
                   type="button"
+                  disabled={editMemberBusy}
                   onClick={() => setEditingMemberRecord(null)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
+                </MotionButton>
+                <MotionButton
                   type="submit"
                   disabled={editMemberBusy || editMemberReason.trim().length < 3}
                   className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {editMemberBusy ? 'Saving...' : 'Save Correction'}
-                </button>
+                </MotionButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModalShell>
 
       {/* Manual Staff Attendance Correction Modal (Owner / Manager) */}
-      {editingStaffRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
+      <MotionModalShell
+        open={Boolean(editingStaffRecord)}
+        onClose={() => setEditingStaffRecord(null)}
+        busy={editStaffBusy}
+        maxWidthClass="max-w-md"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        {editingStaffRecord && (
+          <>
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <h3 className="font-display text-base font-bold uppercase text-white">
                 Correct Staff Attendance Record
               </h3>
-              <button
+              <MotionButton
                 type="button"
+                disabled={editStaffBusy}
                 onClick={() => setEditingStaffRecord(null)}
                 className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
-              </button>
+              </MotionButton>
             </div>
 
             <form onSubmit={handleSaveStaffCorrection} className="space-y-3.5">
@@ -2163,25 +2358,51 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button
+                <MotionButton
                   type="button"
+                  disabled={editStaffBusy}
                   onClick={() => setEditingStaffRecord(null)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
+                </MotionButton>
+                <MotionButton
                   type="submit"
                   disabled={editStaffBusy}
                   className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
                   {editStaffBusy ? 'Saving...' : 'Save Correction'}
-                </button>
+                </MotionButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModalShell>
+      <ConfirmActionModal
+        open={Boolean(pendingDepartRec)}
+        title="Confirm Member Check-Out"
+        description={`Mark ${pendingDepartRec?.memberName || 'this member'} as departed from the gym? This immediately updates live gym occupancy.`}
+        confirmLabel="Confirm Check-Out"
+        variant="warning"
+        busy={Boolean(pendingDepartRec && departingRecordId === pendingDepartRec.recordId)}
+        details={
+          pendingDepartRec
+            ? [
+                { label: 'Member', value: pendingDepartRec.memberName },
+                {
+                  label: 'Checked In At',
+                  value: new Date(
+                    pendingDepartRec.checkInAtIso || pendingDepartRec.createdAtIso
+                  ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                },
+              ]
+            : undefined
+        }
+        onCancel={() => setPendingDepartRec(null)}
+        onConfirm={() => {
+          if (pendingDepartRec) void handleManualDepart(pendingDepartRec);
+        }}
+      />
     </div>
   );
 };

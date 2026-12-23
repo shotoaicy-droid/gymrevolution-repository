@@ -46,6 +46,28 @@ import {
   setMultiBranchModeEnabled,
   syncStaffRolesRegistry,
 } from './server/requestAuth.ts';
+import {
+  ensureOrUpdateEntranceQrConfig,
+  getActivePresenceCode,
+  getEntranceQrConfigPersistent,
+  logAttendanceAttemptAuditBestEffort,
+  verifyEntranceQrAndPresence,
+} from './server/entranceQrService.ts';
+import {
+  ActivationServiceError,
+  cancelMemberInvitation,
+  completeMemberActivation,
+  createOrResendMemberInvitation,
+  createPhysicalMemberWithAutoId,
+  findDuplicatePhysicalMember,
+  importPhysicalMembersWithAutoIds,
+  listMemberAuditLogs,
+  listMemberInvitations,
+  lookupMemberForActivation,
+  syncLookupIndexOnClaimApproval,
+  updatePhysicalMemberProfile,
+  verifyActivationInvite,
+} from './server/memberActivationService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,7 +78,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
-app.use(express.json());
+app.use(express.json({ limit: '500kb' }));
 app.use(express.urlencoded({ extended: true }));
 
 /**
@@ -1122,6 +1144,134 @@ app.post('/api/attendance/sync', (_req: Request, res: Response) => {
   return res.json({ success: true, synced: 0, source: 'firestore' });
 });
 
+app.get('/api/attendance/qr-config', async (req: Request, res: Response) => {
+  try {
+    let idToken: string | undefined;
+    if (req.headers.authorization) {
+      const actorRes = await resolveRequestActor(req);
+      if (actorRes.ok) {
+        idToken = actorRes.actor.idToken;
+      }
+    }
+    const config = await getEntranceQrConfigPersistent(idToken);
+    return res.json({
+      success: true,
+      config: {
+        tokenId: config.tokenId,
+        version: config.version,
+        presenceVerificationEnabled: config.presenceVerificationEnabled,
+        presenceWindowSeconds: config.presenceWindowSeconds,
+        incompleteThresholdHours: config.incompleteThresholdHours,
+        updatedAtIso: config.updatedAtIso,
+        regeneratedAtIso: config.regeneratedAtIso,
+      },
+    });
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.patch('/api/attendance/qr-config', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (!isStaffRole(actorRes.actor.role, ['owner'])) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'OWNER_ONLY',
+        error: 'Only the Gym Owner can update entrance QR security settings.',
+      });
+    }
+    const config = await ensureOrUpdateEntranceQrConfig({
+      idToken: actorRes.actor.idToken!,
+      actorUid: actorRes.actor.uid,
+      actorName: typeof req.body?.actorName === 'string' ? req.body.actorName : 'Owner',
+      presenceVerificationEnabled:
+        typeof req.body?.presenceVerificationEnabled === 'boolean'
+          ? req.body.presenceVerificationEnabled
+          : undefined,
+      presenceWindowSeconds:
+        typeof req.body?.presenceWindowSeconds === 'number'
+          ? req.body.presenceWindowSeconds
+          : undefined,
+      incompleteThresholdHours:
+        typeof req.body?.incompleteThresholdHours === 'number'
+          ? req.body.incompleteThresholdHours
+          : undefined,
+    });
+    return res.json({ success: true, config });
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.post('/api/attendance/qr-config/regenerate', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (!isStaffRole(actorRes.actor.role, ['owner'])) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'OWNER_ONLY',
+        error: 'Only the Gym Owner can regenerate the permanent entrance QR code.',
+      });
+    }
+    const config = await ensureOrUpdateEntranceQrConfig({
+      idToken: actorRes.actor.idToken!,
+      actorUid: actorRes.actor.uid,
+      actorName: typeof req.body?.actorName === 'string' ? req.body.actorName : 'Owner',
+      regenerateToken: true,
+    });
+    return res.json({ success: true, config });
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.get('/api/attendance/presence-code', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canViewPresenceCode =
+      isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist']) ||
+      hasActorStaffPermission(actorRes.actor, 'viewAttendance');
+    if (!canViewPresenceCode) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'Only authorized gym staff can display the live verification code.',
+      });
+    }
+    const config = await getEntranceQrConfigPersistent(actorRes.actor.idToken);
+    const payload = getActivePresenceCode(config);
+    return res.json({ success: true, ...payload });
+  } catch (err: any) {
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
 app.get('/api/attendance/state', async (req: Request, res: Response) => {
   try {
     const queryUid = typeof req.query?.uid === 'string' ? req.query.uid : '';
@@ -1260,6 +1410,8 @@ app.post('/api/attendance/checkin', async (req: Request, res: Response) => {
       locationStatus,
       notes,
       idempotencyKey,
+      qrToken,
+      presenceCode,
       actorUid,
       actorRole,
       branchId,
@@ -1309,6 +1461,45 @@ app.post('/api/attendance/checkin', async (req: Request, res: Response) => {
       effectiveMethod = checkInMethod === 'reception_qr' ? 'reception_qr' : 'online';
     }
 
+    let presenceVerified: boolean | undefined;
+    let qrTokenVersion: number | undefined;
+    const suppliedQrToken = typeof qrToken === 'string' ? qrToken.trim() : '';
+    if (!staffCaller && effectiveMethod === 'reception_qr') {
+      if (suppliedQrToken) {
+        const qrCheck = await verifyEntranceQrAndPresence({
+          idToken: actorRes.actor.idToken!,
+          qrToken: suppliedQrToken,
+          presenceCode: typeof presenceCode === 'string' ? presenceCode : undefined,
+          nowMs: typeof nowMs === 'number' ? nowMs : undefined,
+        });
+        if (!qrCheck.ok) {
+          await logAttendanceAttemptAuditBestEffort({
+            idToken: actorRes.actor.idToken,
+            uid: resolvedUid,
+            memberName: typeof memberName === 'string' && memberName.trim() ? memberName.trim() : 'Member',
+            action: 'invalid_qr_attempt',
+            performedByUid: actorRes.actor.uid,
+            performedByName: typeof memberName === 'string' && memberName.trim() ? memberName.trim() : 'Member',
+            performedByRole: actorRes.actor.role,
+            reason: qrCheck.error || 'Invalid entrance QR or presence verification code.',
+            notes: `Code: ${qrCheck.errorCode || 'INVALID_QR'}`,
+          });
+          return res.status(403).json({
+            success: false,
+            allowed: false,
+            errorCode: qrCheck.errorCode || 'INVALID_QR_TOKEN',
+            error: qrCheck.error || 'Entrance QR verification failed.',
+          });
+        }
+        presenceVerified = qrCheck.presenceVerified;
+        qrTokenVersion = qrCheck.qrTokenVersion;
+      } else {
+        // QR scan is optional — allow fast direct check-in while still enforcing
+        // auth, active membership eligibility, and duplicate-prevention checks below.
+        effectiveMethod = 'online';
+      }
+    }
+
     const result = await membershipLifecycleEngine.performMemberAttendanceCheckIn({
       targetUid: resolvedUid,
       memberName: typeof memberName === 'string' ? memberName : undefined,
@@ -1319,12 +1510,40 @@ app.post('/api/attendance/checkin', async (req: Request, res: Response) => {
       expectedDepartureTime: typeof expectedDepartureTime === 'string' ? expectedDepartureTime : undefined,
       locationGranted: typeof locationGranted === 'boolean' ? locationGranted : undefined,
       locationStatus: typeof locationStatus === 'string' ? locationStatus : undefined,
+      presenceVerified,
+      qrTokenVersion,
       notes: typeof notes === 'string' ? notes : undefined,
       idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
       branchId: typeof branchId === 'string' ? branchId : undefined,
       nowMs: typeof nowMs === 'number' ? nowMs : undefined,
       idToken: actorRes.actor.idToken,
     });
+
+    if (!result.body?.success) {
+      const code = String(result.body?.errorCode || '');
+      const auditAction =
+        code === 'ALREADY_CHECKED_IN' || code === 'DUPLICATE_CHECKIN_12H'
+          ? 'duplicate_attempt'
+          : code === 'UNAUTHORIZED_CHECKIN'
+          ? 'conflict_attempt'
+          : 'ineligible_attempt';
+      await logAttendanceAttemptAuditBestEffort({
+        idToken: actorRes.actor.idToken,
+        uid: resolvedUid,
+        memberName: typeof memberName === 'string' && memberName.trim() ? memberName.trim() : 'Member',
+        action: auditAction,
+        performedByUid: actorRes.actor.uid,
+        performedByName:
+          typeof req.body?.actorName === 'string' && req.body.actorName.trim()
+            ? req.body.actorName.trim()
+            : typeof memberName === 'string' && memberName.trim()
+            ? memberName.trim()
+            : actorRes.actor.role,
+        performedByRole: actorRes.actor.role,
+        reason: String(result.body?.error || 'Check-in blocked'),
+        notes: `Method: ${effectiveMethod} | Code: ${code || 'BLOCKED'}`,
+      });
+    }
 
     return res.status(result.statusCode).json(result.body);
   } catch (err: any) {
@@ -1347,6 +1566,7 @@ app.post('/api/attendance/depart', async (req: Request, res: Response) => {
       departureMethod,
       notes,
       idempotencyKey,
+      confirmImmediateDeparture,
       actorUid,
       actorRole,
       branchId,
@@ -1398,6 +1618,8 @@ app.post('/api/attendance/depart', async (req: Request, res: Response) => {
       actorRole: actorRes.actor.role,
       notes: typeof notes === 'string' ? notes : undefined,
       idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
+      confirmImmediateDeparture:
+        typeof confirmImmediateDeparture === 'boolean' ? confirmImmediateDeparture : undefined,
       nowMs: typeof nowMs === 'number' ? nowMs : undefined,
       idToken: actorRes.actor.idToken,
     });
@@ -1528,6 +1750,10 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
       staffRole,
       shiftType,
       notes,
+      verifiedMethod,
+      qrToken,
+      presenceCode,
+      actorName,
       idempotencyKey,
       actorUid,
       actorRole,
@@ -1581,13 +1807,53 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
       : normalizeRole(typeof staffRole === 'string' ? staffRole : 'receptionist');
     const safeDutyRole: 'owner' | 'manager' | 'receptionist' | 'trainer' =
       normalizedDutyRole === 'member' ? 'receptionist' : normalizedDutyRole;
+    const safeStaffName =
+      typeof staffName === 'string' && staffName.trim() ? staffName.trim() : 'Staff Member';
+
+    // QR scan is optional for fast staff shift check-in/out.
+    // When a QR token is supplied, validate it (and the optional 6-digit presence code if owner enabled it).
+    let effectiveMethod: 'staff_qr_scan' | 'manual_terminal' = 'manual_terminal';
+    const suppliedStaffQrToken = typeof qrToken === 'string' ? qrToken.trim() : '';
+    if (verifiedMethod === 'staff_qr_scan' && suppliedStaffQrToken) {
+      const qrCheck = await verifyEntranceQrAndPresence({
+        idToken: actorRes.actor.idToken!,
+        qrToken: suppliedStaffQrToken,
+        presenceCode: typeof presenceCode === 'string' ? presenceCode : undefined,
+        nowMs: canManageOthers && typeof nowMs === 'number' ? nowMs : undefined,
+      });
+      if (!qrCheck.ok) {
+        await logAttendanceAttemptAuditBestEffort({
+          idToken: actorRes.actor.idToken,
+          uid: resolvedStaffUid,
+          memberName: safeStaffName,
+          action: 'invalid_qr_attempt',
+          performedByUid: actorRes.actor.uid,
+          performedByName:
+            typeof actorName === 'string' && actorName.trim() ? actorName.trim() : safeStaffName,
+          performedByRole: actorRes.actor.role,
+          reason: qrCheck.error || 'Invalid entrance QR or presence verification code.',
+          notes: `Code: ${qrCheck.errorCode || 'INVALID_QR'} | Staff shift`,
+        });
+        return res.status(403).json({
+          success: false,
+          errorCode: qrCheck.errorCode || 'INVALID_QR_TOKEN',
+          error: qrCheck.error || 'Entrance QR verification failed.',
+        });
+      }
+      effectiveMethod = 'staff_qr_scan';
+    } else if (!isSelfToggle && verifiedMethod === 'staff_qr_scan') {
+      effectiveMethod = 'staff_qr_scan';
+    }
 
     const result = await membershipLifecycleEngine.toggleStaffDutyShift({
       staffUid: resolvedStaffUid,
-      staffName: typeof staffName === 'string' && staffName.trim() ? staffName.trim() : 'Staff Member',
+      staffName: safeStaffName,
       staffRole: safeDutyRole,
       shiftType: typeof shiftType === 'string' && shiftType.trim() ? shiftType.trim() : 'Morning Shift (06:00 - 14:00)',
       notes: typeof notes === 'string' ? notes : undefined,
+      verifiedMethod: effectiveMethod,
+      terminalLocation:
+        effectiveMethod === 'staff_qr_scan' ? 'Common Entrance QR' : 'SP Ring Road Staff Portal',
       idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
       branchId: typeof branchId === 'string' ? branchId : undefined,
       nowMs: canManageOthers && typeof nowMs === 'number' ? nowMs : undefined,
@@ -1832,6 +2098,401 @@ app.post('/api/payments/refund-or-adjust', async (req: Request, res: Response) =
     console.error('[Refund/Adjustment Error]', err);
     const mapped = fsErrorToHttp(err);
     return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+/**
+ * 7B. EXISTING MEMBER ID GENERATION, SELF ACTIVATION & STAFF INVITATIONS
+ */
+function handleActivationError(res: Response, err: unknown) {
+  if (err instanceof ActivationServiceError) {
+    return res.status(err.statusCode).json({
+      success: false,
+      errorCode: err.errorCode,
+      error: err.message,
+      ...(err.duplicate ? { duplicate: err.duplicate } : {}),
+    });
+  }
+  const mapped = fsErrorToHttp(err);
+  return res.status(mapped.statusCode).json({
+    success: false,
+    errorCode: mapped.errorCode,
+    error: mapped.error,
+  });
+}
+
+function getClientIpKey(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+app.post('/api/members/physical/check-duplicate', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canCheck =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'preRegisterMembers') ||
+      hasActorStaffPermission(actorRes.actor, 'editMembers');
+    if (!canCheck || !actorRes.actor.idToken) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'Only authorized staff can check member records for duplicates.',
+      });
+    }
+    const body = req.body || {};
+    const duplicate = await findDuplicatePhysicalMember({
+      idToken: actorRes.actor.idToken,
+      phone: typeof body.phone === 'string' ? body.phone : undefined,
+      email: typeof body.email === 'string' ? body.email : undefined,
+      memberId: typeof body.memberId === 'string' ? body.memberId : undefined,
+      excludeMemberId: typeof body.excludeMemberId === 'string' ? body.excludeMemberId : undefined,
+    });
+    return res.json({ success: true, duplicate });
+  } catch (err) {
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/physical', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canCreate =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'preRegisterMembers');
+    if (!canCreate) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'Only the Owner or an authorized Manager can pre-register new gym members.',
+      });
+    }
+    const body = req.body || {};
+    const result = await createPhysicalMemberWithAutoId({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      fullName: String(body.fullName || ''),
+      phone: String(body.phone || ''),
+      email: typeof body.email === 'string' ? body.email : undefined,
+      dateOfBirth: typeof body.dateOfBirth === 'string' ? body.dateOfBirth : undefined,
+      gender: typeof body.gender === 'string' ? body.gender : undefined,
+      photoURL: typeof body.photoURL === 'string' ? body.photoURL : undefined,
+      address: typeof body.address === 'string' ? body.address : undefined,
+      emergencyContactName: typeof body.emergencyContactName === 'string' ? body.emergencyContactName : undefined,
+      emergencyContactPhone: typeof body.emergencyContactPhone === 'string' ? body.emergencyContactPhone : undefined,
+      preferredGoal: typeof body.preferredGoal === 'string' ? body.preferredGoal : undefined,
+      planId: typeof body.planId === 'string' ? body.planId : undefined,
+      planName: String(body.planName || ''),
+      membershipType: typeof body.membershipType === 'string' ? body.membershipType : undefined,
+      durationLabel: String(body.durationLabel || '1 Month'),
+      startDateIso: String(body.startDateIso || ''),
+      expiryDateIso: String(body.expiryDateIso || ''),
+      status: String(body.status || 'active'),
+      paymentStatus: typeof body.paymentStatus === 'string' ? body.paymentStatus : undefined,
+      paymentReference: typeof body.paymentReference === 'string' ? body.paymentReference : undefined,
+      notes: typeof body.notes === 'string' ? body.notes : undefined,
+    });
+    return res.status(201).json({ success: true, member: result.member });
+  } catch (err) {
+    console.error('[Create Physical Member Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.patch('/api/members/physical/:memberId', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canEdit =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'preRegisterMembers') ||
+      hasActorStaffPermission(actorRes.actor, 'editMembers');
+    if (!canEdit) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'You do not have permission to edit pre-registered member profiles.',
+      });
+    }
+    const body = req.body || {};
+    const result = await updatePhysicalMemberProfile({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      memberId: String(req.params.memberId || ''),
+      updates: body,
+    });
+    return res.json({ success: true, member: result.member });
+  } catch (err) {
+    console.error('[Update Physical Member Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.get('/api/members/physical/:memberId/audit', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canView =
+      actorRes.actor.role === 'owner' ||
+      actorRes.actor.role === 'receptionist' ||
+      (actorRes.actor.role === 'manager' && hasActorStaffPermission(actorRes.actor, 'viewMembers'));
+    if (!canView) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'You do not have permission to view member audit logs.',
+      });
+    }
+    const logs = await listMemberAuditLogs(actorRes.actor, String(req.params.memberId || ''));
+    return res.json({ success: true, logs });
+  } catch (err) {
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/physical/import', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canImport =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'preRegisterMembers');
+    if (!canImport) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'Only the Owner or an authorized Manager can import pre-registered gym member records.',
+      });
+    }
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    const result = await importPhysicalMembersWithAutoIds({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(req.body?.actorName, 80) || actorRes.actor.role,
+      rows,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('[Import Physical Members Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/activation/lookup', async (req: Request, res: Response) => {
+  try {
+    const { memberId, phone } = req.body || {};
+    const result = await lookupMemberForActivation({
+      memberId: String(memberId || ''),
+      phone: String(phone || ''),
+      ipKey: getClientIpKey(req),
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/activation/verify-invite', async (req: Request, res: Response) => {
+  try {
+    const { inviteToken } = req.body || {};
+    const result = await verifyActivationInvite({
+      inviteToken: String(inviteToken || ''),
+      ipKey: getClientIpKey(req),
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/activation/complete', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const { memberId, inviteToken, fullNameFallback } = req.body || {};
+    const result = await completeMemberActivation({
+      actor: actorRes.actor,
+      memberId: typeof memberId === 'string' ? memberId : undefined,
+      inviteToken: typeof inviteToken === 'string' ? inviteToken : undefined,
+      fullNameFallback: typeof fullNameFallback === 'string' ? fullNameFallback : undefined,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('[Complete Member Activation Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.get('/api/members/invitations', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canView =
+      actorRes.actor.role === 'owner' ||
+      actorRes.actor.role === 'receptionist' ||
+      hasActorStaffPermission(actorRes.actor, 'inviteMembers') ||
+      (actorRes.actor.role === 'manager' && hasActorStaffPermission(actorRes.actor, 'viewMembers'));
+    if (!canView) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'You do not have permission to view member invitations.',
+      });
+    }
+    const result = await listMemberInvitations(actorRes.actor);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('[List Member Invitations Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/invitations/create', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canInvite =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'inviteMembers');
+    if (!canInvite) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'Your role does not have permission to invite existing members.',
+      });
+    }
+    const body = req.body || {};
+    const originHeader =
+      typeof req.headers.origin === 'string'
+        ? req.headers.origin
+        : typeof req.headers.host === 'string'
+        ? `${req.protocol || 'https'}://${req.headers.host}`
+        : undefined;
+    const result = await createOrResendMemberInvitation({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      memberId: String(body.memberId || ''),
+      origin: originHeader,
+      expiryHours: body.expiryHours ? Number(body.expiryHours) : undefined,
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    console.error('[Create Member Invitation Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/invitations/cancel', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canInvite =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'inviteMembers');
+    if (!canInvite) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED',
+        error: 'Your role does not have permission to cancel member invitations.',
+      });
+    }
+    const body = req.body || {};
+    const result = await cancelMemberInvitation({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      memberId: String(body.memberId || ''),
+      inviteId: typeof body.inviteId === 'string' ? body.inviteId : undefined,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error('[Cancel Member Invitation Error]', err);
+    return handleActivationError(res, err);
+  }
+});
+
+app.post('/api/members/activation/sync-claim', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    const canApprove =
+      actorRes.actor.role === 'owner' ||
+      actorRes.actor.role === 'receptionist' ||
+      hasActorStaffPermission(actorRes.actor, 'verifyPayments');
+    if (!canApprove) {
+      return res.status(403).json({ success: false, errorCode: 'UNAUTHORIZED', error: 'Denied.' });
+    }
+    const { memberId, phone, linkedUid } = req.body || {};
+    await syncLookupIndexOnClaimApproval({
+      actor: actorRes.actor,
+      memberId: String(memberId || ''),
+      phone: String(phone || ''),
+      linkedUid: String(linkedUid || ''),
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return handleActivationError(res, err);
   }
 });
 

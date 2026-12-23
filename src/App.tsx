@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { MotionConfig } from 'motion/react';
 import { Footer } from './components/layout/Footer';
 import { Navbar } from './components/layout/Navbar';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
@@ -23,6 +24,7 @@ import { ProgramsPage } from './modules/visitor/pages/ProgramsPage';
 import { SchedulePage } from './modules/visitor/pages/SchedulePage';
 import { SignInPage } from './modules/visitor/pages/SignInPage';
 import { MemberAccountPage } from './modules/member/pages/MemberAccountPage';
+import { AttendanceQrGatePage } from './modules/attendance/pages/AttendanceQrGatePage';
 import { ProfileCompletionPage } from './modules/member/pages/ProfileCompletionPage';
 import { WaiverPage } from './modules/member/pages/WaiverPage';
 import { CheckoutPage } from './modules/member/pages/CheckoutPage';
@@ -46,7 +48,10 @@ const VisitorShell: React.FC = () => {
   const { matchedRoute } = useRouter();
   const { user, role } = useAuth();
 
-  const isAuthScreen = matchedRoute === '/signin' || matchedRoute === '/signup';
+  const isAuthScreen =
+    matchedRoute === '/signin' ||
+    matchedRoute === '/signup' ||
+    matchedRoute === '/activate';
   const isCheckoutScreen = matchedRoute === '/checkout';
   const isStaffPortalRoute =
     matchedRoute === '/staff' ||
@@ -132,13 +137,14 @@ const VisitorShell: React.FC = () => {
       case '/member/membership':
       case '/member/payments':
       case '/member/attendance':
-      case '/attendance':
       case '/member/training':
       case '/member/workouts':
       case '/member/classes':
       case '/member/security':
       case '/member/support':
         return <MemberAccountPage />;
+      case '/attendance':
+        return <AttendanceQrGatePage />;
       case '/about':
         return <AboutPage />;
       case '/programs':
@@ -155,6 +161,8 @@ const VisitorShell: React.FC = () => {
         return <SignInPage initialTab="signin" />;
       case '/signup':
         return <SignInPage initialTab="signup" />;
+      case '/activate':
+        return <SignInPage initialTab="activate" />;
       case '/onboarding/profile':
         return <ProfileCompletionPage />;
       case '/onboarding/waiver':
@@ -185,16 +193,18 @@ const VisitorShell: React.FC = () => {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <AuthProvider>
-        <GymPoliciesProvider>
-          <WebsiteContentProvider>
-            <RouterProvider>
-              <VisitorShell />
-            </RouterProvider>
-          </WebsiteContentProvider>
-        </GymPoliciesProvider>
-      </AuthProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <AuthProvider>
+          <GymPoliciesProvider>
+            <WebsiteContentProvider>
+              <RouterProvider>
+                <VisitorShell />
+              </RouterProvider>
+            </WebsiteContentProvider>
+          </GymPoliciesProvider>
+        </AuthProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

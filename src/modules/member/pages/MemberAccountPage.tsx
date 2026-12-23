@@ -53,6 +53,7 @@ import {
 } from 'firebase/firestore';
 import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
 import { GymRulesSection } from '../../../components/gym/GymRulesSection';
+import { ConfirmActionModal } from '../../../components/attendance/ConfirmActionModal';
 import { MemberAttendanceCalendar } from '../../../components/member/MemberAttendanceCalendar';
 import { MemberSupportHub } from '../../../components/member/MemberSupportHub';
 import { MemberWorkoutsHub } from '../../../components/member/MemberWorkoutsHub';
@@ -87,12 +88,14 @@ import {
   DEFAULT_GYM_TIMEZONE,
   evaluateEffectiveMembershipStatus,
   fetchAttendanceStateApi,
+  fetchEntranceQrConfigApi,
   fetchMembershipLifecycleState,
   formatAttendanceMethodLabel,
   formatIsoDateInTimezoneClient,
   formatMembershipStatusLabel,
   formatVisitDurationMinutes,
   getMembershipStatusBadgeClass,
+  isAttendanceSessionIncomplete,
   MembershipLifecycleStateResponse,
   performMemberCheckInApi,
   performMemberDepartureApi,
@@ -247,10 +250,37 @@ export const MemberAccountPage: React.FC = () => {
   }, [currentPath]);
 
   const isAttendanceRoute = currentPath === '/member/attendance' || currentPath === '/attendance';
-  const isReceptionQrEntry = useMemo(
-    () => new URLSearchParams(currentSearch).get('source') === 'reception_qr',
-    [currentSearch]
-  );
+  const searchParams = useMemo(() => new URLSearchParams(currentSearch), [currentSearch]);
+  const qrSourceParam = searchParams.get('source') || '';
+  const isReceptionQrEntry = qrSourceParam === 'entrance_qr' || qrSourceParam === 'reception_qr';
+  const entranceQrToken = searchParams.get('token') || '';
+  const [presenceCodeInput, setPresenceCodeInput] = useState('');
+  const [qrPresenceRequired, setQrPresenceRequired] = useState(false);
+  const [incompleteThresholdHours, setIncompleteThresholdHours] = useState(4);
+  const [pendingDepartConfirm, setPendingDepartConfirm] = useState<{
+    method: 'member_dashboard' | 'reception_qr';
+    immediateWarning?: string;
+  } | null>(null);
+  const [, setElapsedTick] = useState(0);
+
+  useEffect(() => {
+    if (!isAttendanceRoute) return;
+    let active = true;
+    void fetchEntranceQrConfigApi().then((res) => {
+      if (!active || !res.success || !res.config) return;
+      setQrPresenceRequired(res.config.presenceVerificationEnabled);
+      setIncompleteThresholdHours(res.config.incompleteThresholdHours || 4);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAttendanceRoute]);
+
+  useEffect(() => {
+    if (!isAttendanceRoute) return;
+    const t = window.setInterval(() => setElapsedTick((n) => n + 1), 30000);
+    return () => window.clearInterval(t);
+  }, [isAttendanceRoute]);
   const redirectQueryParam = useMemo(() => {
     if (!currentPath || currentPath === '/') return '';
     return `?redirect=${encodeURIComponent(currentPath + (currentSearch || ''))}`;
@@ -1692,6 +1722,15 @@ export const MemberAccountPage: React.FC = () => {
           ? await requestBrowserLocation(false)
           : { granted: false, statusText: 'Reception desk QR check-in' };
 
+      if (method === 'reception_qr' && qrPresenceRequired) {
+        const cleanCode = presenceCodeInput.replace(/\D+/g, '');
+        if (cleanCode.length !== 6) {
+          setErrorMessage('Enter the 6-digit live verification code displayed at reception to check in.');
+          setAttendanceActionBusy(null);
+          return;
+        }
+      }
+
       const serverRes = await performMemberCheckInApi({
         targetUid: user.uid,
         memberName: activeProfile.displayName,
@@ -1701,14 +1740,18 @@ export const MemberAccountPage: React.FC = () => {
           expectedDepartureInput.trim() || todayExpectedPlan?.expectedDepartureTime || undefined,
         locationGranted: locInfo.granted,
         locationStatus: locInfo.statusText,
+        qrToken: method === 'reception_qr' ? entranceQrToken || undefined : undefined,
+        presenceCode:
+          method === 'reception_qr' ? presenceCodeInput.replace(/\D+/g, '') || undefined : undefined,
         notes:
           method === 'reception_qr'
-            ? 'Member checked in via permanent reception desk QR'
+            ? 'Member checked in via permanent entrance QR'
             : locInfo.granted
             ? `Online check-in (${locInfo.statusText})`
             : 'Online check-in via member dashboard',
         idempotencyKey,
         actorUid: user.uid,
+        actorName: activeProfile.displayName,
         actorRole: actorRoleForApi,
         fallbackStatus: effectiveMembershipStatus,
         fallbackExpiryDateIso: effectiveExpiryDateIso,
@@ -1780,6 +1823,7 @@ export const MemberAccountPage: React.FC = () => {
       }
 
       setServerActiveCheckIn(rec);
+      setPresenceCodeInput('');
       setCalendarRefreshTick((t) => t + 1);
       setStatusMessage(
         `${formatAttendanceMethodLabel(method)} recorded at ${new Date(
@@ -1794,7 +1838,8 @@ export const MemberAccountPage: React.FC = () => {
   };
 
   const handlePerformMemberDeparture = async (
-    departureMethod: 'member_dashboard' | 'reception_qr'
+    departureMethod: 'member_dashboard' | 'reception_qr',
+    confirmImmediateDeparture = false
   ) => {
     if (!user?.uid || !activeCheckIn || attendanceActionBusy) return;
     setErrorMessage('');
@@ -1811,6 +1856,7 @@ export const MemberAccountPage: React.FC = () => {
         targetUid: user.uid,
         recordId: activeCheckIn.recordId,
         departureMethod,
+        confirmImmediateDeparture,
         idempotencyKey,
         actorUid: user.uid,
         actorRole: actorRoleForApi,
@@ -1820,11 +1866,21 @@ export const MemberAccountPage: React.FC = () => {
         if (!serverRes.networkError) {
           delete pendingOpKeysRef.current[opKeyId];
         }
+        if (serverRes.errorCode === 'IMMEDIATE_DEPARTURE_CONFIRM_REQUIRED') {
+          setPendingDepartConfirm({
+            method: departureMethod,
+            immediateWarning:
+              serverRes.error ||
+              'You just checked in moments ago. Please confirm that you really want to check out now.',
+          });
+          return;
+        }
         setErrorMessage(serverRes.error || 'Unable to record departure.');
         return;
       }
 
       delete pendingOpKeysRef.current[opKeyId];
+      setPendingDepartConfirm(null);
       const updated = serverRes.record;
       if (!serverRes.persistedInFirestore) {
         try {
@@ -3263,8 +3319,8 @@ export const MemberAccountPage: React.FC = () => {
                 <div className="relative z-10 grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 pt-1">
                   <div className="min-w-0 border-l border-[#303030] pl-3.5">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3]">Member ID</p>
-                    <p className="mt-1 font-display text-base font-bold text-[#FFFFFF] truncate tabular-nums tracking-wide">
-                      GR-{effectiveUserId.slice(0, 8).toUpperCase()}
+                    <p className="mt-1 font-display text-base font-bold text-[#FFFFFF] truncate tabular-nums tracking-wide font-mono">
+                      {profile?.memberId || `GR-${effectiveUserId.slice(0, 8).toUpperCase()}`}
                     </p>
                   </div>
                   <div className="min-w-0 border-l border-[#303030] pl-3.5">
@@ -4082,6 +4138,85 @@ export const MemberAccountPage: React.FC = () => {
 
           {/* TAB: ATTENDANCE */}
           {activeTab === 'attendance' && (
+            !membershipAccessAllowed && !activeCheckIn ? (
+              <div className="mx-auto max-w-2xl rounded-2xl border border-[#303030] bg-[#141417] p-6 sm:p-8 space-y-5 shadow-xl">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-400 shrink-0">
+                      <Clock className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
+                        Attendance Access Restricted
+                      </p>
+                      <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+                        {effectiveMembershipStatus === 'pending_verification'
+                          ? 'Membership Approval Pending'
+                          : effectiveMembershipStatus === 'suspended'
+                          ? 'Attendance Access Paused'
+                          : 'Active Membership Required'}
+                      </h2>
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
+                      effectiveMembershipStatus
+                    )}`}
+                  >
+                    {membershipStatusLabel}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-[#262626] bg-[#0B0B0D] p-4 space-y-2 text-sm">
+                  <p className="text-[#E5E5E5] leading-relaxed">{accessBlockedReason}</p>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Attendance check-in becomes available automatically once your membership/account is approved and active.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  {effectiveMembershipStatus === 'suspended' ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/member/support')}
+                      className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+                    >
+                      <span>Contact Front Desk</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/membership')}
+                      className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+                    >
+                      <span>
+                        {effectiveMembershipStatus === 'pending_verification'
+                          ? 'View Membership Status'
+                          : 'View Membership Plans'}
+                      </span>
+                    </button>
+                  )}
+
+                  {effectiveMembershipStatus !== 'suspended' && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/signin?tab=claim')}
+                      className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#333333] bg-[#1A1A1E] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#E5E5E5] hover:bg-[#242429] cursor-pointer"
+                    >
+                      Claim Existing Pass
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => navigate('/member')}
+                    className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#333333] bg-transparent px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer"
+                  >
+                    Back to Dashboard
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div className="space-y-6">
               {/* Dynamic Facility Location & Operating Hours Bar */}
               <div className="rounded-xl border border-[#303030] bg-[#181818] px-4 sm:px-5 py-3.5 space-y-2 text-xs">
@@ -4183,14 +4318,14 @@ export const MemberAccountPage: React.FC = () => {
                       <button
                         type="button"
                         disabled={Boolean(attendanceActionBusy)}
-                        onClick={() => void handlePerformMemberDeparture('reception_qr')}
+                        onClick={() => setPendingDepartConfirm({ method: 'reception_qr' })}
                         className="shrink-0 w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
                       >
                         <LogOut className="h-4 w-4" />
                         <span>
                           {attendanceActionBusy === 'depart'
                             ? 'Recording Departure...'
-                            : 'Confirm Departure'}
+                            : 'Check Out / Depart'}
                         </span>
                       </button>
                     </div>
@@ -4200,27 +4335,93 @@ export const MemberAccountPage: React.FC = () => {
                       <strong className="text-white">{recent12hGuard.nextAllowedLabel}</strong>.
                     </div>
                   ) : (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex flex-col gap-4">
                       <p className="text-xs text-[#D4D4D4] leading-relaxed">
-                        Welcome to <strong className="text-white">{businessProfile.gymName}</strong>! Tap Check In to record your verified arrival timestamp via the Reception Desk QR.
+                        Welcome, <strong className="text-white">{activeProfile.displayName}</strong>! Opening this page never records attendance automatically.
+                        {qrPresenceRequired
+                          ? ' Enter the live 6-digit verification code displayed at reception, then tap Check In.'
+                          : ' Tap Check In below to record your verified arrival timestamp.'}
                       </p>
-                      <button
-                        type="button"
-                        disabled={Boolean(attendanceActionBusy)}
-                        onClick={() => void handlePerformMemberCheckIn('reception_qr')}
-                        className="shrink-0 w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>
-                          {attendanceActionBusy === 'checkin'
-                            ? 'Checking In...'
-                            : 'Check In Now (Reception QR)'}
-                        </span>
-                      </button>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        {qrPresenceRequired && (
+                          <div className="flex-1 max-w-[240px]">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
+                              6-Digit Gym Verification Code
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={presenceCodeInput}
+                              onChange={(e) =>
+                                setPresenceCodeInput(e.target.value.replace(/\D+/g, '').slice(0, 6))
+                              }
+                              placeholder="000000"
+                              className="w-full min-h-[44px] rounded-lg border border-[#3A3A3A] bg-[#0B0B0B] px-4 font-mono text-lg font-bold tracking-[0.28em] text-white placeholder:text-zinc-600 focus:border-[#E50914] focus:outline-none text-center tabular-nums"
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          disabled={
+                            Boolean(attendanceActionBusy) ||
+                            (qrPresenceRequired && presenceCodeInput.replace(/\D+/g, '').length !== 6)
+                          }
+                          onClick={() => void handlePerformMemberCheckIn('reception_qr')}
+                          className="shrink-0 w-full sm:w-auto sm:mt-5 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>
+                            {attendanceActionBusy === 'checkin'
+                              ? 'Checking In...'
+                              : 'Confirm Check In'}
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
               )}
+
+              <ConfirmActionModal
+                open={Boolean(pendingDepartConfirm)}
+                title="Confirm Gym Check-Out"
+                description={
+                  pendingDepartConfirm?.immediateWarning ||
+                  'Mark your active gym session as completed? This will record your departure time and update live gym occupancy immediately.'
+                }
+                confirmLabel="Confirm Check-Out"
+                variant="warning"
+                busy={attendanceActionBusy === 'depart'}
+                details={
+                  activeCheckIn
+                    ? [
+                        { label: 'Member', value: activeProfile.displayName },
+                        {
+                          label: 'Checked In At',
+                          value: new Date(
+                            activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
+                          ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        },
+                        {
+                          label: 'Elapsed Time',
+                          value: formatVisitDurationMinutes(
+                            undefined,
+                            activeCheckIn.checkInAtIso || activeCheckIn.createdAtIso
+                          ),
+                        },
+                      ]
+                    : undefined
+                }
+                onCancel={() => setPendingDepartConfirm(null)}
+                onConfirm={() => {
+                  if (!pendingDepartConfirm) return;
+                  void handlePerformMemberDeparture(
+                    pendingDepartConfirm.method,
+                    Boolean(pendingDepartConfirm.immediateWarning)
+                  );
+                }}
+              />
 
               {/* Live Attendance Control & Online Check-In Desk */}
               <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
@@ -4328,18 +4529,27 @@ export const MemberAccountPage: React.FC = () => {
                             </p>
                           )}
 
+                          {isAttendanceSessionIncomplete(activeCheckIn, incompleteThresholdHours) && (
+                            <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-200 flex items-start gap-2">
+                              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                              <span>
+                                This session has been open for over {incompleteThresholdHours} hours. If you forgot to check out earlier, please confirm check-out now or ask reception to adjust the departure time.
+                              </span>
+                            </div>
+                          )}
+
                           <p className="text-[11px] text-[#A3A3A3] leading-relaxed">
                             Your visit stays active in live gym occupancy until you press{' '}
-                            <strong className="text-white">Depart Gym</strong> or scan the Reception Desk QR on exit.
+                            <strong className="text-white">Depart Gym</strong> or scan the entrance QR on exit.
                           </p>
 
                           <button
                             type="button"
                             disabled={Boolean(attendanceActionBusy)}
                             onClick={() =>
-                              void handlePerformMemberDeparture(
-                                isReceptionQrEntry ? 'reception_qr' : 'member_dashboard'
-                              )
+                              setPendingDepartConfirm({
+                                method: isReceptionQrEntry ? 'reception_qr' : 'member_dashboard',
+                              })
                             }
                             className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-5 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
                           >
@@ -4617,6 +4827,7 @@ export const MemberAccountPage: React.FC = () => {
                 )}
               </div>
             </div>
+            )
           )}
 
           {/* TAB: WORKOUTS (Plans, Exercise Library & Group Classes) */}

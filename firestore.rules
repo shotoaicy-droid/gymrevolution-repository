@@ -34,6 +34,16 @@ service cloud.firestore {
         && request.auth.token.phone_number.size() >= 6;
     }
 
+    function hasTokenPhoneNumber() {
+      return isSignedIn()
+        && request.auth.token.phone_number is string
+        && request.auth.token.phone_number.size() >= 6;
+    }
+
+    function isValidHex64(val) {
+      return val is string && val.size() == 64 && isValidId(val);
+    }
+
     function isVerified() {
       return hasVerifiedEmail() || hasVerifiedPhone();
     }
@@ -50,44 +60,60 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data;
     }
 
+    function activeRoleIn(roles) {
+      let p = /databases/$(database)/documents/staffRoles/$(request.auth.uid);
+      return hasVerifiedEmail() && exists(p) && get(p).data.active == true && get(p).data.role in roles;
+    }
+
     // Owner / Admin authority (bootstrapped owner email OR active owner/admin staffRole doc)
     function isOwnerRole() {
-      return hasVerifiedEmail()
-        && (
-          request.auth.token.email == 'vikramakhade10@gmail.com'
-          || (hasRoleDoc() && getRoleDoc().active == true && getRoleDoc().role in ['owner', 'admin'])
-        );
+      return (hasVerifiedEmail() && request.auth.token.email == 'vikramakhade10@gmail.com')
+        || activeRoleIn(['owner', 'admin']);
     }
 
     function isManager() {
-      return hasVerifiedEmail() && hasRoleDoc() && getRoleDoc().active == true && getRoleDoc().role == 'manager';
+      return activeRoleIn(['manager']);
     }
 
     function isReceptionist() {
-      return hasVerifiedEmail() && hasRoleDoc() && getRoleDoc().active == true && getRoleDoc().role in ['receptionist', 'staff'];
+      return activeRoleIn(['receptionist', 'staff']);
     }
 
     function isTrainer() {
-      return hasVerifiedEmail() && hasRoleDoc() && getRoleDoc().active == true && getRoleDoc().role == 'trainer';
+      return activeRoleIn(['trainer']);
     }
 
     function isActiveStaffRole() {
-      return hasVerifiedEmail()
-        && (
-          request.auth.token.email == 'vikramakhade10@gmail.com'
-          || (hasRoleDoc() && getRoleDoc().active == true && getRoleDoc().role in ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff'])
-        );
+      return (hasVerifiedEmail() && request.auth.token.email == 'vikramakhade10@gmail.com')
+        || activeRoleIn(['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff']);
     }
 
     function getManagerPerm(key, defaultVal) {
-      return exists(/databases/$(database)/documents/gymSettings/managerPermissions)
-        && (key in get(/databases/$(database)/documents/gymSettings/managerPermissions).data.permissions)
-        ? get(/databases/$(database)/documents/gymSettings/managerPermissions).data.permissions[key] == true
+      let p = /databases/$(database)/documents/gymSettings/managerPermissions;
+      return exists(p) && (key in get(p).data.permissions)
+        ? get(p).data.permissions[key] == true
         : defaultVal;
     }
 
     function isManagerWith(key, defaultVal) {
       return isManager() && getManagerPerm(key, defaultVal);
+    }
+
+    function canPreRegisterMembers() {
+      return isOwnerRole() || isManagerWith('preRegisterMembers', true);
+    }
+
+    function canInviteMembers() {
+      return isOwnerRole() || isManagerWith('inviteMembers', true) || isReceptionist();
+    }
+
+    function isMemberDirectoryReader() {
+      return isOwnerRole() || isManagerWith('viewMembers', true) || isReceptionist();
+    }
+
+    function isPhysicalMemberStaff() {
+      return isOwnerRole() || isReceptionist()
+        || (isManager() && (getManagerPerm('preRegisterMembers', true) || getManagerPerm('editMembers', true) || getManagerPerm('verifyPayments', false) || getManagerPerm('manageMemberships', true)));
     }
 
     function isPaymentVerifier() {
@@ -144,6 +170,8 @@ service cloud.firestore {
         && (!('profileCompleted' in data) || data.profileCompleted is bool)
         && (!('waiverAccepted' in data) || data.waiverAccepted is bool)
         && (!('enrolledGroupIds' in data) || (data.enrolledGroupIds is list && data.enrolledGroupIds.size() <= 15 && (data.enrolledGroupIds.size() == 0 || data.enrolledGroupIds[0] is string)))
+        && (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 64))
+        && (!('accountStatus' in data) || data.accountStatus in ['not_activated', 'invitation_pending', 'verification_pending', 'active', 'rejected', 'suspended'])
         && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -286,62 +314,23 @@ service cloud.firestore {
 
     function isValidMembershipOrder(data, orderId) {
       return data.keys().hasAll([
-          'orderId',
-          'uid',
-          'memberName',
-          'planId',
-          'planName',
-          'durationLabel',
-          'priceDisplay',
-          'amountInr',
-          'paymentMethod',
-          'autoPayConsent',
-          'status',
-          'createdAt',
-          'updatedAt'
-        ])&& data.orderId is string && isValidId(data.orderId) && data.orderId == orderId
-        && data.uid is string && isValidId(data.uid)
+          'orderId', 'uid', 'memberName', 'planId', 'planName', 'durationLabel',
+          'priceDisplay', 'amountInr', 'paymentMethod', 'autoPayConsent', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(orderId) && data.orderId == orderId && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
-        && (!('memberContact' in data) || (data.memberContact is string && data.memberContact.size() <= 160))
-        && data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64
-        && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
-        && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
-        && data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 64
+        && data.planId is string && data.planId.size() <= 64
+        && data.planName is string && data.planName.size() <= 120
+        && data.durationLabel is string && data.durationLabel.size() <= 64
+        && data.priceDisplay is string && data.priceDisplay.size() <= 64
         && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000
         && (!('currency' in data) || data.currency == 'INR')
         && data.paymentMethod in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer']
         && data.autoPayConsent is bool
         && data.status in ['initiated', 'awaiting_member_submission', 'pending_verification', 'verified', 'rejected', 'cancelled', 'expired', 'failed', 'refunded']
         && (!('isBalanceSettlement' in data) || data.isBalanceSettlement is bool)
-        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
-        && (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 64))
-        && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 100))
-        && (!('beneficiaryName' in data) || (data.beneficiaryName is string && data.beneficiaryName.size() <= 100))
-        && (!('upiSubmittedAtIso' in data) || (data.upiSubmittedAtIso is string && data.upiSubmittedAtIso.size() <= 40))
-        && (!('expiresAtIso' in data) || (data.expiresAtIso is string && data.expiresAtIso.size() <= 40))
-        && (!('paymentDateIso' in data) || (data.paymentDateIso is string && data.paymentDateIso.size() <= 40))
-        && (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120))
-        && (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 64))
-        && (!('recordedByUid' in data) || (data.recordedByUid is string && data.recordedByUid.size() <= 128))
-        && (!('recordedByName' in data) || (data.recordedByName is string && data.recordedByName.size() <= 80))
-        && (!('recordedByRole' in data) || (data.recordedByRole is string && data.recordedByRole.size() <= 32))
-        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128))
-        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 80))
-        && (!('verifiedByRole' in data) || (data.verifiedByRole is string && data.verifiedByRole.size() <= 32))
-        && (!('verifiedAtIso' in data) || (data.verifiedAtIso is string && data.verifiedAtIso.size() <= 40))
-        && (!('verificationNotes' in data) || (data.verificationNotes is string && data.verificationNotes.size() <= 240))
-        && (!('rejectedByUid' in data) || (data.rejectedByUid is string && data.rejectedByUid.size() <= 128))
-        && (!('rejectedByName' in data) || (data.rejectedByName is string && data.rejectedByName.size() <= 80))
-        && (!('rejectedAtIso' in data) || (data.rejectedAtIso is string && data.rejectedAtIso.size() <= 40))
-        && (!('rejectedReason' in data) || (data.rejectedReason is string && data.rejectedReason.size() <= 240))
         && (!('source' in data) || data.source in ['online_checkout', 'staff_offline', 'historical_gateway'])
-        && (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 240))
         && (!('refundedAmountInr' in data) || (data.refundedAmountInr is number && data.refundedAmountInr >= 0 && data.refundedAmountInr <= 10000000))
-        && (!('refundedAtIso' in data) || (data.refundedAtIso is string && data.refundedAtIso.size() <= 40))
-        && (!('refundReason' in data) || (data.refundReason is string && data.refundReason.size() <= 240))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -462,6 +451,8 @@ service cloud.firestore {
         && (!('expectedDepartureTime' in data) || (data.expectedDepartureTime is string && data.expectedDepartureTime.size() <= 16))
         && (!('locationGranted' in data) || data.locationGranted is bool)
         && (!('locationStatus' in data) || (data.locationStatus is string && data.locationStatus.size() <= 160))
+        && (!('presenceVerified' in data) || data.presenceVerified is bool)
+        && (!('qrTokenVersion' in data) || (data.qrTokenVersion is number && data.qrTokenVersion >= 1 && data.qrTokenVersion <= 1000000))
         && (!('correctedBy' in data) || (data.correctedBy is string && data.correctedBy.size() <= 128))
         && (!('correctionReason' in data) || (data.correctionReason is string && data.correctionReason.size() <= 240))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
@@ -500,7 +491,7 @@ service cloud.firestore {
       return data.keys().hasAll(['recordId', 'staffId', 'staffName', 'role', 'clockInIso', 'shiftType', 'status', 'verifiedMethod', 'updatedAt'])&& data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
         && data.staffId is string && isValidId(data.staffId)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
-        && data.role in ['owner', 'manager', 'receptionist', 'trainer']
+        && data.role in ['owner', 'manager', 'receptionist', 'trainer', 'staff']
         && data.clockInIso is string && data.clockInIso.size() >= 1 && data.clockInIso.size() <= 40
         && (!('clockOutIso' in data) || (data.clockOutIso is string && data.clockOutIso.size() <= 40))
         && data.shiftType is string && data.shiftType.size() >= 1 && data.shiftType.size() <= 80
@@ -762,17 +753,62 @@ service cloud.firestore {
     }
 
     function isValidPhysicalMember(data, memberId) {
-      return data.keys().hasAll(['memberId', 'fullName', 'phone', 'planName', 'durationLabel', 'startDateIso', 'expiryDateIso', 'status', 'updatedAt'])&& data.memberId is string && isValidId(data.memberId) && data.memberId == memberId
+      return data.keys().hasAll(['memberId', 'fullName', 'phone', 'planName', 'durationLabel', 'startDateIso', 'expiryDateIso', 'status', 'updatedAt'])
+        && isValidId(memberId) && data.memberId == memberId
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
-        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
         && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
         && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
-        && data.startDateIso is string && data.startDateIso.size() >= 4 && data.startDateIso.size() <= 32
-        && data.expiryDateIso is string && data.expiryDateIso.size() >= 4 && data.expiryDateIso.size() <= 32
-        && data.status in ['active', 'expired', 'suspended']
-        && (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128))
+        && data.startDateIso is string && data.expiryDateIso is string
+        && data.status in ['active', 'expiring_soon', 'expired', 'frozen', 'suspended', 'cancelled']
+        && (!('accountStatus' in data) || data.accountStatus in ['not_activated', 'invitation_pending', 'verification_pending', 'active', 'rejected', 'suspended'])
+        && (!('invitationStatus' in data) || data.invitationStatus in ['not_invited', 'sent', 'activated', 'expired', 'cancelled'])
+        && (!('paymentStatus' in data) || data.paymentStatus in ['not_recorded', 'unpaid', 'pending_verification', 'partial', 'verified'])
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 120000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
         && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberActivationInvite(d, id) {
+      return isValidHex64(id) && d.inviteId == id
+        && d.keys().hasAll(['inviteId', 'memberId', 'phoneMasked', 'status', 'expiresAtMs', 'expiresAtIso', 'createdAtIso', 'createdByUid', 'updatedAt'])
+        && isValidId(d.memberId) && d.phoneMasked is string && d.phoneMasked.size() <= 32
+        && d.status in ['sent', 'activated', 'expired', 'cancelled']
+        && d.expiresAtMs is number && d.expiresAtMs > 0
+        && d.expiresAtIso is string && d.createdAtIso is string && isValidId(d.createdByUid)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMemberActivationLookup(d, id) {
+      return isValidHex64(id) && d.lookupId == id
+        && d.keys().hasOnly(['lookupId', 'memberId', 'phoneMasked', 'alreadyLinked', 'accountStatus', 'updatedAt'])
+        && isValidId(d.memberId) && d.phoneMasked is string && d.phoneMasked.size() <= 32
+        && d.alreadyLinked is bool && d.accountStatus in ['not_activated', 'invitation_pending', 'verification_pending', 'active', 'rejected', 'suspended']
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMemberUidLink(d, uid) {
+      return isValidId(uid) && d.uid == uid
+        && d.keys().hasAll(['uid', 'memberId', 'method', 'linkedAtIso', 'updatedAt'])
+        && isValidId(d.memberId) && d.method in ['self_activation', 'staff_invitation', 'claim_approval']
+        && d.linkedAtIso is string && d.updatedAt is timestamp;
+    }
+
+    function isValidMemberActivationAuditLog(d, id) {
+      return isValidId(id) && d.logId == id
+        && d.keys().hasAll(['logId', 'action', 'actorUid', 'createdAtIso', 'createdAt'])
+        && d.action in ['member_preregistered', 'member_profile_updated', 'member_status_updated', 'member_id_generated', 'invite_created', 'invite_resent', 'invite_cancelled', 'member_activated_self', 'member_activated_invite', 'activation_claim_linked']
+        && d.actorUid is string && d.createdAtIso is string && d.createdAt is timestamp;
+    }
+
+    function isPhoneVerifiedActivationForUser(userId, m) {
+      let mid = getAfter(/databases/$(database)/documents/memberUidLinks/$(userId)).data.memberId;
+      let pm = get(/databases/$(database)/documents/physicalMembers/$(mid)).data;
+      return hasTokenPhoneNumber() && isOwner(userId)
+        && pm.phoneE164 == request.auth.token.phone_number
+        && getAfter(/databases/$(database)/documents/physicalMembers/$(mid)).data.linkedUid == userId
+        && m.planName == pm.planName && m.durationLabel == pm.durationLabel
+        && m.startDateIso == pm.startDateIso && m.expiryDateIso == pm.expiryDateIso && m.status == pm.status;
     }
 
     function isValidMembershipClaim(data, claimId) {
@@ -817,65 +853,22 @@ service cloud.firestore {
 
     function isValidManagerPermissionsMap(perms) {
       return perms is map
-        && perms.size() == 28
+        && perms.size() >= 28 && perms.size() <= 30
         && perms.keys().hasAll([
-          'viewDashboard',
-          'viewMembers',
-          'editMembers',
-          'viewAttendance',
-          'manualAttendanceCorrection',
-          'viewMemberships',
-          'manageMemberships',
-          'viewPayments',
-          'verifyPayments',
-          'viewClasses',
-          'manageClasses',
-          'viewTrainers',
-          'manageTrainers',
-          'viewGymContent',
-          'manageGymContent',
-          'viewEnquiries',
-          'manageEnquiries',
-          'viewCommunication',
-          'sendAnnouncements',
-          'viewReports',
-          'viewFinancialReports',
-          'viewStaff',
-          'manageStaff',
-          'viewStaffSalary',
-          'viewInventory',
-          'manageInventory',
-          'manageSettings',
-          'manageCrowdSettings'
+          'viewDashboard', 'viewMembers', 'editMembers', 'viewAttendance', 'manualAttendanceCorrection',
+          'viewMemberships', 'manageMemberships', 'viewPayments', 'verifyPayments', 'viewClasses',
+          'manageClasses', 'viewTrainers', 'manageTrainers', 'viewGymContent', 'manageGymContent',
+          'viewEnquiries', 'manageEnquiries', 'viewCommunication', 'sendAnnouncements', 'viewReports',
+          'viewFinancialReports', 'viewStaff', 'manageStaff', 'viewStaffSalary', 'viewInventory',
+          'manageInventory', 'manageSettings', 'manageCrowdSettings'
         ])
-        && perms.viewDashboard is bool
-        && perms.viewMembers is bool
-        && perms.editMembers is bool
-        && perms.viewAttendance is bool
-        && perms.manualAttendanceCorrection is bool
-        && perms.viewMemberships is bool
-        && perms.manageMemberships is bool
-        && perms.viewPayments is bool
-        && perms.verifyPayments is bool
-        && perms.viewClasses is bool
-        && perms.manageClasses is bool
-        && perms.viewTrainers is bool
-        && perms.manageTrainers is bool
-        && perms.viewGymContent is bool
-        && perms.manageGymContent is bool
-        && perms.viewEnquiries is bool
-        && perms.manageEnquiries is bool
-        && perms.viewCommunication is bool
-        && perms.sendAnnouncements is bool
-        && perms.viewReports is bool
-        && perms.viewFinancialReports is bool
-        && perms.viewStaff is bool
-        && perms.manageStaff is bool
-        && perms.viewStaffSalary is bool
-        && perms.viewInventory is bool
-        && perms.manageInventory is bool
+        && perms.values().size() == perms.size()
+        && (!('inviteMembers' in perms) || perms.inviteMembers is bool)
+        && (!('preRegisterMembers' in perms) || perms.preRegisterMembers is bool)
         && perms.manageSettings is bool
-        && perms.manageCrowdSettings is bool;
+        && perms.manageStaff is bool
+        && perms.verifyPayments is bool
+        && perms.viewStaffSalary is bool;
     }
 
     function isValidStaffSalaryProfile(data, staffUid) {
@@ -980,12 +973,9 @@ service cloud.firestore {
     function isValidAttendanceAuditLog(data, auditId) {
       return data.keys().hasAll([
           'auditId',
-          'recordId',
           'uid',
           'memberName',
           'action',
-          'nextStatus',
-          'nextMethod',
           'performedByUid',
           'performedByName',
           'performedByRole',
@@ -993,14 +983,22 @@ service cloud.firestore {
           'createdAtIso',
           'createdAt'
         ])&& data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
-        && data.recordId is string && isValidId(data.recordId)
         && data.uid is string && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
-        && data.action == 'attendance_corrected'
+        && data.action in ['attendance_corrected', 'duplicate_attempt', 'invalid_qr_attempt', 'ineligible_attempt', 'conflict_attempt']
+        && (
+          data.action != 'attendance_corrected'
+          || (
+            'recordId' in data && data.recordId is string && isValidId(data.recordId)
+            && 'nextStatus' in data && data.nextStatus in ['checked_in', 'checked_out']
+            && 'nextMethod' in data && data.nextMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan']
+          )
+        )
+        && (!('recordId' in data) || (data.recordId is string && data.recordId.size() <= 128))
         && (!('previousStatus' in data) || data.previousStatus in ['checked_in', 'checked_out'])
-        && data.nextStatus in ['checked_in', 'checked_out']
+        && (!('nextStatus' in data) || data.nextStatus in ['checked_in', 'checked_out'])
         && (!('previousMethod' in data) || data.previousMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan'])
-        && data.nextMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan']
+        && (!('nextMethod' in data) || data.nextMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan'])
         && (!('previousCheckInAtIso' in data) || (data.previousCheckInAtIso is string && data.previousCheckInAtIso.size() <= 40))
         && (!('nextCheckInAtIso' in data) || (data.nextCheckInAtIso is string && data.nextCheckInAtIso.size() <= 40))
         && (!('previousDepartureAtIso' in data) || (data.previousDepartureAtIso is string && data.previousDepartureAtIso.size() <= 40))
@@ -1238,6 +1236,30 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidEntranceQrConfigDoc(data, settingId) {
+      return data.keys().hasAll([
+          'settingId',
+          'tokenId',
+          'version',
+          'presenceVerificationEnabled',
+          'presenceWindowSeconds',
+          'incompleteThresholdHours',
+          'updatedBy',
+          'updatedAt'
+        ])&& data.settingId == 'entranceQrConfig' && data.settingId == settingId
+        && data.tokenId is string && data.tokenId.size() >= 8 && data.tokenId.size() <= 80
+        && data.tokenId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.version is number && data.version >= 1 && data.version <= 1000000
+        && data.presenceVerificationEnabled is bool
+        && data.presenceWindowSeconds is number && data.presenceWindowSeconds >= 15 && data.presenceWindowSeconds <= 300
+        && data.incompleteThresholdHours is number && data.incompleteThresholdHours >= 1 && data.incompleteThresholdHours <= 24
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && (!('regeneratedAtIso' in data) || (data.regeneratedAtIso is string && data.regeneratedAtIso.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
     function isValidSystemPreferencesDoc(data, settingId) {
       return data.keys().hasAll([
           'settingId',
@@ -1445,9 +1467,27 @@ service cloud.firestore {
           'profileCompleted',
           'waiverAccepted',
           'enrolledGroupIds',
+          'memberId',
+          'accountStatus',
           'branchId',
           'updatedAt'
-        ]);
+        ])
+        && (
+          !('memberId' in incoming().diff(existing()).affectedKeys())
+          || (
+            (!('memberId' in existing()) || existing().memberId == '')
+            && (
+              isOwnerRole()
+              || isManagerWith('editMembers', true)
+              || isReceptionist()
+              || (
+                isOwner(userId)
+                && existsAfter(/databases/$(database)/documents/memberUidLinks/$(userId))
+                && incoming().memberId == getAfter(/databases/$(database)/documents/memberUidLinks/$(userId)).data.memberId
+              )
+            )
+          )
+        );
 
       allow delete: if isOwnerRole() && isValidId(userId);
 
@@ -1687,6 +1727,7 @@ service cloud.firestore {
             isOwner(userId)
             && incoming().status in ['inactive', 'pending_verification']
           )
+          || isPhoneVerifiedActivationForUser(userId, incoming())
         );
 
       allow update: if isVerified()
@@ -1765,6 +1806,22 @@ service cloud.firestore {
               'expiryAtMs',
               'timezone',
               'lastVerifiedOrderId',
+              'updatedAt'
+            ])
+          )
+          || (
+            isPhoneVerifiedActivationForUser(userId, incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'planId',
+              'planName',
+              'durationLabel',
+              'priceDisplay',
+              'status',
+              'autoPayConsent',
+              'startDateIso',
+              'expiryDateIso',
+              'expiryAtMs',
+              'timezone',
               'updatedAt'
             ])
           )
@@ -2536,21 +2593,121 @@ service cloud.firestore {
     // 18. Physical Offline Gym Members Register
     match /physicalMembers/{memberId} {
       allow get: if isValidId(memberId)
-        && (isOwnerRole() || isManagerWith('viewMembers', true) || isManagerWith('verifyPayments', false) || isReceptionist());
-      allow list: if isOwnerRole() || isManagerWith('viewMembers', true) || isManagerWith('verifyPayments', false) || isReceptionist();
+        && (isMemberDirectoryReader() || isManagerWith('verifyPayments', false) || (hasTokenPhoneNumber() && existing().phoneE164 == request.auth.token.phone_number));
+      allow list: if isMemberDirectoryReader() || isManagerWith('verifyPayments', false);
 
-      allow create, update: if isValidId(memberId)
-        && (
-          isOwnerRole()
-          || isManagerWith('editMembers', true)
-          || isManagerWith('verifyPayments', false)
-          || isManagerWith('manageMemberships', true)
-          || isReceptionist()
-        )
+      allow create: if isValidId(memberId)
+        && canPreRegisterMembers()
         && isValidPhysicalMember(incoming(), memberId)
         && incoming().updatedAt == request.time;
 
+      allow update: if isValidId(memberId)
+        && isValidPhysicalMember(incoming(), memberId)
+        && incoming().memberId == existing().memberId
+        && incoming().updatedAt == request.time
+        && (
+          isPhysicalMemberStaff()
+          || canInviteMembers()
+          || (
+            hasTokenPhoneNumber()
+            && existing().phoneE164 == request.auth.token.phone_number
+            && (!('linkedUid' in existing()) || existing().linkedUid == '')
+            && incoming().linkedUid == request.auth.uid
+            && incoming().accountStatus == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'accountStatus', 'activatedAtIso', 'invitationStatus', 'activeInvitationId', 'updatedAt'])
+          )
+        );
+
       allow delete: if isOwnerRole() && isValidId(memberId);
+    }
+
+    // 18b. Member Activation Invitations (hashed IDs only — never raw token)
+    match /memberActivationInvites/{inviteId} {
+      allow get: if isValidHex64(inviteId);
+      allow list: if canInviteMembers() || isMemberDirectoryReader();
+
+      allow create: if canInviteMembers()
+        && isValidMemberActivationInvite(incoming(), inviteId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'sent'
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidMemberActivationInvite(incoming(), inviteId)
+        && incoming().memberId == existing().memberId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().updatedAt == request.time
+        && (
+          (canInviteMembers() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelledAtIso', 'cancelledByUid', 'deliveryStatus', 'updatedAt']))
+          || (
+            hasTokenPhoneNumber() && existing().status == 'sent' && incoming().status == 'activated'
+            && incoming().linkedUid == request.auth.uid && existing().expiresAtMs > request.time.toMillis()
+            && get(/databases/$(database)/documents/physicalMembers/$(existing().memberId)).data.phoneE164 == request.auth.token.phone_number
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedAtIso', 'linkedUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isOwnerRole() && isValidHex64(inviteId);
+    }
+
+    // 18c. Pre-OTP Non-PII Activation Lookup Hash Index (get-only, never listable)
+    match /memberActivationLookup/{lookupId} {
+      allow get: if isValidHex64(lookupId);
+      allow list: if false;
+
+      allow create, update: if isValidMemberActivationLookup(incoming(), lookupId)
+        && incoming().updatedAt == request.time
+        && (
+          isPhysicalMemberStaff() || canInviteMembers()
+          || (
+            hasTokenPhoneNumber()
+            && get(/databases/$(database)/documents/physicalMembers/$(incoming().memberId)).data.phoneE164 == request.auth.token.phone_number
+            && incoming().alreadyLinked == true && incoming().accountStatus == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['alreadyLinked', 'accountStatus', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isOwnerRole() && isValidHex64(lookupId);
+    }
+
+    // 18d. Strict 1-to-1 Lock: Firebase UID <-> Physical Member ID
+    match /memberUidLinks/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isActiveStaffRole());
+      allow list: if isMemberDirectoryReader();
+
+      allow create: if !exists(/databases/$(database)/documents/memberUidLinks/$(uid))
+        && isValidMemberUidLink(incoming(), uid)
+        && incoming().updatedAt == request.time
+        && (
+          (hasTokenPhoneNumber() && isOwner(uid) && incoming().method in ['self_activation', 'staff_invitation']
+            && get(/databases/$(database)/documents/physicalMembers/$(incoming().memberId)).data.phoneE164 == request.auth.token.phone_number)
+          || ((isOwnerRole() || isManagerWith('verifyPayments', false) || isReceptionist()) && incoming().method == 'claim_approval')
+        );
+
+      allow update: if false;
+      allow delete: if isOwnerRole() && isValidId(uid);
+    }
+
+    // 18e. Immutable Member Activation Audit Logs
+    match /memberActivationAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isMemberDirectoryReader();
+      allow list: if isMemberDirectoryReader();
+
+      allow create: if isValidMemberActivationAuditLog(incoming(), logId)
+        && incoming().actorUid == request.auth.uid && incoming().createdAt == request.time
+        && (isPhysicalMemberStaff() || canInviteMembers() || (hasTokenPhoneNumber() && incoming().action in ['member_activated_self', 'member_activated_invite'] && incoming().targetUid == request.auth.uid));
+
+      allow update, delete: if false;
+    }
+
+    // 18f. Sequential Permanent Member ID Counter (GR-000001...)
+    match /memberIdCounters/{counterId} {
+      allow get: if counterId == 'global' && isActiveStaffRole();
+      allow list: if false;
+      allow create, update: if counterId == 'global' && canPreRegisterMembers()
+        && incoming().counterId == 'global'
+        && incoming().seq is int && incoming().seq >= 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
 
     // 19. Offline Membership Claim Submissions & Verification
@@ -2627,7 +2784,7 @@ service cloud.firestore {
     // 21. Gym Settings (Owner-only Legal & Manager Permissions; Staff/Manager Policies, Business Profile, System Config, Crowd & Membership Lifecycle Config)
     match /gymSettings/{settingId} {
       allow get: if (isValidId(settingId) && settingId in ['legal', 'policies', 'businessProfile', 'classConfig'])
-        || (isSignedIn() && isValidId(settingId) && settingId in ['crowdConfig', 'managerPermissions', 'upiConfig'])
+        || (isSignedIn() && isValidId(settingId) && settingId in ['crowdConfig', 'managerPermissions', 'upiConfig', 'entranceQrConfig'])
         || ((isOwnerRole() || isActiveStaffRole()) && isValidId(settingId) && settingId in ['systemConfig', 'membershipConfig']);
       allow list: if isActiveStaffRole();
 
@@ -2639,6 +2796,7 @@ service cloud.firestore {
             (settingId == 'legal' && isValidGymLegalSettings(incoming(), settingId))
             || (settingId == 'managerPermissions' && isValidManagerPermissionsDoc(incoming(), settingId))
             || (settingId == 'upiConfig' && isValidUpiConfigDoc(incoming(), settingId))
+            || (settingId == 'entranceQrConfig' && isValidEntranceQrConfigDoc(incoming(), settingId))
           ))
           || ((isOwnerRole() || isManagerWith('manageSettings', false)) && (
             (settingId == 'businessProfile' && isValidBusinessProfileDoc(incoming(), settingId))
@@ -2830,12 +2988,27 @@ service cloud.firestore {
         || isManagerWith('manualAttendanceCorrection', false)
         || isReceptionist();
 
-      allow create: if isVerified()
-        && isValidId(auditId)
-        && (isOwnerRole() || isManagerWith('manualAttendanceCorrection', false))
+      allow create: if isValidId(auditId)
         && isValidAttendanceAuditLog(incoming(), auditId)
         && incoming().performedByUid == request.auth.uid
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().action == 'attendance_corrected'
+            && isVerified()
+            && (isOwnerRole() || isManagerWith('manualAttendanceCorrection', false))
+          )
+          || (
+            incoming().action in ['duplicate_attempt', 'invalid_qr_attempt', 'ineligible_attempt', 'conflict_attempt']
+            && isSignedIn()
+            && (
+              isOwnerRole()
+              || isManagerWith('viewAttendance', true)
+              || isReceptionist()
+              || incoming().uid == request.auth.uid
+            )
+          )
+        );
 
       allow update, delete: if false;
     }

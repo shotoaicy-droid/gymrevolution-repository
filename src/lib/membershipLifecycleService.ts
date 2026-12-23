@@ -210,10 +210,11 @@ export function evaluateEffectiveMembershipStatus(params: {
 }
 
 export function isMembershipAccessAllowed(
-  membership: Pick<MembershipRecord, 'status' | 'expiryDateIso' | 'expiryAtMs' | 'timezone'> | null | undefined,
+  membership: { status: MembershipLifecycleStatus | 'frozen'; expiryDateIso?: string; expiryAtMs?: number; timezone?: string } | null | undefined,
   nowMs = Date.now()
 ): boolean {
   if (!membership) return false;
+  if (membership.status === 'frozen') return false;
   const effective = evaluateEffectiveMembershipStatus({
     rawStatus: membership.status,
     expiryDateIso: membership.expiryDateIso,
@@ -225,7 +226,7 @@ export function isMembershipAccessAllowed(
 }
 
 export function calculateRenewalWindowClient(params: {
-  currentStatus?: MembershipLifecycleStatus;
+  currentStatus?: MembershipLifecycleStatus | 'frozen';
   currentStartDateIso?: string;
   currentExpiryDateIso?: string;
   currentExpiryAtMs?: number;
@@ -277,7 +278,7 @@ export function calculateRenewalWindowClient(params: {
   };
 }
 
-export function formatMembershipStatusLabel(status: MembershipLifecycleStatus): string {
+export function formatMembershipStatusLabel(status: MembershipLifecycleStatus | 'frozen'): string {
   switch (status) {
     case 'active':
       return 'Active';
@@ -285,6 +286,8 @@ export function formatMembershipStatusLabel(status: MembershipLifecycleStatus): 
       return 'Expiring Soon';
     case 'expired':
       return 'Expired';
+    case 'frozen':
+      return 'Frozen';
     case 'suspended':
       return 'Suspended';
     case 'cancelled':
@@ -296,7 +299,7 @@ export function formatMembershipStatusLabel(status: MembershipLifecycleStatus): 
   }
 }
 
-export function getMembershipStatusBadgeClass(status: MembershipLifecycleStatus): string {
+export function getMembershipStatusBadgeClass(status: MembershipLifecycleStatus | 'frozen'): string {
   switch (status) {
     case 'active':
       return 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]';
@@ -304,6 +307,8 @@ export function getMembershipStatusBadgeClass(status: MembershipLifecycleStatus)
       return 'border-[#92400E] bg-[#2D1A06] text-[#FBBF24]';
     case 'pending_verification':
       return 'border-[#593D10] bg-[#211808] text-[#FCD34D]';
+    case 'frozen':
+      return 'border-[#1E40AF] bg-[#0F172A] text-[#93C5FD]';
     case 'suspended':
       return 'border-[#9A3412] bg-[#2A1008] text-[#FB923C]';
     case 'cancelled':
@@ -450,7 +455,7 @@ export async function adjustMemberMembershipApi(input: {
 export async function validateCheckInApi(input: {
   uid: string;
   method?: string;
-  fallbackStatus?: MembershipLifecycleStatus;
+  fallbackStatus?: MembershipLifecycleStatus | 'frozen';
   fallbackExpiryDateIso?: string;
   fallbackPlanId?: string;
   fallbackMemberName?: string;
@@ -470,7 +475,7 @@ export async function validateCheckInApi(input: {
   if (res.networkError) {
     return {
       allowed: false,
-      status: input.fallbackStatus || 'inactive',
+      status: input.fallbackStatus === 'frozen' ? 'suspended' : (input.fallbackStatus || 'inactive'),
       errorCode: res.timedOut ? 'TIMEOUT' : 'NETWORK_ERROR',
       reason: res.errorMessage,
       networkError: true,
@@ -545,9 +550,12 @@ export async function performMemberCheckInApi(input: {
   locationStatus?: string;
   notes?: string;
   idempotencyKey?: string;
+  qrToken?: string;
+  presenceCode?: string;
   actorUid: string;
+  actorName?: string;
   actorRole: string;
-  fallbackStatus?: MembershipLifecycleStatus;
+  fallbackStatus?: MembershipLifecycleStatus | 'frozen';
   fallbackExpiryDateIso?: string;
   fallbackPlanId?: string;
   branchId?: string;
@@ -597,6 +605,7 @@ export async function performMemberDepartureApi(input: {
   departureMethod: AttendanceDepartureMethod;
   notes?: string;
   idempotencyKey?: string;
+  confirmImmediateDeparture?: boolean;
   actorUid: string;
   actorRole: string;
   branchId?: string;
@@ -675,6 +684,10 @@ export async function toggleStaffDutyShiftApi(input: {
   staffRole?: StaffPortalRole;
   shiftType: StaffShiftType;
   notes?: string;
+  verifiedMethod?: 'staff_qr_scan' | 'manual_terminal';
+  qrToken?: string;
+  presenceCode?: string;
+  actorName?: string;
   idempotencyKey?: string;
   actorUid: string;
   actorRole: string;
@@ -759,4 +772,152 @@ export async function recordFailedRenewalPaymentApi(input: {
     body: JSON.stringify(input),
     timeoutMs: 6000,
   });
+}
+
+export async function fetchEntranceQrConfigApi(): Promise<{
+  success: boolean;
+  config?: {
+    tokenId: string;
+    version: number;
+    presenceVerificationEnabled: boolean;
+    presenceWindowSeconds: number;
+    incompleteThresholdHours: number;
+    updatedAtIso?: string;
+    regeneratedAtIso?: string;
+  };
+  error?: string;
+}> {
+  const res = await fetchWithTimeout<any>('/api/attendance/qr-config', {
+    method: 'GET',
+    timeoutMs: 8000,
+  });
+  if (res.networkError || !res.ok) {
+    return {
+      success: false,
+      error: res.data?.error || res.errorMessage || 'Failed to load entrance QR settings.',
+    };
+  }
+  return {
+    success: Boolean(res.data?.success),
+    config: res.data?.config,
+  };
+}
+
+export async function updateEntranceQrConfigApi(input: {
+  presenceVerificationEnabled?: boolean;
+  presenceWindowSeconds?: number;
+  incompleteThresholdHours?: number;
+  actorName?: string;
+}): Promise<{
+  success: boolean;
+  config?: {
+    tokenId: string;
+    version: number;
+    presenceVerificationEnabled: boolean;
+    presenceWindowSeconds: number;
+    incompleteThresholdHours: number;
+    updatedAtIso?: string;
+    regeneratedAtIso?: string;
+  };
+  error?: string;
+}> {
+  const res = await fetchWithTimeout<any>('/api/attendance/qr-config', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+    timeoutMs: 8000,
+  });
+  if (res.networkError || !res.ok) {
+    return {
+      success: false,
+      error: res.data?.error || res.errorMessage || 'Failed to update entrance QR settings.',
+    };
+  }
+  return {
+    success: Boolean(res.data?.success),
+    config: res.data?.config,
+  };
+}
+
+export async function regenerateEntranceQrConfigApi(input?: {
+  actorName?: string;
+}): Promise<{
+  success: boolean;
+  config?: {
+    tokenId: string;
+    version: number;
+    presenceVerificationEnabled: boolean;
+    presenceWindowSeconds: number;
+    incompleteThresholdHours: number;
+    updatedAtIso?: string;
+    regeneratedAtIso?: string;
+  };
+  error?: string;
+}> {
+  const res = await fetchWithTimeout<any>('/api/attendance/qr-config/regenerate', {
+    method: 'POST',
+    body: JSON.stringify(input || {}),
+    timeoutMs: 8000,
+  });
+  if (res.networkError || !res.ok) {
+    return {
+      success: false,
+      error: res.data?.error || res.errorMessage || 'Failed to regenerate entrance QR code.',
+    };
+  }
+  return {
+    success: Boolean(res.data?.success),
+    config: res.data?.config,
+  };
+}
+
+export async function fetchPresenceCodeApi(): Promise<{
+  success: boolean;
+  code?: string;
+  expiresAtMs?: number;
+  remainingSeconds?: number;
+  windowSeconds?: number;
+  tokenId?: string;
+  version?: number;
+  presenceVerificationEnabled?: boolean;
+  error?: string;
+}> {
+  const res = await fetchWithTimeout<any>('/api/attendance/presence-code', {
+    method: 'GET',
+    timeoutMs: 8000,
+  });
+  if (res.networkError || !res.ok) {
+    return {
+      success: false,
+      error: res.data?.error || res.errorMessage || 'Unable to load verification code.',
+    };
+  }
+  return {
+    success: Boolean(res.data?.success),
+    ...res.data,
+  };
+}
+
+export function isAttendanceSessionIncomplete(
+  record: Pick<AttendanceRecord, 'status' | 'checkInAtMs' | 'checkInAtIso' | 'createdAtIso' | 'departureAtIso'>,
+  thresholdHours = 4,
+  nowMs = Date.now()
+): boolean {
+  const isOpen = record.status === 'checked_in' && !record.departureAtIso;
+  if (!isOpen) return false;
+  const startMs =
+    typeof record.checkInAtMs === 'number' && Number.isFinite(record.checkInAtMs) && record.checkInAtMs > 0
+      ? record.checkInAtMs
+      : Date.parse(record.checkInAtIso || record.createdAtIso || '');
+  if (!Number.isFinite(startMs) || startMs <= 0) return false;
+  return nowMs - startMs >= thresholdHours * 3600 * 1000;
+}
+
+export function isQrAttendanceMethod(method?: string): boolean {
+  return method === 'reception_qr' || method === 'qr_scan';
+}
+
+export function getShortMethodBadgeLabel(method?: string): 'QR' | 'Staff' | 'Online' {
+  if (method === 'reception_qr' || method === 'qr_scan') return 'QR';
+  if (method === 'online') return 'Online';
+  return 'Staff';
 }

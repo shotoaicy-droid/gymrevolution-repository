@@ -395,6 +395,14 @@
   border-color: rgba(255, 255, 255, 0.13);
 }
 
+.gr-portal input,
+.gr-portal select,
+.gr-portal textarea {
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .gr-portal .divide-\[\#303030\] > :not(:last-child) {
   border-color: rgba(255, 255, 255, 0.07);
 }

@@ -11,6 +11,11 @@ import {
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
+import {
+  appendRedirectParam,
+  getSafeRedirectPath,
+  isAttendanceQrRedirect,
+} from '../../../lib/safeRedirect';
 
 const GOAL_OPTIONS = [
   'Strength Training',
@@ -23,7 +28,8 @@ const GOAL_OPTIONS = [
 
 
 export const ProfileCompletionPage: React.FC = () => {
-  const { navigate, selectedPlan } = useRouter();
+  const { navigate, selectedPlan, currentSearch } = useRouter();
+  const redirectTarget = getSafeRedirectPath(currentSearch);
   const {
     user,
     profile,
@@ -57,9 +63,9 @@ export const ProfileCompletionPage: React.FC = () => {
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate('/signin?redirect=/onboarding/profile');
+      navigate(appendRedirectParam('/signin', appendRedirectParam('/onboarding/profile', redirectTarget)));
     }
-  }, [loading, user, navigate]);
+  }, [loading, user, redirectTarget, navigate]);
 
   useEffect(() => {
     if (profile) {
@@ -131,7 +137,7 @@ export const ProfileCompletionPage: React.FC = () => {
         consentGiven: true,
       });
 
-      navigate('/onboarding/waiver');
+      navigate(appendRedirectParam('/onboarding/waiver', redirectTarget));
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to save profile details. Please try again.'
@@ -159,7 +165,15 @@ export const ProfileCompletionPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate(selectedPlan ? '/onboarding/waiver' : '/member')}
+            onClick={() =>
+              navigate(
+                isAttendanceQrRedirect(redirectTarget)
+                  ? redirectTarget!
+                  : selectedPlan
+                  ? appendRedirectParam('/onboarding/waiver', redirectTarget)
+                  : '/member'
+              )
+            }
             className="inline-flex items-center gap-2 rounded-lg border border-[#303030] bg-[#141414] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

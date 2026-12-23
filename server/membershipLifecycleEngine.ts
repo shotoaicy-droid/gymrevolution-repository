@@ -166,6 +166,8 @@ export interface EngineAttendanceRecord {
   expectedDepartureTime?: string;
   locationGranted?: boolean;
   locationStatus?: string;
+  presenceVerified?: boolean;
+  qrTokenVersion?: number;
   correctedBy?: string;
   correctionReason?: string;
   notes?: string;
@@ -181,11 +183,16 @@ export interface EngineAttendanceAuditRecord {
   recordId: string;
   uid: string;
   memberName: string;
-  action: 'attendance_corrected';
+  action:
+    | 'attendance_corrected'
+    | 'duplicate_attempt'
+    | 'invalid_qr_attempt'
+    | 'ineligible_attempt'
+    | 'conflict_attempt';
   previousStatus?: 'checked_in' | 'checked_out';
-  nextStatus: 'checked_in' | 'checked_out';
+  nextStatus?: 'checked_in' | 'checked_out';
   previousMethod?: AttendanceCheckInMethod;
-  nextMethod: AttendanceCheckInMethod;
+  nextMethod?: AttendanceCheckInMethod;
   previousCheckInAtIso?: string;
   nextCheckInAtIso?: string;
   previousDepartureAtIso?: string;
@@ -391,6 +398,12 @@ function mapFirestoreAttendanceRecord(doc: FirestoreDocResult<Record<string, any
     locationGranted:
       typeof d.locationGranted === 'boolean' ? d.locationGranted : undefined,
     locationStatus: typeof d.locationStatus === 'string' ? d.locationStatus : undefined,
+    presenceVerified:
+      typeof d.presenceVerified === 'boolean' ? d.presenceVerified : undefined,
+    qrTokenVersion:
+      typeof d.qrTokenVersion === 'number' && Number.isFinite(d.qrTokenVersion)
+        ? d.qrTokenVersion
+        : undefined,
     correctedBy: typeof d.correctedBy === 'string' ? d.correctedBy : undefined,
     correctionReason: typeof d.correctionReason === 'string' ? d.correctionReason : undefined,
     notes: typeof d.notes === 'string' ? d.notes : undefined,
@@ -439,16 +452,26 @@ function mapFirestoreExpectedPlan(doc: FirestoreDocResult<Record<string, any>>):
 
 function mapFirestoreAuditLog(doc: FirestoreDocResult<Record<string, any>>): EngineAttendanceAuditRecord {
   const d = doc.data || {};
+  const validActions = new Set([
+    'attendance_corrected',
+    'duplicate_attempt',
+    'invalid_qr_attempt',
+    'ineligible_attempt',
+    'conflict_attempt',
+  ]);
+  const rawAction = String(d.action || 'attendance_corrected');
   return {
     auditId: String(d.auditId || doc.id),
     recordId: String(d.recordId || ''),
     uid: String(d.uid || ''),
     memberName: String(d.memberName || 'Member'),
-    action: 'attendance_corrected',
+    action: (validActions.has(rawAction)
+      ? rawAction
+      : 'attendance_corrected') as EngineAttendanceAuditRecord['action'],
     previousStatus: d.previousStatus as 'checked_in' | 'checked_out' | undefined,
-    nextStatus: (d.nextStatus as 'checked_in' | 'checked_out') || 'checked_out',
+    nextStatus: d.nextStatus as 'checked_in' | 'checked_out' | undefined,
     previousMethod: d.previousMethod as AttendanceCheckInMethod | undefined,
-    nextMethod: (d.nextMethod as AttendanceCheckInMethod) || 'front_desk',
+    nextMethod: d.nextMethod as AttendanceCheckInMethod | undefined,
     previousCheckInAtIso:
       typeof d.previousCheckInAtIso === 'string' ? d.previousCheckInAtIso : undefined,
     nextCheckInAtIso: typeof d.nextCheckInAtIso === 'string' ? d.nextCheckInAtIso : undefined,
@@ -2162,6 +2185,8 @@ class MembershipLifecycleEngine {
     expectedDepartureTime?: string;
     locationGranted?: boolean;
     locationStatus?: string;
+    presenceVerified?: boolean;
+    qrTokenVersion?: number;
     notes?: string;
     idempotencyKey?: string;
     branchId?: string;
@@ -2369,6 +2394,12 @@ class MembershipLifecycleEngine {
         locationStatus: params.locationStatus
           ? sanitizeShortText(params.locationStatus, 160)
           : undefined,
+        presenceVerified:
+          typeof params.presenceVerified === 'boolean' ? params.presenceVerified : undefined,
+        qrTokenVersion:
+          typeof params.qrTokenVersion === 'number' && Number.isFinite(params.qrTokenVersion)
+            ? params.qrTokenVersion
+            : undefined,
         notes: safeNotes,
         branchId: params.branchId ? sanitizeShortText(params.branchId, 128) : undefined,
         createdAtIso: nowIso,
@@ -2468,6 +2499,12 @@ class MembershipLifecycleEngine {
         locationStatus: params.locationStatus
           ? sanitizeShortText(params.locationStatus, 160)
           : undefined,
+        presenceVerified:
+          typeof params.presenceVerified === 'boolean' ? params.presenceVerified : undefined,
+        qrTokenVersion:
+          typeof params.qrTokenVersion === 'number' && Number.isFinite(params.qrTokenVersion)
+            ? params.qrTokenVersion
+            : undefined,
         notes: safeNotes,
         branchId: params.branchId ? sanitizeShortText(params.branchId, 128) : undefined,
         createdAtMs: nowMs,
@@ -2498,6 +2535,7 @@ class MembershipLifecycleEngine {
     actorRole: string;
     notes?: string;
     idempotencyKey?: string;
+    confirmImmediateDeparture?: boolean;
     nowMs?: number;
     idToken?: string;
   }): Promise<{ statusCode: number; body: Record<string, any> }> {
@@ -2597,6 +2635,24 @@ class MembershipLifecycleEngine {
       }
 
       const checkInStartMs = targetRecord.checkInAtMs || targetRecord.createdAtMs;
+      const elapsedSinceCheckInMs = nowMs - checkInStartMs;
+      if (
+        !isStaffCaller &&
+        !params.confirmImmediateDeparture &&
+        elapsedSinceCheckInMs >= 0 &&
+        elapsedSinceCheckInMs < 60_000
+      ) {
+        const secondsAgo = Math.max(1, Math.round(elapsedSinceCheckInMs / 1000));
+        return {
+          statusCode: 409,
+          body: {
+            success: false,
+            errorCode: 'IMMEDIATE_DEPARTURE_CONFIRM_REQUIRED',
+            error: `You checked in just ${secondsAgo}s ago. Please confirm if you really want to check out now.`,
+            record: targetRecord,
+          },
+        };
+      }
       const durationMinutes = Math.max(
         1,
         Math.round(Math.max(60000, nowMs - checkInStartMs) / 60000)
@@ -2875,6 +2931,8 @@ class MembershipLifecycleEngine {
     staffRole: 'owner' | 'manager' | 'receptionist' | 'trainer';
     shiftType: string;
     notes?: string;
+    verifiedMethod?: 'staff_qr_scan' | 'manual_terminal';
+    terminalLocation?: string;
     idempotencyKey?: string;
     branchId?: string;
     nowMs?: number;
@@ -2995,6 +3053,17 @@ class MembershipLifecycleEngine {
           : undefined;
         const safeBranch = params.branchId ? sanitizeShortText(params.branchId, 128) : undefined;
 
+        const resolvedMethod: 'staff_qr_scan' | 'manual_terminal' =
+          params.verifiedMethod === 'staff_qr_scan' ? 'staff_qr_scan' : 'manual_terminal';
+        const resolvedLocation =
+          sanitizeShortText(
+            params.terminalLocation ||
+              (resolvedMethod === 'staff_qr_scan'
+                ? 'Common Entrance QR'
+                : 'SP Ring Road Staff Portal'),
+            120
+          ) || 'Common Entrance QR';
+
         // Strictly adheres to firestore.rules isValidStaffDutyAttendance hasOnly
         const createPayload = stripUndefinedFields({
           recordId: deterministicId,
@@ -3005,8 +3074,8 @@ class MembershipLifecycleEngine {
           shiftType: safeShift,
           status: 'on_duty',
           notes: safeNotes,
-          verifiedMethod: 'manual_terminal',
-          terminalLocation: 'SP Ring Road Staff Portal',
+          verifiedMethod: resolvedMethod,
+          terminalLocation: resolvedLocation,
           branchId: safeBranch,
           createdAt: SERVER_TIMESTAMP,
           updatedAt: SERVER_TIMESTAMP,
@@ -3027,8 +3096,8 @@ class MembershipLifecycleEngine {
           shiftType: safeShift,
           status: 'on_duty',
           notes: safeNotes,
-          verifiedMethod: 'manual_terminal',
-          terminalLocation: 'SP Ring Road Staff Portal',
+          verifiedMethod: resolvedMethod,
+          terminalLocation: resolvedLocation,
           branchId: safeBranch,
           updatedAtMs: nowMs,
         };

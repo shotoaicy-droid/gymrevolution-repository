@@ -6,12 +6,18 @@ import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from '../../../context/RouterContext';
 import { DEFAULT_GYM_LEGAL_CONTENT } from '../../../data/legalDocuments';
 import { db } from '../../../lib/firebase';
+import {
+  appendRedirectParam,
+  getSafeRedirectPath,
+  isAttendanceQrRedirect,
+} from '../../../lib/safeRedirect';
 import { GymLegalContent } from '../../../types/platform';
 
 type DocTab = 'rules' | 'waiver' | 'health';
 
 export const WaiverPage: React.FC = () => {
-  const { navigate, selectedPlan } = useRouter();
+  const { navigate, selectedPlan, currentSearch } = useRouter();
+  const redirectTarget = getSafeRedirectPath(currentSearch);
   const {
     user,
     profile,
@@ -34,9 +40,9 @@ export const WaiverPage: React.FC = () => {
 
   useEffect(() => {
     if (!loading && !user) {
-      navigate('/signin?redirect=/onboarding/waiver');
+      navigate(appendRedirectParam('/signin', appendRedirectParam('/onboarding/waiver', redirectTarget)));
     }
-  }, [loading, user, navigate]);
+  }, [loading, user, redirectTarget, navigate]);
 
   useEffect(() => {
     if (profile?.displayName) {
@@ -108,7 +114,9 @@ export const WaiverPage: React.FC = () => {
         memberName: memberName.trim(),
         documentVersion: legalDocs.documentVersion,
       });
-      if (selectedPlan) {
+      if (isAttendanceQrRedirect(redirectTarget)) {
+        navigate(redirectTarget!);
+      } else if (selectedPlan) {
         navigate('/checkout');
       } else {
         navigate('/membership');
@@ -147,7 +155,7 @@ export const WaiverPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate('/onboarding/profile')}
+            onClick={() => navigate(appendRedirectParam('/onboarding/profile', redirectTarget))}
             className="inline-flex items-center gap-2 rounded-lg border border-[#303030] bg-[#141414] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -216,7 +224,16 @@ export const WaiverPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap gap-3">
-              {selectedPlan ? (
+              {isAttendanceQrRedirect(redirectTarget) ? (
+                <button
+                  type="button"
+                  onClick={() => navigate(redirectTarget!)}
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#E11D2E] px-6 font-display text-sm font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#DC2626] cursor-pointer"
+                >
+                  <span>Continue to Attendance Check</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : selectedPlan ? (
                 <button
                   type="button"
                   onClick={() => navigate('/checkout')}

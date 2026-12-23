@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   AlertTriangle,
@@ -28,6 +29,14 @@ import {
   ScheduleSession,
 } from '../../../types/platform';
 import { isTodayIso } from '../types/staffPortal';
+import {
+  AnimatedStatNumber,
+  AnimatedStatusBadge,
+  GR_EASE,
+  GR_TIMING,
+  MotionAlertBanner,
+  MotionButton,
+} from '../../../components/ui/MotionPrimitives';
 
 interface StaffCrowdModuleProps {
   attendanceRecords: AttendanceRecord[];
@@ -65,6 +74,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
   onRecordMemberDeparture,
   onOpenAttendanceLedger,
 }) => {
+  const prefersReduced = useReducedMotion();
   const [departingRecordId, setDepartingRecordId] = useState<string | null>(null);
   const safeCap = Math.max(10, crowdConfig.safeCapacity || 80);
   const warnThreshold = Math.min(95, Math.max(40, crowdConfig.warningThresholdPercent || 75));
@@ -199,47 +209,50 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span
+          <AnimatedStatusBadge
+            statusKey={crowdStatus.label}
             className={`rounded-md border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${crowdStatus.badgeClass}`}
           >
             Status: {crowdStatus.label}
-          </span>
+          </AnimatedStatusBadge>
           {onOpenAttendanceLedger && (
-            <button
+            <MotionButton
               type="button"
               onClick={onOpenAttendanceLedger}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer whitespace-nowrap transition-colors"
             >
               <span>Attendance Ledger</span>
-            </button>
+            </MotionButton>
           )}
           {canManageCrowd && onOpenSettings && (
-            <button
+            <MotionButton
               type="button"
               onClick={onOpenSettings}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:border-[#DC2626] hover:text-white cursor-pointer whitespace-nowrap transition-colors"
             >
               <Settings2 className="h-3.5 w-3.5 text-[#EF4444]" />
               <span>Capacity Rules</span>
-            </button>
+            </MotionButton>
           )}
         </div>
       </div>
 
       {/* Alert Banner when busy/critical */}
-      {occupancyPct >= crowdConfig.warningThresholdPercent && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-[#DC2626]/40 bg-[#220E10] px-4 py-3 text-xs text-[#FCA5A5]">
-          <AlertTriangle className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-white">
-              Occupancy Alert: Facility at {occupancyPct}% of safe threshold
-            </p>
-            <p className="text-[#FCA5A5]/90 mt-0.5">
-              Consider reminding departing members to tap Depart at the desk QR or review non-departed sessions below.
-            </p>
-          </div>
+      <MotionAlertBanner
+        visible={occupancyPct >= crowdConfig.warningThresholdPercent}
+        bannerKey="crowd-warning-banner"
+        className="flex items-start gap-2.5 rounded-lg border border-[#DC2626]/40 bg-[#220E10] px-4 py-3 text-xs text-[#FCA5A5]"
+      >
+        <AlertTriangle className="h-4 w-4 text-[#EF4444] shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold text-white">
+            Occupancy Alert: Facility at {occupancyPct}% of safe threshold
+          </p>
+          <p className="text-[#FCA5A5]/90 mt-0.5">
+            Consider reminding departing members to tap Depart at the desk QR or review non-departed sessions below.
+          </p>
         </div>
-      )}
+      </MotionAlertBanner>
 
       {/* 4 Live Occupancy KPIs — Architectural Strip */}
       <div className="overflow-hidden rounded-lg border border-[#303030] bg-[#101010]">
@@ -249,7 +262,8 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
               Currently Inside
             </p>
             <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-              {activeFloorCount} <span className="text-sm font-normal text-[#A3A3A3]">/ {safeCap}</span>
+              <AnimatedStatNumber value={activeFloorCount} />{' '}
+              <span className="text-sm font-normal text-[#A3A3A3]">/ {safeCap}</span>
             </p>
             <p className="text-[10px] text-[#A3A3A3] mt-0.5">Non-departed checked-in members</p>
           </div>
@@ -259,7 +273,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
               Available Spots
             </p>
             <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-              {availableSpots}
+              <AnimatedStatNumber value={availableSpots} />
             </p>
             <p className="text-[10px] text-[#A3A3A3] mt-0.5">Frees only upon departure</p>
           </div>
@@ -268,8 +282,8 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
               Floor Utilization
             </p>
-            <p className={`mt-1 font-display text-2xl font-bold tabular-nums ${crowdStatus.colorClass}`}>
-              {occupancyPct}%
+            <p className={`mt-1 font-display text-2xl font-bold tabular-nums transition-colors duration-200 ${crowdStatus.colorClass}`}>
+              <AnimatedStatNumber value={occupancyPct} />%
             </p>
             <p className="text-[10px] text-[#A3A3A3] mt-0.5">
               {crowdStatus.label} ({crowdConfig.warningThresholdPercent}% warn)
@@ -281,9 +295,9 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
               Today Actual vs Expected
             </p>
             <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
-              {todayRecords.length}{' '}
+              <AnimatedStatNumber value={todayRecords.length} />{' '}
               <span className="text-sm font-normal text-[#A3A3A3]">
-                / {pendingExpectedPlans.length} pending
+                / <AnimatedStatNumber value={pendingExpectedPlans.length} /> pending
               </span>
             </p>
             <p className="text-[10px] text-[#A3A3A3] mt-0.5">
@@ -311,6 +325,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
           </p>
         ) : (
           <div className="divide-y divide-[#303030]/70 rounded-lg border border-[#303030] bg-[#181818] max-h-64 overflow-y-auto">
+            <AnimatePresence initial={false}>
             {insideRecords.map((rec) => {
               const checkInIso = rec.checkInAtIso || rec.createdAtIso;
               const checkInTimeLabel = checkInIso
@@ -319,8 +334,16 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
               const elapsedLabel = formatVisitDurationMinutes(undefined, checkInIso);
 
               return (
-                <div
+                <motion.div
                   key={rec.recordId}
+                  initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={
+                    prefersReduced
+                      ? { opacity: 0 }
+                      : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, overflow: 'hidden' }
+                  }
+                  transition={{ duration: GR_TIMING.base, ease: GR_EASE }}
                   className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0 space-y-0.5">
@@ -347,19 +370,20 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
                   </div>
 
                   {onRecordMemberDeparture && (
-                    <button
+                    <MotionButton
                       type="button"
                       disabled={departingRecordId === rec.recordId}
                       onClick={() => void handleManualDepart(rec)}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#DC2626]/40 bg-[#220E10] px-2.5 py-1 text-[10px] font-bold uppercase text-[#FCA5A5] hover:bg-[#351116] hover:text-white cursor-pointer disabled:opacity-50"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#DC2626]/40 bg-[#220E10] px-2.5 py-1 text-[10px] font-bold uppercase text-[#FCA5A5] hover:bg-[#351116] hover:text-white cursor-pointer disabled:opacity-50 transition-colors"
                     >
                       <LogOut className="h-3 w-3" />
                       <span>{departingRecordId === rec.recordId ? 'Updating...' : 'Record Depart'}</span>
-                    </button>
+                    </MotionButton>
                   )}
-                </div>
+                </motion.div>
               );
             })}
+            </AnimatePresence>
           </div>
         )}
       </div>
@@ -401,7 +425,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
                     </span>
                     <div className="w-full flex-1 flex items-end gap-0.5 justify-center">
                       <div
-                        className={`w-1/2 rounded-t transition-all ${
+                        className={`w-1/2 rounded-t transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                           slot.actualCount > 0 ? 'bg-[#DC2626]' : 'bg-[#222222]'
                         }`}
                         style={{ height: `${actualPct}%` }}
@@ -409,7 +433,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
                       />
                       {slot.expectedInHour > 0 && (
                         <div
-                          className="w-1/2 rounded-t bg-[#F59E0B] transition-all"
+                          className="w-1/2 rounded-t bg-[#F59E0B] transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
                           style={{ height: `${expectedPct}%` }}
                           title={`${slot.label}: ${slot.expectedInHour} expected arrival(s) (forecast)`}
                         />
@@ -441,7 +465,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
                     <span className="text-[9px] font-mono text-[#A3A3A3] tabular-nums">{day.count}</span>
                     <div className="w-full flex-1 flex items-end">
                       <div
-                        className={`w-full rounded-t ${day.count > 0 ? 'bg-white/85' : 'bg-[#222222]'}`}
+                        className={`w-full rounded-t transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${day.count > 0 ? 'bg-white/85' : 'bg-[#222222]'}`}
                         style={{ height: `${hPct}%` }}
                       />
                     </div>
@@ -472,7 +496,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
             </div>
             <div className="h-2 w-full rounded-full bg-[#222222] overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all ${
+                className={`h-full rounded-full transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   occupancyPct >= critThreshold
                     ? 'bg-[#DC2626]'
                     : occupancyPct >= warnThreshold

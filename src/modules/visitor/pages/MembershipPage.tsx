@@ -684,11 +684,14 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
+                    className="flex w-full items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-3.5 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
                   >
-                    <span className="font-display text-sm sm:text-base font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      {faq.question}
-                    </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] shrink-0" />
+                      <span className="text-xs sm:text-sm font-semibold tracking-normal text-[#FFFFFF] leading-snug">
+                        {faq.question}
+                      </span>
+                    </div>
                     <ChevronDown
                       aria-hidden="true"
                       className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
