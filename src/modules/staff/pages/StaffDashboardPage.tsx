@@ -4,7 +4,13 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import {
+  MotionAlertBanner,
+  MotionButton,
+  MotionPageSection,
+} from '../../../components/ui/MotionPrimitives';
 import {
   collection,
   deleteDoc,
@@ -152,6 +158,10 @@ import {
   SettingsAuditEntry,
   SystemPreferencesConfig,
 } from '../../../types/platform';
+import {
+  importPhysicalMembersServer,
+  syncClaimLookupIndex,
+} from '../../../lib/memberActivationService';
 import { ManagerDashboardView } from '../components/dashboards/ManagerDashboardView';
 import { OwnerDashboardView } from '../components/dashboards/OwnerDashboardView';
 import { ReceptionistDashboardView } from '../components/dashboards/ReceptionistDashboardView';
@@ -162,6 +172,7 @@ import { StaffClassesSection } from '../components/sections/StaffClassesSection'
 import { StaffCommunicationSection } from '../components/sections/StaffCommunicationSection';
 import { StaffSupportInboxPanel } from '../components/sections/StaffSupportInboxPanel';
 import { StaffEnquiriesSection } from '../components/sections/StaffEnquiriesSection';
+import { MembersAttendanceSubHub } from '../../../components/attendance/MembersAttendanceSubHub';
 import { StaffMembersSection } from '../components/sections/StaffMembersSection';
 import { StaffMemberVerificationSection } from '../components/sections/StaffMemberVerificationSection';
 import { StaffMembershipsSection } from '../components/sections/StaffMembershipsSection';
@@ -402,9 +413,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   } = useAuth();
 
   const [activeSection, setActiveSection] = useState<StaffPortalSection>(initialSection);
-  const [membersSubTab, setMembersSubTab] = useState<'directory' | 'plans' | 'verification'>('directory');
+  const [membersSubTab, setMembersSubTab] = useState<
+    'directory' | 'live_attendance' | 'history' | 'exceptions' | 'analytics' | 'plans' | 'verification'
+  >('directory');
   const [frontDeskViewTab, setFrontDeskViewTab] = useState<
-    'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'audit_shift'
+    'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift'
   >('attendance');
   const [attendanceSubTab, setAttendanceSubTab] = useState<'checkin' | 'classes'>('checkin');
   const [financeTab, setFinanceTab] = useState<
@@ -674,11 +687,29 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
     let userDocs: Record<string, Record<string, unknown>> = {};
     let membershipDocs: Record<string, MembershipRecord> = {};
+    let physicalMemberDocs: Record<string, PhysicalMemberRecord> = {};
+    let pendingClaimMemberIds = new Set<string>();
     let expiringSoonWindowDays = 7;
 
     const rebuildDirectory = () => {
+      const physicalByLinkedUid: Record<string, PhysicalMemberRecord> = {};
+      Object.values(physicalMemberDocs).forEach((pm) => {
+        if (pm.linkedUid) {
+          physicalByLinkedUid[pm.linkedUid] = pm;
+        }
+      });
+      const matchedPhysicalMemberIds = new Set<string>();
+
       const list: MemberDirectoryRow[] = Object.entries(userDocs).map(([uid, d]) => {
         const mem = membershipDocs[uid];
+        const rawMemberId = d.memberId ? String(d.memberId) : undefined;
+        const matchedPm =
+          physicalByLinkedUid[uid] ||
+          (rawMemberId ? physicalMemberDocs[rawMemberId] : undefined);
+        if (matchedPm?.memberId) {
+          matchedPhysicalMemberIds.add(matchedPm.memberId);
+        }
+        const memberId = rawMemberId || matchedPm?.memberId;
         const createdIso =
           d.createdAt && typeof (d.createdAt as { toDate?: () => Date }).toDate === 'function'
             ? (d.createdAt as { toDate: () => Date }).toDate().toISOString()
@@ -692,15 +723,34 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               expiringSoonDays: expiringSoonWindowDays,
             })
           : 'inactive';
+        const hasPendingClaim = Boolean(memberId && pendingClaimMemberIds.has(memberId));
+        const resolvedAccountStatus: MemberDirectoryRow['accountStatus'] =
+          hasPendingClaim && d.accountStatus !== 'active'
+            ? 'verification_pending'
+            : ((d.accountStatus as MemberDirectoryRow['accountStatus']) ||
+              matchedPm?.accountStatus ||
+              'active');
         return {
           uid,
-          displayName: String(d.displayName || 'Member'),
-          email: String(d.email || ''),
-          phone: String(d.phone || ''),
-          preferredGoal: String(d.preferredGoal || ''),
+          memberId,
+          linkedUid: uid,
+          isPreRegistered: false,
+          accountStatus: resolvedAccountStatus,
+          invitationStatus: matchedPm?.invitationStatus,
+          activeInvitationId: matchedPm?.activeInvitationId,
+          invitedAtIso: matchedPm?.invitedAtIso,
+          invitedByName: matchedPm?.invitedByName,
+          displayName: String(d.displayName || matchedPm?.fullName || 'Member'),
+          email: String(d.email || matchedPm?.email || ''),
+          phone: String(d.phone || matchedPm?.phone || ''),
+          preferredGoal: String(d.preferredGoal || matchedPm?.preferredGoal || ''),
           profileCompleted: Boolean(d.profileCompleted),
           waiverAccepted: Boolean(d.waiverAccepted),
           membershipStatus: effectiveStatus,
+          membershipType: matchedPm?.membershipType,
+          paymentStatus: matchedPm?.paymentStatus,
+          paymentReference: matchedPm?.paymentReference,
+          notes: matchedPm?.notes,
           planId: mem?.planId || '',
           planName: mem?.planName || 'No Active Plan',
           durationLabel: mem?.durationLabel || '',
@@ -715,16 +765,91 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           timezone: mem?.timezone || DEFAULT_GYM_TIMEZONE,
           correctedBy: mem?.correctedBy,
           assignedTrainerId: mem?.assignedTrainerId,
-          photoURL: String(d.photoURL || ''),
+          photoURL: String(d.photoURL || matchedPm?.photoURL || ''),
           joinedAtIso: createdIso || (d.joinedAtIso ? String(d.joinedAtIso) : mem?.startDateIso || ''),
-          gender: d.gender ? String(d.gender) : undefined,
-          dateOfBirth: d.dateOfBirth ? String(d.dateOfBirth) : undefined,
-          address: d.address ? String(d.address) : undefined,
-          emergencyContactName: d.emergencyContactName ? String(d.emergencyContactName) : undefined,
-          emergencyContactPhone: d.emergencyContactPhone ? String(d.emergencyContactPhone) : undefined,
-          branchId: mem?.branchId || (d.branchId ? String(d.branchId) : undefined),
+          createdByName: matchedPm?.createdByName,
+          updatedAtIso: matchedPm?.updatedAtIso,
+          updatedByName: matchedPm?.updatedByName,
+          gender: d.gender ? String(d.gender) : matchedPm?.gender,
+          dateOfBirth: d.dateOfBirth ? String(d.dateOfBirth) : matchedPm?.dateOfBirth,
+          address: d.address ? String(d.address) : matchedPm?.address,
+          emergencyContactName: d.emergencyContactName
+            ? String(d.emergencyContactName)
+            : matchedPm?.emergencyContactName,
+          emergencyContactPhone: d.emergencyContactPhone
+            ? String(d.emergencyContactPhone)
+            : matchedPm?.emergencyContactPhone,
+          branchId: mem?.branchId || (d.branchId ? String(d.branchId) : matchedPm?.branchId),
         };
       });
+
+      // Merge unlinked pre-registered members into unified directory for non-trainer staff
+      if (staffRole !== 'trainer') {
+        Object.values(physicalMemberDocs).forEach((pm) => {
+          if (!pm?.memberId) return;
+          if (pm.linkedUid && userDocs[pm.linkedUid]) return;
+          if (matchedPhysicalMemberIds.has(pm.memberId)) return;
+
+          const effectiveStatus: MemberDirectoryRow['membershipStatus'] =
+            pm.status === 'frozen'
+              ? 'frozen'
+              : evaluateEffectiveMembershipStatus({
+                  rawStatus: pm.status,
+                  expiryDateIso: pm.expiryDateIso,
+                  timezone: DEFAULT_GYM_TIMEZONE,
+                  expiringSoonDays: expiringSoonWindowDays,
+                });
+
+          const hasPendingClaim = pendingClaimMemberIds.has(pm.memberId);
+          const resolvedAccountStatus: MemberDirectoryRow['accountStatus'] =
+            hasPendingClaim && pm.accountStatus !== 'active'
+              ? 'verification_pending'
+              : pm.accountStatus ||
+                (pm.invitationStatus === 'sent' ? 'invitation_pending' : 'not_activated');
+
+          list.push({
+            uid: `pre_${pm.memberId}`,
+            memberId: pm.memberId,
+            linkedUid: pm.linkedUid,
+            isPreRegistered: true,
+            accountStatus: resolvedAccountStatus,
+            invitationStatus: pm.invitationStatus,
+            activeInvitationId: pm.activeInvitationId,
+            invitedAtIso: pm.invitedAtIso,
+            invitedByName: pm.invitedByName,
+            displayName: pm.fullName || 'Pre-Registered Member',
+            email: pm.email || '',
+            phone: pm.phone || '',
+            preferredGoal: pm.preferredGoal || '',
+            profileCompleted: false,
+            waiverAccepted: false,
+            membershipStatus: effectiveStatus,
+            membershipType: pm.membershipType,
+            paymentStatus: pm.paymentStatus,
+            paymentReference: pm.paymentReference,
+            notes: pm.notes,
+            planId: pm.planId || '',
+            planName: pm.planName || 'Pre-Registered Plan',
+            durationLabel: pm.durationLabel || '',
+            priceDisplay: '',
+            startDateIso: pm.startDateIso,
+            expiryDateIso: pm.expiryDateIso,
+            timezone: DEFAULT_GYM_TIMEZONE,
+            photoURL: pm.photoURL || '',
+            joinedAtIso: pm.createdAtIso || pm.startDateIso || '',
+            createdByName: pm.createdByName,
+            updatedAtIso: pm.updatedAtIso,
+            updatedByName: pm.updatedByName,
+            gender: pm.gender,
+            dateOfBirth: pm.dateOfBirth,
+            address: pm.address,
+            emergencyContactName: pm.emergencyContactName,
+            emergencyContactPhone: pm.emergencyContactPhone,
+            branchId: pm.branchId,
+          });
+        });
+      }
+
       list.sort((a, b) => a.displayName.localeCompare(b.displayName));
       setMembers(list);
     };
@@ -1350,16 +1475,26 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             const rows: AttendanceAuditRecord[] = [];
             snap.forEach((docSnap) => {
               const d = docSnap.data();
+              const rawAction = String(d.action || 'attendance_corrected');
+              const validActions = new Set([
+                'attendance_corrected',
+                'duplicate_attempt',
+                'invalid_qr_attempt',
+                'ineligible_attempt',
+                'conflict_attempt',
+              ]);
               rows.push({
                 auditId: String(d.auditId || docSnap.id),
                 recordId: String(d.recordId || ''),
                 uid: String(d.uid || ''),
                 memberName: String(d.memberName || ''),
-                action: 'attendance_corrected',
+                action: (validActions.has(rawAction)
+                  ? rawAction
+                  : 'attendance_corrected') as AttendanceAuditRecord['action'],
                 previousStatus: d.previousStatus as AttendanceStatus | undefined,
-                nextStatus: (d.nextStatus as AttendanceStatus) || 'checked_out',
+                nextStatus: d.nextStatus as AttendanceStatus | undefined,
                 previousMethod: d.previousMethod as AttendanceCheckInMethod | undefined,
-                nextMethod: (d.nextMethod as AttendanceCheckInMethod) || 'front_desk',
+                nextMethod: d.nextMethod as AttendanceCheckInMethod | undefined,
                 previousCheckInAtIso: d.previousCheckInAtIso
                   ? String(d.previousCheckInAtIso)
                   : undefined,
@@ -1805,18 +1940,26 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     }
 
     if (
-      staffRole === 'owner' ||
-      staffPermissions.verifyPayments ||
-      staffPermissions.editMembers ||
-      staffPermissions.manageMemberships
+      staffRole !== 'trainer' &&
+      (staffRole === 'owner' ||
+        staffPermissions.viewMembers ||
+        staffPermissions.preRegisterMembers ||
+        staffPermissions.verifyPayments ||
+        staffPermissions.editMembers ||
+        staffPermissions.manageMemberships)
     ) {
       unsubs.push(
         onSnapshot(
           collection(db, 'physicalMembers'),
           (snap) => {
-            if (snap.empty) return;
             const rows = snap.docs.map((d) => d.data() as PhysicalMemberRecord);
             setPhysicalMembers(rows);
+            const nextMap: Record<string, PhysicalMemberRecord> = {};
+            rows.forEach((r) => {
+              if (r.memberId) nextMap[r.memberId] = r;
+            });
+            physicalMemberDocs = nextMap;
+            rebuildDirectory();
             try {
               localStorage.setItem(PHYSICAL_MEMBERS_STORAGE_KEY, JSON.stringify(rows));
             } catch {
@@ -1831,10 +1974,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         onSnapshot(
           collection(db, 'membershipClaims'),
           (snap) => {
-            if (snap.empty) return;
             const rows = snap.docs.map((d) => d.data() as MembershipClaimRequest);
             rows.sort((a, b) => b.submittedAtIso.localeCompare(a.submittedAtIso));
             setMembershipClaims(rows);
+            pendingClaimMemberIds = new Set(
+              rows.filter((c) => c.status === 'pending' && c.memberId).map((c) => c.memberId)
+            );
+            rebuildDirectory();
             try {
               localStorage.setItem(CLAIMS_STORAGE_KEY, JSON.stringify(rows));
             } catch {
@@ -1981,6 +2127,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     staffPermissions.viewPayments,
     staffPermissions.verifyPayments,
     staffPermissions.viewMembers,
+    staffPermissions.preRegisterMembers,
     staffPermissions.editMembers,
     staffPermissions.manageMemberships,
     staffPermissions.viewAttendance,
@@ -1999,9 +2146,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     let active = true;
 
     const syncNow = async () => {
-      if (members.length > 0) {
+      const syncableMembers = members.filter((m) => !m.isPreRegistered);
+      if (syncableMembers.length > 0) {
         const res = await syncMembershipsWithServer(
-          members.map((m) => ({
+          syncableMembers.map((m) => ({
             uid: m.uid,
             memberName: m.displayName,
             memberEmail: m.email,
@@ -2009,7 +2157,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             planName: m.planName,
             durationLabel: m.durationLabel,
             priceDisplay: m.priceDisplay,
-            status: m.membershipStatus,
+            status: m.membershipStatus === 'frozen' ? 'suspended' : m.membershipStatus,
             startDateIso: m.startDateIso,
             expiryDateIso: m.expiryDateIso,
             expiryAtMs: m.expiryAtMs,
@@ -2535,11 +2683,18 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const handleManualStaffClockToggle = async (
     staff: StaffRoleRecord,
     shiftType: StaffShiftType,
-    notes?: string
-  ) => {
-    if (!staffPermissions.viewAttendance) {
-      showError('Your role does not currently have permission to clock staff shifts.');
-      return;
+    notes?: string,
+    qrMeta?: {
+      verifiedMethod: 'staff_qr_scan' | 'manual_terminal';
+      qrToken?: string;
+      presenceCode?: string;
+    }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const isSelfToggle = staff.uid === resolvedStaffUid;
+    if (!isSelfToggle && !staffPermissions.viewAttendance && !staffPermissions.manageStaff) {
+      const msg = 'Your role does not currently have permission to clock other staff shifts.';
+      showError(msg);
+      return { ok: false, error: msg };
     }
 
     const normalizedRole: StaffPortalRole =
@@ -2560,13 +2715,18 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       staffRole: normalizedRole,
       shiftType,
       notes,
+      verifiedMethod: qrMeta?.verifiedMethod || (isSelfToggle ? 'staff_qr_scan' : 'manual_terminal'),
+      qrToken: qrMeta?.qrToken,
+      presenceCode: qrMeta?.presenceCode,
+      actorName: profile?.displayName || user?.displayName || staff.displayName,
       actorUid: currentPreviewUid,
       actorRole: staffRole,
     });
 
     if (!punchRes.success || !punchRes.record) {
-      showError(punchRes.error || 'Unable to clock staff shift.');
-      return;
+      const msg = punchRes.error || 'Unable to clock staff shift.';
+      showError(msg);
+      return { ok: false, error: msg };
     }
 
     const dutyRecord = punchRes.record;
@@ -2590,13 +2750,20 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         ? `Shift started for ${staff.displayName}.`
         : `Shift completed for ${staff.displayName}.`
     );
+    return { ok: true };
   };
 
-  const handleStaffSelfCheckIn = async (notes?: string) => {
+  const handleStaffSelfCheckIn = async (input?: {
+    notes?: string;
+    verifiedMethod?: 'staff_qr_scan' | 'manual_terminal';
+    qrToken?: string;
+    presenceCode?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
     const existingActive = hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords);
     if (existingActive) {
-      showError('You are already checked in for an active shift today.');
-      return;
+      const msg = 'You are already checked in for an active shift today.';
+      showError(msg);
+      return { ok: false, error: msg };
     }
     const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === resolvedStaffUid) || {
       uid: resolvedStaffUid,
@@ -2606,20 +2773,34 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       email: user?.email || '',
       active: true,
     };
-    await handleManualStaffClockToggle(
+    const method: 'staff_qr_scan' | 'manual_terminal' =
+      input?.verifiedMethod === 'staff_qr_scan' && input?.qrToken?.trim()
+        ? 'staff_qr_scan'
+        : 'manual_terminal';
+    return handleManualStaffClockToggle(
       matchingStaff,
       'Morning Shift (06:00 - 14:00)' as StaffShiftType,
-      notes || 'Self check-in'
+      input?.notes || (method === 'staff_qr_scan' ? 'Self QR check-in' : 'Self check-in'),
+      {
+        verifiedMethod: method,
+        qrToken: method === 'staff_qr_scan' ? input?.qrToken : undefined,
+        presenceCode: method === 'staff_qr_scan' ? input?.presenceCode : undefined,
+      }
     );
   };
 
-  const handleStaffSelfCheckOut = async () => {
+  const handleStaffSelfCheckOut = async (input?: {
+    verifiedMethod?: 'staff_qr_scan' | 'manual_terminal';
+    qrToken?: string;
+    presenceCode?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
     const myTodayRecord = staffDutyRecords.find(
       (r) => r.staffId === resolvedStaffUid && isTodayIso(r.clockInIso) && r.status === 'on_duty'
     );
     if (!myTodayRecord) {
-      showError('No active check-in found for today.');
-      return;
+      const msg = 'No active check-in found for today.';
+      showError(msg);
+      return { ok: false, error: msg };
     }
     const matchingStaff: StaffRoleRecord = staffRoles.find((s) => s.uid === resolvedStaffUid) || {
       uid: resolvedStaffUid,
@@ -2629,12 +2810,24 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       email: user?.email || '',
       active: true,
     };
-    await handleManualStaffClockToggle(
+    const method: 'staff_qr_scan' | 'manual_terminal' =
+      input?.verifiedMethod === 'staff_qr_scan' && input?.qrToken?.trim()
+        ? 'staff_qr_scan'
+        : 'manual_terminal';
+    const res = await handleManualStaffClockToggle(
       matchingStaff,
       'Morning Shift (06:00 - 14:00)' as StaffShiftType,
-      'Self check-out'
+      method === 'staff_qr_scan' ? 'Self QR check-out' : 'Self check-out',
+      {
+        verifiedMethod: method,
+        qrToken: method === 'staff_qr_scan' ? input?.qrToken : undefined,
+        presenceCode: method === 'staff_qr_scan' ? input?.presenceCode : undefined,
+      }
     );
-    showStatus('Successfully checked out for today.');
+    if (res.ok) {
+      showStatus('Successfully checked out for today.');
+    }
+    return res;
   };
 
   const handleCorrectStaffAttendanceRecord = async (
@@ -2725,6 +2918,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const handleDeskCheckIn = async (member: MemberDirectoryRow): Promise<boolean> => {
     if (!staffPermissions.viewAttendance) {
       showError('Your role does not currently have permission to check in members.');
+      return false;
+    }
+    if (member.isPreRegistered) {
+      showError(
+        `${member.displayName} is pre-registered (${member.memberId || 'offline profile'}). Attendance check-in becomes available once their online account is activated.`
+      );
       return false;
     }
     const eligible = isMembershipAccessAllowed({
@@ -4854,7 +5053,15 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     setMembershipClaims(nextClaims);
     const physicalMatch = physicalMembers.find((pm) => pm.memberId === claim.memberId);
     const nextPhysical = physicalMembers.map((pm) =>
-      pm.memberId === claim.memberId ? { ...pm, linkedUid: claim.uid } : pm
+      pm.memberId === claim.memberId
+        ? {
+            ...pm,
+            linkedUid: claim.uid,
+            accountStatus: 'active' as const,
+            activatedAtIso: reviewedAtIso,
+            invitationStatus: pm.activeInvitationId ? ('activated' as const) : pm.invitationStatus,
+          }
+        : pm
     );
     setPhysicalMembers(nextPhysical);
     try {
@@ -4884,30 +5091,66 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           stripUndefined({
             ...physicalMatch,
             linkedUid: claim.uid,
+            accountStatus: 'active',
+            activatedAtIso: reviewedAtIso,
+            invitationStatus: physicalMatch.activeInvitationId
+              ? 'activated'
+              : physicalMatch.invitationStatus,
+            updatedAtIso: reviewedAtIso,
+            updatedByName: currentStaffDisplayName || staffRole,
             updatedAt: serverTimestamp(),
           }),
           { merge: true }
         );
       }
       if (claim.uid && !claim.uid.startsWith('unauth_') && !claim.uid.startsWith('user_demo_')) {
+        await setDoc(
+          doc(db, 'users', claim.uid),
+          stripUndefined({
+            memberId: claim.memberId,
+            accountStatus: 'active',
+            activatedAtIso: reviewedAtIso,
+            updatedAt: serverTimestamp(),
+          }),
+          { merge: true }
+        );
+
         const memRef = doc(db, 'memberships', claim.uid);
         const memSnap = await getDoc(memRef);
         const windowDates = calculateRenewalWindowClient({
-          planId: 'physical-claim',
+          planId: physicalMatch?.planId || 'physical-claim',
           durationLabel: physicalMatch?.durationLabel || '12 Months',
           timezone: DEFAULT_GYM_TIMEZONE,
         });
         const startDateIso = physicalMatch?.startDateIso || windowDates.startDateIso;
         const expiryDateIso = physicalMatch?.expiryDateIso || windowDates.expiryDateIso;
-        const expiryAtMs = windowDates.expiryAtMs;
+        const expiryAtMs = expiryDateIso
+          ? new Date(`${expiryDateIso}T23:59:59`).getTime()
+          : windowDates.expiryAtMs;
+        const resolvedPlanId = physicalMatch?.planId || 'physical-claim';
+        const resolvedPlanName = physicalMatch?.planName || 'Offline Membership Transfer';
+        const resolvedDuration = physicalMatch?.durationLabel || 'Active Term';
+        const resolvedStatus: MembershipLifecycleStatus =
+          physicalMatch?.status === 'frozen'
+            ? 'suspended'
+            : physicalMatch?.status === 'suspended' ||
+              physicalMatch?.status === 'cancelled' ||
+              physicalMatch?.status === 'expired'
+            ? physicalMatch.status
+            : evaluateEffectiveMembershipStatus({
+                rawStatus: physicalMatch?.status || 'active',
+                expiryDateIso,
+                expiryAtMs,
+                timezone: DEFAULT_GYM_TIMEZONE,
+              });
 
         if (memSnap.exists()) {
           await updateDoc(memRef, {
-            planId: 'physical-claim',
-            planName: physicalMatch?.planName || 'Offline Membership Transfer',
-            durationLabel: physicalMatch?.durationLabel || 'Active Term',
+            planId: resolvedPlanId,
+            planName: resolvedPlanName,
+            durationLabel: resolvedDuration,
             priceDisplay: 'Verified Offline',
-            status: 'active',
+            status: resolvedStatus,
             autoPayConsent: false,
             startDateIso,
             expiryDateIso,
@@ -4918,11 +5161,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         } else {
           await setDoc(memRef, {
             uid: claim.uid,
-            planId: 'physical-claim',
-            planName: physicalMatch?.planName || 'Offline Membership Transfer',
-            durationLabel: physicalMatch?.durationLabel || 'Active Term',
+            planId: resolvedPlanId,
+            planName: resolvedPlanName,
+            durationLabel: resolvedDuration,
             priceDisplay: 'Verified Offline',
-            status: 'active',
+            status: resolvedStatus,
             autoPayConsent: false,
             startDateIso,
             expiryDateIso,
@@ -4935,12 +5178,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         void syncMembershipsWithServer([
           {
             uid: claim.uid,
-            memberName: claim.fullName,
-            planId: 'physical-claim',
-            planName: physicalMatch?.planName || 'Offline Membership Transfer',
-            durationLabel: physicalMatch?.durationLabel || 'Active Term',
+            memberName: physicalMatch?.fullName || claim.fullName,
+            planId: resolvedPlanId,
+            planName: resolvedPlanName,
+            durationLabel: resolvedDuration,
             priceDisplay: 'Verified Offline',
-            status: 'active',
+            status: resolvedStatus,
             startDateIso,
             expiryDateIso,
             expiryAtMs,
@@ -4948,6 +5191,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           },
         ]).then((res) => {
           if (res) setLifecycleState(res);
+        });
+        void syncClaimLookupIndex({
+          memberId: claim.memberId,
+          phone: physicalMatch?.phone || claim.phone,
+          linkedUid: claim.uid,
         });
       }
       showStatus('Membership claim approved and online account linked.');
@@ -4994,15 +5242,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     }
   };
 
-  const handleAddPhysicalMember = async (rec: PhysicalMemberRecord) => {
-    if (
-      !staffPermissions.editMembers &&
-      !staffPermissions.verifyPayments &&
-      !staffPermissions.manageMemberships
-    ) {
-      showError('Your role does not currently have permission to add physical members.');
-      return;
-    }
+  const handleSavePreRegisteredMember = async (
+    rec: PhysicalMemberRecord,
+    mode: 'create' | 'edit' = 'create'
+  ) => {
     const next = [rec, ...physicalMembers.filter((m) => m.memberId !== rec.memberId)];
     setPhysicalMembers(next);
     try {
@@ -5010,31 +5253,80 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     } catch {
       // Ignore storage errors
     }
-    if (!hasLiveBackendStaff) {
-      showStatus(`Created physical member record ${rec.memberId} for ${rec.fullName}.`);
-      return;
-    }
-    try {
-      await setDoc(
-        doc(db, 'physicalMembers', rec.memberId),
-        stripUndefined({
-          ...rec,
-          updatedAt: serverTimestamp(),
-        })
+
+    const effectiveStatus: MemberDirectoryRow['membershipStatus'] =
+      rec.status === 'frozen'
+        ? 'frozen'
+        : evaluateEffectiveMembershipStatus({
+            rawStatus: rec.status,
+            expiryDateIso: rec.expiryDateIso,
+            timezone: DEFAULT_GYM_TIMEZONE,
+          });
+    const rowUid = rec.linkedUid || `pre_${rec.memberId}`;
+    setMembers((prev) => {
+      const updatedRow: MemberDirectoryRow = {
+        uid: rowUid,
+        memberId: rec.memberId,
+        linkedUid: rec.linkedUid,
+        isPreRegistered: !rec.linkedUid,
+        accountStatus: rec.accountStatus || 'not_activated',
+        invitationStatus: rec.invitationStatus,
+        activeInvitationId: rec.activeInvitationId,
+        invitedAtIso: rec.invitedAtIso,
+        invitedByName: rec.invitedByName,
+        displayName: rec.fullName,
+        email: rec.email || '',
+        phone: rec.phone || '',
+        preferredGoal: rec.preferredGoal || '',
+        profileCompleted: Boolean(rec.linkedUid),
+        waiverAccepted: Boolean(rec.linkedUid),
+        membershipStatus: effectiveStatus,
+        membershipType: rec.membershipType,
+        paymentStatus: rec.paymentStatus,
+        paymentReference: rec.paymentReference,
+        notes: rec.notes,
+        planId: rec.planId || '',
+        planName: rec.planName,
+        durationLabel: rec.durationLabel || '',
+        priceDisplay: '',
+        startDateIso: rec.startDateIso,
+        expiryDateIso: rec.expiryDateIso,
+        timezone: DEFAULT_GYM_TIMEZONE,
+        photoURL: rec.photoURL || '',
+        joinedAtIso: rec.createdAtIso || rec.startDateIso || '',
+        createdByName: rec.createdByName,
+        updatedAtIso: rec.updatedAtIso,
+        updatedByName: rec.updatedByName,
+        gender: rec.gender,
+        dateOfBirth: rec.dateOfBirth,
+        address: rec.address,
+        emergencyContactName: rec.emergencyContactName,
+        emergencyContactPhone: rec.emergencyContactPhone,
+        branchId: rec.branchId,
+      };
+      const exists = prev.some((m) => m.uid === rowUid || m.memberId === rec.memberId);
+      const nextList = exists
+        ? prev.map((m) => (m.uid === rowUid || m.memberId === rec.memberId ? { ...m, ...updatedRow } : m))
+        : [updatedRow, ...prev];
+      return nextList.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    });
+
+    if (mode === 'create') {
+      showStatus(
+        `Member profile created successfully. Gym Member ID: ${rec.memberId}. Online account: Not Activated.`
       );
-      showStatus(`Created physical member record ${rec.memberId} for ${rec.fullName}.`);
-    } catch {
-      showError('Unable to save physical member record.');
+    } else {
+      showStatus(`Updated pre-registered member profile ${rec.memberId} (${rec.fullName}).`);
     }
   };
 
+  const handleAddPhysicalMember = async (rec: PhysicalMemberRecord) => {
+    await handleSavePreRegisteredMember(rec, 'create');
+  };
+
   const handleImportPhysicalMembers = async (records: PhysicalMemberRecord[]) => {
-    if (
-      !staffPermissions.editMembers &&
-      !staffPermissions.verifyPayments &&
-      !staffPermissions.manageMemberships
-    ) {
-      showError('Your role does not currently have permission to import physical members.');
+    if (staffRole !== 'owner' && !staffPermissions.preRegisterMembers) {
+      showError('Only Owner or authorized Manager roles can import pre-registered members.');
       return;
     }
     const merged = [
@@ -5052,18 +5344,26 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       return;
     }
     try {
-      const batch = writeBatch(db);
-      records.forEach((rec) => {
-        batch.set(
-          doc(db, 'physicalMembers', rec.memberId),
-          stripUndefined({
-            ...rec,
-            updatedAt: serverTimestamp(),
-          })
-        );
+      const res = await importPhysicalMembersServer({
+        actorName: staffRole,
+        rows: records,
       });
-      await batch.commit();
-      showStatus(`Imported ${records.length} physical member records to database.`);
+      if (!res.success || !res.imported) {
+        showError(res.error || 'Unable to import physical member records.');
+        return;
+      }
+      const nextMerged = [
+        ...res.imported,
+        ...physicalMembers.filter(
+          (existing) => !res.imported!.some((r) => r.memberId === existing.memberId)
+        ),
+      ];
+      setPhysicalMembers(nextMerged);
+      showStatus(
+        `Imported ${res.imported.length} physical member records${
+          res.skipped ? ` (${res.skipped} skipped)` : ''
+        }.`
+      );
     } catch {
       showError('Unable to import physical member records.');
     }
@@ -7227,8 +7527,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     return (
       <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-[#303030] bg-[#181818] p-2">
         {visibleTabs.map((t) => (
-          <button
+          <MotionButton
             key={t.id}
+            disableLift
             type="button"
             onClick={() => onSelect(t.id)}
             className={`min-h-[38px] rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors whitespace-nowrap ${
@@ -7238,7 +7539,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             }`}
           >
             {t.label}
-          </button>
+          </MotionButton>
         ))}
       </div>
     );
@@ -7266,19 +7567,52 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               onDeskCheckIn={handleDeskCheckIn}
               onRecordMemberDeparture={handleRecordMemberDeparture}
               onVerifyOrder={handleOrderDecision}
-              onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
+              onOpenReceptionQrDestination={() => navigate('/attendance?source=entrance_qr')}
+              onOpenMemberProfile={(memberUid) => {
+                setFocusedMemberUid(memberUid);
+                setMembersSubTab('directory');
+                setActiveSection('members');
+                navigate('/staff/members');
+              }}
             />
           );
         }
         return <TrainerDashboardView {...sharedProps} />;
 
       case 'members': {
+        const canSeePlans = staffPermissions.viewMemberships;
+        const canSeeVerification =
+          staffPermissions.editMembers ||
+          staffPermissions.verifyPayments ||
+          staffPermissions.manageMemberships;
+        const canSeeMemberAttendance =
+          staffRole !== 'trainer' && Boolean(staffPermissions.viewAttendance);
+        const canSeeAttendanceAnalytics =
+          staffRole === 'owner' || staffRole === 'manager';
+        const canCorrectAttendance =
+          staffRole === 'owner' || Boolean(staffPermissions.manualAttendanceCorrection);
+
+        const activeMembersTab =
+          membersSubTab === 'plans' && !canSeePlans
+            ? 'directory'
+            : membersSubTab === 'verification' && !canSeeVerification
+            ? 'directory'
+            : (membersSubTab === 'live_attendance' ||
+                membersSubTab === 'history' ||
+                membersSubTab === 'exceptions') &&
+              !canSeeMemberAttendance
+            ? 'directory'
+            : membersSubTab === 'analytics' && !canSeeAttendanceAnalytics
+            ? 'directory'
+            : membersSubTab;
+
         if (staffRole === 'trainer') {
           return (
             <StaffMembersSection
               {...sharedProps}
               onAssignTrainer={handleAssignTrainer}
               onDeskCheckIn={handleDeskCheckIn}
+              onRecordMemberDeparture={handleRecordMemberDeparture}
               onAdjustMembership={handleAdjustMembership}
               lifecycleHistory={lifecycleState?.history || []}
               onAddMember={handleAddMember}
@@ -7290,30 +7624,84 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           );
         }
 
-        const canSeePlans = staffPermissions.viewMemberships;
-        const canSeeVerification =
-          staffPermissions.editMembers ||
-          staffPermissions.verifyPayments ||
-          staffPermissions.manageMemberships;
-        const activeMembersTab =
-          membersSubTab === 'plans' && !canSeePlans
-            ? 'directory'
-            : membersSubTab === 'verification' && !canSeeVerification
-            ? 'directory'
-            : membersSubTab;
+        const openProfileFromAttendance = (memberUid: string) => {
+          setFocusedMemberUid(memberUid);
+          setMembersSubTab('directory');
+        };
 
         return (
           <div>
             {renderSubTabBar(
               [
                 { id: 'directory' as const, label: 'Directory', show: staffPermissions.viewMembers },
+                { id: 'live_attendance' as const, label: 'Live Attendance', show: canSeeMemberAttendance },
+                { id: 'history' as const, label: 'Attendance History', show: canSeeMemberAttendance },
+                { id: 'exceptions' as const, label: 'Exceptions & Audit', show: canSeeMemberAttendance },
+                { id: 'analytics' as const, label: 'Analytics', show: canSeeAttendanceAnalytics },
                 { id: 'plans' as const, label: 'Memberships & Renewals', show: canSeePlans },
                 { id: 'verification' as const, label: 'Verification', show: canSeeVerification },
               ],
               activeMembersTab,
               setMembersSubTab
             )}
-            {activeMembersTab === 'plans' && canSeePlans ? (
+            <AnimatePresence mode="wait" initial={false}>
+              <MotionPageSection sectionKey={`members-subtab-${activeMembersTab}`}>
+            {activeMembersTab === 'live_attendance' ||
+            activeMembersTab === 'history' ||
+            activeMembersTab === 'exceptions' ||
+            activeMembersTab === 'analytics' ? (
+              <MembersAttendanceSubHub
+                mode={
+                  activeMembersTab === 'live_attendance'
+                    ? 'live'
+                    : activeMembersTab
+                }
+                members={members.filter((m) => !m.isPreRegistered)}
+                attendanceRecords={attendanceRecords}
+                attendanceAuditLogs={attendanceAuditLogs}
+                canManageAttendance={canSeeMemberAttendance}
+                canCorrectAttendance={canCorrectAttendance}
+                canViewAnalytics={canSeeAttendanceAnalytics}
+                canExportCsv={staffRole === 'owner' || staffRole === 'manager'}
+                onCheckIn={async (memberUid) => {
+                  const member = members.find((m) => m.uid === memberUid);
+                  if (!member) return { allowed: false, message: 'Member not found.' };
+                  const ok = await handleDeskCheckIn(member);
+                  return {
+                    allowed: ok !== false,
+                    message:
+                      ok !== false
+                        ? `${member.displayName} checked in.`
+                        : `Could not check in ${member.displayName}.`,
+                  };
+                }}
+                onDepart={async (memberUid, recordId) => {
+                  const ok = await handleRecordMemberDeparture(memberUid, recordId);
+                  return {
+                    success: ok !== false,
+                    error: ok === false ? 'Could not complete check-out.' : undefined,
+                  };
+                }}
+                onCorrectAttendance={
+                  canCorrectAttendance
+                    ? async (input) => {
+                        const existing = attendanceRecords.find((r) => r.recordId === input.recordId);
+                        const res = await handleCorrectAttendance({
+                          recordId: input.recordId,
+                          checkInMethod: input.checkInMethod ?? existing?.checkInMethod ?? 'front_desk',
+                          status: input.status ?? existing?.status ?? 'checked_in',
+                          checkInAtIso: input.checkInAtIso,
+                          departureAtIso: input.departureAtIso,
+                          notes: input.notes ?? existing?.notes ?? '',
+                          correctionReason: input.correctionReason,
+                        });
+                        return { ok: Boolean(res?.ok !== false) };
+                      }
+                    : undefined
+                }
+                onOpenMemberProfile={openProfileFromAttendance}
+              />
+            ) : activeMembersTab === 'plans' && canSeePlans ? (
               renderMembershipsModule('renewals_expiries')
             ) : activeMembersTab === 'verification' && canSeeVerification ? (
               <StaffMemberVerificationSection
@@ -7328,6 +7716,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 {...sharedProps}
                 onAssignTrainer={handleAssignTrainer}
                 onDeskCheckIn={handleDeskCheckIn}
+                onRecordMemberDeparture={handleRecordMemberDeparture}
                 onAdjustMembership={handleAdjustMembership}
                 lifecycleHistory={lifecycleState?.history || []}
                 onRecordWalkInEnquiry={
@@ -7336,6 +7725,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 onAddMember={handleAddMember}
                 onEditMember={handleEditMember}
                 onRecordPayment={handleRecordPayment}
+                onPreRegisteredMemberSaved={handleSavePreRegisteredMember}
                 initialSelectedMemberUid={focusedMemberUid}
                 onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
                 pendingEnquiryConversion={pendingEnquiryConversion}
@@ -7343,6 +7733,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 onEnquiryConverted={handleCompleteEnquiryConversion}
               />
             )}
+              </MotionPageSection>
+            </AnimatePresence>
           </div>
         );
       }
@@ -7352,23 +7744,39 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       case 'enquiries': {
         const canSeeAttendance = staffPermissions.viewAttendance;
         const canSeeEnquiries = staffPermissions.viewEnquiries;
-        const allowedFrontDeskTabs: ('attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'audit_shift')[] = [
+        const urlTab = new URLSearchParams(currentSearch || '').get('tab');
+        const urlSource = new URLSearchParams(currentSearch || '').get('source') || '';
+        const urlToken = new URLSearchParams(currentSearch || '').get('token') || '';
+        const requestedStaffShift = urlTab === 'staff_shift' || urlSource === 'entrance_qr';
+
+        const allowedFrontDeskTabs: ('attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift')[] = [
+          'staff_shift',
           ...(canSeeAttendance ? (['attendance', 'occupancy'] as const) : []),
           ...(canSeeEnquiries ? (['enquiries'] as const) : []),
           ...(canSeeAttendance ? (['reception_qr', 'audit_shift'] as const) : []),
         ];
-        const activeFdTab = allowedFrontDeskTabs.includes(frontDeskViewTab)
-          ? frontDeskViewTab
-          : allowedFrontDeskTabs[0] || (canSeeAttendance ? 'attendance' : 'enquiries');
+        const fallbackFdTab = requestedStaffShift
+          ? 'staff_shift'
+          : canSeeAttendance
+          ? 'attendance'
+          : canSeeEnquiries
+          ? 'enquiries'
+          : 'staff_shift';
+        const activeFdTab =
+          requestedStaffShift && frontDeskViewTab === 'attendance'
+            ? 'staff_shift'
+            : allowedFrontDeskTabs.includes(frontDeskViewTab)
+            ? frontDeskViewTab
+            : fallbackFdTab;
 
         const handleSelectFrontDeskTab = (
-          tab: 'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'audit_shift'
+          tab: 'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift'
         ) => {
           setFrontDeskViewTab(tab);
         };
 
         const renderAttendanceSubView = (
-          subTab: 'members' | 'occupancy' | 'reception_qr' | 'reports'
+          subTab: 'members' | 'occupancy' | 'reception_qr' | 'reports' | 'staff_shift'
         ) => {
           return (
             <StaffAttendanceSection
@@ -7378,6 +7786,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               scheduleRequests={staffScheduleRequests}
               controlledSubTab={subTab}
               hideInternalSubTabBar
+              qrSource={urlSource}
+              qrToken={urlToken}
               onManualStaffClockToggle={handleManualStaffClockToggle}
               onStaffSelfCheckIn={handleStaffSelfCheckIn}
               onStaffSelfCheckOut={handleStaffSelfCheckOut}
@@ -7386,7 +7796,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               onRecordMemberDeparture={handleRecordMemberDeparture}
               onCorrectAttendanceRecord={handleCorrectAttendance}
               onSubmitScheduleRequest={handleSubmitScheduleRequest}
-              onOpenReceptionQrDestination={() => navigate('/member/attendance?source=reception_qr')}
+              onOpenReceptionQrDestination={() => navigate('/attendance?source=entrance_qr')}
               onOpenMemberProfile={(memberUid) => {
                 setFocusedMemberUid(memberUid);
                 setMembersSubTab('directory');
@@ -7401,16 +7811,19 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           <div>
             {renderSubTabBar(
               [
+                { id: 'staff_shift' as const, label: 'My Shift Check-In', show: true },
                 { id: 'attendance' as const, label: 'Attendance', show: canSeeAttendance },
                 { id: 'occupancy' as const, label: 'Occupancy', show: canSeeAttendance },
                 { id: 'enquiries' as const, label: 'Enquiries', show: canSeeEnquiries },
-                { id: 'reception_qr' as const, label: 'Reception QR', show: canSeeAttendance },
+                { id: 'reception_qr' as const, label: 'Entrance QR', show: canSeeAttendance },
                 { id: 'audit_shift' as const, label: 'Attendance Audit', show: canSeeAttendance },
               ],
               activeFdTab,
               handleSelectFrontDeskTab
             )}
-            {activeFdTab === 'enquiries' && canSeeEnquiries ? (
+            {activeFdTab === 'staff_shift' ? (
+              renderAttendanceSubView('staff_shift')
+            ) : activeFdTab === 'enquiries' && canSeeEnquiries ? (
               <StaffEnquiriesSection
                 {...sharedProps}
                 onCreateEnquiry={handleCreateEnquiry}
@@ -7657,6 +8070,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 scheduleRequests={staffScheduleRequests}
                 controlledSubTab="staff_shift"
                 hideInternalSubTabBar
+                qrSource={new URLSearchParams(currentSearch || '').get('source') || ''}
+                qrToken={new URLSearchParams(currentSearch || '').get('token') || ''}
                 onManualStaffClockToggle={handleManualStaffClockToggle}
                 onStaffSelfCheckIn={handleStaffSelfCheckIn}
                 onStaffSelfCheckOut={handleStaffSelfCheckOut}
@@ -7666,7 +8081,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 onCorrectAttendanceRecord={handleCorrectAttendance}
                 onSubmitScheduleRequest={handleSubmitScheduleRequest}
                 onOpenReceptionQrDestination={() =>
-                  navigate('/member/attendance?source=reception_qr')
+                  navigate('/attendance?source=entrance_qr')
                 }
                 onOpenMemberProfile={(memberUid) => {
                   setFocusedMemberUid(memberUid);
@@ -7695,7 +8110,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 onAddStaffAccount={handleAddStaffAccount}
                 onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
                 onRevokeInvitation={handleRevokeInvitation}
-                onManualStaffClockToggle={handleManualStaffClockToggle}
+                onManualStaffClockToggle={async (staff, shiftType, notes) => {
+                  await handleManualStaffClockToggle(staff, shiftType, notes);
+                }}
                 onSaveStaffSchedule={handleSaveStaffSchedule}
                 onSubmitScheduleRequest={handleSubmitScheduleRequest}
                 onReviewScheduleRequest={handleReviewScheduleRequest}
@@ -8024,37 +8441,39 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         </div>
       )}
 
-      {statusMsg && (
-        <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#1E3A2A] bg-[#0B1E14] px-4 py-3 text-xs text-[#6EE7B7]">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{statusMsg}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStatusMsg('')}
-            className="text-[11px] uppercase font-bold text-[#A7F3D0] hover:text-white cursor-pointer"
-          >
-            Dismiss
-          </button>
+      <MotionAlertBanner
+        visible={Boolean(statusMsg)}
+        bannerKey={statusMsg ? `dash-status-${statusMsg}` : 'dash-status-none'}
+        className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#1E3A2A] bg-[#0B1E14] px-4 py-3 text-xs text-[#6EE7B7]"
+      >
+        <div className="flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{statusMsg}</span>
         </div>
-      )}
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#451417] bg-[#19090A] px-4 py-3 text-xs text-[#FCA5A5]"
+        <button
+          type="button"
+          onClick={() => setStatusMsg('')}
+          className="text-[11px] uppercase font-bold text-[#A7F3D0] hover:text-white cursor-pointer"
         >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg('')}
-            className="text-[11px] uppercase font-bold text-white cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+          Dismiss
+        </button>
+      </MotionAlertBanner>
+
+      <MotionAlertBanner
+        visible={Boolean(errorMsg)}
+        bannerKey={errorMsg ? `dash-error-${errorMsg}` : 'dash-error-none'}
+        role="alert"
+        className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#451417] bg-[#19090A] px-4 py-3 text-xs text-[#FCA5A5]"
+      >
+        <span>{errorMsg}</span>
+        <button
+          type="button"
+          onClick={() => setErrorMsg('')}
+          className="text-[11px] uppercase font-bold text-white cursor-pointer"
+        >
+          Dismiss
+        </button>
+      </MotionAlertBanner>
 
       {renderSection()}
     </StaffPortalLayout>

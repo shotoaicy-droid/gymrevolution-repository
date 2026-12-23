@@ -395,11 +395,14 @@ export const MemberSupportHub: React.FC = () => {
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                  className="w-full p-4 sm:p-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+                  className="w-full px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
                 >
-                  <span className="font-display text-sm font-bold uppercase text-white leading-snug">
-                    {faq.q}
-                  </span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shrink-0" />
+                    <span className="text-xs sm:text-sm font-semibold text-white/95 leading-snug tracking-normal">
+                      {faq.q}
+                    </span>
+                  </div>
                   {isOpen ? (
                     <ChevronUp className="h-4 w-4 text-[#EF4444] shrink-0" />
                   ) : (

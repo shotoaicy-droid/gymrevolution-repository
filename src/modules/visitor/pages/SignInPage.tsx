@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  IdCard,
   Lock,
   Mail,
   Phone,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { ActivateMembershipPanel } from '../../../components/auth/ActivateMembershipPanel';
 import { OtpVerificationPanel } from '../../../components/auth/OtpVerificationPanel';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import muscleFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
@@ -24,13 +26,19 @@ import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { db } from '../../../lib/firebase';
 import { getStaffRoleLabel, mapRawRoleToStaffPortalRole } from '../../../lib/permissions';
+import { normalizePhoneE164Client } from '../../../lib/memberActivationService';
+import {
+  appendRedirectParam,
+  getSafeRedirectPath,
+  isAttendanceQrRedirect,
+} from '../../../lib/safeRedirect';
 import { MembershipClaimRequest } from '../../../types/platform';
 
 interface SignInPageProps {
-  initialTab?: 'signin' | 'signup';
+  initialTab?: 'signin' | 'signup' | 'activate';
 }
 
-type AuthTab = 'signin' | 'signup' | 'claim';
+type AuthTab = 'signin' | 'signup' | 'activate' | 'claim';
 type RegisterMethod = 'email' | 'otp';
 type SignInPortalRole = 'member' | 'staff_admin';
 type LegalModalType = 'privacy' | 'terms' | null;
@@ -55,16 +63,6 @@ function getInitialSignInRole(): SignInPortalRole {
     // Ignore query parse failures
   }
   return 'member';
-}
-
-function getSafeRedirectPath(searchStr: string): string | null {
-  try {
-    const raw = new URLSearchParams(searchStr).get('redirect') || '';
-    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
-    return raw;
-  } catch {
-    return null;
-  }
 }
 
 const RECAPTCHA_CONTAINER_ID = 'gymrev-recaptcha-container';
@@ -101,7 +99,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     setDemoRole,
   } = useAuth();
 
-  const [tab, setTab] = useState<AuthTab>(initialTab);
+  const initialInviteToken = (() => {
+    try {
+      return new URLSearchParams(currentSearch || window.location.search).get('invite') || '';
+    } catch {
+      return '';
+    }
+  })();
+
+  const [tab, setTab] = useState<AuthTab>(
+    initialInviteToken ? 'activate' : initialTab
+  );
   const [signInRole, setSignInRole] = useState<SignInPortalRole>(getInitialSignInRole);
   const [userPickedMemberRole, setUserPickedMemberRole] = useState(false);
   const [roleMismatchFor, setRoleMismatchFor] = useState<SignInPortalRole | null>(null);
@@ -109,6 +117,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   const [forgotMode, setForgotMode] = useState(false);
 
   // Sign-In fields
+  const [loginMemberId, setLoginMemberId] = useState('');
+  const [loginPhone, setLoginPhone] = useState('');
   const [loginUsername, setLoginUsername] = useState('');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -117,11 +127,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
 
   // Create-Account fields
   const [fullName, setFullName] = useState('');
+  const [signupMemberId, setSignupMemberId] = useState('');
   const [signupUsername, setSignupUsername] = useState('');
   const [signupPhone, setSignupPhone] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
+
+  // Prefill state when routing from Sign In / Create Account -> Activate Existing Membership
+  const [prefillActivateMemberId, setPrefillActivateMemberId] = useState('');
+  const [prefillActivatePhone, setPrefillActivatePhone] = useState('');
+  const [activateRedirectNotice, setActivateRedirectNotice] = useState<string | null>(null);
 
   // Password Reset
   const [resetEmail, setResetEmail] = useState('');
@@ -207,7 +223,20 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   };
 
   useEffect(() => {
-    setTab(currentPath === '/signup' ? 'signup' : initialTab);
+    const requestedTab = (() => {
+      try {
+        return (new URLSearchParams(currentSearch || '').get('tab') || '').toLowerCase();
+      } catch {
+        return '';
+      }
+    })();
+    if (requestedTab === 'claim') {
+      setTab('claim');
+    } else if (requestedTab === 'signup' || currentPath === '/signup') {
+      setTab('signup');
+    } else {
+      setTab(initialTab);
+    }
     const nextRole = getInitialSignInRole();
     setSignInRole(nextRole);
     setUserPickedMemberRole(false);
@@ -216,7 +245,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
-  }, [currentPath, initialTab, clearAuthError]);
+  }, [currentPath, currentSearch, initialTab, clearAuthError]);
 
   // Role & Onboarding Redirect once authenticated (unless pending staff/trainer invite or email verification awaits confirmation)
   useEffect(() => {
@@ -225,12 +254,18 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
     if (loading || authBusy || pendingInvite) return;
-    if (tab === 'claim') return;
+    if (tab === 'claim' || tab === 'activate') return;
     if (!isVerifiedUser) return;
 
     const redirectTarget = getSafeRedirectPath(currentSearch);
+    const isQrEntry = isAttendanceQrRedirect(redirectTarget);
+    const normalizedQrTarget = isQrEntry
+      ? redirectTarget!.startsWith('/attendance')
+        ? redirectTarget!
+        : `/attendance${redirectTarget!.includes('?') ? redirectTarget!.slice(redirectTarget!.indexOf('?')) : '?source=entrance_qr'}`
+      : null;
 
-    // Explicit Staff / Admin toggle takes precedence unless explicitly redirecting to plans or checkout
+    // Explicit Staff / Admin toggle takes precedence unless explicitly redirecting to plans, checkout, or entrance QR gate
     if (
       signInRole === 'staff_admin' &&
       redirectTarget !== '/checkout' &&
@@ -238,10 +273,23 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     ) {
       if (roleLoading) return;
       if (role === 'admin' || role === 'staff') {
-        navigate('/staff');
+        if (normalizedQrTarget) {
+          navigate(normalizedQrTarget);
+        } else {
+          navigate('/staff');
+        }
       } else {
         setRoleMismatchFor('staff_admin');
       }
+      return;
+    }
+
+    // If user arrived via the Common Entrance QR, ALWAYS return through the QR gate
+    // (after auth & verification) so staff go to shift check-in, approved members go to
+    // attendance, and newly registered/unapproved visitors see the approval-required screen.
+    if (normalizedQrTarget) {
+      if (roleLoading) return;
+      navigate(normalizedQrTarget);
       return;
     }
 
@@ -260,17 +308,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
 
-    // If user scanned attendance QR or came with explicit attendance redirect, return them there directly
-    if (
-      redirectTarget &&
-      (redirectTarget.startsWith('/member/attendance') || redirectTarget.startsWith('/attendance'))
-    ) {
-      if (profile?.profileCompleted && profile?.waiverAccepted) {
-        navigate(redirectTarget);
-        return;
-      }
-    }
-
     // Default / Member role selected
     if (!userPickedMemberRole) {
       if (role === 'admin' || role === 'staff') {
@@ -279,13 +316,13 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       }
     }
 
-    // Member routing
+    // Member routing (preserve any non-QR redirect target across onboarding)
     if (!profile?.profileCompleted) {
-      navigate('/onboarding/profile');
+      navigate(appendRedirectParam('/onboarding/profile', redirectTarget));
       return;
     }
     if (!profile?.waiverAccepted) {
-      navigate('/onboarding/waiver');
+      navigate(appendRedirectParam('/onboarding/waiver', redirectTarget));
       return;
     }
     if (redirectTarget) {
@@ -319,6 +356,9 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     setUserPickedMemberRole(false);
     setForgotMode(false);
     setResetSent(false);
+    if (next !== 'activate') {
+      setActivateRedirectNotice(null);
+    }
     setTab(next);
     const redirectSuffix = currentSearch || '';
     if (next === 'signin' && currentPath !== '/signin') {
@@ -328,10 +368,36 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     }
   };
 
+  const openActivateWithPrefill = (memberIdValue: string, phoneValue: string, notice?: string) => {
+    cancelPhoneOtp();
+    clearAuthError();
+    setLocalError(null);
+    setRoleMismatchFor(null);
+    setForgotMode(false);
+    setResetSent(false);
+    setPrefillActivateMemberId(memberIdValue.trim().toUpperCase());
+    setPrefillActivatePhone(phoneValue.trim());
+    setActivateRedirectNotice(notice || null);
+    setTab('activate');
+  };
+
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     clearAuthError();
     setLocalError(null);
+    const trimmedMemberId = loginMemberId.trim().toUpperCase();
+    const rawLoginPhone = loginPhone.trim();
+    const normalizedLoginPhone = rawLoginPhone ? normalizePhoneE164Client(rawLoginPhone) : '';
+
+    if (signInRole === 'member') {
+      if (!normalizedLoginPhone) {
+        setLocalError(
+          'Please enter a valid 10-digit mobile number (or include country code, e.g. +91).'
+        );
+        return;
+      }
+    }
+
     const trimmedUsername = loginUsername.trim();
     if (trimmedUsername && !/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
       setLocalError('Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).');
@@ -349,7 +415,13 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       loginEmail,
       loginPassword,
       rememberDevice,
-      trimmedUsername || undefined
+      trimmedUsername || undefined,
+      signInRole === 'member'
+        ? {
+            memberId: trimmedMemberId || undefined,
+            phone: normalizedLoginPhone || undefined,
+          }
+        : undefined
     );
   };
 
@@ -358,19 +430,33 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     clearAuthError();
     setLocalError(null);
 
+    const trimmedMemberId = signupMemberId.trim().toUpperCase();
+    if (trimmedMemberId) {
+      openActivateWithPrefill(
+        trimmedMemberId,
+        signupPhone,
+        'Redirected to Activate Existing Membership so your existing gym record is linked without creating a duplicate account.'
+      );
+      return;
+    }
+
     const trimmedName = fullName.trim();
     if (trimmedName.length < 2) {
       setLocalError('Please enter your full name.');
       return;
     }
 
+    const normalizedSignupPhone = normalizePhoneE164Client(signupPhone);
+    if (!normalizedSignupPhone) {
+      setLocalError(
+        'Please enter a valid 10-digit mobile number (or include country code, e.g. +91).'
+      );
+      return;
+    }
+
     if (registerMethod === 'otp') {
-      if (!signupPhone.trim()) {
-        setLocalError('Please enter your mobile number to receive an OTP.');
-        return;
-      }
       await startPhoneOtp(
-        signupPhone,
+        normalizedSignupPhone,
         RECAPTCHA_CONTAINER_ID,
         trimmedName,
         signupEmail.trim() || undefined
@@ -378,7 +464,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
 
-    // Email + Password registration (username is optional)
+    // Email + Password registration (username is optional, mobile number is required)
     const trimmedUsername = signupUsername.trim();
     if (trimmedUsername && !/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
       setLocalError('Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).');
@@ -397,7 +483,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       displayName: trimmedName,
       username: trimmedUsername || undefined,
       email: trimmedEmail,
-      phone: signupPhone.trim(),
+      phone: normalizedSignupPhone,
       password: signupPassword,
     });
   };
@@ -766,6 +852,15 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               </div>
             ) : (
               <>
+                {isAttendanceQrRedirect(getSafeRedirectPath(currentSearch)) && (
+                  <div className="mb-4 rounded-xl border border-[#E11D2E]/35 bg-[#19090A] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#FCA5A5]">
+                    <strong className="text-white uppercase tracking-wider text-[10px]">
+                      Gym Entrance QR:
+                    </strong>{' '}
+                    Sign in to continue to attendance (Members &amp; Staff). New visitors can create an account below — attendance unlocks once your membership is approved.
+                  </div>
+                )}
+
                 {/* Top Segmented Tab Switcher */}
                 <div
                   role="tablist"
@@ -803,20 +898,29 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={tab === 'claim'}
-                    onClick={() => switchTab('claim')}
-                    className={`rounded-lg py-2.5 font-display text-[10px] font-bold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
-                      tab === 'claim'
+                    aria-selected={tab === 'activate' || tab === 'claim'}
+                    onClick={() => switchTab('activate')}
+                    className={`rounded-lg py-2.5 px-1 font-display text-[10px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
+                      tab === 'activate' || tab === 'claim'
                         ? 'border border-[#2B2B2B] bg-[#1B1B1B] text-[#FFFFFF]'
                         : 'text-[#7A7A7A] hover:text-[#FFFFFF]'
                     }`}
                   >
-                    CLAIM PASS
+                    ACTIVATE ID
                   </button>
                 </div>
 
                 {/* OTP Verification Step (Shared for Sign In & Create Account) */}
-                {tab === 'claim' ? (
+                {tab === 'activate' ? (
+                  <ActivateMembershipPanel
+                    initialInviteToken={initialInviteToken}
+                    initialMemberId={prefillActivateMemberId}
+                    initialPhone={prefillActivatePhone}
+                    redirectNotice={activateRedirectNotice}
+                    onSwitchToSignIn={() => switchTab('signin')}
+                    onSwitchToManualClaim={() => switchTab('claim')}
+                  />
+                ) : tab === 'claim' ? (
                   <div className="mt-6">
                     <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
                       CLAIM EXISTING MEMBERSHIP
@@ -1093,6 +1197,67 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                     </div>
 
                     <form onSubmit={handleEmailSignIn} className="mt-5 space-y-4">
+                      {signInRole === 'member' && (
+                        <>
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <label
+                                htmlFor="signin-member-id"
+                                className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]"
+                              >
+                                MEMBER ID
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => openActivateWithPrefill(loginMemberId, loginPhone)}
+                                className="text-[11px] font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                              >
+                                No password yet? Activate
+                              </button>
+                            </div>
+                            <div className="relative">
+                              <IdCard className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="signin-member-id"
+                                type="text"
+                                autoComplete="off"
+                                maxLength={40}
+                                value={loginMemberId}
+                                onChange={(e) => setLoginMemberId(e.target.value.toUpperCase())}
+                                placeholder="e.g. GR-2026-A7K9P2"
+                                className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 font-mono text-sm uppercase tracking-wider text-[#FFFFFF] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
+                              />
+                            </div>
+                            <p className="mt-1 text-[11px] text-[#7A7A7A]">
+                              Required if you have a gym-assigned Member ID.
+                            </p>
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="signin-phone"
+                              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2"
+                            >
+                              MOBILE NUMBER <span className="text-[#EF3340]">*</span>
+                            </label>
+                            <div className="relative">
+                              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="signin-phone"
+                                type="tel"
+                                required
+                                autoComplete="tel"
+                                maxLength={24}
+                                value={loginPhone}
+                                onChange={(e) => setLoginPhone(e.target.value)}
+                                placeholder="+91 97272 52239"
+                                className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none tabular-nums"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
+
                       <div>
                         <label
                           htmlFor="signin-username"
@@ -1230,6 +1395,18 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         <span>{authBusy ? 'SIGNING IN...' : 'SIGN IN'}</span>
                         <ArrowRight className="h-4 w-4" />
                       </button>
+
+                      {signInRole === 'member' && (
+                        <button
+                          type="button"
+                          onClick={() => openActivateWithPrefill(loginMemberId, loginPhone)}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#262626] bg-[#0E0E0E] px-3 py-2 text-[11px] font-medium text-[#D4D4D4] hover:border-[#E11D2E] hover:text-white transition-colors cursor-pointer"
+                        >
+                          <IdCard className="h-3.5 w-3.5 text-[#EF3340] shrink-0" />
+                          <span>Have a Gym Member ID but no password? Activate Existing Membership</span>
+                          <ArrowRight className="h-3 w-3 shrink-0" />
+                        </button>
+                      )}
                     </form>
 
                     {/* Google Sign-In Option */}
@@ -1260,9 +1437,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             const redirectTarget = getSafeRedirectPath(currentSearch);
                             setDemoRole('member', 'receptionist');
                             navigate(
-                              selectedPlan ||
-                                redirectTarget === '/checkout' ||
-                                redirectTarget === '/membership'
+                              isAttendanceQrRedirect(redirectTarget)
+                                ? redirectTarget!
+                                : selectedPlan ||
+                                  redirectTarget === '/checkout' ||
+                                  redirectTarget === '/membership'
                                 ? '/membership'
                                 : redirectTarget || '/member'
                             );
@@ -1274,8 +1453,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         <button
                           type="button"
                           onClick={() => {
+                            const redirectTarget = getSafeRedirectPath(currentSearch);
                             setDemoRole('staff', 'receptionist');
-                            navigate('/staff');
+                            navigate(
+                              isAttendanceQrRedirect(redirectTarget) ? redirectTarget! : '/staff'
+                            );
                           }}
                           className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
                         >
@@ -1284,8 +1466,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         <button
                           type="button"
                           onClick={() => {
+                            const redirectTarget = getSafeRedirectPath(currentSearch);
                             setDemoRole('admin', 'owner');
-                            navigate('/staff');
+                            navigate(
+                              isAttendanceQrRedirect(redirectTarget) ? redirectTarget! : '/staff'
+                            );
                           }}
                           className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
                         >
@@ -1378,6 +1563,31 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         </div>
                       </div>
 
+                      <div>
+                        <label
+                          htmlFor="signup-member-id"
+                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
+                        >
+                          MEMBER ID (IF EXISTING GYM MEMBER)
+                        </label>
+                        <div className="relative">
+                          <IdCard className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                          <input
+                            id="signup-member-id"
+                            type="text"
+                            autoComplete="off"
+                            maxLength={40}
+                            value={signupMemberId}
+                            onChange={(e) => setSignupMemberId(e.target.value.toUpperCase())}
+                            placeholder="e.g. GR-2026-A7K9P2 (leave blank if new)"
+                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 font-mono text-sm uppercase tracking-wider text-[#FFFFFF] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
+                          />
+                        </div>
+                        <p className="mt-1 text-[11px] text-[#7A7A7A]">
+                          Already have a Gym Member ID? Entering it routes you straight to activation so no duplicate account is created.
+                        </p>
+                      </div>
+
                       {registerMethod === 'email' && (
                         <div>
                           <label
@@ -1407,13 +1617,14 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                           htmlFor="signup-phone"
                           className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
                         >
-                          MOBILE NUMBER {registerMethod === 'otp' ? '' : '(OPTIONAL)'}
+                          MOBILE NUMBER <span className="text-[#EF3340]">*</span>
                         </label>
                         <div className="relative">
                           <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
                           <input
                             id="signup-phone"
                             type="tel"
+                            required
                             autoComplete="tel"
                             maxLength={24}
                             value={signupPhone}

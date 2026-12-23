@@ -12,6 +12,7 @@ const VALID_ROUTES: VisitorRoute[] = [
   '/contact',
   '/signin',
   '/signup',
+  '/activate',
   '/onboarding/profile',
   '/onboarding/waiver',
   '/checkout',

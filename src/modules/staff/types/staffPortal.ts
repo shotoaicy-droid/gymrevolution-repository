@@ -14,9 +14,12 @@ import {
   GymBranchRecord,
   GymContentRecord,
   ManagedMembershipPlan,
+  MemberAccountStatus,
+  MemberInvitationStatus,
   MembershipClaimRequest,
   MembershipLifecycleStatus,
   MembershipOrder,
+  PhysicalMemberPaymentStatus,
   PhysicalMemberRecord,
   PaymentTransactionRecord,
   RenewalFollowUpOutcome,
@@ -33,13 +36,25 @@ import { SharedSupportTicketRecord } from '../../../lib/notifications';
 
 export interface MemberDirectoryRow {
   uid: string;
+  memberId?: string;
+  linkedUid?: string;
+  isPreRegistered?: boolean;
+  accountStatus?: MemberAccountStatus;
+  invitationStatus?: MemberInvitationStatus;
+  activeInvitationId?: string;
+  invitedAtIso?: string;
+  invitedByName?: string;
   displayName: string;
   email: string;
   phone: string;
   preferredGoal: string;
   profileCompleted: boolean;
   waiverAccepted: boolean;
-  membershipStatus: MembershipLifecycleStatus;
+  membershipStatus: MembershipLifecycleStatus | 'frozen';
+  membershipType?: string;
+  paymentStatus?: PhysicalMemberPaymentStatus;
+  paymentReference?: string;
+  notes?: string;
   planId: string;
   planName: string;
   durationLabel: string;
@@ -59,6 +74,9 @@ export interface MemberDirectoryRow {
   assignedTrainerName?: string;
   photoURL?: string;
   joinedAtIso?: string;
+  createdByName?: string;
+  updatedAtIso?: string;
+  updatedByName?: string;
   gender?: string;
   dateOfBirth?: string;
   address?: string;

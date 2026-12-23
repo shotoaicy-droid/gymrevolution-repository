@@ -20,13 +20,11 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { FastMemberLookupPanel } from '../../../../components/attendance/FastMemberLookupPanel';
 import { PermanentReceptionQrCard } from '../../../../components/attendance/PermanentReceptionQrCard';
 import { getStoredScheduleSessions } from '../../../../data/scheduleData';
 import {
   formatAttendanceMethodLabel,
-  formatMembershipStatusLabel,
-  getMembershipStatusBadgeClass,
-  isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
 import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { isOpenOrderStatus } from '../../../../lib/paymentService';
@@ -49,6 +47,7 @@ interface ReceptionistDashboardViewProps extends StaffPortalSharedProps {
     rejectedReason?: string
   ) => Promise<void>;
   onOpenReceptionQrDestination?: () => void;
+  onOpenMemberProfile?: (memberUid: string) => void;
 }
 
 export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps> = ({
@@ -68,10 +67,9 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
   onRecordMemberDeparture,
   onVerifyOrder,
   onOpenReceptionQrDestination,
+  onOpenMemberProfile,
   onNavigateSection,
 }) => {
-  const [quickLookup, setQuickLookup] = useState('');
-  const [deskBusyUid, setDeskBusyUid] = useState<string | null>(null);
 
   const renewalMetrics = computeRenewalDashboardCounts(
     members,
@@ -107,18 +105,6 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
       m.membershipStatus === 'suspended' ||
       m.membershipStatus === 'cancelled'
   );
-
-  const lookupResults = members
-    .filter((m) => {
-      const q = quickLookup.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        m.displayName.toLowerCase().includes(q) ||
-        m.phone.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q)
-      );
-    })
-    .slice(0, 6);
 
   return (
     <div className="space-y-6">
@@ -311,184 +297,52 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
           </div>
         </div>
 
-        {/* Right: Fast Member Status Lookup & Live Check-In / Depart Roster */}
-        <div className="lg:col-span-7 rounded-xl border border-[#303030] bg-[#181818] p-5 sm:p-6 space-y-5">
-          {/* Header Row */}
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
-                Front Desk Check-In
-              </p>
-              <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-tight text-white">
-                Fast Member Status Lookup
-              </h2>
-              <p className="text-xs text-[#A3A3A3]">
-                Search by name, phone, or email to verify pass validity and record arrival or departure.
-              </p>
-            </div>
+        {/* Right: Reusable Fast Member Lookup & Live Check-In / Depart Roster */}
+        <div className="lg:col-span-7 space-y-3">
+          <div className="flex items-center justify-end">
             <button
               type="button"
               onClick={() => onNavigateSection('members')}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#EF4444] hover:text-white transition-colors cursor-pointer shrink-0 pt-0.5"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#EF4444] hover:text-white transition-colors cursor-pointer"
             >
-              <span>Full Directory</span>
+              <span>Open Full Members Directory</span>
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
-
-          {/* Dedicated Search Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8E8E8E]" />
-              <input
-                type="search"
-                value={quickLookup}
-                onChange={(e) => setQuickLookup(e.target.value)}
-                placeholder="Search member name, phone, or email..."
-                aria-label="Fast member status lookup search"
-                className="w-full h-11 rounded-xl border border-[#303030] bg-[#101010] pl-10 pr-10 text-xs sm:text-sm text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626] transition-colors"
-              />
-              {quickLookup && (
-                <button
-                  type="button"
-                  onClick={() => setQuickLookup('')}
-                  aria-label="Clear lookup search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-md text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-            <span className="text-[11px] font-medium text-[#8E8E8E] whitespace-nowrap shrink-0 tabular-nums px-1">
-              Showing {lookupResults.length} of {members.length}
-            </span>
-          </div>
-
-          {/* Spacious Member Result Cards */}
-          <div className="space-y-3">
-            {lookupResults.length === 0 ? (
-              <div className="rounded-xl border border-[#303030] bg-[#101010] px-5 py-8 text-center space-y-2">
-                <p className="text-sm font-medium text-white">No matching members found</p>
-                <p className="text-xs text-[#8E8E8E]">
-                  Try searching with a different name, phone number, or email address.
-                </p>
-              </div>
-            ) : (
-              lookupResults.map((m) => {
-                const activeRecord = attendanceRecords.find(
-                  (a) => a.uid === m.uid && a.status === 'checked_in'
-                );
-                const latestTodayRecord = attendanceRecords.find(
-                  (a) => a.uid === m.uid && isTodayIso(a.checkInAtIso || a.createdAtIso)
-                );
-                const eligible = isMembershipAccessAllowed({
-                  status: m.membershipStatus,
-                  expiryDateIso: m.expiryDateIso,
-                  expiryAtMs: m.expiryAtMs,
-                  timezone: m.timezone,
-                });
-
-                return (
-                  <div
-                    key={m.uid}
-                    className={`rounded-xl border px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-colors ${
-                      activeRecord
-                        ? 'border-emerald-500/30 bg-[#101914] hover:bg-[#132019]'
-                        : 'border-[#303030] bg-[#101010] hover:bg-[#161515]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <span
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-bold shrink-0 ${
-                          activeRecord
-                            ? 'border-emerald-500/40 bg-emerald-950/70 text-[#34D399]'
-                            : 'border-[#303030] bg-[#222222] text-white'
-                        }`}
-                      >
-                        {m.displayName.slice(0, 2).toUpperCase()}
-                      </span>
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-white truncate">{m.displayName}</p>
-                          {activeRecord ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-950/80 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#34D399] shrink-0">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                              <span>Inside · {formatAttendanceMethodLabel(activeRecord.checkInMethod)}</span>
-                            </span>
-                          ) : latestTodayRecord ? (
-                            <span className="rounded-md bg-[#222222] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#A3A3A3] shrink-0">
-                              Departed Today
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-xs text-[#A3A3A3] truncate">
-                          {m.phone || 'No phone'}
-                          <span className="mx-1.5 text-[#525252]">&middot;</span>
-                          <span className="text-[#D4D4D4]">{m.planName}</span>
-                          {m.expiryDateIso ? (
-                            <>
-                              <span className="mx-1.5 text-[#525252]">&middot;</span>
-                              <span className="tabular-nums">Exp {m.expiryDateIso}</span>
-                            </>
-                          ) : null}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pt-1 sm:pt-0 border-t border-white/[0.05] sm:border-t-0">
-                      <span
-                        className={`rounded-md border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
-                          m.membershipStatus
-                        )}`}
-                      >
-                        {formatMembershipStatusLabel(m.membershipStatus)}
-                      </span>
-                      {staffPermissions.viewAttendance && (
-                        <>
-                          {!activeRecord ? (
-                            <button
-                              type="button"
-                              disabled={deskBusyUid === m.uid || !eligible}
-                              onClick={async () => {
-                                if (deskBusyUid) return;
-                                setDeskBusyUid(m.uid);
-                                try {
-                                  await onDeskCheckIn(m);
-                                } finally {
-                                  setDeskBusyUid(null);
-                                }
-                              }}
-                              className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#113825] hover:border-emerald-500/50 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
-                            >
-                              {deskBusyUid === m.uid ? 'Checking In...' : 'Check In'}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={deskBusyUid === m.uid}
-                              onClick={async () => {
-                                if (deskBusyUid) return;
-                                setDeskBusyUid(m.uid);
-                                try {
-                                  await onRecordMemberDeparture(m.uid, activeRecord.recordId);
-                                } finally {
-                                  setDeskBusyUid(null);
-                                }
-                              }}
-                              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#5C1A20] bg-[#1C0A0C] px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#FCA5A5] hover:bg-[#351014] hover:border-[#DC2626]/60 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
-                            >
-                              <LogOut className="h-3.5 w-3.5" />
-                              <span>{deskBusyUid === m.uid ? 'Departing...' : 'Record Depart'}</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
+          <FastMemberLookupPanel
+            members={members}
+            attendanceRecords={attendanceRecords}
+            canManageAttendance={Boolean(staffPermissions.viewAttendance)}
+            title="Fast Member Status Lookup"
+            subtitle="Search by name, phone number, or member ID to verify pass validity and record arrival or confirmed check-out."
+            maxResults={6}
+            onCheckIn={async (memberUid) => {
+              const member = members.find((m) => m.uid === memberUid);
+              if (!member) return { allowed: false, message: 'Member not found.' };
+              const ok = await onDeskCheckIn(member);
+              return {
+                allowed: ok !== false,
+                message:
+                  ok !== false
+                    ? `${member.displayName} checked in.`
+                    : `Could not check in ${member.displayName}.`,
+              };
+            }}
+            onDepart={async (memberUid, recordId) => {
+              const ok = await onRecordMemberDeparture(memberUid, recordId);
+              return {
+                success: ok !== false,
+                error: ok === false ? 'Could not complete check-out.' : undefined,
+              };
+            }}
+            onOpenMemberProfile={(memberUid) => {
+              if (onOpenMemberProfile) {
+                onOpenMemberProfile(memberUid);
+              } else {
+                onNavigateSection('members');
+              }
+            }}
+          />
         </div>
       </div>
 

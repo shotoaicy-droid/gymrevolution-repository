@@ -7,10 +7,12 @@ import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { useRouter } from '../../../../context/RouterContext';
 import { useWebsiteContent } from '../../../../context/WebsiteContentContext';
 import { OPERATING_DAY_ROWS, isPlanRestrictedByLadiesBatch } from '../../../../data/gymPolicies';
+import { SCHEDULE_DAYS, SAMPLE_SCHEDULE_SESSIONS } from '../../../../data/scheduleData';
 import { buildPhoneHref, buildWhatsappHref } from '../../../../lib/businessSettingsUtils';
 import { db } from '../../../../lib/firebase';
 import { useManagedMembershipPlans } from '../../../../lib/managedPlansUtils';
 import { scrollToSectionById } from '../../../../lib/scroll';
+import type { ScheduleSession } from '../../../../types/platform';
 import { resolveWebsiteAssetUrl } from '../../../../lib/websiteAssets';
 import {
   DEFAULT_WEBSITE_CONTENT,
@@ -155,9 +157,15 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
 
   const [facilitiesExpanded, setFacilitiesExpanded] = useState(false);
+  const [timetableTab, setTimetableTab] = useState<'hours' | 'classes'>('hours');
+  const [timetableSelectedDay, setTimetableSelectedDay] = useState<ScheduleSession['day']>('Monday');
   const trainingCarouselRef = useRef<HTMLDivElement>(null);
   const membershipCarouselRef = useRef<HTMLDivElement>(null);
   const benefitsCarouselRef = useRef<HTMLDivElement>(null);
+
+  const activeTimetableSessions = useMemo(() => {
+    return SAMPLE_SCHEDULE_SESSIONS.filter((sess) => sess.day === timetableSelectedDay);
+  }, [timetableSelectedDay]);
 
   const scrollCarousel = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
     if (!ref.current) return;
@@ -1780,67 +1788,344 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
           </section>
         )}
 
-        {/* SECTION 13: FREQUENTLY ASKED QUESTIONS */}
-        {(editorMode || vis.faq) && (
+        {/* SECTION 13: FINAL CALL TO ACTION BANNER */}
+        {(editorMode || vis.finalCta) && (
           <section
-            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
-              'faq'
+            id="final-cta"
+            className={`w-full bg-primary-container py-12 sm:py-24 relative overflow-hidden border-t border-outline-variant/30 ${sectionDimClass(
+              'finalCta'
             )}`}
-            id="faq"
           >
             <EditorSectionChrome
-              sectionKey="faq"
-              label="FAQs"
-              visible={vis.faq}
+              sectionKey="finalCta"
+              label="Bottom CTA Banner"
+              visible={vis.finalCta}
               editorMode={editorMode}
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.faq.eyebrow} ]
-                  </span>
-                </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.faq.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                  {s.faq.subtitle}
-                </p>
+            <img
+              alt={s.finalCta.backgroundImageAlt || 'Gym Revolution facility background'}
+              className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.22] contrast-[1.2]"
+              src={resolveWebsiteAssetUrl(s.finalCta.backgroundImageUrl)}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black via-primary-container/80 to-black/70 pointer-events-none" />
+            <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-gutter-mobile lg:px-margin text-center">
+              <div className="inline-flex items-center gap-space-sm mb-3 sm:mb-4">
+                <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 bg-[#DC2626]" />
+                <span className="font-label-sm text-[10px] sm:text-label-sm uppercase tracking-[0.25em] text-[#DC2626] font-bold">
+                  {s.finalCta.eyebrow}
+                </span>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {s.faq.items.map((item) => (
-                  <details
-                    key={item.id}
-                    className="group bg-surface-container/70 border border-outline-variant/30 rounded-xl p-6 transition-all duration-200 hover:border-outline-variant/60"
-                  >
-                    <summary className="cursor-pointer font-headline-sm text-headline-sm uppercase text-white flex items-center justify-between gap-4 list-none">
-                      <span>{item.question}</span>
-                      <span className="material-symbols-outlined text-[#DC2626] transition-transform duration-200 group-open:rotate-180 shrink-0">
-                        expand_more
-                      </span>
-                    </summary>
-                    <p className="font-body-md text-body-md text-on-surface-variant mt-4 pt-4 border-t border-outline-variant/30 leading-relaxed">
-                      {item.answer}
-                    </p>
-                  </details>
-                ))}
+              <h2 className="font-display-hero text-2xl sm:text-4xl md:text-display-hero uppercase tracking-tight text-white mb-3 sm:mb-6 max-w-4xl mx-auto">
+                {s.finalCta.title}
+              </h2>
+              <p className="font-body-md text-xs sm:text-body-lg md:text-body-xl text-on-surface-variant max-w-2xl mx-auto mb-6 sm:mb-12 leading-relaxed">
+                {s.finalCta.subtitle}
+              </p>
+              <div className="flex flex-row items-center justify-center gap-3 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={() => navigateActionLink(s.finalCta.primaryCtaLink || '#contact')}
+                  className="inline-flex items-center justify-center gap-1.5 sm:gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 active:bg-[#B91C1C] shadow-xl shadow-black/50 group cursor-pointer"
+                >
+                  <span>{s.finalCta.primaryCtaLabel}</span>
+                  <span className="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
+                    arrow_forward
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateActionLink(s.finalCta.secondaryCtaLink || '#membership')}
+                  className="inline-flex items-center justify-center bg-surface-container/80 hover:bg-white text-white hover:text-primary-container font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 border border-outline-variant/40 backdrop-blur-sm cursor-pointer"
+                >
+                  <span>{s.finalCta.secondaryCtaLabel}</span>
+                </button>
               </div>
             </div>
           </section>
         )}
 
-        {/* SECTION 14: CONTACT & MEMBERSHIP ENQUIRY FORM */}
-        {(editorMode || vis.contact) && (
+        {/* SECTION 14: TIMETABLE & OPERATING HOURS */}
+        {(editorMode || vis.hours) && (
           <section
             className={`w-full bg-surface-container-lowest py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
+              'hours'
+            )}`}
+            id="hours"
+          >
+            <div id="timetable" className="absolute -top-20" />
+            <EditorSectionChrome
+              sectionKey="hours"
+              label="Opening Hours & Timetable"
+              visible={vis.hours}
+              editorMode={editorMode}
+              onEditSection={onEditSection}
+              onToggleSectionVisibility={onToggleSectionVisibility}
+              extraButton={
+                onOpenContentTab
+                  ? { label: 'Edit Hours', onClick: () => onOpenContentTab('about_contact') }
+                  : undefined
+              }
+            />
+            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+              <div className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+                <div>
+                  <div className="flex items-center gap-space-sm mb-3">
+                    <span className="w-2 h-2 bg-[#DC2626]" />
+                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                      [ {s.hours.eyebrow} ]
+                    </span>
+                  </div>
+                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+                    {s.hours.title}
+                  </h2>
+                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
+                    {s.hours.subtitle}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  {s.hours.badgeText && (
+                    <div className="inline-flex items-center gap-space-xs px-3 py-1.5 rounded-full bg-[#DC2626]/10 border border-[#DC2626]/30 text-white font-label-sm text-label-sm uppercase tracking-wider shrink-0">
+                      <span className="w-2 h-2 rounded-full bg-[#DC2626]" />
+                      <span>{s.hours.badgeText}</span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigateActionLink('/schedule')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-surface-container border border-outline-variant/40 hover:border-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    <span>Full Schedule Matrix</span>
+                    <span className="material-symbols-outlined text-[16px] text-[#DC2626]">arrow_forward</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* View Switcher: Facility Operating Hours vs Studio Class Batches */}
+              <div className="flex items-center gap-2 mb-8 border-b border-outline-variant/20 pb-4">
+                <button
+                  type="button"
+                  onClick={() => setTimetableTab('hours')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg font-label-md text-xs sm:text-label-md uppercase tracking-wider transition-all cursor-pointer ${
+                    timetableTab === 'hours'
+                      ? 'bg-[#DC2626] text-white shadow-md shadow-red-900/30'
+                      : 'bg-surface-container/60 text-on-surface-variant hover:text-white hover:bg-surface-container'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">schedule</span>
+                  <span>Facility Timetable & Operating Hours</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimetableTab('classes')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg font-label-md text-xs sm:text-label-md uppercase tracking-wider transition-all cursor-pointer ${
+                    timetableTab === 'classes'
+                      ? 'bg-[#DC2626] text-white shadow-md shadow-red-900/30'
+                      : 'bg-surface-container/60 text-on-surface-variant hover:text-white hover:bg-surface-container'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">event_available</span>
+                  <span>Studio Class Batches</span>
+                </button>
+              </div>
+
+              {timetableTab === 'hours' ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-4">
+                    {OPERATING_DAY_ROWS.map((row) => {
+                      const isSunday = row.key === 'sunday';
+                      const isOpen =
+                        !policies.weeklyOperatingDays ||
+                        policies.weeklyOperatingDays.includes(
+                          row.day as (typeof policies.weeklyOperatingDays)[number]
+                        );
+                      const hoursText = isOpen ? policies.operatingHours[row.key] : 'Closed';
+                      const [openPart, closePart] = hoursText.includes('–')
+                        ? hoursText.split('–').map((part) => part.trim())
+                        : [hoursText, ''];
+                      return (
+                        <div
+                          key={row.key}
+                          className={`bg-surface-container rounded-xl p-space-md flex flex-col justify-between transition-colors ${
+                            !isOpen
+                              ? 'border border-[#7F1D1D]/60 opacity-85'
+                              : isSunday
+                              ? 'border-2 border-[#DC2626] relative shadow-lg'
+                              : 'border border-outline-variant/30 hover:border-outline-variant'
+                          }`}
+                        >
+                          {isSunday && isOpen && (
+                            <div className="absolute -top-3 right-3 bg-[#DC2626] text-white font-label-sm text-[10px] uppercase tracking-wider px-2 py-0.5 rounded">
+                              WEEKEND
+                            </div>
+                          )}
+                          <div>
+                            <span className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                              {row.shortLabel}
+                            </span>
+                            <h3 className="font-headline-sm text-headline-sm uppercase text-white mt-1">
+                              {row.day.toUpperCase()}
+                            </h3>
+                          </div>
+                          <div className="pt-4 mt-4 border-t border-outline-variant/30">
+                            <p className="font-label-md text-label-md text-white font-semibold">
+                              {openPart}
+                            </p>
+                            {closePart && (
+                              <p
+                                className={`font-body-sm text-body-sm ${
+                                  isSunday ? 'text-[#DC2626]' : 'text-on-surface-variant'
+                                }`}
+                              >
+                                to {closePart}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {((policies.specialHours && policies.specialHours.length > 0) ||
+                    (policies.holidayClosures && policies.holidayClosures.length > 0)) && (
+                    <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {policies.specialHours?.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="rounded-xl border border-outline-variant/30 bg-surface-container px-5 py-4"
+                        >
+                          <p className="font-label-sm text-label-sm uppercase tracking-wider text-[#FACC15]">
+                            Special Hours · {entry.dateOrRange}
+                          </p>
+                          <p className="mt-1 font-headline-sm text-headline-sm uppercase text-white">
+                            {entry.label}: {entry.hours}
+                          </p>
+                          {entry.note && (
+                            <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
+                              {entry.note}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                      {policies.holidayClosures?.map((holiday) => (
+                        <div
+                          key={holiday.id}
+                          className="rounded-xl border border-[#DC2626]/40 bg-[#180A0C] px-5 py-4"
+                        >
+                          <p className="font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626]">
+                            Holiday Closure · {holiday.dateIso}
+                          </p>
+                          <p className="mt-1 font-headline-sm text-headline-sm uppercase text-white">
+                            {holiday.title}
+                          </p>
+                          {holiday.note && (
+                            <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
+                              {holiday.note}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-6">
+                  {/* Day Picker */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {SCHEDULE_DAYS.map((day) => (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => setTimetableSelectedDay(day)}
+                        className={`px-3.5 py-1.5 rounded-lg font-label-sm text-xs uppercase tracking-wider transition-all cursor-pointer ${
+                          timetableSelectedDay === day
+                            ? 'bg-[#DC2626] text-white font-bold shadow-md shadow-red-900/30'
+                            : 'bg-surface-container/70 text-on-surface-variant hover:text-white hover:bg-surface-container'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Sessions for selected day */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {activeTimetableSessions.length === 0 ? (
+                      <div className="col-span-full bg-surface-container/40 border border-outline-variant/30 rounded-xl p-8 text-center">
+                        <p className="text-on-surface-variant font-body-md text-sm">
+                          No group classes currently scheduled on {timetableSelectedDay}. Open gym floor training is active during regular operational hours.
+                        </p>
+                      </div>
+                    ) : (
+                      activeTimetableSessions.map((session) => (
+                        <div
+                          key={session.id}
+                          className="bg-surface-container rounded-xl p-5 border border-outline-variant/30 flex flex-col justify-between hover:border-[#DC2626]/60 transition-colors"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between text-xs text-[#DC2626] font-mono mb-2">
+                              <span>{session.slotLabel}</span>
+                              <span className="text-[10px] uppercase font-sans tracking-wider px-2 py-0.5 rounded bg-[#DC2626]/10 text-white border border-[#DC2626]/30">
+                                {session.category}
+                              </span>
+                            </div>
+                            <h3 className="font-headline-sm text-white uppercase font-bold text-base">
+                              {session.className}
+                            </h3>
+                            <p className="text-xs text-on-surface-variant mt-1">
+                              Coach: <span className="text-white">{session.trainerLabel}</span>
+                            </p>
+                            <p className="text-[11px] text-on-surface-variant mt-0.5">
+                              {session.durationLabel} · {session.sampleCapacityLabel}
+                            </p>
+                            {session.description && (
+                              <p className="text-xs text-on-surface-variant/80 mt-2 line-clamp-2">
+                                {session.description}
+                              </p>
+                            )}
+                          </div>
+                          <div className="pt-4 mt-4 border-t border-outline-variant/20 flex items-center justify-between">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEnqMessage(
+                                  `I would like to enquire about attending the ${session.className} batch on ${session.day} (${session.slotLabel}).`
+                                );
+                                navigateActionLink('#contact');
+                              }}
+                              className="text-xs uppercase font-label-sm text-[#DC2626] hover:text-[#EF4444] transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Enquire for Batch</span>
+                              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigateActionLink('/schedule')}
+                              className="text-[11px] text-on-surface-variant hover:text-white uppercase transition-colors cursor-pointer"
+                            >
+                              Matrix View
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* SECTION 15: CONTACT & MEMBERSHIP ENQUIRY FORM */}
+        {(editorMode || vis.contact) && (
+          <section
+            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
               'contact'
             )}`}
             id="contact"
           >
+            <div id="enquiry" className="absolute -top-20" />
             <EditorSectionChrome
               sectionKey="contact"
               label="Contact & Form"
@@ -1872,36 +2157,49 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
                 <div className="lg:col-span-5 flex flex-col justify-between space-y-8">
                   <div className="space-y-6">
-                    <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30">
+                    <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 shadow-xl">
                       <span className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                        FACILITY HEADQUARTERS
+                        MEMBERSHIP ENQUIRY ASSISTANCE
                       </span>
-                      <h3 className="font-headline-md text-headline-md uppercase text-white mt-1 mb-4">
-                        {businessProfile.gymName}
+                      <h3 className="font-headline-md text-headline-md uppercase text-white mt-1 mb-3">
+                        START YOUR REVOLUTION
                       </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed mb-4">
-                        {businessProfile.address}
+                      <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed mb-6">
+                        Have questions about tier rates, ladies batches, couple packages, personal coaching, or looking to schedule a complimentary facility tour? Reach our front desk team directly.
                       </p>
-                      {businessProfile.addressLandmark && (
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#DC2626]/10 text-white border border-[#DC2626]/30 font-label-sm text-label-sm uppercase">
-                          <span className="material-symbols-outlined text-[16px] text-[#DC2626]">
-                            near_me
+                      <div className="space-y-3 border-t border-outline-variant/30 pt-4">
+                        <div className="flex items-center gap-3 text-sm text-on-surface">
+                          <span className="material-symbols-outlined text-[#DC2626] text-[20px]">
+                            check_circle
                           </span>
-                          <span>{businessProfile.addressLandmark}</span>
+                          <span>Fast front-desk response within operational hours</span>
                         </div>
-                      )}
+                        <div className="flex items-center gap-3 text-sm text-on-surface">
+                          <span className="material-symbols-outlined text-[#DC2626] text-[20px]">
+                            check_circle
+                          </span>
+                          <span>Free on-site equipment walkthrough and consultation</span>
+                        </div>
+                        <div className="flex items-center gap-3 text-sm text-on-surface">
+                          <span className="material-symbols-outlined text-[#DC2626] text-[20px]">
+                            check_circle
+                          </span>
+                          <span>Custom corporate and group registration support</span>
+                        </div>
+                      </div>
                     </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
                       <a
-                        className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
+                        className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group shadow-lg"
                         href={buildPhoneHref(businessProfile.contactNumber)}
                       >
-                        <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
+                        <div className="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
                           <span className="material-symbols-outlined text-[20px]">call</span>
                         </div>
                         <div>
                           <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                            Front Desk Phone
+                            Direct Front Desk
                           </p>
                           <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
                             {businessProfile.contactNumber}
@@ -1909,75 +2207,32 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                         </div>
                       </a>
                       <a
-                        className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
+                        className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group shadow-lg"
                         href={buildWhatsappHref(
                           businessProfile.whatsappNumber || businessProfile.contactNumber
                         )}
                         rel="noopener noreferrer"
                         target="_blank"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
+                        <div className="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
                           <span className="material-symbols-outlined text-[20px]">chat</span>
                         </div>
                         <div>
                           <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                            WhatsApp Enquiries
+                            WhatsApp Support
                           </p>
                           <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                            Chat with Front Desk
+                            Chat with Reception
                           </p>
                         </div>
                       </a>
-                      {businessProfile.instagramUrl && (
-                        <a
-                          className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
-                          href={businessProfile.instagramUrl}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        >
-                          <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
-                            <span className="material-symbols-outlined text-[20px]">
-                              photo_camera
-                            </span>
-                          </div>
-                          <div>
-                            <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                              Official Instagram
-                            </p>
-                            <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                              {businessProfile.instagramHandle || '@gymrevolution23'}
-                            </p>
-                          </div>
-                        </a>
-                      )}
-                      {businessProfile.facebookUrl &&
-                        businessProfile.facebookUrl !== 'https://www.facebook.com/' && (
-                          <a
-                            className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md hover:border-[#DC2626] transition-colors group"
-                            href={businessProfile.facebookUrl}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                          >
-                            <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626] group-hover:bg-[#DC2626] group-hover:text-white transition-colors">
-                              <span className="material-symbols-outlined text-[20px]">public</span>
-                            </div>
-                            <div>
-                              <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                                Official Facebook Page
-                              </p>
-                              <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5">
-                                Follow Gym Updates
-                              </p>
-                            </div>
-                          </a>
-                        )}
-                      <div className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md">
-                        <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-[#DC2626]">
+                      <div className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex items-center gap-space-md shadow-lg">
+                        <div className="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 text-[#DC2626]">
                           <span className="material-symbols-outlined text-[20px]">mail</span>
                         </div>
                         <div>
                           <p className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                            Email Address
+                            Official Email
                           </p>
                           <p className="font-headline-sm text-headline-sm uppercase text-white mt-0.5 break-all">
                             {businessProfile.email}
@@ -2153,7 +2408,63 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
           </section>
         )}
 
-        {/* SECTION 15: LOCATION & GOOGLE MAPS */}
+        {/* SECTION 16: FREQUENTLY ASKED QUESTIONS */}
+        {(editorMode || vis.faq) && (
+          <section
+            className={`w-full bg-surface-container-lowest py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
+              'faq'
+            )}`}
+            id="faq"
+          >
+            <EditorSectionChrome
+              sectionKey="faq"
+              label="FAQs"
+              visible={vis.faq}
+              editorMode={editorMode}
+              onEditSection={onEditSection}
+              onToggleSectionVisibility={onToggleSectionVisibility}
+            />
+            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+              <div className="mb-16">
+                <div className="flex items-center gap-space-sm mb-3">
+                  <span className="w-2 h-2 bg-[#DC2626]" />
+                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                    [ {s.faq.eyebrow} ]
+                  </span>
+                </div>
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+                  {s.faq.title}
+                </h2>
+                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
+                  {s.faq.subtitle}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5">
+                {s.faq.items.map((item) => (
+                  <details
+                    key={item.id}
+                    className="group bg-surface-container/60 hover:bg-surface-container border border-outline-variant/30 rounded-lg sm:rounded-xl p-3.5 sm:p-4 transition-all duration-200 hover:border-outline-variant/60 shadow-sm"
+                  >
+                    <summary className="cursor-pointer text-xs sm:text-sm font-semibold text-white/95 flex items-center justify-between gap-3 list-none select-none">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] shrink-0" />
+                        <span className="leading-snug tracking-normal">{item.question}</span>
+                      </div>
+                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] transition-transform duration-200 group-open:rotate-180 shrink-0">
+                        expand_more
+                      </span>
+                    </summary>
+                    <p className="text-xs sm:text-body-sm text-on-surface-variant mt-2.5 pt-2.5 border-t border-outline-variant/20 leading-relaxed pl-4">
+                      {item.answer}
+                    </p>
+                  </details>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* SECTION 17: GYM LOCATION & COMPREHENSIVE FACILITY DETAILS */}
         {(editorMode || vis.location) && (
           <section
             className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
@@ -2198,244 +2509,151 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   <span>{s.location.directionsLabel}</span>
                 </a>
               </div>
-              <div className="space-y-6">
-                <div className="bg-surface-container rounded-xl p-space-md border border-outline-variant/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-space-md">
-                    <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center text-[#DC2626] shrink-0">
+
+              {/* Comprehensive Details Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                {/* 1. Address & Facility Headquarters */}
+                <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between shadow-xl">
+                  <div>
+                    <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center text-[#DC2626] mb-4">
                       <span className="material-symbols-outlined text-[22px]">location_on</span>
                     </div>
-                    <div>
-                      <p className="font-headline-sm text-headline-sm uppercase text-white">
-                        {businessProfile.gymName}
-                      </p>
-                      <p className="font-body-sm text-body-sm text-on-surface-variant">
-                        {businessProfile.address}
-                      </p>
-                    </div>
-                  </div>
-                  {businessProfile.addressLandmark && (
-                    <div className="shrink-0 font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626] bg-[#DC2626]/10 px-3 py-1.5 rounded-lg border border-[#DC2626]/30">
-                      {businessProfile.addressLandmark}
-                    </div>
-                  )}
-                </div>
-                <div className="w-full rounded-2xl overflow-hidden border border-outline-variant/30 shadow-2xl relative aspect-[16/9] md:aspect-[21/9] min-h-[380px] bg-surface-container">
-                  <iframe
-                    allowFullScreen
-                    className="w-full h-full border-0 filter contrast-[1.1] grayscale hover:grayscale-0 transition-all duration-300"
-                    height="380"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                    src={
-                      s.location.mapEmbedUrl ||
-                      DEFAULT_WEBSITE_CONTENT.sections.location.mapEmbedUrl
-                    }
-                    title={`${businessProfile.gymName} Location Map`}
-                    width="100%"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* SECTION 16: OPENING HOURS */}
-        {(editorMode || vis.hours) && (
-          <section
-            className={`w-full bg-surface-container-lowest py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
-              'hours'
-            )}`}
-            id="hours"
-          >
-            <EditorSectionChrome
-              sectionKey="hours"
-              label="Opening Hours"
-              visible={vis.hours}
-              editorMode={editorMode}
-              onEditSection={onEditSection}
-              onToggleSectionVisibility={onToggleSectionVisibility}
-              extraButton={
-                onOpenContentTab
-                  ? { label: 'Edit Hours', onClick: () => onOpenContentTab('about_contact') }
-                  : undefined
-              }
-            />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16 flex flex-col md:flex-row md:items-end justify-between gap-space-md">
-                <div>
-                  <div className="flex items-center gap-space-sm mb-3">
-                    <span className="w-2 h-2 bg-[#DC2626]" />
-                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                      [ {s.hours.eyebrow} ]
+                    <span className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                      FACILITY ADDRESS
                     </span>
-                  </div>
-                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                    {s.hours.title}
-                  </h2>
-                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                    {s.hours.subtitle}
-                  </p>
-                </div>
-                {s.hours.badgeText && (
-                  <div className="inline-flex items-center gap-space-xs px-3 py-1.5 rounded-full bg-[#DC2626]/10 border border-[#DC2626]/30 text-white font-label-sm text-label-sm uppercase tracking-wider shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-[#DC2626]" />
-                    <span>{s.hours.badgeText}</span>
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-4">
-                {OPERATING_DAY_ROWS.map((row) => {
-                  const isSunday = row.key === 'sunday';
-                  const isOpen =
-                    !policies.weeklyOperatingDays ||
-                    policies.weeklyOperatingDays.includes(
-                      row.day as (typeof policies.weeklyOperatingDays)[number]
-                    );
-                  const hoursText = isOpen ? policies.operatingHours[row.key] : 'Closed';
-                  const [openPart, closePart] = hoursText.includes('–')
-                    ? hoursText.split('–').map((part) => part.trim())
-                    : [hoursText, ''];
-                  return (
-                    <div
-                      key={row.key}
-                      className={`bg-surface-container rounded-xl p-space-md flex flex-col justify-between transition-colors ${
-                        !isOpen
-                          ? 'border border-[#7F1D1D]/60 opacity-85'
-                          : isSunday
-                          ? 'border-2 border-[#DC2626] relative shadow-lg'
-                          : 'border border-outline-variant/30 hover:border-outline-variant'
-                      }`}
-                    >
-                      {isSunday && isOpen && (
-                        <div className="absolute -top-3 right-3 bg-[#DC2626] text-white font-label-sm text-[10px] uppercase tracking-wider px-2 py-0.5 rounded">
-                          WEEKEND
-                        </div>
-                      )}
-                      <div>
-                        <span className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                          {row.shortLabel}
+                    <h3 className="font-headline-md text-headline-md uppercase text-white mt-1 mb-2">
+                      {businessProfile.gymName}
+                    </h3>
+                    <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed mb-4">
+                      {businessProfile.address}
+                    </p>
+                    {businessProfile.addressLandmark && (
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#DC2626]/10 text-white border border-[#DC2626]/30 font-label-sm text-label-sm uppercase">
+                        <span className="material-symbols-outlined text-[16px] text-[#DC2626]">
+                          near_me
                         </span>
-                        <h3 className="font-headline-sm text-headline-sm uppercase text-white mt-1">
-                          {row.day.toUpperCase()}
-                        </h3>
+                        <span>{businessProfile.addressLandmark}</span>
                       </div>
-                      <div className="pt-4 mt-4 border-t border-outline-variant/30">
-                        <p className="font-label-md text-label-md text-white font-semibold">
-                          {openPart}
-                        </p>
-                        {closePart && (
-                          <p
-                            className={`font-body-sm text-body-sm ${
-                              isSunday ? 'text-[#DC2626]' : 'text-on-surface-variant'
-                            }`}
-                          >
-                            to {closePart}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {((policies.specialHours && policies.specialHours.length > 0) ||
-                (policies.holidayClosures && policies.holidayClosures.length > 0)) && (
-                <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {policies.specialHours?.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="rounded-xl border border-outline-variant/30 bg-surface-container px-5 py-4"
-                    >
-                      <p className="font-label-sm text-label-sm uppercase tracking-wider text-[#FACC15]">
-                        Special Hours · {entry.dateOrRange}
-                      </p>
-                      <p className="mt-1 font-headline-sm text-headline-sm uppercase text-white">
-                        {entry.label}: {entry.hours}
-                      </p>
-                      {entry.note && (
-                        <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
-                          {entry.note}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                  {policies.holidayClosures?.map((holiday) => (
-                    <div
-                      key={holiday.id}
-                      className="rounded-xl border border-[#DC2626]/40 bg-[#180A0C] px-5 py-4"
-                    >
-                      <p className="font-label-sm text-label-sm uppercase tracking-wider text-[#DC2626]">
-                        Holiday Closure · {holiday.dateIso}
-                      </p>
-                      <p className="mt-1 font-headline-sm text-headline-sm uppercase text-white">
-                        {holiday.title}
-                      </p>
-                      {holiday.note && (
-                        <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant">
-                          {holiday.note}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                    )}
+                  </div>
+                  <div className="pt-4 mt-4 border-t border-outline-variant/30 text-xs text-on-surface-variant flex items-center justify-between">
+                    <span>Floor SF-3 (2nd Floor)</span>
+                    <span className="text-white font-medium">Elevator / Lift Access</span>
+                  </div>
                 </div>
-              )}
-            </div>
-          </section>
-        )}
 
-        {/* SECTION 17: FINAL CALL TO ACTION BANNER */}
-        {(editorMode || vis.finalCta) && (
-          <section
-            id="final-cta"
-            className={`w-full bg-primary-container py-12 sm:py-24 relative overflow-hidden border-t border-outline-variant/30 ${sectionDimClass(
-              'finalCta'
-            )}`}
-          >
-            <EditorSectionChrome
-              sectionKey="finalCta"
-              label="Bottom CTA Banner"
-              visible={vis.finalCta}
-              editorMode={editorMode}
-              onEditSection={onEditSection}
-              onToggleSectionVisibility={onToggleSectionVisibility}
-            />
-            <img
-              alt={s.finalCta.backgroundImageAlt || 'Gym Revolution facility background'}
-              className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.22] contrast-[1.2]"
-              src={resolveWebsiteAssetUrl(s.finalCta.backgroundImageUrl)}
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-primary-container/80 to-black/70 pointer-events-none" />
-            <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-gutter-mobile lg:px-margin text-center">
-              <div className="inline-flex items-center gap-space-sm mb-3 sm:mb-4">
-                <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 bg-[#DC2626]" />
-                <span className="font-label-sm text-[10px] sm:text-label-sm uppercase tracking-[0.25em] text-[#DC2626] font-bold">
-                  {s.finalCta.eyebrow}
-                </span>
+                {/* 2. Accessibility & Facility Amenities */}
+                <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between shadow-xl">
+                  <div>
+                    <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center text-[#DC2626] mb-4">
+                      <span className="material-symbols-outlined text-[22px]">local_parking</span>
+                    </div>
+                    <span className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                      FACILITY ACCESSIBILITY
+                    </span>
+                    <h3 className="font-headline-md text-headline-md uppercase text-white mt-1 mb-3">
+                      PARKING & CONNECTIVITY
+                    </h3>
+                    <ul className="space-y-2.5 text-body-sm text-on-surface-variant text-sm">
+                      <li className="flex items-start gap-2">
+                        <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
+                          check_circle
+                        </span>
+                        <span>Dedicated 2-wheeler and 4-wheeler member parking space</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
+                          check_circle
+                        </span>
+                        <span>Located directly on the SP Ring Road arterial corridor</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
+                          check_circle
+                        </span>
+                        <span>Accessible from New Shahibaug, Naroda & Hansol</span>
+                      </li>
+                    </ul>
+                  </div>
+                  <div className="pt-4 mt-4 border-t border-outline-variant/30 text-xs text-on-surface-variant flex items-center justify-between">
+                    <span>Walk-ins Welcome</span>
+                    <span className="text-[#DC2626] font-medium">Front Desk Available</span>
+                  </div>
+                </div>
+
+                {/* 3. Location Contact & Social Channels */}
+                <div className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between shadow-xl">
+                  <div>
+                    <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center text-[#DC2626] mb-4">
+                      <span className="material-symbols-outlined text-[22px]">hub</span>
+                    </div>
+                    <span className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                      CONTACT AT LOCATION
+                    </span>
+                    <h3 className="font-headline-md text-headline-md uppercase text-white mt-1 mb-3">
+                      DIRECT CHANNELS
+                    </h3>
+                    <div className="space-y-2">
+                      <a
+                        href={buildPhoneHref(businessProfile.contactNumber)}
+                        className="flex items-center gap-2.5 text-sm text-on-surface-variant hover:text-white transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[#DC2626] text-[18px]">call</span>
+                        <span className="font-semibold text-white">{businessProfile.contactNumber}</span>
+                      </a>
+                      <a
+                        href={buildWhatsappHref(businessProfile.whatsappNumber || businessProfile.contactNumber)}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        className="flex items-center gap-2.5 text-sm text-on-surface-variant hover:text-white transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[#DC2626] text-[18px]">chat</span>
+                        <span>WhatsApp Reception</span>
+                      </a>
+                      <div className="flex items-center gap-2.5 text-sm text-on-surface-variant">
+                        <span className="material-symbols-outlined text-[#DC2626] text-[18px]">mail</span>
+                        <span className="break-all">{businessProfile.email}</span>
+                      </div>
+                      {businessProfile.instagramUrl && (
+                        <a
+                          href={businessProfile.instagramUrl}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                          className="flex items-center gap-2.5 text-sm text-on-surface-variant hover:text-white transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[#DC2626] text-[18px]">photo_camera</span>
+                          <span>{businessProfile.instagramHandle || '@gymrevolution23'}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <div className="pt-4 mt-4 border-t border-outline-variant/30 text-xs text-on-surface-variant flex items-center justify-between">
+                    <span>Active Inquiries</span>
+                    <a
+                      href="#contact"
+                      className="text-[#DC2626] hover:underline font-medium"
+                    >
+                      Fill Online Form
+                    </a>
+                  </div>
+                </div>
               </div>
-              <h2 className="font-display-hero text-2xl sm:text-4xl md:text-display-hero uppercase tracking-tight text-white mb-3 sm:mb-6 max-w-4xl mx-auto">
-                {s.finalCta.title}
-              </h2>
-              <p className="font-body-md text-xs sm:text-body-lg md:text-body-xl text-on-surface-variant max-w-2xl mx-auto mb-6 sm:mb-12 leading-relaxed">
-                {s.finalCta.subtitle}
-              </p>
-              <div className="flex flex-row items-center justify-center gap-3 sm:gap-4">
-                <button
-                  type="button"
-                  onClick={() => navigateActionLink(s.finalCta.primaryCtaLink || '#contact')}
-                  className="inline-flex items-center justify-center gap-1.5 sm:gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 active:bg-[#B91C1C] shadow-xl shadow-black/50 group cursor-pointer"
-                >
-                  <span>{s.finalCta.primaryCtaLabel}</span>
-                  <span className="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
-                    arrow_forward
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateActionLink(s.finalCta.secondaryCtaLink || '#membership')}
-                  className="inline-flex items-center justify-center bg-surface-container/80 hover:bg-white text-white hover:text-primary-container font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 border border-outline-variant/40 backdrop-blur-sm cursor-pointer"
-                >
-                  <span>{s.finalCta.secondaryCtaLabel}</span>
-                </button>
+
+              {/* Full-width Map View */}
+              <div className="w-full rounded-2xl overflow-hidden border border-outline-variant/30 shadow-2xl relative aspect-[16/9] md:aspect-[21/9] min-h-[380px] bg-surface-container">
+                <iframe
+                  allowFullScreen
+                  className="w-full h-full border-0 filter contrast-[1.1] grayscale hover:grayscale-0 transition-all duration-300"
+                  height="380"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  src={
+                    s.location.mapEmbedUrl ||
+                    DEFAULT_WEBSITE_CONTENT.sections.location.mapEmbedUrl
+                  }
+                  title={`${businessProfile.gymName} Location Map`}
+                  width="100%"
+                />
               </div>
             </div>
           </section>

@@ -19,6 +19,8 @@ export type StaffPermissionKey =
   | 'viewDashboard'
   | 'viewMembers'
   | 'editMembers'
+  | 'preRegisterMembers'
+  | 'inviteMembers'
   | 'viewAttendance'
   | 'manualAttendanceCorrection'
   | 'viewMemberships'
@@ -49,6 +51,8 @@ export const DEFAULT_SERVER_MANAGER_PERMISSIONS: Record<StaffPermissionKey, bool
   viewDashboard: true,
   viewMembers: true,
   editMembers: true,
+  preRegisterMembers: true,
+  inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
   viewMemberships: true,
@@ -80,6 +84,8 @@ const RECEPTIONIST_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: true,
+  preRegisterMembers: false,
+  inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
   viewMemberships: true,
@@ -111,6 +117,8 @@ const TRAINER_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: false,
+  preRegisterMembers: false,
+  inviteMembers: false,
   viewAttendance: false,
   manualAttendanceCorrection: false,
   viewMemberships: false,
@@ -142,6 +150,7 @@ export interface VerifiedActorContext {
   uid: string;
   email?: string;
   emailVerified: boolean;
+  phoneNumber?: string;
   role: ServerActorRole;
   authSource: 'firebase_id_token' | 'session_context';
   idToken?: string;
@@ -254,7 +263,7 @@ function decodeBase64UrlJson<T>(segment: string): T {
 
 export async function verifyFirebaseIdToken(
   token: string
-): Promise<{ uid: string; email?: string; emailVerified: boolean }> {
+): Promise<{ uid: string; email?: string; emailVerified: boolean; phoneNumber?: string }> {
   const parts = token.split('.');
   if (parts.length !== 3) {
     throw new Error('Malformed JWT format');
@@ -269,6 +278,7 @@ export async function verifyFirebaseIdToken(
     iat?: number;
     email?: string;
     email_verified?: boolean;
+    phone_number?: string;
   }>(payloadB64);
 
   if (header.alg !== 'RS256' || !header.kid) {
@@ -311,6 +321,7 @@ export async function verifyFirebaseIdToken(
     uid: payload.sub,
     email: typeof payload.email === 'string' ? payload.email.toLowerCase() : undefined,
     emailVerified: Boolean(payload.email_verified),
+    phoneNumber: typeof payload.phone_number === 'string' ? payload.phone_number : undefined,
   };
 }
 
@@ -466,6 +477,7 @@ export async function resolveRequestActor(
           uid: verified.uid,
           email: verified.email,
           emailVerified: verified.emailVerified,
+          phoneNumber: verified.phoneNumber,
           role: resolvedRole,
           authSource: 'firebase_id_token',
           idToken: token,

@@ -30,6 +30,8 @@ export interface StaffPermissionSet {
   viewDashboard: boolean;
   viewMembers: boolean;
   editMembers: boolean;
+  preRegisterMembers: boolean;
+  inviteMembers: boolean;
   viewAttendance: boolean;
   manualAttendanceCorrection: boolean;
   viewMemberships: boolean;
@@ -119,6 +121,7 @@ export type VisitorRoute =
   | '/contact'
   | '/signin'
   | '/signup'
+  | '/activate'
   | '/onboarding/profile'
   | '/onboarding/waiver'
   | '/checkout'
@@ -621,6 +624,8 @@ export interface AttendanceRecord {
   expectedDepartureTime?: string;
   locationGranted?: boolean;
   locationStatus?: string;
+  presenceVerified?: boolean;
+  qrTokenVersion?: number;
   correctedBy?: string;
   correctionReason?: string;
   notes?: string;
@@ -629,16 +634,23 @@ export interface AttendanceRecord {
   branchId?: string;
 }
 
+export type AttendanceAuditAction =
+  | 'attendance_corrected'
+  | 'duplicate_attempt'
+  | 'invalid_qr_attempt'
+  | 'ineligible_attempt'
+  | 'conflict_attempt';
+
 export interface AttendanceAuditRecord {
   auditId: string;
   recordId: string;
   uid: string;
   memberName: string;
-  action: 'attendance_corrected';
+  action: AttendanceAuditAction;
   previousStatus?: AttendanceStatus;
-  nextStatus: AttendanceStatus;
+  nextStatus?: AttendanceStatus;
   previousMethod?: AttendanceCheckInMethod;
-  nextMethod: AttendanceCheckInMethod;
+  nextMethod?: AttendanceCheckInMethod;
   previousCheckInAtIso?: string;
   nextCheckInAtIso?: string;
   previousDepartureAtIso?: string;
@@ -649,6 +661,26 @@ export interface AttendanceAuditRecord {
   reason: string;
   notes?: string;
   createdAtIso: string;
+}
+
+export interface EntranceQrConfig {
+  tokenId: string;
+  version: number;
+  presenceVerificationEnabled: boolean;
+  presenceWindowSeconds: number;
+  incompleteThresholdHours: number;
+  updatedAtIso?: string;
+  regeneratedAtIso?: string;
+}
+
+export interface PresenceCodeData {
+  code: string;
+  expiresAtMs: number;
+  remainingSeconds: number;
+  windowSeconds: number;
+  tokenId: string;
+  version: number;
+  presenceVerificationEnabled: boolean;
 }
 
 export interface ExpectedAttendancePlan {
@@ -1331,17 +1363,109 @@ export interface MemberWorkoutProgressRecord {
   updatedAtIso: string;
 }
 
+export type MemberAccountStatus =
+  | 'not_activated'
+  | 'invitation_pending'
+  | 'verification_pending'
+  | 'active'
+  | 'rejected'
+  | 'suspended';
+export type MemberInvitationStatus = 'not_invited' | 'sent' | 'activated' | 'expired' | 'cancelled';
+export type PhysicalMemberStatus =
+  | 'active'
+  | 'expiring_soon'
+  | 'expired'
+  | 'frozen'
+  | 'suspended'
+  | 'cancelled';
+export type PhysicalMemberPaymentStatus =
+  | 'not_recorded'
+  | 'unpaid'
+  | 'pending_verification'
+  | 'partial'
+  | 'verified';
+
+export interface MemberActivationInviteRecord {
+  inviteId: string;
+  memberId: string;
+  memberName?: string;
+  phoneMasked: string;
+  status: 'sent' | 'activated' | 'expired' | 'cancelled';
+  expiresAtMs: number;
+  expiresAtIso: string;
+  createdAtIso: string;
+  createdByUid: string;
+  createdByName?: string;
+  createdByRole?: string;
+  deliveryChannel?: 'link_manual' | 'sms' | 'whatsapp_manual';
+  deliveryStatus?: 'pending_manual_share' | 'sms_not_configured' | 'sent' | 'failed';
+  usedAtIso?: string;
+  linkedUid?: string;
+  cancelledAtIso?: string;
+  cancelledByUid?: string;
+}
+
 export interface PhysicalMemberRecord {
   memberId: string;
   fullName: string;
   phone: string;
+  phoneE164?: string;
   email?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  photoURL?: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  preferredGoal?: string;
+  planId?: string;
   planName: string;
+  membershipType?: string;
   durationLabel: string;
   startDateIso: string;
   expiryDateIso: string;
-  status: 'active' | 'expiring_soon' | 'expired' | 'suspended' | 'cancelled';
+  status: PhysicalMemberStatus;
+  paymentStatus?: PhysicalMemberPaymentStatus;
+  paymentReference?: string;
+  notes?: string;
   linkedUid?: string;
+  accountStatus?: MemberAccountStatus;
+  activatedAtIso?: string;
+  invitationStatus?: MemberInvitationStatus;
+  activeInvitationId?: string;
+  invitedAtIso?: string;
+  invitedByUid?: string;
+  invitedByName?: string;
+  createdByUid?: string;
+  createdByName?: string;
+  createdAtIso?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+  branchId?: string;
+}
+
+export interface MemberActivationAuditLogRecord {
+  logId: string;
+  memberId: string;
+  action:
+    | 'member_preregistered'
+    | 'member_profile_updated'
+    | 'member_status_updated'
+    | 'member_id_generated'
+    | 'self_activation_completed'
+    | 'self_activation_failed'
+    | 'invite_created'
+    | 'invite_resent'
+    | 'invite_cancelled'
+    | 'invite_activated'
+    | 'claim_approved';
+  actorUid?: string;
+  actorName?: string;
+  actorRole?: string;
+  targetUid?: string;
+  details?: string;
+  createdAtIso: string;
 }
 
 export interface MembershipClaimRequest {

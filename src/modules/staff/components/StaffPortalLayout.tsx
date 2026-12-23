@@ -4,6 +4,8 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { GR_EASE, GR_TIMING } from '../../../components/ui/MotionPrimitives';
 import {
   Award,
   BarChart3,
@@ -433,13 +435,24 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
       </aside>
 
       {/* Mobile & Tablet Drawer Navigation */}
+      <AnimatePresence>
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: GR_TIMING.fast, ease: GR_EASE }}
             className="fixed inset-0 bg-black/80 backdrop-blur-[2px]"
             onClick={() => setMobileDrawerOpen(false)}
           />
-          <aside className="gr-portal-sidebar relative z-10 w-72 max-w-[85vw] bg-[#101010] border-r border-[#303030] flex flex-col h-full shadow-2xl">
+          <motion.aside
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ duration: GR_TIMING.base, ease: GR_EASE }}
+            className="gr-portal-sidebar relative z-10 w-72 max-w-[85vw] bg-[#101010] border-r border-[#303030] flex flex-col h-full shadow-2xl"
+          >
             <div className="h-16 border-b border-[#303030] px-4 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
@@ -560,9 +573,10 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                 <span>Public Website</span>
               </button>
             </div>
-          </aside>
+          </motion.aside>
         </div>
       )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <div className="gr-portal-canvas flex-1 min-w-0 flex flex-col">
@@ -722,8 +736,15 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                     )}
                   </button>
 
+                  <AnimatePresence>
                   {notificationsOpen && (
-                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[400px] sm:max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 overflow-hidden sm:absolute">
+                    <motion.div
+                      initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      transition={{ duration: GR_TIMING.fast, ease: GR_EASE }}
+                      className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[400px] sm:max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 overflow-hidden sm:absolute"
+                    >
                       <div className="px-4 py-3 border-b border-[#303030] flex items-center justify-between gap-2 bg-[#101010]">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="text-xs font-bold uppercase tracking-wider text-white truncate">
@@ -853,8 +874,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                           })
                         )}
                       </div>
-                    </div>
+                    </motion.div>
                   )}
+                  </AnimatePresence>
                 </div>
 
                 {/* Staff Profile Menu */}
@@ -882,8 +904,15 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                     </div>
                   </button>
 
+                  <AnimatePresence>
                   {profileMenuOpen && (
-                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-64 rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 p-3 space-y-3 sm:absolute">
+                    <motion.div
+                      initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      transition={{ duration: GR_TIMING.fast, ease: GR_EASE }}
+                      className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-64 rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 p-3 space-y-3 sm:absolute"
+                    >
                       <div className="border-b border-[#303030] pb-2.5">
                         <p className="text-xs font-bold text-white truncate">{staffName}</p>
                         <p className="text-[11px] text-[#A3A3A3] truncate">
@@ -970,8 +999,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                           <span>Sign In with Staff Account</span>
                         </button>
                       )}
-                    </div>
+                    </motion.div>
                   )}
+                  </AnimatePresence>
                 </div>
               </div>
             </div>

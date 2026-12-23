@@ -423,6 +423,8 @@
         "expectedDepartureTime": { "type": "string", "maxLength": 16 },
         "locationGranted": { "type": "boolean" },
         "locationStatus": { "type": "string", "maxLength": 160 },
+        "presenceVerified": { "type": "boolean" },
+        "qrTokenVersion": { "type": "number" },
         "correctedBy": { "type": "string", "maxLength": 128 },
         "correctionReason": { "type": "string", "maxLength": 240 },
         "notes": { "type": "string", "maxLength": 240 },
@@ -443,7 +445,7 @@
         "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "action": { "type": "string", "enum": ["attendance_corrected"] },
+        "action": { "type": "string", "enum": ["attendance_corrected", "duplicate_attempt", "invalid_qr_attempt", "ineligible_attempt", "conflict_attempt"] },
         "previousStatus": { "type": "string", "enum": ["checked_in", "checked_out"] },
         "nextStatus": { "type": "string", "enum": ["checked_in", "checked_out"] },
         "previousMethod": { "type": "string", "enum": ["reception_qr", "online", "front_desk", "trainer_session", "qr_scan"] },
@@ -460,7 +462,7 @@
         "createdAtIso": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["auditId", "recordId", "uid", "memberName", "action", "nextStatus", "nextMethod", "performedByUid", "performedByName", "performedByRole", "reason", "createdAtIso", "createdAt"]
+      "required": ["auditId", "uid", "memberName", "action", "performedByUid", "performedByName", "performedByRole", "reason", "createdAtIso", "createdAt"]
     },
     "ExpectedAttendancePlan": {
       "title": "ExpectedAttendancePlan",
@@ -503,7 +505,7 @@
         "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "role": { "type": "string", "enum": ["owner", "manager", "receptionist", "trainer"] },
+        "role": { "type": "string", "enum": ["owner", "manager", "receptionist", "trainer", "staff"] },
         "clockInIso": { "type": "string", "minLength": 1, "maxLength": 40 },
         "clockOutIso": { "type": "string", "maxLength": 40 },
         "shiftType": { "type": "string", "minLength": 1, "maxLength": 80 },
@@ -756,22 +758,132 @@
     },
     "PhysicalMemberRecord": {
       "title": "PhysicalMemberRecord",
-      "description": "Offline club register member record created or imported by authorized staff for claim matching.",
+      "description": "Offline club register member record created or imported by authorized staff for claim matching, self-activation, and invitations.",
       "type": "object",
       "properties": {
         "memberId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "fullName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "phone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "phoneE164": { "type": "string", "maxLength": 24 },
         "email": { "type": "string", "maxLength": 160 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "maxLength": 30 },
+        "photoURL": { "type": "string", "maxLength": 120000 },
+        "address": { "type": "string", "maxLength": 300 },
+        "emergencyContactName": { "type": "string", "maxLength": 80 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 24 },
+        "preferredGoal": { "type": "string", "maxLength": 80 },
+        "planId": { "type": "string", "maxLength": 64 },
         "planName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "membershipType": { "type": "string", "maxLength": 64 },
         "durationLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
         "startDateIso": { "type": "string", "maxLength": 32 },
         "expiryDateIso": { "type": "string", "maxLength": 32 },
-        "status": { "type": "string", "enum": ["active", "expired", "suspended"] },
+        "status": { "type": "string", "enum": ["active", "expiring_soon", "expired", "frozen", "suspended", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["not_recorded", "unpaid", "pending_verification", "partial", "verified"] },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 600 },
         "linkedUid": { "type": "string", "maxLength": 128 },
+        "accountStatus": { "type": "string", "enum": ["not_activated", "invitation_pending", "verification_pending", "active", "rejected", "suspended"] },
+        "activatedAtIso": { "type": "string", "maxLength": 40 },
+        "invitationStatus": { "type": "string", "enum": ["not_invited", "sent", "activated", "expired", "cancelled"] },
+        "activeInvitationId": { "type": "string", "maxLength": 128 },
+        "invitedAtIso": { "type": "string", "maxLength": 40 },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "invitedByName": { "type": "string", "maxLength": 80 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 80 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["memberId", "fullName", "phone", "planName", "durationLabel", "startDateIso", "expiryDateIso", "status", "updatedAt"]
+    },
+    "MemberIdCounter": {
+      "title": "MemberIdCounter",
+      "description": "Atomic sequential counter used with optimistic concurrency preconditions to allocate permanent GR-000001 style Gym Member IDs.",
+      "type": "object",
+      "properties": {
+        "counterId": { "type": "string", "enum": ["global"] },
+        "seq": { "type": "integer", "minimum": 0 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["counterId", "seq", "updatedAt"]
+    },
+    "MemberActivationInvite": {
+      "title": "MemberActivationInvite",
+      "description": "Single-use expiring invitation token metadata (hashed ID only, never raw token) for activating an existing gym member record.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "memberName": { "type": "string", "maxLength": 80 },
+        "phoneMasked": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["sent", "activated", "expired", "cancelled"] },
+        "expiresAtMs": { "type": "number" },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 80 },
+        "createdByRole": { "type": "string", "maxLength": 32 },
+        "deliveryChannel": { "type": "string", "enum": ["link_manual", "sms", "whatsapp_manual"] },
+        "deliveryStatus": { "type": "string", "enum": ["pending_manual_share", "sms_not_configured", "sent", "failed"] },
+        "usedAtIso": { "type": "string", "maxLength": 40 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "cancelledAtIso": { "type": "string", "maxLength": 40 },
+        "cancelledByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteId", "memberId", "phoneMasked", "status", "expiresAtMs", "expiresAtIso", "createdAtIso", "createdByUid", "updatedAt"]
+    },
+    "MemberActivationLookup": {
+      "title": "MemberActivationLookup",
+      "description": "Non-PII SHA-256 keyed lookup document (get-only, never listable) confirming whether a Member ID + Phone pair matches an unlinked record.",
+      "type": "object",
+      "properties": {
+        "lookupId": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "phoneMasked": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "alreadyLinked": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["not_activated", "invitation_pending", "verification_pending", "active", "rejected", "suspended"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lookupId", "memberId", "phoneMasked", "alreadyLinked", "accountStatus", "updatedAt"]
+    },
+    "MemberUidLink": {
+      "title": "MemberUidLink",
+      "description": "Enforces strict 1-to-1 uniqueness between a Firebase Auth UID and a gym-generated Member ID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "method": { "type": "string", "enum": ["self_activation", "staff_invitation", "claim_approval"] },
+        "linkedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "memberId", "method", "linkedAtIso", "updatedAt"]
+    },
+    "MemberActivationAuditLog": {
+      "title": "MemberActivationAuditLog",
+      "description": "Immutable audit log for Member ID generation, invitations, and account activations.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "enum": ["member_preregistered", "member_profile_updated", "member_status_updated", "member_id_generated", "invite_created", "invite_resent", "invite_cancelled", "member_activated_self", "member_activated_invite", "activation_claim_linked"] },
+        "memberId": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "actorRole": { "type": "string", "maxLength": 32 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 300 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "action", "actorUid", "createdAtIso", "createdAt"]
     },
     "MembershipClaimRequest": {
       "title": "MembershipClaimRequest",
@@ -1005,6 +1117,25 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["settingId", "enabled", "upiId", "beneficiaryName", "description", "updatedBy", "updatedAt"]
+    },
+    "EntranceQrConfig": {
+      "title": "EntranceQrConfig",
+      "description": "Owner-managed single permanent gym entrance QR token metadata and rotating presence verification settings stored in gymSettings/entranceQrConfig.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["entranceQrConfig"] },
+        "tokenId": { "type": "string", "minLength": 8, "maxLength": 80 },
+        "version": { "type": "number" },
+        "presenceVerificationEnabled": { "type": "boolean" },
+        "presenceWindowSeconds": { "type": "number" },
+        "incompleteThresholdHours": { "type": "number" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "regeneratedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "tokenId", "version", "presenceVerificationEnabled", "presenceWindowSeconds", "incompleteThresholdHours", "updatedBy", "updatedAt"]
     },
     "SystemPreferencesConfig": {
       "title": "SystemPreferencesConfig",
@@ -1273,7 +1404,27 @@
     },
     "/physicalMembers/{memberId}": {
       "schema": { "$ref": "#/entities/PhysicalMemberRecord" },
-      "description": "Offline register physical member records for claim verification."
+      "description": "Offline register physical member records for claim verification, self-activation, and staff invitations."
+    },
+    "/memberActivationInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/MemberActivationInvite" },
+      "description": "Hashed single-use expiring invitation records for existing gym members."
+    },
+    "/memberActivationLookup/{lookupId}": {
+      "schema": { "$ref": "#/entities/MemberActivationLookup" },
+      "description": "Non-PII get-only SHA-256 keyed lookup docs for pre-OTP Member ID + Phone matching."
+    },
+    "/memberUidLinks/{uid}": {
+      "schema": { "$ref": "#/entities/MemberUidLink" },
+      "description": "1-to-1 lock documents enforcing one Firebase UID per physical Member ID."
+    },
+    "/memberIdCounters/{counterId}": {
+      "schema": { "$ref": "#/entities/MemberIdCounter" },
+      "description": "Atomic sequential counter for permanent Gym Member ID allocation."
+    },
+    "/memberActivationAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MemberActivationAuditLog" },
+      "description": "Immutable audit log for pre-registration, profile edits, Member ID generation, invitations, and account activations."
     },
     "/membershipClaims/{claimId}": {
       "schema": { "$ref": "#/entities/MembershipClaimRequest" },

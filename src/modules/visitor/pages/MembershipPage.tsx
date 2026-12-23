@@ -676,11 +676,14 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
+                    className="flex w-full items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-3.5 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
                   >
-                    <span className="font-display text-sm sm:text-base font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      {faq.question}
-                    </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] shrink-0" />
+                      <span className="text-xs sm:text-sm font-semibold tracking-normal text-[#FFFFFF] leading-snug">
+                        {faq.question}
+                      </span>
+                    </div>
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 text-[#8E8E93] transition-transform duration-200 ${
                         isOpen ? 'rotate-180 text-[#DC2626]' : ''
