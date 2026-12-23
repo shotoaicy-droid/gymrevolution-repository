@@ -92,16 +92,15 @@ const VisitorShell: React.FC = () => {
     matchedRoute === '/admin' ||
     matchedRoute === '/trainer';
   const isShowcaseRoute = Boolean(matchedRoute && SHOWCASE_ROUTES.has(matchedRoute));
+  const isAuthResolvingForShowcase =
+    isShowcaseRoute && (loading || (Boolean(user) && roleLoading));
   const isMemberRestricted = Boolean(user && role === 'member');
-  const isAuthResolvingForShowcase = isShowcaseRoute && (loading || Boolean(user && roleLoading));
-
   const isDashboardScreen =
     matchedRoute === '/member' ||
     matchedRoute === '/attendance' ||
     Boolean(matchedRoute && matchedRoute.startsWith('/member/')) ||
     isStaffPortalRoute ||
-    (isMemberRestricted && isShowcaseRoute) ||
-    isAuthResolvingForShowcase;
+    (isMemberRestricted && isShowcaseRoute);
 
   const showFooter =
     !isAuthScreen && !isCheckoutScreen && !isDashboardScreen && matchedRoute !== '/';

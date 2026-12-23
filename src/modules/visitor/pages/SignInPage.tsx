@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   IdCard,
+  KeyRound,
   Lock,
   Mail,
   Phone,
@@ -20,20 +21,17 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { ActivateMembershipPanel } from '../../../components/auth/ActivateMembershipPanel';
 import { OtpVerificationPanel } from '../../../components/auth/OtpVerificationPanel';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
+import { LiveGymLogo } from '../../../components/ui/LiveGymLogo';
+import facilityStrengthImg from '../../../assets/images/facility_strength_machines.jpg';
+import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
 import muscleFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
-import { useWebsiteContent } from '../../../context/WebsiteContentContext';
-import { buildPhoneHref } from '../../../lib/businessSettingsUtils';
 import { db } from '../../../lib/firebase';
 import { getStaffRoleLabel, mapRawRoleToStaffPortalRole } from '../../../lib/permissions';
 import { normalizePhoneE164Client } from '../../../lib/memberActivationService';
-import {
-  appendRedirectParam,
-  getSafeRedirectPath,
-  isAttendanceQrRedirect,
-} from '../../../lib/safeRedirect';
+import { appendRedirectParam, isAttendanceQrRedirect } from '../../../lib/safeRedirect';
 import { MembershipClaimRequest } from '../../../types/platform';
 
 interface SignInPageProps {
@@ -67,14 +65,76 @@ function getInitialSignInRole(): SignInPortalRole {
   return 'member';
 }
 
+function getSafeRedirectPath(searchStr: string): string | null {
+  try {
+    const raw = new URLSearchParams(searchStr).get('redirect') || '';
+    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
 const RECAPTCHA_CONTAINER_ID = 'gymrev-recaptcha-container';
+
+interface BrandPanelContent {
+  image: string;
+  imageAlt: string;
+  eyebrow: string;
+  line1: string;
+  line2: string;
+  highlight: string;
+  description: string;
+  ctaLabel: string;
+  ctaPrompt: string;
+  ctaTarget: AuthTab;
+}
+
+const BRAND_PANEL_MAP: Record<Exclude<AuthTab, 'activate'>, BrandPanelContent> = {
+  signin: {
+    image: muscleFloorImg,
+    imageAlt: 'Gym Revolution athlete training on the gym floor',
+    eyebrow: 'MEMBER ACCESS',
+    line1: 'TRAIN HARD.',
+    line2: 'STAY',
+    highlight: 'CONSISTENT.',
+    description:
+      'Access your membership, attendance history, classes, and personalized coaching inside one athletic dashboard.',
+    ctaPrompt: 'New to Gym Revolution?',
+    ctaLabel: 'Create Account',
+    ctaTarget: 'signup',
+  },
+  signup: {
+    image: heroGymFloorImg,
+    imageAlt: 'Gym Revolution strength floor and squat racks',
+    eyebrow: 'NEW MEMBERSHIP',
+    line1: 'BUILT FOR',
+    line2: 'REAL',
+    highlight: 'RESULTS.',
+    description:
+      'Join Ahmedabad’s dedicated strength and conditioning club. Create your account in under a minute.',
+    ctaPrompt: 'Already have an account?',
+    ctaLabel: 'Sign In',
+    ctaTarget: 'signin',
+  },
+  claim: {
+    image: facilityStrengthImg,
+    imageAlt: 'Gym Revolution commercial strength machines',
+    eyebrow: 'PASS ACTIVATION',
+    line1: 'LINK YOUR',
+    line2: 'CLUB',
+    highlight: 'PASS.',
+    description:
+      'Already registered at our front desk? Connect your physical membership ID to unlock online access without repurchasing.',
+    ctaPrompt: 'Need to sign in first?',
+    ctaLabel: 'Sign In',
+    ctaTarget: 'signin',
+  },
+};
 
 export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' }) => {
   const { navigate, currentPath, currentSearch, selectedPlan } = useRouter();
-  const { businessProfile, policies } = useGymPolicies();
-  const { activeContent } = useWebsiteContent();
-  const globalFeatures = activeContent.globalSettings.behaviour.features;
-  const showDemoPortalSwitcher = activeContent.globalSettings.behaviour.showDemoPortalSwitcher;
+  const { businessProfile } = useGymPolicies();
   const {
     user,
     profile,
@@ -112,9 +172,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     }
   })();
 
-  const [tab, setTab] = useState<AuthTab>(
-    initialInviteToken ? 'activate' : initialTab
-  );
+  const [tab, setTab] = useState<AuthTab>(initialInviteToken ? 'activate' : initialTab);
   const [signInRole, setSignInRole] = useState<SignInPortalRole>(getInitialSignInRole);
   const [userPickedMemberRole, setUserPickedMemberRole] = useState(false);
   const [roleMismatchFor, setRoleMismatchFor] = useState<SignInPortalRole | null>(null);
@@ -129,6 +187,9 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   const [loginPassword, setLoginPassword] = useState('');
   const [rememberDevice, setRememberDevice] = useState(true);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [prefillActivateMemberId, setPrefillActivateMemberId] = useState('');
+  const [prefillActivatePhone, setPrefillActivatePhone] = useState('');
+  const [activateRedirectNotice, setActivateRedirectNotice] = useState<string | null>(null);
 
   // Create-Account fields
   const [fullName, setFullName] = useState('');
@@ -138,11 +199,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
-
-  // Prefill state when routing from Sign In / Create Account -> Activate Existing Membership
-  const [prefillActivateMemberId, setPrefillActivateMemberId] = useState('');
-  const [prefillActivatePhone, setPrefillActivatePhone] = useState('');
-  const [activateRedirectNotice, setActivateRedirectNotice] = useState<string | null>(null);
 
   // Password Reset
   const [resetEmail, setResetEmail] = useState('');
@@ -228,20 +284,16 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   };
 
   useEffect(() => {
-    const requestedTab = (() => {
-      try {
-        return (new URLSearchParams(currentSearch || '').get('tab') || '').toLowerCase();
-      } catch {
-        return '';
-      }
-    })();
-    if (requestedTab === 'claim') {
-      setTab('claim');
-    } else if (requestedTab === 'signup' || currentPath === '/signup') {
-      setTab('signup');
-    } else {
-      setTab(initialTab);
-    }
+    const requestedTab = new URLSearchParams(currentSearch || '').get('tab')?.toLowerCase();
+    setTab(
+      initialInviteToken
+        ? 'activate'
+        : requestedTab === 'activate'
+          ? 'activate'
+          : currentPath === '/signup'
+            ? 'signup'
+            : initialTab
+    );
     const nextRole = getInitialSignInRole();
     setSignInRole(nextRole);
     setUserPickedMemberRole(false);
@@ -250,7 +302,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
-  }, [currentPath, currentSearch, initialTab, clearAuthError]);
+  }, [currentPath, currentSearch, initialTab, clearAuthError, initialInviteToken]);
 
   // Role & Onboarding Redirect once authenticated (unless pending staff/trainer invite or email verification awaits confirmation)
   useEffect(() => {
@@ -263,14 +315,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     if (!isVerifiedUser) return;
 
     const redirectTarget = getSafeRedirectPath(currentSearch);
-    const isQrEntry = isAttendanceQrRedirect(redirectTarget);
-    const normalizedQrTarget = isQrEntry
+    const normalizedQrTarget = isAttendanceQrRedirect(redirectTarget)
       ? redirectTarget!.startsWith('/attendance')
         ? redirectTarget!
-        : `/attendance${redirectTarget!.includes('?') ? redirectTarget!.slice(redirectTarget!.indexOf('?')) : '?source=entrance_qr'}`
+        : `/attendance${
+            redirectTarget!.includes('?')
+              ? redirectTarget!.slice(redirectTarget!.indexOf('?'))
+              : '?source=entrance_qr'
+          }`
       : null;
 
-    // Explicit Staff / Admin toggle takes precedence unless explicitly redirecting to plans, checkout, or entrance QR gate
+    // Explicit Staff / Admin toggle takes precedence unless explicitly redirecting to plans or checkout
     if (
       signInRole === 'staff_admin' &&
       redirectTarget !== '/checkout' &&
@@ -278,20 +333,13 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     ) {
       if (roleLoading) return;
       if (role === 'admin' || role === 'staff') {
-        if (normalizedQrTarget) {
-          navigate(normalizedQrTarget);
-        } else {
-          navigate('/staff');
-        }
+        navigate(normalizedQrTarget || '/staff');
       } else {
         setRoleMismatchFor('staff_admin');
       }
       return;
     }
 
-    // If user arrived via the Common Entrance QR, ALWAYS return through the QR gate
-    // (after auth & verification) so staff go to shift check-in, approved members go to
-    // attendance, and newly registered/unapproved visitors see the approval-required screen.
     if (normalizedQrTarget) {
       if (roleLoading) return;
       navigate(normalizedQrTarget);
@@ -313,6 +361,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
 
+    // If user scanned attendance QR or came with explicit attendance redirect, return them there directly
+    if (
+      redirectTarget &&
+      (redirectTarget.startsWith('/member/attendance') || redirectTarget.startsWith('/attendance'))
+    ) {
+      if (profile?.profileCompleted && profile?.waiverAccepted) {
+        navigate(redirectTarget);
+        return;
+      }
+    }
+
     // Default / Member role selected
     if (!userPickedMemberRole) {
       if (role === 'admin' || role === 'staff') {
@@ -321,7 +380,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       }
     }
 
-    // Member routing (preserve any non-QR redirect target across onboarding)
+    // Member routing
     if (!profile?.profileCompleted) {
       navigate(appendRedirectParam('/onboarding/profile', redirectTarget));
       return;
@@ -354,6 +413,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
   ]);
 
   const switchTab = (next: AuthTab) => {
+    if (next === tab && !forgotMode) return;
     cancelPhoneOtp();
     clearAuthError();
     setLocalError(null);
@@ -365,15 +425,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       setActivateRedirectNotice(null);
     }
     setTab(next);
+
+    // Sync URL without disturbing redirect params or triggering scroll jump
     const redirectSuffix = currentSearch || '';
     if (next === 'signin' && currentPath !== '/signin') {
-      navigate(`/signin${redirectSuffix}`);
+      window.history.replaceState({}, '', `/signin${redirectSuffix}`);
     } else if (next === 'signup' && currentPath !== '/signup') {
-      navigate(`/signup${redirectSuffix}`);
+      window.history.replaceState({}, '', `/signup${redirectSuffix}`);
     }
   };
 
-  const openActivateWithPrefill = (memberIdValue: string, phoneValue: string, notice?: string) => {
+  const openActivateWithPrefill = (memberIdValue = '', phoneValue = '', notice?: string) => {
     cancelPhoneOtp();
     clearAuthError();
     setLocalError(null);
@@ -393,19 +455,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     const trimmedMemberId = loginMemberId.trim().toUpperCase();
     const rawLoginPhone = loginPhone.trim();
     const normalizedLoginPhone = rawLoginPhone ? normalizePhoneE164Client(rawLoginPhone) : '';
-
-    if (signInRole === 'member') {
-      if (!normalizedLoginPhone) {
-        setLocalError(
-          'Please enter a valid 10-digit mobile number (or include country code, e.g. +91).'
-        );
-        return;
-      }
+    if (signInRole === 'member' && !normalizedLoginPhone) {
+      setLocalError(
+        'Please enter a valid 10-digit mobile number (or include country code, e.g. +91).'
+      );
+      return;
     }
-
     const trimmedUsername = loginUsername.trim();
     if (trimmedUsername && !/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
-      setLocalError('Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).');
+      setLocalError(
+        'Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).'
+      );
       return;
     }
     if (!loginEmail.trim() || !loginEmail.includes('@')) {
@@ -422,10 +482,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       rememberDevice,
       trimmedUsername || undefined,
       signInRole === 'member'
-        ? {
-            memberId: trimmedMemberId || undefined,
-            phone: normalizedLoginPhone || undefined,
-          }
+        ? { memberId: trimmedMemberId || undefined, phone: normalizedLoginPhone || undefined }
         : undefined
     );
   };
@@ -469,10 +526,12 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
       return;
     }
 
-    // Email + Password registration (username is optional, mobile number is required)
+    // Email + Password registration (username is optional)
     const trimmedUsername = signupUsername.trim();
     if (trimmedUsername && !/^[a-zA-Z0-9_.-]{2,40}$/.test(trimmedUsername)) {
-      setLocalError('Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).');
+      setLocalError(
+        'Username may only contain letters, numbers, dots, underscores, or hyphens (2-40 characters).'
+      );
       return;
     }
     const trimmedEmail = signupEmail.trim();
@@ -531,516 +590,516 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
     authErrorCode === 'auth/invalid-app-credential' ||
     authErrorCode === 'auth/captcha-check-failed';
 
-  return (
-    <div className="relative min-h-screen bg-[#080808] text-[#FFFFFF] overflow-x-hidden">
-      {/* Full-Screen Background Athletic Image behind both brand showcase and authentication card */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        <img
-          src={muscleFloorImg}
-          alt="Gym Revolution athlete lifting dumbbell on the training floor"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center grayscale contrast-115 brightness-[0.55] sm:brightness-[0.6]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#080808]/90 via-[#080808]/55 to-[#080808]/65" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080808]/90 via-transparent to-[#080808]/50" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(220,38,38,0.18)_0%,transparent_52%)]" />
+  // Panel flip state:
+  //   signin / claim -> Branding panel on LEFT (45%), Form panel on RIGHT (55%)
+  //   signup         -> Form panel on LEFT (55%), Branding panel on RIGHT (45%)
+  const isFlipped = tab === 'signup';
+  const BRAND_SLIDES: Exclude<AuthTab, 'activate'>[] = ['signin', 'signup', 'claim'];
+  const activeSlideIndex = tab === 'signin' ? 0 : tab === 'signup' ? 1 : 2;
+
+  const inputBaseClass =
+    'h-10.5 w-full rounded-lg border border-white/[0.1] bg-[#111111] pl-9.5 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#666666] transition-colors duration-200 hover:border-white/[0.2] focus:border-[#E33232] focus:bg-[#141414] focus:outline-none';
+  const labelClass =
+    'block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5';
+
+  // Contextual navigation links — understated links & subtle Claim Pass row beneath each form (NO tabs)
+  const renderContextualLinks = (current: AuthTab) => {
+    if (current === 'signin' || current === 'signup') {
+      return (
+        <div className="mt-3 border-t border-white/[0.08] pt-3 space-y-2">
+          <button
+            type="button"
+            onClick={() => switchTab('claim')}
+            className="group flex w-full items-center justify-between gap-3 rounded-lg border border-white/[0.09] bg-[#131313] hover:border-[#E33232]/50 hover:bg-[#1A1616] px-3 py-2 text-left transition-colors duration-200 cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E33232]/30 bg-[#E33232]/10 text-[#E33232]">
+                <KeyRound className="h-3 w-3" />
+              </span>
+              <span className="text-xs text-[#D4D4D4] truncate">
+                {current === 'signin' ? 'Already have a pass?' : 'Have a membership pass?'}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E33232] shrink-0">
+              <span>Claim Pass</span>
+              <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openActivateWithPrefill()}
+            className="group flex w-full items-center justify-between gap-3 rounded-lg border border-white/[0.09] bg-[#131313] hover:border-[#E33232]/50 hover:bg-[#1A1616] px-3 py-2 text-left transition-colors duration-200 cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E33232]/30 bg-[#E33232]/10 text-[#E33232]">
+                <IdCard className="h-3 w-3" />
+              </span>
+              <span className="text-xs text-[#D4D4D4] truncate">Already have a Member ID?</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E33232] shrink-0">
+              <span>Activate</span>
+              <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </span>
+          </button>
+
+          <p className="md:hidden text-center text-xs text-[#8E8E8E]">
+            {current === 'signin' ? (
+              <>
+                New to Gym Revolution?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchTab('signup')}
+                  className="font-medium text-[#D4D4D4] hover:text-[#E33232] underline underline-offset-4 decoration-white/20 hover:decoration-[#E33232] transition-colors cursor-pointer"
+                >
+                  Create an account.
+                </button>
+              </>
+            ) : (
+              <>
+                Already a member?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchTab('signin')}
+                  className="font-medium text-[#D4D4D4] hover:text-[#E33232] underline underline-offset-4 decoration-white/20 hover:decoration-[#E33232] transition-colors cursor-pointer"
+                >
+                  Sign in.
+                </button>
+              </>
+            )}
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mt-5 border-t border-white/[0.08] pt-4 space-y-1.5 text-center text-xs text-[#8E8E8E]">
+        <p className="md:hidden">
+          Already have an account?{' '}
+          <button
+            type="button"
+            onClick={() => switchTab('signin')}
+            className="font-medium text-[#D4D4D4] hover:text-[#E33232] underline underline-offset-4 decoration-white/20 hover:decoration-[#E33232] transition-colors cursor-pointer"
+          >
+            Sign in.
+          </button>
+        </p>
+        <p>
+          New here?{' '}
+          <button
+            type="button"
+            onClick={() => switchTab('signup')}
+            className="font-medium text-[#D4D4D4] hover:text-[#E33232] underline underline-offset-4 decoration-white/20 hover:decoration-[#E33232] transition-colors cursor-pointer"
+          >
+            Create an account.
+          </button>
+        </p>
       </div>
+    );
+  };
+
+  const isSpecialScreen = Boolean(
+    tab === 'activate' ||
+      (user && pendingInvite) ||
+      (user && roleMismatchFor) ||
+      (user && !isVerifiedUser && tab !== 'claim') ||
+      otpPendingPhone ||
+      forgotMode
+  );
+
+  return (
+    <div className="relative min-h-screen bg-[#0A0A0A] text-[#FFFFFF] flex flex-col justify-center overflow-x-clip px-4 py-3 sm:px-6 sm:py-3.5 lg:px-8">
+      {/* Subtle ambient background glow matching Gym Revolution identity */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_65%_50%_at_50%_0%,rgba(227,50,50,0.09),transparent_65%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_50%_45%_at_50%_100%,rgba(227,50,50,0.05),transparent_70%)]"
+      />
 
       {/* Invisible reCAPTCHA mount point for Firebase Phone OTP */}
       <div id={RECAPTCHA_CONTAINER_ID} />
 
-      <div className="relative z-10 grid min-h-screen grid-cols-1 md:grid-cols-2">
-        {/* Left Brand & Facility Column */}
-        <div className="relative flex flex-col justify-between px-6 py-6 sm:px-8 md:px-10 md:py-8 lg:px-14 lg:py-10 xl:px-16">
-          {/* Top Bar */}
-          <div className="relative z-10 flex items-center justify-between gap-4">
-            <a
-              href={user && role === 'member' ? '/member' : '/'}
-              onClick={(e) => {
-                e.preventDefault();
-                navigate(user && role === 'member' ? '/member' : '/');
-              }}
-              className="inline-flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-[#E11D2E]"
-            >
-              <img
-                src={businessProfile.logoUrl}
-                alt={`${businessProfile.gymName} Logo`}
-                className="h-12 w-12 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
-              />
-              <span className="flex flex-col leading-none">
-                <span className="font-display text-base font-bold uppercase tracking-wider text-[#FFFFFF]">
-                  {businessProfile.gymName}
-                </span>
-                <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.26em] text-[#A1A1AA]">
-                  {activeContent.globalSettings.portals.memberPortal.portalTitle || 'MEMBER PORTAL'}
-                </span>
-              </span>
-            </a>
-
-            <button
-              type="button"
-              onClick={() => navigate(user && role === 'member' ? '/member' : '/')}
-              className="inline-flex items-center gap-2 rounded-full border border-[#2F2F35] bg-[#131313]/85 backdrop-blur-sm px-4 py-2 text-xs font-medium text-[#D4D4D4] hover:border-[#FFFFFF] hover:text-[#FFFFFF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>{user && role === 'member' ? 'Member Dashboard' : 'Back to website'}</span>
-            </button>
-          </div>
-
-          {/* Center Brand Copy */}
-          <div className="relative z-10 my-10 max-w-[520px] lg:my-auto py-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#EF3340]">
-              {businessProfile.tagline || 'STRONGER · FITTER · BETTER'}
-            </p>
-
-            <h1 className="mt-4 font-display text-[40px] sm:text-[54px] xl:text-[62px] font-bold uppercase leading-[0.95] tracking-tight text-[#FFFFFF] drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]">
-              <span className="block">YOUR FITNESS</span>
-              <span className="block">
-                JOURNEY <span className="text-[#EF3340]">STARTS HERE.</span>
-              </span>
-            </h1>
-
-            <p className="mt-5 max-w-[460px] text-[15px] sm:text-base leading-relaxed text-[#D4D4D8]">
-              Sign in or create your {businessProfile.gymName} account to manage your membership, track your
-              attendance calendar, book classes, and train with certified coaches.
-            </p>
-
-            <SelectedPlanBanner allowClear className="mt-6" />
-
-            <div className="mt-8 grid grid-cols-1 gap-6 border-t border-[#262626]/80 pt-7 sm:grid-cols-3">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
-                  FACILITY ACCESS
-                </p>
-                <p className="mt-1.5 font-display text-sm font-bold leading-snug tracking-wide text-[#FFFFFF]">
-                  {businessProfile.addressLandmark || businessProfile.address}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
-                  OPERATING HOURS
-                </p>
-                <p className="mt-1.5 font-display text-sm font-bold tracking-wide text-[#FFFFFF] tabular-nums">
-                  {policies.operatingHours.monday}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
-                  QUICK SUPPORT
-                </p>
-                <a
-                  href={buildPhoneHref(businessProfile.contactNumber)}
-                  className="mt-1.5 inline-block font-display text-sm font-bold tracking-wide text-[#EF3340] hover:text-[#FFFFFF] transition-colors tabular-nums"
-                >
-                  {businessProfile.contactNumber}
-                </a>
-              </div>
-            </div>
-          </div>
-
-          {/* Left Footer Legal Row */}
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 pt-4 text-[11px] text-[#A1A1AA]">
-            <p>&copy; {new Date().getFullYear()} {businessProfile.gymName}. All rights reserved.</p>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setLegalModal('privacy')}
-                className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
-              >
-                Privacy Policy
-              </button>
-              <span aria-hidden="true">&bull;</span>
-              <button
-                type="button"
-                onClick={() => setLegalModal('terms')}
-                className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
-              >
-                Terms &amp; Conditions
-              </button>
-            </div>
-          </div>
+      <div className="relative z-10 w-full max-w-[1220px] mx-auto">
+        {/* Top Minimal Back Action */}
+        <div className="mb-3 flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => navigate(user && role === 'member' ? '/member' : '/')}
+            className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#161616] px-3.5 py-1.5 text-xs font-medium text-[#D4D4D4] hover:border-[#E33232] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{user && role === 'member' ? 'Member Dashboard' : 'Back to website'}</span>
+          </button>
         </div>
 
-        {/* Right Auth Card Column */}
-        <div className="relative z-10 flex items-center justify-center px-5 py-10 sm:px-10 lg:py-12">
-          <div className="w-full max-w-[450px] rounded-2xl border border-[#2C2C32]/90 bg-[#0D0D0F]/80 backdrop-blur-md p-6 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
-            {/* Pending Admin-Issued Staff Invitation Prompt */}
-            {user && pendingInvite ? (
-              <div className="space-y-5">
-                <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF3340]">
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>Staff Invitation</span>
-                </div>
-                <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
-                  ACTIVATE STAFF ACCESS
-                </h2>
-                <p className="text-xs leading-relaxed text-[#A1A1A1]">
-                  An administrator invited <span className="text-[#FFFFFF]">{pendingInvite.email}</span>{' '}
-                  to join GYM REVOLUTION as{' '}
-                  <span className="font-semibold uppercase text-[#EF3340]">
-                    {getStaffRoleLabel(mapRawRoleToStaffPortalRole(pendingInvite.role))} (Staff Portal)
-                  </span>
-                  .
-                </p>
-                <div className="flex flex-col gap-3 pt-2">
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void handleAcceptInvite()}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <span>Accept &amp; Open Staff Portal</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member')}
-                    className="h-11 w-full rounded-xl border border-[#262626] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
-                  >
-                    Continue as Member Instead
-                  </button>
-                </div>
+        {/* Selected Plan Banner (preserved when entering via plan selection) */}
+        <SelectedPlanBanner allowClear className="mb-2.5" />
+
+        {/* Centered Sliding Split-Screen Container */}
+        <div className="relative w-full overflow-hidden rounded-[24px] border border-white/[0.09] bg-[#181818] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.92)] md:min-h-[610px] lg:min-h-[640px]">
+          {/* =================================================================
+              BRANDING / WELCOME PANEL
+              Mobile: Compact header card at top
+              Tablet (42%) & Desktop (45%): Slides smoothly left <-> right
+             ================================================================= */}
+          <div
+            className={`relative overflow-hidden md:absolute md:inset-y-0 md:left-0 md:z-20 md:w-[42%] lg:w-[45%] transition-[transform,border-radius] duration-[680ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              isFlipped
+                ? 'md:translate-x-[138.095%] lg:translate-x-[122.222%] md:rounded-l-[28px]'
+                : 'md:translate-x-0 md:rounded-r-[28px]'
+            }`}
+          >
+            {/* Synchronized horizontal sliding gym background strip (no fade flash) */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div
+                style={{ transform: `translate3d(-${activeSlideIndex * (100 / 3)}%, 0, 0)` }}
+                className="flex h-full w-[300%] transition-transform duration-[680ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform"
+              >
+                {BRAND_SLIDES.map((slideKey) => {
+                  const slide = BRAND_PANEL_MAP[slideKey];
+                  return (
+                    <div key={slideKey} className="relative h-full w-1/3 shrink-0 overflow-hidden">
+                      <img
+                        src={slide.image}
+                        alt={slide.imageAlt}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover object-center grayscale contrast-115 brightness-[0.42]"
+                      />
+                    </div>
+                  );
+                })}
               </div>
-            ) : user && roleMismatchFor ? (
-              /* Signed-in account lacks the requested Staff/Admin authorization */
-              <div className="space-y-5">
-                <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF3340]">
-                  <ShieldAlert className="h-4 w-4" />
-                  <span>Authorization Check</span>
-                </div>
-                <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
-                  STAFF / ADMIN ACCESS REQUIRED
-                </h2>
-                <p className="text-xs leading-relaxed text-[#A1A1A1]">
-                  You signed in as{' '}
-                  <span className="text-[#FFFFFF]">
-                    {profile?.email || profile?.phone || 'this account'}
-                  </span>
-                  , which currently holds{' '}
-                  <span className="font-semibold uppercase text-[#EF3340]">{role}</span> permissions.
-                  Staff and Administrator access requires club management authorization.
-                </p>
-                <div className="flex flex-col gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/member')}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer"
-                  >
-                    <span>Continue to Member Portal</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={async () => {
-                      setRoleMismatchFor(null);
-                      await signOutUser();
-                    }}
-                    className="h-11 w-full rounded-xl border border-[#262626] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer disabled:opacity-50"
-                  >
-                    Sign Out &amp; Use Another Account
-                  </button>
-                </div>
-              </div>
-            ) : user && !isVerifiedUser && tab !== 'claim' ? (
-              /* Unverified Email Prompt before accessing protected onboarding/checkout */
-              <div className="space-y-5">
-                <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF3340]">
-                  <Mail className="h-4 w-4" />
-                  <span>Email Verification Required</span>
-                </div>
-                <h2 className="font-display text-2xl font-bold uppercase text-[#FFFFFF]">
-                  VERIFY YOUR EMAIL ADDRESS
-                </h2>
-                <p className="text-xs leading-relaxed text-[#A1A1A1]">
-                  We sent a verification link to{' '}
-                  <span className="font-semibold text-[#FFFFFF]">{user.email}</span>
-                  {profile?.username ? (
-                    <>
-                      {' '}
-                      for username{' '}
-                      <span className="font-mono font-semibold text-[#FFFFFF]">
-                        @{profile.username}
-                      </span>
-                    </>
-                  ) : null}
-                  . Open the email (check spam/promotions if needed), click the link, then press{' '}
-                  <span className="text-[#FFFFFF] font-medium">I&apos;ve Verified</span> below.
-                </p>
+            </div>
 
-                {(displayError || verificationNotice) && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5]"
-                  >
-                    {displayError || verificationNotice}
-                  </div>
-                )}
+            {/* Black + Athletic Red layered overlay */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0A0A0A]/90 via-[#150808]/78 to-[#E33232]/28"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-transparent to-[#0A0A0A]/65"
+            />
+            {/* Subtle edge accent lines facing the form panel */}
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none hidden md:block absolute inset-y-8 right-0 w-[1.5px] bg-gradient-to-b from-transparent via-[#E33232]/65 to-transparent transition-opacity duration-500 ${
+                isFlipped ? 'opacity-0' : 'opacity-100'
+              }`}
+            />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none hidden md:block absolute inset-y-8 left-0 w-[1.5px] bg-gradient-to-b from-transparent via-[#E33232]/65 to-transparent transition-opacity duration-500 ${
+                isFlipped ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
 
-                {verificationSent && !displayError && !verificationNotice && (
-                  <div className="flex items-center gap-2 rounded-lg border border-[#143820] bg-[#0A1F11] px-3.5 py-2.5 text-xs text-[#4ADE80]">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>Verification email sent. Please check your inbox.</span>
-                  </div>
-                )}
-
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={async () => {
-                      clearAuthError();
-                      setLocalError(null);
-                      setVerificationNotice(null);
-                      const verified = await refreshVerificationStatus();
-                      if (!verified) {
-                        setVerificationNotice(
-                          'Email is not verified yet. Please click the verification link in your inbox and try again.'
-                        );
-                      }
-                    }}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <span>{authBusy ? 'CHECKING...' : "I'VE VERIFIED — CONTINUE"}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={async () => {
-                      clearAuthError();
-                      setLocalError(null);
-                      setVerificationNotice(null);
-                      const ok = await resendEmailVerification();
-                      if (ok) setVerificationSent(true);
-                    }}
-                    className="h-11 w-full rounded-xl border border-[#2B2B2B] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#EF3340] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {verificationSent ? 'VERIFICATION LINK RESENT' : 'RESEND VERIFICATION EMAIL'}
-                  </button>
-
-                  {getSafeRedirectPath(currentSearch) === '/membership' && (
-                    <button
-                      type="button"
-                      onClick={() => navigate('/membership')}
-                      className="h-11 w-full rounded-xl border border-[#262626] bg-[#111111] text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                    >
-                      Browse Membership Plans While Waiting
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void signInWithGoogle()}
-                    className="h-11 w-full rounded-xl border border-[#262626] bg-[#111111] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:border-[#E11D2E] hover:text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Continue with Google Instead
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={async () => {
-                      setVerificationSent(false);
-                      setVerificationNotice(null);
-                      await signOutUser();
-                    }}
-                    className="h-10 w-full text-xs font-medium text-[#8E8E8E] hover:text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    Sign Out &amp; Use Another Account
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                {isAttendanceQrRedirect(getSafeRedirectPath(currentSearch)) && (
-                  <div className="mb-4 rounded-xl border border-[#E11D2E]/35 bg-[#19090A] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#FCA5A5]">
-                    <strong className="text-white uppercase tracking-wider text-[10px]">
-                      Gym Entrance QR:
-                    </strong>{' '}
-                    Sign in to continue to attendance (Members &amp; Staff). New visitors can create an account below — attendance unlocks once your membership is approved.
-                  </div>
-                )}
-
-                {/* Top Segmented Tab Switcher */}
-                <div
-                  role="tablist"
-                  aria-label="Authentication mode"
-                  className="grid grid-cols-3 rounded-xl border border-[#1E1E1E] bg-[#0B0B0B] p-1"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'signin'}
-                    onClick={() => switchTab('signin')}
-                    className={`rounded-lg py-2.5 font-display text-[11px] font-bold uppercase tracking-[0.1em] transition-colors cursor-pointer ${
-                      tab === 'signin'
-                        ? 'border border-[#2B2B2B] bg-[#1B1B1B] text-[#FFFFFF]'
-                        : 'text-[#7A7A7A] hover:text-[#FFFFFF]'
-                    }`}
-                  >
-                    SIGN IN
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'signup'}
-                    onClick={() => switchTab('signup')}
-                    className={`rounded-lg py-2.5 font-display text-[11px] font-bold uppercase tracking-[0.1em] transition-colors cursor-pointer ${
-                      tab === 'signup'
-                        ? 'border border-[#2B2B2B] bg-[#1B1B1B] text-[#FFFFFF]'
-                        : 'text-[#7A7A7A] hover:text-[#FFFFFF]'
-                    }`}
-                  >
-                    CREATE
-                  </button>
-
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === 'activate' || tab === 'claim'}
-                    onClick={() => switchTab('activate')}
-                    className={`rounded-lg py-2.5 px-1 font-display text-[10px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
-                      tab === 'activate' || tab === 'claim'
-                        ? 'border border-[#2B2B2B] bg-[#1B1B1B] text-[#FFFFFF]'
-                        : 'text-[#7A7A7A] hover:text-[#FFFFFF]'
-                    }`}
-                  >
-                    ACTIVATE ID
-                  </button>
-                </div>
-
-                {/* OTP Verification Step (Shared for Sign In & Create Account) */}
-                {tab === 'activate' ? (
-                  <ActivateMembershipPanel
-                    initialInviteToken={initialInviteToken}
-                    initialMemberId={prefillActivateMemberId}
-                    initialPhone={prefillActivatePhone}
-                    redirectNotice={activateRedirectNotice}
-                    onSwitchToSignIn={() => switchTab('signin')}
-                    onSwitchToManualClaim={() => switchTab('claim')}
+            {/* Foreground Branding Content */}
+            <div className="relative z-10 flex h-full flex-col justify-between p-6 sm:p-9 lg:p-12">
+              {/* Brand Emblem */}
+              <div className="flex items-center gap-3">
+                {!businessProfile.logoUrl || businessProfile.logoUrl.includes('gr-logo-symbol') ? (
+                  <LiveGymLogo
+                    mode="always"
+                    alt={`${businessProfile.gymName} Logo`}
+                    className="h-11 w-11 md:h-[52px] md:w-[52px] shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
                   />
-                ) : tab === 'claim' ? (
-                  <div className="mt-6">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      CLAIM EXISTING MEMBERSHIP
-                    </h2>
-                    <p className="mt-1 text-xs text-[#8E8E8E]">
-                      Already have a valid physical gym membership? Enter your details and membership ID to link your online account without repurchasing.
-                    </p>
+                ) : (
+                  <img
+                    src={businessProfile.logoUrl}
+                    alt={`${businessProfile.gymName} Logo`}
+                    className="h-10 w-10 md:h-12 md:w-12 object-contain shrink-0 drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
+                  />
+                )}
+                <div className="leading-none">
+                  <p className="font-display text-sm md:text-base font-bold uppercase tracking-wider text-white">
+                    {businessProfile.gymName}
+                  </p>
+                  <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.26em] text-[#E33232]">
+                    AHMEDABAD
+                  </p>
+                </div>
+              </div>
 
-                    {claimSubmitted ? (
-                      <div className="mt-6 rounded-xl border border-[#143820] bg-[#0A1F11] p-6 text-center space-y-4">
-                        <CheckCircle2 className="mx-auto h-12 w-12 text-[#4ADE80]" />
-                        <h3 className="font-display text-lg font-bold uppercase text-white">
-                          Claim Request Submitted Successfully
-                        </h3>
-                        <p className="text-xs leading-relaxed text-[#D4D4D4]">
-                          Your claim for member ID <span className="font-mono font-bold text-white">{claimMemberId}</span> has been routed to the GYM REVOLUTION staff verification desk. Our team will verify your physical records and activate your online member dashboard shortly.
+              {/* Dynamic Mode Headline & Supporting Copy — slides horizontally in sync */}
+              <div className="my-6 md:my-auto py-2 overflow-hidden">
+                <div
+                  style={{ transform: `translate3d(-${activeSlideIndex * (100 / 3)}%, 0, 0)` }}
+                  className="flex w-[300%] items-center transition-transform duration-[680ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform"
+                >
+                  {BRAND_SLIDES.map((slideKey) => {
+                    const slide = BRAND_PANEL_MAP[slideKey];
+                    const isSlideActive = tab === slideKey;
+                    return (
+                      <div
+                        key={slideKey}
+                        aria-hidden={!isSlideActive}
+                        inert={!isSlideActive}
+                        className="w-1/3 shrink-0 pr-2"
+                      >
+                        <div className="inline-flex items-center gap-2 mb-3">
+                          <span className="h-1.5 w-1.5 bg-[#E33232]" aria-hidden="true" />
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E33232]">
+                            {slide.eyebrow}
+                          </span>
+                        </div>
+
+                        <h1 className="font-display text-3xl sm:text-4xl lg:text-[54px] font-bold uppercase leading-[0.98] tracking-tight text-white">
+                          <span className="block">{slide.line1}</span>
+                          <span className="block">
+                            {slide.line2}{' '}
+                            <span className="text-[#E33232]">{slide.highlight}</span>
+                          </span>
+                        </h1>
+
+                        <p className="mt-3 md:mt-4 max-w-sm text-xs sm:text-sm leading-relaxed text-[#D4D4D8]">
+                          {slide.description}
                         </p>
+
+                        {/* Clean ghost CTA button inside branding panel (hidden on mobile where links handle switching) */}
+                        <div className="hidden md:block mt-7">
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-[#A3A3A3] mb-2.5">
+                            {slide.ctaPrompt}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => switchTab(slide.ctaTarget)}
+                            className="inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/[0.04] hover:border-[#E33232] hover:bg-[#E33232] px-6 py-2.5 font-display text-xs font-bold uppercase tracking-[0.14em] text-white transition-all duration-200 cursor-pointer"
+                          >
+                            <span>{slide.ctaLabel}</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* =================================================================
+              AUTHENTICATION FORM PANEL
+              Tablet (58%) & Desktop (55%): Slides smoothly opposite the brand panel
+             ================================================================= */}
+          <div
+            className={`relative z-10 w-full md:w-[58%] lg:w-[55%] md:min-h-[610px] lg:min-h-[640px] flex items-center justify-center bg-[#181818] p-6 sm:px-9 sm:py-7 lg:px-12 lg:py-8 transition-transform duration-[680ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              isFlipped
+                ? 'md:translate-x-0'
+                : 'md:translate-x-[72.414%] lg:translate-x-[81.818%]'
+            }`}
+          >
+            <div className="w-full max-w-[490px] overflow-hidden">
+              {isSpecialScreen ? (
+                <div>
+
+                  {/* Pending Admin-Issued Staff Invitation Prompt */}
+                  {tab === 'activate' ? (
+                    <ActivateMembershipPanel
+                      initialInviteToken={initialInviteToken}
+                      initialMemberId={prefillActivateMemberId}
+                      initialPhone={prefillActivatePhone}
+                      redirectNotice={activateRedirectNotice}
+                      onSwitchToSignIn={() => switchTab('signin')}
+                      onSwitchToManualClaim={() => switchTab('claim')}
+                    />
+                  ) : user && pendingInvite ? (
+                    <div className="space-y-5">
+                      <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E33232]">
+                        <ShieldCheck className="h-4 w-4" />
+                        <span>Staff Invitation</span>
+                      </div>
+                      <h2 className="font-display text-3xl font-bold uppercase text-[#FFFFFF]">
+                        ACTIVATE STAFF ACCESS
+                      </h2>
+                      <p className="text-xs leading-relaxed text-[#A3A3A3]">
+                        An administrator invited{' '}
+                        <span className="text-[#FFFFFF]">{pendingInvite.email}</span> to join GYM
+                        REVOLUTION as{' '}
+                        <span className="font-semibold uppercase text-[#E33232]">
+                          {getStaffRoleLabel(mapRawRoleToStaffPortalRole(pendingInvite.role))} (Staff
+                          Portal)
+                        </span>
+                        .
+                      </p>
+                      <div className="flex flex-col gap-3 pt-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setClaimSubmitted(false);
-                            switchTab('signin');
-                          }}
-                          className="mt-4 inline-flex h-11 items-center justify-center rounded-xl bg-[#E11D2E] px-6 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626]"
+                          disabled={authBusy}
+                          onClick={() => void handleAcceptInvite()}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          Return to Sign In
+                          <span>Accept &amp; Open Staff Portal</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/member')}
+                          className="h-11 w-full rounded-lg border border-white/[0.1] bg-[#242424] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
+                        >
+                          Continue as Member Instead
                         </button>
                       </div>
-                    ) : (
-                      <form onSubmit={handleClaimSubmit} className="mt-5 space-y-4">
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5">
-                            FULL NAME
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={claimName}
-                            onChange={(e) => setClaimName(e.target.value)}
-                            placeholder="Enter your full name"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
+                    </div>
+                  ) : user && roleMismatchFor ? (
+                    /* Signed-in account lacks the requested Staff/Admin authorization */
+                    <div className="space-y-5">
+                      <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E33232]">
+                        <ShieldAlert className="h-4 w-4" />
+                        <span>Authorization Check</span>
+                      </div>
+                      <h2 className="font-display text-3xl font-bold uppercase text-[#FFFFFF]">
+                        STAFF / ADMIN ACCESS REQUIRED
+                      </h2>
+                      <p className="text-xs leading-relaxed text-[#A3A3A3]">
+                        You signed in as{' '}
+                        <span className="text-[#FFFFFF]">
+                          {profile?.email || profile?.phone || 'this account'}
+                        </span>
+                        , which currently holds{' '}
+                        <span className="font-semibold uppercase text-[#E33232]">{role}</span>{' '}
+                        permissions. Staff and Administrator access requires club management
+                        authorization.
+                      </p>
+                      <div className="flex flex-col gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => navigate('/member')}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer"
+                        >
+                          <span>Continue to Member Portal</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={async () => {
+                            setRoleMismatchFor(null);
+                            await signOutUser();
+                          }}
+                          className="h-11 w-full rounded-lg border border-white/[0.1] bg-[#242424] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer disabled:opacity-50"
+                        >
+                          Sign Out &amp; Use Another Account
+                        </button>
+                      </div>
+                    </div>
+                  ) : user && !isVerifiedUser && tab !== 'claim' ? (
+                    /* Unverified Email Prompt before accessing protected onboarding/checkout */
+                    <div className="space-y-5">
+                      <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E33232]">
+                        <Mail className="h-4 w-4" />
+                        <span>Email Verification Required</span>
+                      </div>
+                      <h2 className="font-display text-3xl font-bold uppercase text-[#FFFFFF]">
+                        VERIFY YOUR EMAIL ADDRESS
+                      </h2>
+                      <p className="text-xs leading-relaxed text-[#A3A3A3]">
+                        We sent a verification link to{' '}
+                        <span className="font-semibold text-[#FFFFFF]">{user.email}</span>
+                        {profile?.username ? (
+                          <>
+                            {' '}
+                            for username{' '}
+                            <span className="font-mono font-semibold text-[#FFFFFF]">
+                              @{profile.username}
+                            </span>
+                          </>
+                        ) : null}
+                        . Open the email (check spam/promotions if needed), click the link, then
+                        press <span className="text-[#FFFFFF] font-medium">I&apos;ve Verified</span>{' '}
+                        below.
+                      </p>
 
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5">
-                            EXISTING GYM MEMBER ID / PASS
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={claimMemberId}
-                            onChange={(e) => setClaimMemberId(e.target.value)}
-                            placeholder="Member ID or barcode"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] px-3.5 font-mono text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
+                      {(displayError || verificationNotice) && (
+                        <div
+                          role="alert"
+                          className="rounded-lg border border-[#E33232]/40 bg-[#E33232]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5]"
+                        >
+                          {displayError || verificationNotice}
                         </div>
+                      )}
 
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5">
-                            MOBILE NUMBER (REGISTERED OFFLINE)
-                          </label>
-                          <input
-                            type="tel"
-                            required
-                            value={claimPhone}
-                            onChange={(e) => setClaimPhone(e.target.value)}
-                            placeholder="+91 98250 44333"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none tabular-nums"
-                          />
+                      {verificationSent && !displayError && !verificationNotice && (
+                        <div className="flex items-center gap-2 rounded-lg border border-white/[0.14] bg-[#242424] px-3.5 py-2.5 text-xs text-white">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#E33232]" />
+                          <span>Verification email sent. Please check your inbox.</span>
                         </div>
+                      )}
 
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5">
-                            EMAIL ADDRESS (OPTIONAL)
-                          </label>
-                          <input
-                            type="email"
-                            value={claimEmail}
-                            onChange={(e) => setClaimEmail(e.target.value)}
-                            placeholder="name@example.com"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] px-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
+                      <div className="flex flex-col gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={async () => {
+                            clearAuthError();
+                            setLocalError(null);
+                            setVerificationNotice(null);
+                            const verified = await refreshVerificationStatus();
+                            if (!verified) {
+                              setVerificationNotice(
+                                'Email is not verified yet. Please click the verification link in your inbox and try again.'
+                              );
+                            }
+                          }}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <span>{authBusy ? 'CHECKING...' : "I'VE VERIFIED — CONTINUE"}</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
 
-                        {displayError && (
-                          <p role="alert" className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5]">
-                            {displayError}
-                          </p>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={async () => {
+                            clearAuthError();
+                            setLocalError(null);
+                            setVerificationNotice(null);
+                            const ok = await resendEmailVerification();
+                            if (ok) setVerificationSent(true);
+                          }}
+                          className="h-11 w-full rounded-lg border border-white/[0.12] bg-[#242424] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E33232] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {verificationSent ? 'VERIFICATION LINK RESENT' : 'RESEND VERIFICATION EMAIL'}
+                        </button>
+
+                        {getSafeRedirectPath(currentSearch) === '/membership' && (
+                          <button
+                            type="button"
+                            onClick={() => navigate('/membership')}
+                            className="h-11 w-full rounded-lg border border-white/[0.1] bg-[#1C1C1C] text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                          >
+                            Browse Membership Plans While Waiting
+                          </button>
                         )}
 
                         <button
-                          type="submit"
-                          disabled={claimSubmitting}
-                          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => void signInWithGoogle()}
+                          className="h-11 w-full rounded-lg border border-white/[0.1] bg-[#1C1C1C] text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:border-[#E33232] hover:text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          <span>{claimSubmitting ? 'SUBMITTING...' : 'VERIFY MY MEMBERSHIP'}</span>
-                          <ArrowRight className="h-4 w-4" />
+                          Continue with Google Instead
                         </button>
-                      </form>
-                    )}
 
-                    <div className="mt-5 border-t border-[#1D1D1D] pt-4 text-center text-xs text-[#8E8E8E]">
-                      Remembered your password?{' '}
-                      <button
-                        type="button"
-                        onClick={() => switchTab('signin')}
-                        className="font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                      >
-                        Sign In
-                      </button>
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={async () => {
+                            setVerificationSent(false);
+                            setVerificationNotice(null);
+                            await signOutUser();
+                          }}
+                          className="h-10 w-full text-xs font-medium text-[#8E8E8E] hover:text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          Sign Out &amp; Use Another Account
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : otpPendingPhone ? (
-                  <div className="mt-6">
+                  ) : otpPendingPhone ? (
+                    /* Shared Phone OTP Verification Step */
                     <OtpVerificationPanel
                       phoneNumber={otpPendingPhone}
                       cooldownSeconds={otpCooldownSeconds}
@@ -1058,672 +1117,285 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         await signInWithGoogle();
                       }}
                     />
-                  </div>
-                ) : forgotMode ? (
-                  /* FORGOT PASSWORD VIEW */
-                  <div className="mt-6">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      RESET PASSWORD
-                    </h2>
-                    <p className="mt-1 text-xs text-[#8E8E8E]">
-                      Enter your registered email address to receive a password reset link.
-                    </p>
-
-                    <form onSubmit={handleResetSubmit} className="mt-6 space-y-4">
-                      <div>
-                        <label
-                          htmlFor="reset-email"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2"
-                        >
-                          EMAIL ADDRESS
-                        </label>
-                        <div className="relative">
-                          <AtSign className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="reset-email"
-                            type="email"
-                            autoComplete="email"
-                            value={resetEmail}
-                            onChange={(e) => setResetEmail(e.target.value)}
-                            placeholder="name@example.com"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      {displayError && (
-                        <p
-                          role="alert"
-                          className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5]"
-                        >
-                          {displayError}
-                        </p>
-                      )}
-
-                      {resetSent && (
-                        <div className="flex items-center gap-2 rounded-lg border border-[#262626] bg-[#161616] px-3.5 py-2.5 text-xs text-[#FFFFFF]">
-                          <CheckCircle2 className="h-4 w-4 text-[#EF3340] shrink-0" />
-                          <span>Reset email sent. Check your inbox.</span>
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={authBusy}
-                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <span>{authBusy ? 'SENDING...' : 'SEND RESET LINK'}</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    </form>
-
-                    <div className="mt-5 border-t border-[#1D1D1D] pt-4 text-center text-xs text-[#8E8E8E]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearAuthError();
-                          setLocalError(null);
-                          setForgotMode(false);
-                        }}
-                        className="font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                      >
-                        Back to Sign In
-                      </button>
-                    </div>
-                  </div>
-                ) : tab === 'signin' ? (
-                  /* SIGN IN TAB — WELCOME BACK */
-                  <div className="mt-6">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      WELCOME BACK
-                    </h2>
-                    <p className="mt-1 text-xs text-[#8E8E8E]">
-                      Your fitness journey continues here.
-                    </p>
-
-                    {/* Role Selector for Sign In */}
-                    <div className="mt-5">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2">
-                        SIGN IN AS
+                  ) : forgotMode ? (
+                    /* FORGOT PASSWORD VIEW */
+                    <div>
+                      <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-[#FFFFFF]">
+                        RESET PASSWORD.
+                      </h2>
+                      <p className="mt-1.5 text-sm text-[#A3A3A3]">
+                        Enter your registered email address to receive a password reset link.
                       </p>
-                      <div
-                        role="radiogroup"
-                        aria-label="Select sign-in role"
-                        className="grid grid-cols-2 gap-2"
-                      >
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={signInRole === 'member'}
-                          onClick={() => {
-                            clearAuthError();
-                            setLocalError(null);
-                            setRoleMismatchFor(null);
-                            setSignInRole('member');
-                            setUserPickedMemberRole(true);
-                          }}
-                          className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                            signInRole === 'member'
-                              ? 'border-[#E11D2E] bg-[#19090A] text-[#FFFFFF]'
-                              : 'border-[#262626] bg-[#161616] text-[#8E8E8E] hover:text-[#FFFFFF]'
-                          }`}
-                        >
-                          <User className="h-3.5 w-3.5 text-[#EF3340]" />
-                          <span>Member</span>
-                        </button>
 
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={signInRole === 'staff_admin'}
-                          onClick={() => {
-                            clearAuthError();
-                            setLocalError(null);
-                            setRoleMismatchFor(null);
-                            setSignInRole('staff_admin');
-                            setUserPickedMemberRole(false);
-                          }}
-                          className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                            signInRole === 'staff_admin'
-                              ? 'border-[#E11D2E] bg-[#19090A] text-[#FFFFFF]'
-                              : 'border-[#262626] bg-[#161616] text-[#8E8E8E] hover:text-[#FFFFFF]'
-                          }`}
-                        >
-                          <ShieldCheck className="h-3.5 w-3.5 text-[#EF3340]" />
-                          <span>Staff / Admin</span>
-                        </button>
-                      </div>
-
-                      {signInRole !== 'member' && (
-                        <p className="mt-2.5 rounded-lg border border-[#262626] bg-[#0B0B0B] px-3 py-2 text-[11px] leading-relaxed text-[#A1A1A1]">
-                          Staff (coaching &amp; front-desk) and Administrator portals require verified management authorization or an admin-issued staff invitation.
-                        </p>
-                      )}
-                    </div>
-
-                    <form onSubmit={handleEmailSignIn} className="mt-5 space-y-4">
-                      {signInRole === 'member' && (
-                        <>
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <label
-                                htmlFor="signin-member-id"
-                                className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]"
-                              >
-                                MEMBER ID
-                              </label>
-                              <button
-                                type="button"
-                                onClick={() => openActivateWithPrefill(loginMemberId, loginPhone)}
-                                className="text-[11px] font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                              >
-                                No password yet? Activate
-                              </button>
-                            </div>
-                            <div className="relative">
-                              <IdCard className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                              <input
-                                id="signin-member-id"
-                                type="text"
-                                autoComplete="off"
-                                maxLength={40}
-                                value={loginMemberId}
-                                onChange={(e) => setLoginMemberId(e.target.value.toUpperCase())}
-                                placeholder="e.g. GR-2026-A7K9P2"
-                                className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 font-mono text-sm uppercase tracking-wider text-[#FFFFFF] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                              />
-                            </div>
-                            <p className="mt-1 text-[11px] text-[#7A7A7A]">
-                              Required if you have a gym-assigned Member ID.
-                            </p>
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="signin-phone"
-                              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2"
-                            >
-                              MOBILE NUMBER <span className="text-[#EF3340]">*</span>
-                            </label>
-                            <div className="relative">
-                              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                              <input
-                                id="signin-phone"
-                                type="tel"
-                                required
-                                autoComplete="tel"
-                                maxLength={24}
-                                value={loginPhone}
-                                onChange={(e) => setLoginPhone(e.target.value)}
-                                placeholder="+91 97272 52239"
-                                className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none tabular-nums"
-                              />
-                            </div>
-                          </div>
-                        </>
-                      )}
-
-                      <div>
-                        <label
-                          htmlFor="signin-username"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2"
-                        >
-                          USERNAME (OPTIONAL)
-                        </label>
-                        <div className="relative">
-                          <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signin-username"
-                            type="text"
-                            autoComplete="username"
-                            maxLength={40}
-                            value={loginUsername}
-                            onChange={(e) => setLoginUsername(e.target.value)}
-                            placeholder="Optional — e.g. aarav_patel"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616]/90 pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="signin-email"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-2"
-                        >
-                          EMAIL ADDRESS
-                        </label>
-                        <div className="relative">
-                          <AtSign className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signin-email"
-                            type="email"
-                            autoComplete="email"
-                            value={loginEmail}
-                            onChange={(e) => setLoginEmail(e.target.value)}
-                            placeholder="name@example.com"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <label
-                            htmlFor="signin-password"
-                            className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]"
-                          >
-                            PASSWORD
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetEmail(loginEmail);
-                              clearAuthError();
-                              setLocalError(null);
-                              setForgotMode(true);
-                            }}
-                            className="text-[11px] font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                          >
-                            Forgot password?
-                          </button>
-                        </div>
-                        <div className="relative">
-                          <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signin-password"
-                            type={showLoginPassword ? 'text' : 'password'}
-                            autoComplete="current-password"
-                            value={loginPassword}
-                            onChange={(e) => setLoginPassword(e.target.value)}
-                            placeholder="••••••••••••"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-10 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowLoginPassword((prev) => !prev)}
-                            aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B6B6B] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                          >
-                            {showLoginPassword ? (
-                              <EyeOff className="h-4 w-4" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={rememberDevice}
-                          onChange={(e) => setRememberDevice(e.target.checked)}
-                          className="h-4 w-4 rounded border-[#333333] accent-[#E11D2E] cursor-pointer"
-                        />
-                        <span className="text-xs text-[#D4D4D4]">Remember Me</span>
-                      </label>
-
-                      {lockoutSecondsRemaining > 0 && (
-                        <div
-                          role="alert"
-                          className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5] tabular-nums"
-                        >
-                          Too many attempts. Wait {lockoutSecondsRemaining}s before retrying.
-                        </div>
-                      )}
-
-                      {displayError && lockoutSecondsRemaining === 0 && (
-                        <div
-                          role="alert"
-                          className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5] space-y-2"
-                        >
-                          <p>{displayError}</p>
-                          {showProviderFallback && (
-                            <button
-                              type="button"
-                              disabled={authBusy}
-                              onClick={() => void signInWithGoogle()}
-                              className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF] underline underline-offset-4 hover:text-[#EF3340] cursor-pointer"
-                            >
-                              <span>Sign in with Google instead</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={authBusy || lockoutSecondsRemaining > 0}
-                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] active:bg-[#B91C1C] transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <span>{authBusy ? 'SIGNING IN...' : 'SIGN IN'}</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-
-                      {signInRole === 'member' && (
-                        <button
-                          type="button"
-                          onClick={() => openActivateWithPrefill(loginMemberId, loginPhone)}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#262626] bg-[#0E0E0E] px-3 py-2 text-[11px] font-medium text-[#D4D4D4] hover:border-[#E11D2E] hover:text-white transition-colors cursor-pointer"
-                        >
-                          <IdCard className="h-3.5 w-3.5 text-[#EF3340] shrink-0" />
-                          <span>Have a Gym Member ID but no password? Activate Existing Membership</span>
-                          <ArrowRight className="h-3 w-3 shrink-0" />
-                        </button>
-                      )}
-                    </form>
-
-                    {/* Google Sign-In Option */}
-                    <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-[0.16em] text-[#666666]">
-                      <span className="h-px flex-1 bg-[#1E1E1E]" />
-                      <span>OR</span>
-                      <span className="h-px flex-1 bg-[#1E1E1E]" />
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => void signInWithGoogle()}
-                      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#2A2A2A] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E11D2E] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <span>Continue with Google</span>
-                    </button>
-
-                    {showDemoPortalSwitcher && (
-                    <div className="mt-4 rounded-xl border border-[#262626] bg-[#0E0E0E] p-3.5 space-y-2">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#EF3340]">
-                        Instant Demo Sign-In (Skip Password)
-                      </p>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const redirectTarget = getSafeRedirectPath(currentSearch);
-                            setDemoRole('member', 'receptionist');
-                            navigate(
-                              isAttendanceQrRedirect(redirectTarget)
-                                ? redirectTarget!
-                                : selectedPlan ||
-                                  redirectTarget === '/checkout' ||
-                                  redirectTarget === '/membership'
-                                ? '/membership'
-                                : redirectTarget || '/member'
-                            );
-                          }}
-                          className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
-                        >
-                          Member
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const redirectTarget = getSafeRedirectPath(currentSearch);
-                            setDemoRole('staff', 'receptionist');
-                            navigate(
-                              isAttendanceQrRedirect(redirectTarget) ? redirectTarget! : '/staff'
-                            );
-                          }}
-                          className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
-                        >
-                          Reception
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const redirectTarget = getSafeRedirectPath(currentSearch);
-                            setDemoRole('admin', 'owner');
-                            navigate(
-                              isAttendanceQrRedirect(redirectTarget) ? redirectTarget! : '/staff'
-                            );
-                          }}
-                          className="rounded-lg border border-[#333] bg-[#191919] hover:border-[#EF3340] px-2 py-2 text-center text-[11px] font-semibold text-white transition-colors cursor-pointer"
-                        >
-                          Owner
-                        </button>
-                      </div>
-                    </div>
-                    )}
-
-                    <div className="mt-5 border-t border-[#1D1D1D] pt-4 text-center text-xs text-[#8E8E8E]">
-                      New to Gym Revolution?{' '}
-                      <button
-                        type="button"
-                        onClick={() => switchTab('signup')}
-                        className="font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                      >
-                        Create Account
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  /* CREATE ACCOUNT TAB — START YOUR FITNESS JOURNEY */
-                  <div className="mt-6">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      START YOUR FITNESS JOURNEY
-                    </h2>
-                    {!globalFeatures.onlineMembershipSignup ? (
-                      <div className="mt-4 space-y-4 rounded-xl border border-[#262626] bg-[#121212] p-5">
-                        <p className="text-xs leading-relaxed text-[#D4D4D4]">
-                          New online self-signup is currently paused by club management. Please visit {businessProfile.gymName} reception or contact our front desk to register your membership.
-                        </p>
-                        <p className="text-[11px] leading-relaxed text-[#A3A3A3]">
-                          Already registered offline with a Gym Member ID? Switch to{' '}
-                          <button
-                            type="button"
-                            onClick={() => switchTab('activate')}
-                            className="font-semibold text-[#EF3340] underline underline-offset-2 hover:text-white cursor-pointer"
-                          >
-                            Activate Existing Membership
-                          </button>{' '}
-                          to set up your online login.
-                        </p>
-                        <div className="flex flex-wrap gap-2.5 pt-1">
-                          <a
-                            href={buildPhoneHref(businessProfile.contactNumber)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] transition-colors"
-                          >
-                            <Phone className="h-3.5 w-3.5" />
-                            <span>Call Reception</span>
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => navigate('/contact')}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#1A1A1A] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] transition-colors cursor-pointer"
-                          >
-                            <span>Contact Us</span>
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                    <>
-                    <p className="mt-1 text-xs text-[#8E8E8E]">
-                      Create your {businessProfile.gymName} account and take the first step towards a stronger
-                      you.
-                    </p>
-                    <p className="mt-2 text-[11px] text-[#7A7A7A]">
-                      Creates a Member account. Staff members sign in after receiving an administrator invitation.
-                    </p>
-
-                    <div className="mt-5 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearAuthError();
-                          setLocalError(null);
-                          setRegisterMethod('email');
-                        }}
-                        className={`flex items-center justify-center gap-2 rounded-lg border py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                          registerMethod === 'email'
-                            ? 'border-[#E11D2E] bg-[#19090A] text-[#FFFFFF]'
-                            : 'border-[#262626] bg-[#161616] text-[#8E8E8E] hover:text-[#FFFFFF]'
-                        }`}
-                      >
-                        <AtSign className="h-3.5 w-3.5 text-[#EF3340]" />
-                        <span>Email &amp; Password</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearAuthError();
-                          setLocalError(null);
-                          setRegisterMethod('otp');
-                        }}
-                        className={`flex items-center justify-center gap-2 rounded-lg border py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                          registerMethod === 'otp'
-                            ? 'border-[#E11D2E] bg-[#19090A] text-[#FFFFFF]'
-                            : 'border-[#262626] bg-[#161616] text-[#8E8E8E] hover:text-[#FFFFFF]'
-                        }`}
-                      >
-                        <Smartphone className="h-3.5 w-3.5 text-[#EF3340]" />
-                        <span>Mobile OTP</span>
-                      </button>
-                    </div>
-
-                    <form onSubmit={handleCreateAccount} className="mt-5 space-y-3.5">
-                      <div>
-                        <label
-                          htmlFor="signup-name"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
-                        >
-                          FULL NAME
-                        </label>
-                        <div className="relative">
-                          <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signup-name"
-                            type="text"
-                            autoComplete="name"
-                            maxLength={80}
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            placeholder="Enter your full name"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="signup-member-id"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
-                        >
-                          MEMBER ID (IF EXISTING GYM MEMBER)
-                        </label>
-                        <div className="relative">
-                          <IdCard className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signup-member-id"
-                            type="text"
-                            autoComplete="off"
-                            maxLength={40}
-                            value={signupMemberId}
-                            onChange={(e) => setSignupMemberId(e.target.value.toUpperCase())}
-                            placeholder="e.g. GR-2026-A7K9P2 (leave blank if new)"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 font-mono text-sm uppercase tracking-wider text-[#FFFFFF] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
-                        <p className="mt-1 text-[11px] text-[#7A7A7A]">
-                          Already have a Gym Member ID? Entering it routes you straight to activation so no duplicate account is created.
-                        </p>
-                      </div>
-
-                      {registerMethod === 'email' && (
+                      <form onSubmit={handleResetSubmit} className="mt-6 space-y-4">
                         <div>
-                          <label
-                            htmlFor="signup-username"
-                            className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
-                          >
-                            USERNAME (OPTIONAL)
+                          <label htmlFor="reset-email" className={labelClass}>
+                            EMAIL ADDRESS
                           </label>
                           <div className="relative">
-                            <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                            <AtSign className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
                             <input
-                              id="signup-username"
-                              type="text"
-                              autoComplete="username"
-                              maxLength={40}
-                              value={signupUsername}
-                              onChange={(e) => setSignupUsername(e.target.value)}
-                              placeholder="Optional — e.g. aarav_patel"
-                              className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616]/90 pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
+                              id="reset-email"
+                              type="email"
+                              autoComplete="email"
+                              value={resetEmail}
+                              onChange={(e) => setResetEmail(e.target.value)}
+                              placeholder="name@example.com"
+                              className={inputBaseClass}
                             />
                           </div>
                         </div>
-                      )}
 
-                      <div>
-                        <label
-                          htmlFor="signup-phone"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
-                        >
-                          MOBILE NUMBER <span className="text-[#EF3340]">*</span>
-                        </label>
-                        <div className="relative">
-                          <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signup-phone"
-                            type="tel"
-                            required
-                            autoComplete="tel"
-                            maxLength={24}
-                            value={signupPhone}
-                            onChange={(e) => setSignupPhone(e.target.value)}
-                            placeholder="+91 97272 52239"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none tabular-nums"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="signup-email"
-                          className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
-                        >
-                          EMAIL ADDRESS {registerMethod === 'otp' ? '(OPTIONAL)' : ''}
-                        </label>
-                        <div className="relative">
-                          <AtSign className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
-                          <input
-                            id="signup-email"
-                            type="email"
-                            autoComplete="email"
-                            maxLength={160}
-                            value={signupEmail}
-                            onChange={(e) => setSignupEmail(e.target.value)}
-                            placeholder="name@example.com"
-                            className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-3.5 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      {registerMethod === 'email' && (
-                        <div>
-                          <label
-                            htmlFor="signup-password"
-                            className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5"
+                        {displayError && (
+                          <p
+                            role="alert"
+                            className="rounded-lg border border-[#E33232]/40 bg-[#E33232]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5]"
                           >
-                            CREATE PASSWORD
-                          </label>
+                            {displayError}
+                          </p>
+                        )}
+
+                        {resetSent && (
+                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.14] bg-[#242424] px-3.5 py-2.5 text-xs text-[#FFFFFF]">
+                            <CheckCircle2 className="h-4 w-4 text-[#E33232] shrink-0" />
+                            <span>Reset email sent. Check your inbox.</span>
+                          </div>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={authBusy}
+                          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <span>{authBusy ? 'SENDING...' : 'SEND RESET LINK'}</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      </form>
+
+                      <div className="mt-5 border-t border-white/[0.08] pt-4 text-center text-xs text-[#8E8E8E]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearAuthError();
+                            setLocalError(null);
+                            setForgotMode(false);
+                          }}
+                          className="font-medium text-[#D4D4D4] hover:text-[#E33232] underline underline-offset-4 decoration-white/20 hover:decoration-[#E33232] transition-colors cursor-pointer"
+                        >
+                          Back to Sign In.
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div
+                  style={{ transform: `translate3d(-${activeSlideIndex * (100 / 3)}%, 0, 0)` }}
+                  className="flex w-[300%] items-start md:items-center transition-transform duration-[680ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform"
+                >
+                  {/* Slide 0: Sign In */}
+                  <div
+                    aria-hidden={tab !== 'signin'}
+                    inert={tab !== 'signin'}
+                    className={`w-1/3 shrink-0 px-0.5 ${tab === 'signin' ? '' : 'max-md:max-h-0 max-md:overflow-hidden'}`}
+                  >
+                    <div>
+                      <h2 className="font-display text-2xl lg:text-[26px] font-bold uppercase tracking-wide text-[#FFFFFF] leading-tight">
+                        WELCOME <span className="text-[#E33232]">BACK.</span>
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-[#A3A3A3]">
+                        Sign in to manage your membership and continue your fitness journey.
+                      </p>
+
+                      {/* Role Selector for Sign In */}
+                      <div className="mt-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3] mb-1.5">
+                          SIGN IN AS
+                        </p>
+                        <div
+                          role="radiogroup"
+                          aria-label="Select sign-in role"
+                          className="grid grid-cols-2 gap-2"
+                        >
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={signInRole === 'member'}
+                            onClick={() => {
+                              clearAuthError();
+                              setLocalError(null);
+                              setRoleMismatchFor(null);
+                              setSignInRole('member');
+                              setUserPickedMemberRole(true);
+                            }}
+                            className={`flex items-center justify-center gap-2 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                              signInRole === 'member'
+                                ? 'border-[#E33232] bg-[#E33232]/12 text-[#FFFFFF]'
+                                : 'border-white/[0.1] bg-[#242424]/70 text-[#A3A3A3] hover:text-[#FFFFFF]'
+                            }`}
+                          >
+                            <User className="h-3.5 w-3.5 text-[#E33232]" />
+                            <span>Member</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={signInRole === 'staff_admin'}
+                            onClick={() => {
+                              clearAuthError();
+                              setLocalError(null);
+                              setRoleMismatchFor(null);
+                              setSignInRole('staff_admin');
+                              setUserPickedMemberRole(false);
+                            }}
+                            className={`flex items-center justify-center gap-2 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                              signInRole === 'staff_admin'
+                                ? 'border-[#E33232] bg-[#E33232]/12 text-[#FFFFFF]'
+                                : 'border-white/[0.1] bg-[#242424]/70 text-[#A3A3A3] hover:text-[#FFFFFF]'
+                            }`}
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5 text-[#E33232]" />
+                            <span>Staff / Admin</span>
+                          </button>
+                        </div>
+
+                        {signInRole !== 'member' && (
+                          <p className="mt-2 rounded-lg border border-white/[0.08] bg-[#111111] px-3 py-1.5 text-[11px] leading-relaxed text-[#A3A3A3]">
+                            Staff (coaching &amp; front-desk) and Administrator portals require
+                            verified management authorization or an admin-issued staff invitation.
+                          </p>
+                        )}
+                      </div>
+
+                      <form onSubmit={handleEmailSignIn} className="mt-4 space-y-3.5">
+                        {signInRole === 'member' && (
+                          <>
+                            <div>
+                              <div className="mb-1 flex items-center justify-between gap-2">
+                                <label htmlFor="signin-member-id" className={labelClass}>
+                                  MEMBER ID (IF ASSIGNED)
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => openActivateWithPrefill(loginMemberId, loginPhone)}
+                                  className="text-[11px] font-medium text-[#E33232] hover:text-white transition-colors cursor-pointer"
+                                >
+                                  No password yet? Activate
+                                </button>
+                              </div>
+                              <div className="relative">
+                                <IdCard className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                                <input
+                                  id="signin-member-id"
+                                  type="text"
+                                  autoComplete="off"
+                                  maxLength={64}
+                                  value={loginMemberId}
+                                  onChange={(e) => setLoginMemberId(e.target.value.toUpperCase())}
+                                  placeholder="e.g. GR-2026-A7K9P2"
+                                  className={`${inputBaseClass} font-mono uppercase tracking-wider`}
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label htmlFor="signin-phone" className={labelClass}>
+                                MOBILE NUMBER
+                              </label>
+                              <div className="relative">
+                                <Phone className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                                <input
+                                  id="signin-phone"
+                                  type="tel"
+                                  autoComplete="tel"
+                                  maxLength={24}
+                                  value={loginPhone}
+                                  onChange={(e) => setLoginPhone(e.target.value)}
+                                  placeholder="+91 97272 52239"
+                                  className={`${inputBaseClass} tabular-nums`}
+                                />
+                              </div>
+                            </div>
+                          </>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label htmlFor="signin-username" className={labelClass}>
+                              USERNAME (OPTIONAL)
+                            </label>
+                            <div className="relative">
+                              <User className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="signin-username"
+                                type="text"
+                                autoComplete="username"
+                                maxLength={40}
+                                value={loginUsername}
+                                onChange={(e) => setLoginUsername(e.target.value)}
+                                placeholder="e.g. aarav_patel"
+                                className={inputBaseClass}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label htmlFor="signin-email" className={labelClass}>
+                              EMAIL ADDRESS
+                            </label>
+                            <div className="relative">
+                              <AtSign className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="signin-email"
+                                type="email"
+                                autoComplete="email"
+                                value={loginEmail}
+                                onChange={(e) => setLoginEmail(e.target.value)}
+                                placeholder="name@example.com"
+                                className={inputBaseClass}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label
+                              htmlFor="signin-password"
+                              className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]"
+                            >
+                              PASSWORD
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetEmail(loginEmail);
+                                clearAuthError();
+                                setLocalError(null);
+                                setForgotMode(true);
+                              }}
+                              className="text-[11px] font-medium text-[#E33232] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                            >
+                              Forgot password?
+                            </button>
+                          </div>
                           <div className="relative">
                             <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
                             <input
-                              id="signup-password"
-                              type={showSignupPassword ? 'text' : 'password'}
-                              autoComplete="new-password"
-                              value={signupPassword}
-                              onChange={(e) => setSignupPassword(e.target.value)}
-                              placeholder="Minimum 6 characters"
-                              className="h-11 w-full rounded-lg border border-[#262626] bg-[#161616] pl-10 pr-10 text-sm text-[#FFFFFF] placeholder:text-[#5C5C5C] focus:border-[#E11D2E] focus:outline-none"
+                              id="signin-password"
+                              type={showLoginPassword ? 'text' : 'password'}
+                              autoComplete="current-password"
+                              value={loginPassword}
+                              onChange={(e) => setLoginPassword(e.target.value)}
+                              placeholder="••••••••••••"
+                              className={`${inputBaseClass} pr-10`}
                             />
                             <button
                               type="button"
-                              onClick={() => setShowSignupPassword((prev) => !prev)}
-                              aria-label={showSignupPassword ? 'Hide password' : 'Show password'}
+                              onClick={() => setShowLoginPassword((prev) => !prev)}
+                              aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
                               className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B6B6B] hover:text-[#FFFFFF] transition-colors cursor-pointer"
                             >
-                              {showSignupPassword ? (
+                              {showLoginPassword ? (
                                 <EyeOff className="h-4 w-4" />
                               ) : (
                                 <Eye className="h-4 w-4" />
@@ -1731,94 +1403,563 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                             </button>
                           </div>
                         </div>
-                      )}
 
-                      {displayError && (
-                        <div
-                          role="alert"
-                          className="rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5] space-y-2"
-                        >
-                          <p>{displayError}</p>
-                          {showProviderFallback && (
-                            <button
-                              type="button"
-                              disabled={authBusy}
-                              onClick={() => void signInWithGoogle()}
-                              className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF] underline underline-offset-4 hover:text-[#EF3340] cursor-pointer"
-                            >
-                              <span>Continue with Google instead</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      )}
+                        <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={rememberDevice}
+                            onChange={(e) => setRememberDevice(e.target.checked)}
+                            className="h-4 w-4 rounded border-[#333333] accent-[#E33232] cursor-pointer"
+                          />
+                          <span className="text-xs text-[#D4D4D4]">Remember Me</span>
+                        </label>
 
-                      <p className="text-[11px] leading-relaxed text-[#7A7A7A]">
-                        By continuing, you agree to our{' '}
+                        {lockoutSecondsRemaining > 0 && (
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-[#E33232]/40 bg-[#E33232]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5] tabular-nums"
+                          >
+                            Too many attempts. Wait {lockoutSecondsRemaining}s before retrying.
+                          </div>
+                        )}
+
+                        {displayError && lockoutSecondsRemaining === 0 && (
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-[#E33232]/40 bg-[#E33232]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5] space-y-2"
+                          >
+                            <p>{displayError}</p>
+                            {showProviderFallback && (
+                              <button
+                                type="button"
+                                disabled={authBusy}
+                                onClick={() => void signInWithGoogle()}
+                                className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF] underline underline-offset-4 hover:text-[#E33232] cursor-pointer"
+                              >
+                                <span>Sign in with Google instead</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+
                         <button
-                          type="button"
-                          onClick={() => setLegalModal('terms')}
-                          className="text-[#D4D4D4] underline underline-offset-2 hover:text-[#FFFFFF] cursor-pointer"
+                          type="submit"
+                          disabled={authBusy || lockoutSecondsRemaining > 0}
+                          className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] active:bg-[#B91C1C] transition-colors cursor-pointer disabled:opacity-50 shadow-[0_10px_28px_-12px_rgba(227,50,50,0.65)]"
                         >
-                          Terms and Conditions
-                        </button>{' '}
-                        and{' '}
-                        <button
-                          type="button"
-                          onClick={() => setLegalModal('privacy')}
-                          className="text-[#D4D4D4] underline underline-offset-2 hover:text-[#FFFFFF] cursor-pointer"
-                        >
-                          Privacy Policy
+                          <span>{authBusy ? 'SIGNING IN...' : 'SIGN IN'}</span>
+                          <ArrowRight className="h-4 w-4" />
                         </button>
-                        .
-                      </p>
+                      </form>
 
-                      <button
-                        type="submit"
-                        disabled={authBusy || lockoutSecondsRemaining > 0}
-                        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E11D2E] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] active:bg-[#B91C1C] transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <span>{authBusy ? 'PROCESSING...' : 'CONTINUE'}</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    </form>
+                      {/* Google Sign-In Option */}
+                      <div className="my-2.5 flex items-center gap-3 text-[10px] uppercase tracking-[0.16em] text-[#666666]">
+                        <span className="h-px flex-1 bg-white/[0.08]" />
+                        <span>OR</span>
+                        <span className="h-px flex-1 bg-white/[0.08]" />
+                      </div>
 
-                    <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-[0.16em] text-[#666666]">
-                      <span className="h-px flex-1 bg-[#1E1E1E]" />
-                      <span>OR</span>
-                      <span className="h-px flex-1 bg-[#1E1E1E]" />
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => void signInWithGoogle()}
-                      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#2A2A2A] bg-[#161616] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E11D2E] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <span>Continue with Google</span>
-                    </button>
-
-                    <div className="mt-5 border-t border-[#1D1D1D] pt-4 text-center text-xs text-[#8E8E8E]">
-                      Already have an account?{' '}
                       <button
                         type="button"
-                        onClick={() => switchTab('signin')}
-                        className="font-medium text-[#EF3340] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                        disabled={authBusy}
+                        onClick={() => void signInWithGoogle()}
+                        className="flex h-10.5 w-full items-center justify-center gap-2.5 rounded-lg border border-white/[0.12] bg-[#242424] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E33232] transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        Sign In
+                        <span>Continue with Google</span>
                       </button>
-                    </div>
-                    </>
-                    )}
-                  </div>
-                )}
 
-                <div className="mt-4 flex items-center justify-center gap-2 border-t border-[#1A1A1A] pt-4 text-[11px] text-[#666666]">
-                  <Lock className="h-3 w-3 shrink-0" />
-                  <span>Protected Member &amp; Staff Authentication</span>
+                      {/* Instant Demo Sign-In Box */}
+                      <div className="mt-2.5 rounded-lg border border-white/[0.08] bg-[#111111] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E33232]">
+                          Demo
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-1 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const redirectTarget = getSafeRedirectPath(currentSearch);
+                              setDemoRole('member', 'receptionist');
+                              navigate(
+                                selectedPlan ||
+                                  redirectTarget === '/checkout' ||
+                                  redirectTarget === '/membership'
+                                  ? '/membership'
+                                  : redirectTarget || '/member'
+                              );
+                            }}
+                            className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                          >
+                            Member
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDemoRole('staff', 'receptionist');
+                              navigate('/staff');
+                            }}
+                            className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                          >
+                            Reception
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDemoRole('admin', 'owner');
+                              navigate('/staff');
+                            }}
+                            className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                          >
+                            Owner
+                          </button>
+                        </div>
+                      </div>
+
+                      {renderContextualLinks('signin')}
+                    </div>
+                  </div>
+
+                  {/* Slide 1: Create Account */}
+                  <div
+                    aria-hidden={tab !== 'signup'}
+                    inert={tab !== 'signup'}
+                    className={`w-1/3 shrink-0 px-0.5 ${tab === 'signup' ? '' : 'max-md:max-h-0 max-md:overflow-hidden'}`}
+                  >
+                    <div>
+                      <h2 className="font-display text-2xl lg:text-[26px] font-bold uppercase tracking-wide text-[#FFFFFF] leading-tight">
+                        YOUR FITNESS JOURNEY{' '}
+                        <span className="text-[#E33232]">STARTS HERE.</span>
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-[#A3A3A3]">
+                        Create your Gym Revolution account and take the first step towards becoming
+                        stronger.
+                      </p>
+                      <p className="mt-1 text-[10px] text-[#7A7A7A]">
+                        Creates a Member account. Staff members sign in after receiving an
+                        administrator invitation.
+                      </p>
+
+                      {/* Method Toggle: Email & Password vs Mobile OTP */}
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearAuthError();
+                            setLocalError(null);
+                            setRegisterMethod('email');
+                          }}
+                          className={`flex items-center justify-center gap-2 rounded-lg border py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            registerMethod === 'email'
+                              ? 'border-[#E33232] bg-[#E33232]/12 text-[#FFFFFF]'
+                              : 'border-white/[0.1] bg-[#242424]/70 text-[#A3A3A3] hover:text-[#FFFFFF]'
+                          }`}
+                        >
+                          <AtSign className="h-3.5 w-3.5 text-[#E33232]" />
+                          <span>Email &amp; Password</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearAuthError();
+                            setLocalError(null);
+                            setRegisterMethod('otp');
+                          }}
+                          className={`flex items-center justify-center gap-2 rounded-lg border py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            registerMethod === 'otp'
+                              ? 'border-[#E33232] bg-[#E33232]/12 text-[#FFFFFF]'
+                              : 'border-white/[0.1] bg-[#242424]/70 text-[#A3A3A3] hover:text-[#FFFFFF]'
+                          }`}
+                        >
+                          <Smartphone className="h-3.5 w-3.5 text-[#E33232]" />
+                          <span>Mobile OTP</span>
+                        </button>
+                      </div>
+
+                      <form onSubmit={handleCreateAccount} className="mt-4 space-y-3.5">
+                        <div>
+                          <label htmlFor="signup-name" className={labelClass}>
+                            FULL NAME
+                          </label>
+                          <div className="relative">
+                            <User className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                            <input
+                              id="signup-name"
+                              type="text"
+                              autoComplete="name"
+                              maxLength={80}
+                              value={fullName}
+                              onChange={(e) => setFullName(e.target.value)}
+                              placeholder="Enter your full name"
+                              className={inputBaseClass}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label htmlFor="signup-member-id" className={labelClass}>
+                            EXISTING MEMBER ID (OPTIONAL)
+                          </label>
+                          <div className="relative">
+                            <IdCard className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                            <input
+                              id="signup-member-id"
+                              type="text"
+                              autoComplete="off"
+                              maxLength={64}
+                              value={signupMemberId}
+                              onChange={(e) => setSignupMemberId(e.target.value.toUpperCase())}
+                              placeholder="Enter to activate your existing membership"
+                              className={`${inputBaseClass} font-mono uppercase tracking-wider`}
+                            />
+                          </div>
+                          <p className="mt-1 text-[10px] leading-relaxed text-[#7A7A7A]">
+                            Existing members are routed to activation instead of creating a duplicate account.
+                          </p>
+                        </div>
+
+                        {registerMethod === 'email' ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label htmlFor="signup-username" className={labelClass}>
+                                USERNAME (OPTIONAL)
+                              </label>
+                              <div className="relative">
+                                <User className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                                <input
+                                  id="signup-username"
+                                  type="text"
+                                  autoComplete="username"
+                                  maxLength={40}
+                                  value={signupUsername}
+                                  onChange={(e) => setSignupUsername(e.target.value)}
+                                  placeholder="e.g. aarav_patel"
+                                  className={inputBaseClass}
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label htmlFor="signup-phone" className={labelClass}>
+                                MOBILE NUMBER (OPTIONAL)
+                              </label>
+                              <div className="relative">
+                                <Phone className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                                <input
+                                  id="signup-phone"
+                                  type="tel"
+                                  autoComplete="tel"
+                                  maxLength={24}
+                                  value={signupPhone}
+                                  onChange={(e) => setSignupPhone(e.target.value)}
+                                  placeholder="+91 97272 52239"
+                                  className={`${inputBaseClass} tabular-nums`}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <label htmlFor="signup-phone" className={labelClass}>
+                              MOBILE NUMBER
+                            </label>
+                            <div className="relative">
+                              <Phone className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="signup-phone"
+                                type="tel"
+                                autoComplete="tel"
+                                maxLength={24}
+                                value={signupPhone}
+                                onChange={(e) => setSignupPhone(e.target.value)}
+                                placeholder="+91 97272 52239"
+                                className={`${inputBaseClass} tabular-nums`}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {registerMethod === 'email' ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label htmlFor="signup-email" className={labelClass}>
+                                EMAIL ADDRESS
+                              </label>
+                              <div className="relative">
+                                <AtSign className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                                <input
+                                  id="signup-email"
+                                  type="email"
+                                  autoComplete="email"
+                                  maxLength={160}
+                                  value={signupEmail}
+                                  onChange={(e) => setSignupEmail(e.target.value)}
+                                  placeholder="name@example.com"
+                                  className={inputBaseClass}
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label htmlFor="signup-password" className={labelClass}>
+                                CREATE PASSWORD
+                              </label>
+                              <div className="relative">
+                                <Lock className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                                <input
+                                  id="signup-password"
+                                  type={showSignupPassword ? 'text' : 'password'}
+                                  autoComplete="new-password"
+                                  value={signupPassword}
+                                  onChange={(e) => setSignupPassword(e.target.value)}
+                                  placeholder="Min 6 characters"
+                                  className={`${inputBaseClass} pr-9`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowSignupPassword((prev) => !prev)}
+                                  aria-label={showSignupPassword ? 'Hide password' : 'Show password'}
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B6B6B] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                                >
+                                  {showSignupPassword ? (
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Eye className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <label htmlFor="signup-email" className={labelClass}>
+                              EMAIL ADDRESS (OPTIONAL)
+                            </label>
+                            <div className="relative">
+                              <AtSign className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="signup-email"
+                                type="email"
+                                autoComplete="email"
+                                maxLength={160}
+                                value={signupEmail}
+                                onChange={(e) => setSignupEmail(e.target.value)}
+                                placeholder="name@example.com"
+                                className={inputBaseClass}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {displayError && (
+                          <div
+                            role="alert"
+                            className="rounded-lg border border-[#E33232]/40 bg-[#E33232]/10 px-3 py-2 text-xs text-[#FCA5A5] space-y-1.5"
+                          >
+                            <p>{displayError}</p>
+                            {showProviderFallback && (
+                              <button
+                                type="button"
+                                disabled={authBusy}
+                                onClick={() => void signInWithGoogle()}
+                                className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF] underline underline-offset-4 hover:text-[#E33232] cursor-pointer"
+                              >
+                                <span>Continue with Google instead</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <p className="text-[10px] leading-snug text-[#7A7A7A]">
+                          By continuing, you agree to our{' '}
+                          <button
+                            type="button"
+                            onClick={() => setLegalModal('terms')}
+                            className="text-[#D4D4D4] underline underline-offset-2 hover:text-[#FFFFFF] cursor-pointer"
+                          >
+                            Terms and Conditions
+                          </button>{' '}
+                          and{' '}
+                          <button
+                            type="button"
+                            onClick={() => setLegalModal('privacy')}
+                            className="text-[#D4D4D4] underline underline-offset-2 hover:text-[#FFFFFF] cursor-pointer"
+                          >
+                            Privacy Policy
+                          </button>
+                          .
+                        </p>
+
+                        <button
+                          type="submit"
+                          disabled={authBusy || lockoutSecondsRemaining > 0}
+                          className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] active:bg-[#B91C1C] transition-colors cursor-pointer disabled:opacity-50 shadow-[0_10px_28px_-12px_rgba(227,50,50,0.65)]"
+                        >
+                          <span>{authBusy ? 'PROCESSING...' : 'CREATE ACCOUNT'}</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      </form>
+
+                      <div className="my-2.5 flex items-center gap-3 text-[10px] uppercase tracking-[0.16em] text-[#666666]">
+                        <span className="h-px flex-1 bg-white/[0.08]" />
+                        <span>OR</span>
+                        <span className="h-px flex-1 bg-white/[0.08]" />
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={() => void signInWithGoogle()}
+                        className="flex h-10.5 w-full items-center justify-center gap-2.5 rounded-lg border border-white/[0.12] bg-[#242424] text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E33232] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <span>Continue with Google</span>
+                      </button>
+
+                      {renderContextualLinks('signup')}
+                    </div>
+                  </div>
+
+                  {/* Slide 2: Claim Pass */}
+                  <div
+                    aria-hidden={tab !== 'claim'}
+                    inert={tab !== 'claim'}
+                    className={`w-1/3 shrink-0 px-0.5 ${tab === 'claim' ? '' : 'max-md:max-h-0 max-md:overflow-hidden'}`}
+                  >
+                    <div>
+                      <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-[#FFFFFF] leading-tight">
+                        YOUR MEMBERSHIP.{' '}
+                        <span className="text-[#E33232]">YOUR ACCESS.</span>
+                      </h2>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#A3A3A3]">
+                        Activate your Gym Revolution membership pass and connect it to your account.
+                      </p>
+
+                      {claimSubmitted ? (
+                        <div className="mt-6 rounded-xl border border-white/[0.12] bg-[#1C1C1C] p-6 text-center space-y-4">
+                          <CheckCircle2 className="mx-auto h-11 w-11 text-[#E33232]" />
+                          <h3 className="font-display text-xl font-bold uppercase text-white">
+                            Claim Request Submitted
+                          </h3>
+                          <p className="text-xs leading-relaxed text-[#D4D4D4]">
+                            Your claim for member ID{' '}
+                            <span className="font-mono font-bold text-white">{claimMemberId}</span>{' '}
+                            has been routed to the GYM REVOLUTION staff verification desk. Our team
+                            will verify your physical records and activate your online member
+                            dashboard shortly.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClaimSubmitted(false);
+                              switchTab('signin');
+                            }}
+                            className="mt-2 inline-flex h-11 items-center justify-center rounded-lg bg-[#E33232] px-6 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] transition-colors cursor-pointer"
+                          >
+                            Return to Sign In
+                          </button>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleClaimSubmit} className="mt-6 space-y-4">
+                          <div>
+                            <label htmlFor="claim-name" className={labelClass}>
+                              FULL NAME
+                            </label>
+                            <div className="relative">
+                              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="claim-name"
+                                type="text"
+                                required
+                                value={claimName}
+                                onChange={(e) => setClaimName(e.target.value)}
+                                placeholder="Enter your full name"
+                                className={inputBaseClass}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label htmlFor="claim-member-id" className={labelClass}>
+                              EXISTING GYM MEMBER ID / PASS
+                            </label>
+                            <div className="relative">
+                              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="claim-member-id"
+                                type="text"
+                                required
+                                value={claimMemberId}
+                                onChange={(e) => setClaimMemberId(e.target.value)}
+                                placeholder="Member ID or barcode"
+                                className={`${inputBaseClass} font-mono`}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label htmlFor="claim-phone" className={labelClass}>
+                              MOBILE NUMBER (REGISTERED OFFLINE)
+                            </label>
+                            <div className="relative">
+                              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="claim-phone"
+                                type="tel"
+                                required
+                                value={claimPhone}
+                                onChange={(e) => setClaimPhone(e.target.value)}
+                                placeholder="+91 98250 44333"
+                                className={`${inputBaseClass} tabular-nums`}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label htmlFor="claim-email" className={labelClass}>
+                              EMAIL ADDRESS (OPTIONAL)
+                            </label>
+                            <div className="relative">
+                              <AtSign className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B6B6B]" />
+                              <input
+                                id="claim-email"
+                                type="email"
+                                value={claimEmail}
+                                onChange={(e) => setClaimEmail(e.target.value)}
+                                placeholder="name@example.com"
+                                className={inputBaseClass}
+                              />
+                            </div>
+                          </div>
+
+                          {displayError && (
+                            <p
+                              role="alert"
+                              className="rounded-lg border border-[#E33232]/40 bg-[#E33232]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5]"
+                            >
+                              {displayError}
+                            </p>
+                          )}
+
+                          <button
+                            type="submit"
+                            disabled={claimSubmitting}
+                            className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#E33232] font-display text-sm font-bold uppercase tracking-[0.12em] text-[#FFFFFF] hover:bg-[#DC2626] active:bg-[#B91C1C] disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                          >
+                            <span>
+                              {claimSubmitting ? 'SUBMITTING...' : 'VERIFY MY MEMBERSHIP'}
+                            </span>
+                            <ArrowRight className="h-4 w-4" />
+                          </button>
+                        </form>
+                      )}
+
+                      {renderContextualLinks('claim')}
+                    </div>
+                  </div>
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -1833,10 +1974,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
           onClick={() => setLegalModal(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#141414] p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#181818] p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#242424] pb-3">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <h3
                 id="legal-modal-title"
                 className="font-display text-lg font-bold uppercase tracking-wide text-[#FFFFFF]"
@@ -1847,7 +1988,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                 type="button"
                 onClick={() => setLegalModal(null)}
                 aria-label="Close dialog"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#262626] text-[#8E8E8E] hover:text-[#FFFFFF] cursor-pointer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.1] bg-[#242424] text-[#A3A3A3] hover:text-[#FFFFFF] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1873,8 +2014,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                     membership plan.
                   </p>
                   <p>
-                    Gym Staff and Administrator access is issued strictly
-                    by authorized management invitation.
+                    Gym Staff and Administrator access is issued strictly by authorized management
+                    invitation.
                   </p>
                 </>
               )}

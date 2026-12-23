@@ -1147,19 +1147,19 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
       standards: [
         {
           id: 'std-1',
-          icon: 'verified',
+          icon: 'fitness_center',
           title: 'STRENGTH',
           description: 'Barbells, dumbbells, benches, and workout racks',
         },
         {
           id: 'std-2',
-          icon: 'lock_open_right',
+          icon: 'directions_run',
           title: 'CARDIO',
           description: 'Equipment for endurance and everyday fitness',
         },
         {
           id: 'std-3',
-          icon: 'layers',
+          icon: 'groups',
           title: 'COMMUNITY',
           description: 'A welcoming space for all fitness levels',
         },
@@ -1211,7 +1211,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Commercial pin-loaded and plate-loaded strength machines, GR Fitness branded machines, a specialized incline chest fly machine, and a forearm machine with three variations.',
           tag: 'STRENGTH MACHINES',
-          imageUrl: '',
+          imageUrl: '/src/assets/images/facility_strength_machines.jpg',
           imageAlt: 'Strength machines zone at GYM REVOLUTION',
         },
         {
@@ -1220,7 +1220,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Dumbbells ranging from 1 kg to 45 kg, Olympic barbells, weight plates, and adjustable workout benches.',
           tag: 'FREE WEIGHTS',
-          imageUrl: '',
+          imageUrl: '/src/assets/images/facility_interior_1795614768565.jpg',
           imageAlt: 'Free weights area at GYM REVOLUTION',
         },
         {
@@ -1229,7 +1229,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Commercial treadmills and elliptical cross-trainers for cardiovascular workouts.',
           tag: 'CARDIO EQUIPMENT',
-          imageUrl: '',
+          imageUrl: '/src/assets/images/facility_cardio_zone.jpg',
           imageAlt: 'Cardio equipment zone at GYM REVOLUTION',
         },
         {
@@ -1238,7 +1238,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Dedicated green artificial turf area with battle ropes, a heavy tire for tire-flip exercises, medicine balls, and a yellow overhead monkey-bar / ladder rig.',
           tag: 'FUNCTIONAL & CROSSFIT',
-          imageUrl: '',
+          imageUrl: '/src/assets/images/facility_functional_turf.jpg',
           imageAlt: 'Functional and CrossFit zone at GYM REVOLUTION',
         },
         {
@@ -1247,7 +1247,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Steam bath / sauna facility and sanitized restrooms. Central air conditioning, ceiling-mounted AC units, rubberized gym flooring, full-wall mirrors, and an on-site water dispenser.',
           tag: 'AMENITIES & RECOVERY',
-          imageUrl: '',
+          imageUrl: '/src/assets/images/facility_wellness_sauna.jpg',
           imageAlt: 'Wellness and climate amenities at GYM REVOLUTION',
         },
         {
@@ -1256,7 +1256,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Certified floor trainers, occasional outdoor group workout sessions, and paid one-on-one personal training with customized workout plans (offered separately from general gym access).',
           tag: 'PAID PT AVAILABLE',
-          imageUrl: '',
+          imageUrl: '/src/assets/images/facility_personal_training.jpg',
           imageAlt: 'Training and services at GYM REVOLUTION',
         },
       ],
@@ -1380,8 +1380,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Rhythmic aerobic conditioning and step workouts aimed at boosting stamina, agility, and overall cardiovascular health in a supportive group environment.',
           footerTag: 'STAMINA & AGILITY',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida/ALJJyrD2OTF4eTIU3rXRnNGaqFPerFLsTWFrgzDYzZD2KaXKRMKwpKabEd7T_BGi6Ef9Z7fEcp_zBbU6v06CP_LFJY9IdVUxdXWMmZU3X6jMqI4Jh7kpwvOH-yawHJFAos4aO7PyMPCeEqNYe6Ow0yKUz-AxhoWPxm20jjJeovcKcch29tR1L1vVaAUmtERsvGBUSyt9R-_IN8vFxYklu_z7nI0DKTleKxKlVcdrrXA29UA16Q',
+          imageUrl: '/src/assets/images/class_aerobics.jpg',
           imageAlt: 'Gym aerobics studio floor',
         },
         {

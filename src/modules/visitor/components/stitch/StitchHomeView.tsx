@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, Pencil, Play, X } from 'lucide-react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { GymIntroPreloader } from '../../../../components/ui/GymIntroPreloader';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../../components/ui/SmartVideoPlayer';
 import { useAuth } from '../../../../context/AuthContext';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
@@ -20,6 +22,11 @@ import {
   WebsiteGalleryItem,
   WebsiteSectionKey,
 } from '../../../../types/website';
+import { FacilitiesCardDeck } from './FacilitiesCardDeck';
+import {
+  TrainingProgramsCarousel,
+  TrainingProgramsCarouselHandle,
+} from './TrainingProgramsCarousel';
 
 export type WebsiteContentShortcutTab =
   | 'plans'
@@ -135,6 +142,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const { activeContent } = useWebsiteContent();
+  const shouldReduceMotion = useReducedMotion();
   const {
     effectivePlans,
     loading: plansLoading,
@@ -160,19 +168,141 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
 
   const [facilitiesExpanded, setFacilitiesExpanded] = useState(false);
   const [timetableTab, setTimetableTab] = useState<'hours' | 'classes'>('hours');
-  const [timetableSelectedDay, setTimetableSelectedDay] = useState<ScheduleSession['day']>('Monday');
-  const trainingCarouselRef = useRef<HTMLDivElement>(null);
+  const [timetableSelectedDay, setTimetableSelectedDay] =
+    useState<ScheduleSession['day']>('Monday');
+  const activeTimetableSessions = useMemo(
+    () => SAMPLE_SCHEDULE_SESSIONS.filter((sess) => sess.day === timetableSelectedDay),
+    [timetableSelectedDay]
+  );
+
+  const [openFaqIds, setOpenFaqIds] = useState<string[]>([]);
+  const toggleFaq = (id: string) => {
+    setOpenFaqIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+  const trainingCarouselRef = useRef<TrainingProgramsCarouselHandle>(null);
   const membershipCarouselRef = useRef<HTMLDivElement>(null);
   const benefitsCarouselRef = useRef<HTMLDivElement>(null);
 
-  const activeTimetableSessions = useMemo(() => {
-    return SAMPLE_SCHEDULE_SESSIONS.filter((sess) => sess.day === timetableSelectedDay);
-  }, [timetableSelectedDay]);
+  // About section 4-photo crossfade showcase
+  const aboutSlides = useMemo(() => {
+    const primaryUrl = resolveWebsiteAssetUrl(s.about.imageUrl);
+    const candidates = [
+      {
+        src: primaryUrl,
+        alt: s.about.imageAlt || 'Training in GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/program_strength_1795614767588.jpg'),
+        alt: 'Heavy barbell squat training at GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/facility_personal_training.jpg'),
+        alt: 'Personal coaching session at GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/muscle_building_floor_1795623790016.jpg'),
+        alt: 'Focused strength workout on the gym floor at GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg'),
+        alt: 'Power racks and strength floor at GYM REVOLUTION',
+      },
+    ];
+    const seen = new Set<string>();
+    const unique: { src: string; alt: string }[] = [];
+    for (const item of candidates) {
+      if (item.src && !seen.has(item.src)) {
+        seen.add(item.src);
+        unique.push(item);
+      }
+      if (unique.length === 4) break;
+    }
+    return unique;
+  }, [s.about.imageUrl, s.about.imageAlt]);
 
+  const [aboutSlideIdx, setAboutSlideIdx] = useState(0);
+  const [aboutSlidePaused, setAboutSlidePaused] = useState(false);
+  const aboutSectionRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: aboutScrollProgress } = useScroll({
+    target: aboutSectionRef,
+    offset: ['start end', 'end start'],
+  });
+  const aboutPhotoParallaxY = useTransform(aboutScrollProgress, [0, 1], [32, -32]);
+
+  React.useEffect(() => {
+    if (editorMode || shouldReduceMotion || aboutSlidePaused || aboutSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setAboutSlideIdx((prev) => (prev + 1) % aboutSlides.length);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [editorMode, shouldReduceMotion, aboutSlidePaused, aboutSlides.length]);
+
+  // Hero Option 1: Cinematic full-bleed 3-photo crossfade
+  const heroSlides = useMemo(() => {
+    const primaryUrl = resolveWebsiteAssetUrl(s.hero.backgroundImageUrl);
+    const candidates = [
+      {
+        src: primaryUrl,
+        alt: s.hero.backgroundImageAlt || 'Gym Revolution training environment',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg'),
+        alt: 'Gym Revolution strength floor with heavy racks',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/facility_strength_machines.jpg'),
+        alt: 'Gym Revolution commercial strength machines',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/facility_cardio_zone.jpg'),
+        alt: 'Gym Revolution cardio zone at evening',
+      },
+    ];
+    const seen = new Set<string>();
+    const unique: { src: string; alt: string }[] = [];
+    for (const item of candidates) {
+      if (item.src && !seen.has(item.src)) {
+        seen.add(item.src);
+        unique.push(item);
+      }
+      if (unique.length === 3) break;
+    }
+    return unique;
+  }, [s.hero.backgroundImageUrl, s.hero.backgroundImageAlt]);
+
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+
+  React.useEffect(() => {
+    if (editorMode || shouldReduceMotion || heroSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % heroSlides.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [editorMode, shouldReduceMotion, heroSlides.length]);
   const scrollCarousel = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
-    if (!ref.current) return;
-    const scrollAmount = direction === 'left' ? -380 : 380;
-    ref.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    const el = ref.current;
+    if (!el) return;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const styles = window.getComputedStyle(el);
+    const gap = parseFloat(styles.columnGap || styles.gap || '24') || 24;
+    const step = firstCard ? firstCard.offsetWidth + gap : 380;
+    const maxScrollLeft = el.scrollWidth - el.clientWidth;
+
+    if (maxScrollLeft <= 4) return;
+
+    if (direction === 'right') {
+      if (el.scrollLeft >= maxScrollLeft - 8) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: step, behavior: 'smooth' });
+      }
+    } else if (el.scrollLeft <= 8) {
+      el.scrollTo({ left: maxScrollLeft, behavior: 'smooth' });
+    } else {
+      el.scrollBy({ left: -step, behavior: 'smooth' });
+    }
   };
 
   React.useEffect(() => {
@@ -365,11 +495,12 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         editorMode ? 'pt-0' : 'pt-20'
       } bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased selection:bg-tertiary-container selection:text-tertiary min-h-screen`}
     >
+      <GymIntroPreloader heroImageSrc={heroSlides[0]?.src || ''} disabled={editorMode} />
       <div className="flex flex-col w-full">
-        {/* SECTION 1: HERO */}
+        {/* SECTION 1: HERO — Option 1: Cinematic Full-Bleed */}
         {(editorMode || vis.hero) && (
           <section
-            className={`relative w-full min-h-[82vh] md:min-h-[92vh] flex items-center justify-center overflow-hidden bg-primary-container scroll-mt-20 ${sectionDimClass(
+            className={`relative w-full min-h-[84vh] md:min-h-[92vh] flex items-center justify-center overflow-hidden bg-[#090909] scroll-mt-20 ${sectionDimClass(
               'hero'
             )}`}
             id="hero"
@@ -382,37 +513,77 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="absolute inset-0 z-0">
-              <img
-                alt={s.hero.backgroundImageAlt || 'Gym Revolution training environment'}
-                className="w-full h-full object-cover object-center filter brightness-[0.55] sm:brightness-[0.42] contrast-[1.18]"
-                src={resolveWebsiteAssetUrl(s.hero.backgroundImageUrl)}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-primary-container/40 to-black/30 sm:via-primary-container/60 sm:to-primary-container/80" />
-              <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-black/60 sm:from-primary-container/90 sm:via-transparent sm:to-primary-container/70" />
+
+            {/* Full-bleed crossfading gym photography with slow Ken Burns breathing zoom */}
+            <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+              {heroSlides.map((slide, idx) => {
+                const isActive = idx === heroSlideIdx % heroSlides.length;
+                return (
+                  <img
+                    key={slide.src}
+                    src={slide.src}
+                    alt={slide.alt}
+                    aria-hidden={!isActive}
+                    className={`absolute inset-0 h-full w-full object-cover object-center brightness-[0.72] contrast-[1.08] transition-[opacity,transform] duration-[1800ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                      isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.06]'
+                    }`}
+                  />
+                );
+              })}
+
+              {/* Directional dark scrim ONLY behind left headline so the right gym floor shines */}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#090909]/95 via-[#090909]/62 to-[#090909]/18" />
+              {/* Top navbar legibility & bottom section blend */}
+              <div className="absolute inset-0 bg-gradient-to-b from-[#090909]/70 via-transparent to-[#0E0E0E]" />
+              {/* Subtle athletic crimson atmospheric rim glow on the right */}
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_48%_60%_at_78%_34%,rgba(220,38,38,0.22),transparent_72%)]" />
             </div>
-            <div className="absolute inset-0 pointer-events-none z-10 flex justify-between max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin opacity-20">
-              <div className="w-px h-full bg-outline-variant" />
-              <div className="w-px h-full bg-outline-variant hidden md:block" />
-              <div className="w-px h-full bg-outline-variant" />
-            </div>
-            <div className="relative z-20 max-w-[1440px] w-full mx-auto px-4 sm:px-gutter-mobile lg:px-margin pt-6 sm:pt-12 pb-8 sm:pb-20 flex flex-col justify-between min-h-[75vh] sm:min-h-[82vh]">
-              <div className="my-auto max-w-4xl">
-                <div className="inline-flex items-center gap-2 text-[#DC2626] font-bold text-xs sm:text-lg md:text-2xl tracking-widest uppercase mb-2 sm:mb-4">
-                  <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#DC2626]" />
-                  <span>{s.hero.eyebrow}</span>
-                </div>
-                <h1 className="font-display-hero text-2xl sm:text-4xl md:text-display-hero uppercase tracking-tight text-white mb-2 sm:mb-space-md">
-                  {s.hero.headlineLine1} <br className="hidden sm:inline" />
-                  <span className="text-white">{s.hero.headlineLine2} </span>
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-white to-primary/80">
-                    {s.hero.headlineHighlight}
+
+            <div className="relative z-20 max-w-[1440px] w-full mx-auto px-4 sm:px-gutter-mobile lg:px-margin pt-8 sm:pt-14 pb-8 sm:pb-12 flex flex-col justify-between min-h-[78vh] sm:min-h-[86vh]">
+              {/* Main Focal Headline Block */}
+              <div className="my-auto max-w-4xl py-6 sm:py-10">
+                <motion.div
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-flex items-center gap-2.5 sm:gap-3 mb-3 sm:mb-5"
+                >
+                  <span className="h-[2px] w-7 sm:w-10 bg-[#DC2626]" aria-hidden="true" />
+                  <span className="text-[#EF4444] font-bold text-[11px] sm:text-xs md:text-sm tracking-[0.26em] uppercase">
+                    {s.hero.eyebrow}
                   </span>
-                </h1>
-                <p className="font-body-md text-xs sm:text-body-lg md:text-body-xl text-on-surface-variant max-w-2xl font-normal leading-relaxed mb-4 sm:mb-space-xl">
+                </motion.div>
+
+                <motion.h1
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                  className="font-display-hero uppercase tracking-tight text-white text-[42px] leading-[0.95] sm:text-[62px] md:text-[78px] lg:text-[92px] drop-shadow-[0_10px_34px_rgba(0,0,0,0.65)] mb-4 sm:mb-6"
+                >
+                  <span className="block">{s.hero.headlineLine1}</span>
+                  <span className="block">
+                    <span>{s.hero.headlineLine2} </span>
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#EF4444] via-[#DC2626] to-[#FF6B6B]">
+                      {s.hero.headlineHighlight}
+                    </span>
+                  </span>
+                </motion.h1>
+
+                <motion.p
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="font-body-md text-xs sm:text-base md:text-lg text-[#D4D4D8] max-w-xl leading-relaxed mb-6 sm:mb-9"
+                >
                   {s.hero.subtitle}
-                </p>
-                <div className="flex flex-row items-center gap-3 sm:gap-space-md">
+                </motion.p>
+
+                <motion.div
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-wrap items-center gap-3 sm:gap-4"
+                >
                   <button
                     type="button"
                     onClick={() => {
@@ -422,46 +593,128 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       }
                       navigateActionLink(s.hero.primaryCtaLink || '/signup?redirect=/membership');
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 sm:gap-space-sm bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 active:bg-[#B91C1C] shadow-lg shadow-black/40 group cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-xs sm:text-label-md uppercase px-5 sm:px-8 py-3 sm:py-4 rounded-lg tracking-[0.16em] transition-all duration-200 shadow-[0_14px_34px_-12px_rgba(220,38,38,0.75)] group cursor-pointer"
                   >
                     <span>{s.hero.primaryCtaLabel}</span>
-                    <span className="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
+                    <span
+                      aria-hidden="true"
+                      className="material-symbols-outlined text-[16px] sm:text-[18px] transition-transform duration-200 group-hover:translate-x-1"
+                    >
                       arrow_forward
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => navigateActionLink(s.hero.secondaryCtaLink || '#facilities')}
-                    className="inline-flex items-center justify-center bg-surface-container/70 hover:bg-white text-white hover:text-primary-container font-label-md text-xs sm:text-label-md uppercase px-4 sm:px-8 py-2.5 sm:py-4 rounded-lg tracking-wider sm:tracking-widest transition-all duration-150 backdrop-blur-sm border border-white/10 cursor-pointer"
+                    className="inline-flex items-center justify-center bg-black/45 hover:bg-white text-white hover:text-[#0A0A0A] font-label-md text-xs sm:text-label-md uppercase px-5 sm:px-8 py-3 sm:py-4 rounded-lg tracking-[0.16em] transition-all duration-200 border border-white/25 hover:border-white cursor-pointer"
                   >
                     {s.hero.secondaryCtaLabel}
                   </button>
-                </div>
+                </motion.div>
               </div>
-              <div className="w-full pt-3 sm:pt-8 mt-4 sm:mt-12 bg-surface-container-lowest/80 backdrop-blur-md rounded-xl p-3 sm:p-space-lg border border-white/5">
-                <div className="grid grid-cols-3 gap-2 sm:gap-x-8">
-                  {s.hero.standards.map((std) => (
-                    <div
-                      key={std.id}
-                      className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-1 sm:gap-space-md"
-                    >
-                      <div className="w-6 h-6 sm:w-8 sm:h-8 rounded bg-surface-container flex items-center justify-center shrink-0 text-[#DC2626]">
-                        <span className="material-symbols-outlined text-[14px] sm:text-[20px]">
-                          {std.icon || 'verified'}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="font-headline-sm text-[10px] sm:text-headline-sm uppercase text-white tracking-wide font-bold">
-                          {std.title}
-                        </p>
-                        <p className="font-body-sm text-[9px] sm:text-body-sm text-on-surface-variant hidden sm:block">
+
+              {/* Bottom Open Editorial Strip + Scroll Cue & Slide Indicators */}
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-end justify-between gap-8"
+              >
+                <div className="flex-1 grid grid-cols-3 gap-4 sm:gap-8 lg:gap-12 items-start">
+                  {s.hero.standards.map((std) => {
+                    const iconName =
+                      /cardio/i.test(std.title)
+                        ? 'directions_run'
+                        : /strength/i.test(std.title)
+                        ? 'fitness_center'
+                        : /community/i.test(std.title)
+                        ? 'groups'
+                        : std.icon || 'verified';
+                    const targetAnchor = /community/i.test(std.title) ? '#classes' : '#facilities';
+                    return (
+                      <button
+                        key={std.id}
+                        type="button"
+                        onClick={() => navigateActionLink(targetAnchor)}
+                        className="group relative flex flex-col items-center sm:items-start justify-start border-t border-white/[0.15] pt-3.5 sm:pt-4 text-center sm:text-left transition-colors duration-300 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DC2626]"
+                      >
+                        {/* Animated crimson accent bar along top hairline */}
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -top-px left-0 h-[2px] w-7 sm:w-10 bg-[#DC2626] transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:w-full"
+                        />
+
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+                          <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="material-symbols-outlined text-[18px] sm:text-[20px] text-[#EF4444] transition-transform duration-300 group-hover:scale-110"
+                            >
+                              {iconName}
+                            </span>
+                            <span className="font-headline-sm text-[11px] sm:text-[15px] uppercase text-white tracking-[0.08em] font-bold">
+                              {std.title}
+                            </span>
+                          </div>
+                          <span
+                            aria-hidden="true"
+                            className="hidden sm:inline-flex material-symbols-outlined text-[15px] text-white/0 group-hover:text-[#EF4444] transition-all duration-300 -translate-x-1 group-hover:translate-x-0"
+                          >
+                            north_east
+                          </span>
+                        </div>
+
+                        <p className="font-body-sm text-[12px] text-[#A3A3A3] group-hover:text-[#D4D4D8] hidden sm:block leading-snug mt-1.5 max-w-[260px] transition-colors duration-300">
                           {std.description}
                         </p>
-                      </div>
-                    </div>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
+
+                {/* Desktop slide dots + animated scroll indicator */}
+                <div className="hidden lg:flex flex-col items-center gap-3 shrink-0 pb-1">
+                  {heroSlides.length > 1 && (
+                    <div className="flex flex-col gap-1.5" role="tablist" aria-label="Hero background photos">
+                      {heroSlides.map((slide, idx) => {
+                        const isActive = idx === heroSlideIdx % heroSlides.length;
+                        return (
+                          <button
+                            key={slide.src}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            aria-label={`Show hero image ${idx + 1}`}
+                            onClick={() => setHeroSlideIdx(idx)}
+                            className={`w-1.5 rounded-[999px] transition-all duration-300 cursor-pointer ${
+                              isActive ? 'h-6 bg-[#DC2626]' : 'h-2 bg-white/30 hover:bg-white/60'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => scrollToSectionById('about')}
+                    aria-label="Scroll to next section"
+                    className="inline-flex flex-col items-center gap-1 text-[9px] font-bold uppercase tracking-[0.22em] text-white/60 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <motion.span
+                      aria-hidden="true"
+                      animate={shouldReduceMotion ? undefined : { y: [0, 5, 0] }}
+                      transition={
+                        shouldReduceMotion
+                          ? undefined
+                          : { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
+                      }
+                      className="material-symbols-outlined text-[18px] text-[#DC2626]"
+                    >
+                      south
+                    </motion.span>
+                  </button>
+                </div>
+              </motion.div>
             </div>
           </section>
         )}
@@ -469,11 +722,17 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         {/* SECTION 2: ABOUT US */}
         {(editorMode || vis.about) && (
           <section
-            className={`w-full bg-surface-container-lowest py-24 relative overflow-hidden scroll-mt-20 ${sectionDimClass(
+            ref={aboutSectionRef}
+            className={`w-full bg-[#0E0E0E] py-24 relative overflow-x-clip border-t border-white/[0.07] scroll-mt-20 ${sectionDimClass(
               'about'
             )}`}
             id="about"
           >
+            {/* Subtle top-edge crimson ambient glow giving depth transitioning out of Hero */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_55%_100%_at_50%_0%,rgba(220,38,38,0.12),transparent_72%)]"
+            />
             <EditorSectionChrome
               sectionKey="about"
               label="About Section"
@@ -482,39 +741,117 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="flex items-center gap-space-sm mb-4">
-                <span className="w-2 h-2 bg-[#DC2626]" />
-                <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                  {s.about.eyebrow}
-                </span>
-              </div>
-              <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight mb-16 max-w-3xl">
-                {s.about.title}
-              </h2>
+            <div className="relative z-10 max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 28 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div className="flex items-center gap-space-sm mb-4">
+                  <span className="h-[2px] w-7 bg-[#DC2626]" aria-hidden="true" />
+                  <span className="font-label-sm text-label-sm uppercase tracking-[0.22em] text-[#DC2626]">
+                    {s.about.eyebrow}
+                  </span>
+                </div>
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight mb-16 max-w-3xl">
+                  {s.about.title}
+                </h2>
+              </motion.div>
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-                <div className="lg:col-span-6 relative">
-                  <div className="relative w-full aspect-[4/5] rounded-xl overflow-hidden bg-surface-container shadow-2xl">
-                    <img
-                      alt={s.about.imageAlt || 'Training in GYM REVOLUTION'}
-                      className="w-full h-full object-cover object-center filter grayscale contrast-[1.25] brightness-[0.9]"
-                      src={resolveWebsiteAssetUrl(s.about.imageUrl)}
-                    />
-                    <div className="absolute bottom-0 left-0 right-0 p-space-lg bg-gradient-to-t from-primary-container via-primary-container/80 to-transparent flex items-end justify-between">
-                      <div>
-                        <p className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                          {s.about.imageBadgeLabel}
-                        </p>
-                        <p className="font-headline-sm text-headline-sm uppercase text-white mt-1">
-                          {s.about.imageBadgeTitle}
-                        </p>
+                {/* Left Photo Showcase — scroll-in + subtle parallax drift */}
+                <motion.div
+                  initial={
+                    editorMode || shouldReduceMotion
+                      ? false
+                      : { opacity: 0, x: -36, y: 24, scale: 0.96 }
+                  }
+                  whileInView={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                  viewport={{ once: false, amount: 0.16, margin: '-24px 0px -24px 0px' }}
+                  transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
+                  className="lg:col-span-6 relative"
+                >
+                  <motion.div
+                    style={
+                      editorMode || shouldReduceMotion ? undefined : { y: aboutPhotoParallaxY }
+                    }
+                    className="relative will-change-transform"
+                  >
+                    <div
+                      onMouseEnter={() => setAboutSlidePaused(true)}
+                      onMouseLeave={() => setAboutSlidePaused(false)}
+                      onFocusCapture={() => setAboutSlidePaused(true)}
+                      onBlurCapture={() => setAboutSlidePaused(false)}
+                      className="relative w-full aspect-[4/5] rounded-xl overflow-hidden bg-surface-container border border-white/[0.08] shadow-2xl group"
+                    >
+                      {aboutSlides.map((slide, idx) => {
+                        const isActive = idx === aboutSlideIdx % aboutSlides.length;
+                        return (
+                          <img
+                            key={slide.src}
+                            alt={slide.alt}
+                            src={slide.src}
+                            aria-hidden={!isActive}
+                            decoding="async"
+                            className={`absolute inset-0 w-full h-full object-cover object-center grayscale contrast-[1.18] brightness-[0.9] transition-[opacity,transform] duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                              isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.05]'
+                            }`}
+                          />
+                        );
+                      })}
+                      <div className="relative z-10 h-full w-full flex flex-col justify-end">
+                        <div className="p-space-lg bg-gradient-to-t from-primary-container via-primary-container/80 to-transparent flex items-end justify-between gap-4">
+                          <div>
+                            <p className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                              {s.about.imageBadgeLabel}
+                            </p>
+                            <p className="font-headline-sm text-headline-sm uppercase text-white mt-1">
+                              {s.about.imageBadgeTitle}
+                            </p>
+                          </div>
+                          {aboutSlides.length > 1 && (
+                            <div
+                              className="flex items-center gap-1.5 shrink-0 pb-1"
+                              role="tablist"
+                              aria-label="About gym photos"
+                            >
+                              {aboutSlides.map((slide, idx) => {
+                                const isActive = idx === aboutSlideIdx % aboutSlides.length;
+                                return (
+                                  <button
+                                    key={slide.src}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isActive}
+                                    aria-label={`Show photo ${idx + 1}`}
+                                    onClick={() => setAboutSlideIdx(idx)}
+                                    className={`h-1.5 rounded-[999px] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                                      isActive
+                                        ? 'w-6 bg-[#DC2626]'
+                                        : 'w-2 bg-white/35 hover:bg-white/70'
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-[#DC2626]/10 -z-10 rounded-xl hidden md:block" />
-                </div>
+                    <div className="absolute -bottom-6 -right-6 w-32 h-32 bg-[#DC2626]/12 -z-10 rounded-xl hidden md:block" />
+                  </motion.div>
+                </motion.div>
+
+                {/* Right Narrative & Cascading Pillar Cards */}
                 <div className="lg:col-span-6 flex flex-col justify-center">
-                  <div className="space-y-6 text-on-surface mb-12">
+                  <motion.div
+                    initial={editorMode || shouldReduceMotion ? false : { opacity: 0, x: 28, y: 16 }}
+                    whileInView={{ opacity: 1, x: 0, y: 0 }}
+                    viewport={{ once: false, amount: 0.2, margin: '-20px 0px -24px 0px' }}
+                    transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-6 text-on-surface mb-12"
+                  >
                     <p className="font-body-xl text-body-lg md:text-body-xl text-white font-normal leading-relaxed">
                       {s.about.paragraph1}
                     </p>
@@ -522,23 +859,34 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       {s.about.paragraph2}
                     </p>
                     {(s.about.calloutTitle || s.about.calloutBody) && (
-                      <div className="p-space-md rounded-lg bg-surface-container/60 border-l-4 border-[#DC2626] text-white">
+                      <div className="p-space-md rounded-lg bg-[#161515] border border-white/[0.06] border-l-4 border-l-[#DC2626] text-white">
                         <p className="font-headline-sm text-headline-sm uppercase tracking-wide">
                           {s.about.calloutTitle}
                         </p>
-                        <p className="font-body-md text-body-md text-on-surface-variant mt-1">
+                        <p className="font-body-md text-body-md text-[#C4C7C7] mt-1">
                           {s.about.calloutBody}
                         </p>
                       </div>
                     )}
-                  </div>
+                  </motion.div>
+
                   <div className="grid grid-cols-1 gap-4">
-                    {s.about.pillars.map((pillar) => (
-                      <div
+                    {s.about.pillars.map((pillar, idx) => (
+                      <motion.div
                         key={pillar.id}
-                        className="bg-surface-container/70 rounded-xl p-space-lg flex items-start gap-space-md transition-colors hover:bg-surface-container"
+                        initial={
+                          editorMode || shouldReduceMotion ? false : { opacity: 0, x: 28, y: 16 }
+                        }
+                        whileInView={{ opacity: 1, x: 0, y: 0 }}
+                        viewport={{ once: false, amount: 0.2, margin: '-16px 0px -20px 0px' }}
+                        transition={{
+                          duration: 0.52,
+                          delay: shouldReduceMotion ? 0 : idx * 0.08,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="bg-[#161515]/90 border border-white/[0.07] rounded-xl p-space-lg flex items-start gap-space-md transition-colors duration-200 hover:bg-[#1C1A1A] hover:border-[#DC2626]/35"
                       >
-                        <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center shrink-0 text-white">
+                        <div className="w-10 h-10 rounded-lg bg-[#0B0B0B] border border-white/[0.08] flex items-center justify-center shrink-0 text-white">
                           <span className="material-symbols-outlined text-[20px] text-[#DC2626]">
                             {pillar.icon || 'bolt'}
                           </span>
@@ -547,11 +895,11 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           <h3 className="font-headline-sm text-headline-sm uppercase text-white tracking-wide mb-1">
                             {pillar.title}
                           </h3>
-                          <p className="font-body-sm text-body-sm text-on-surface-variant">
+                          <p className="font-body-sm text-body-sm text-[#B8B8B8]">
                             {pillar.description}
                           </p>
                         </div>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 </div>
@@ -563,7 +911,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         {/* SECTION 3: FACILITIES AND EQUIPMENT */}
         {(editorMode || vis.facilities) && (
           <section
-            className={`w-full bg-primary-container py-24 relative scroll-mt-20 ${sectionDimClass(
+            className={`w-full bg-primary-container relative scroll-mt-20 ${sectionDimClass(
               'facilities'
             )}`}
             id="facilities"
@@ -576,126 +924,16 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-16">
-                <div>
-                  <div className="flex items-center gap-space-sm mb-3">
-                    <span className="w-2 h-2 bg-[#DC2626]" />
-                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                      {s.facilities.eyebrow}
-                    </span>
-                  </div>
-                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                    {s.facilities.title}
-                  </h2>
-                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-xl">
-                    {s.facilities.subtitle}
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6 transition-all duration-300">
-                {(facilitiesExpanded ? s.facilities.items : s.facilities.items.slice(0, 3)).map((item, idx) => {
-                  const activeItems = facilitiesExpanded ? s.facilities.items : s.facilities.items.slice(0, 3);
-                  const isWideLast =
-                    activeItems.length % 3 === 2 && idx === activeItems.length - 1;
-                  const resolvedImageUrl = resolveWebsiteAssetUrl(item.imageUrl);
-                  const fallbackIcon = /machine|plate-loaded/i.test(item.title)
-                    ? 'hardware'
-                    : /free\s*weight|dumbbell|barbell/i.test(item.title)
-                    ? 'fitness_center'
-                    : /cardio|treadmill|elliptical/i.test(item.title)
-                    ? 'directions_run'
-                    : /functional|crossfit|turf/i.test(item.title)
-                    ? 'bolt'
-                    : /wellness|environment|steam|sauna|climate/i.test(item.title)
-                    ? 'hot_tub'
-                    : /training|service|personal/i.test(item.title)
-                    ? 'groups'
-                    : 'fitness_center';
-                  return (
-                    <div
-                      key={item.id}
-                      className={`group bg-surface-container rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 hover:bg-surface-container-high shadow-xl ${
-                        isWideLast ? 'lg:col-span-2' : ''
-                      }`}
-                    >
-                      <div
-                        className={`relative w-full ${
-                          isWideLast ? 'aspect-[21/9]' : 'aspect-[16/10]'
-                        } overflow-hidden bg-surface-container-lowest`}
-                      >
-                        {resolvedImageUrl ? (
-                          <img
-                            alt={item.imageAlt || item.title}
-                            className="w-full h-full object-cover object-center filter grayscale group-hover:scale-105 transition-transform duration-300"
-                            src={resolvedImageUrl}
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-[#1A1A1A] via-[#111111] to-[#0A0A0A] border-b border-outline-variant/20 flex flex-col items-center justify-center gap-2 sm:gap-3 px-4">
-                            <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 flex items-center justify-center">
-                              <span className="material-symbols-outlined text-[#DC2626] text-[22px] sm:text-[28px]">
-                                {fallbackIcon}
-                              </span>
-                            </div>
-                            <span className="w-8 h-[2px] bg-[#DC2626]/60" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
-                        <div>
-                          <h3 className="font-headline-lg text-xs sm:text-headline-sm md:text-headline-lg uppercase text-white font-bold mb-1 sm:mb-2">
-                            {item.title}
-                          </h3>
-                          <p
-                            className={`font-body-md text-[11px] sm:text-body-md text-on-surface-variant mb-2 sm:mb-6 ${
-                              isWideLast ? 'max-w-2xl' : ''
-                            }`}
-                          >
-                            {item.description}
-                          </p>
-                        </div>
-                        <div className="pt-2 sm:pt-4 flex items-center justify-between">
-                          <span className="font-label-md text-[10px] sm:text-label-md uppercase text-on-surface-variant group-hover:text-white transition-colors">
-                            {item.tag}
-                          </span>
-                          <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[20px] transition-transform duration-150 group-hover:translate-x-1">
-                            north_east
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {s.facilities.items.length > 3 && (
-                <div className="mt-10 flex items-center justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setFacilitiesExpanded((prev) => !prev)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-outline-variant/40 bg-surface-container hover:border-[#DC2626] hover:bg-surface-container-high px-8 py-3.5 text-xs font-bold uppercase tracking-wider text-white transition-all duration-200 cursor-pointer shadow-lg"
-                  >
-                    <span>{facilitiesExpanded ? 'Show Less Facilities' : `View All Facilities (${s.facilities.items.length})`}</span>
-                    <span className="material-symbols-outlined text-[18px] text-[#DC2626]">
-                      {facilitiesExpanded ? 'expand_less' : 'expand_more'}
-                    </span>
-                  </button>
-                </div>
-              )}
-              <div className="mt-16 pt-8 bg-surface-container-lowest p-space-lg rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">
-                <div className="flex items-center gap-space-md text-on-surface-variant">
-                  <span className="material-symbols-outlined text-[#DC2626] text-[22px]">info</span>
-                  <p className="font-body-sm text-body-sm italic">{s.facilities.disclaimerText}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigateActionLink(s.facilities.ctaLink || '#contact')}
-                  className="shrink-0 font-label-md text-label-md uppercase text-white hover:text-[#DC2626] transition-colors flex items-center gap-space-xs cursor-pointer"
-                >
-                  <span>{s.facilities.ctaLabel}</span>
-                  <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-                </button>
-              </div>
-            </div>
+            <FacilitiesCardDeck
+              items={s.facilities.items}
+              eyebrow={s.facilities.eyebrow}
+              title={s.facilities.title}
+              subtitle={s.facilities.subtitle}
+              disclaimerText={s.facilities.disclaimerText}
+              ctaLabel={s.facilities.ctaLabel}
+              onCtaClick={() => navigateActionLink(s.facilities.ctaLink || '#contact')}
+              editorMode={editorMode}
+            />
           </section>
         )}
 
@@ -721,10 +959,16 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               }
             />
             <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 26 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12"
+              >
                 <div>
                   <div className="flex items-center gap-space-sm mb-3">
-                    <span className="w-2 h-2 bg-[#DC2626]" />
+                    <span className="h-[2px] w-7 bg-[#DC2626]" aria-hidden="true" />
                     <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
                       [ {s.training.eyebrow} ]
                     </span>
@@ -740,7 +984,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => scrollCarousel(trainingCarouselRef, 'left')}
+                      onClick={() => trainingCarouselRef.current?.prev()}
                       aria-label="Scroll left"
                       className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
                     >
@@ -748,7 +992,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => scrollCarousel(trainingCarouselRef, 'right')}
+                      onClick={() => trainingCarouselRef.current?.next()}
                       aria-label="Scroll right"
                       className="flex h-10 w-10 items-center justify-center rounded-xl border border-outline-variant/40 bg-surface-container text-white hover:border-[#DC2626] hover:bg-surface-container-high transition-colors cursor-pointer"
                     >
@@ -756,7 +1000,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     </button>
                   </div>
                 )}
-              </div>
+              </motion.div>
 
               {homePrograms.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-outline-variant/40 bg-surface-container p-8 text-center space-y-3">
@@ -781,50 +1025,36 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                   )}
                 </div>
               ) : (
-                <div
-                  ref={trainingCarouselRef}
-                  className="flex gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none"
+                <motion.div
+                  initial={
+                    editorMode || shouldReduceMotion
+                      ? false
+                      : { opacity: 0, y: 32, scale: 0.985 }
+                  }
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: false, amount: 0.14, margin: '-20px 0px -24px 0px' }}
+                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  {homePrograms.map((program) => (
-                    <div
-                      key={program.id}
-                      className="relative rounded-xl overflow-hidden border border-outline-variant/30 group shadow-xl min-h-[260px] sm:min-h-[300px] flex flex-col justify-between p-4 sm:p-space-lg transition-all duration-200 hover:border-[#DC2626]/70 w-[85%] sm:w-[350px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start"
-                    >
-                      <img
-                        alt={program.imageAlt || program.title}
-                        className="absolute inset-0 w-full h-full object-cover object-center filter brightness-[0.38] contrast-[1.15] group-hover:scale-105 transition-transform duration-500"
-                        src={resolveWebsiteAssetUrl(program.imageUrl)}
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/35 pointer-events-none" />
-                      <div className="relative z-10">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-black/60 backdrop-blur-sm border border-white/10 flex items-center justify-center shrink-0 mb-3 sm:mb-6 text-[#DC2626]">
-                          <span className="material-symbols-outlined text-[18px] sm:text-[22px]">
-                            {program.icon || 'fitness_center'}
-                          </span>
-                        </div>
-                        <h3 className="font-headline-sm text-sm sm:text-headline-sm uppercase text-white tracking-wide mb-1 sm:mb-2 font-bold">
-                          {program.title}
-                        </h3>
-                        <p className="text-[11px] sm:text-body-sm text-gray-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
-                          {program.summary}
-                        </p>
-                      </div>
-                      <div className="relative z-10 pt-3 sm:pt-4 border-t border-white/15 flex items-center justify-between text-[10px] sm:text-label-sm uppercase tracking-wider text-gray-300">
-                        <span>{program.tag || program.category}</span>
-                        <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[18px] transition-transform duration-150 group-hover:translate-x-1">
-                          arrow_forward
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                  <TrainingProgramsCarousel
+                    ref={trainingCarouselRef}
+                    programs={homePrograms}
+                    editorMode={editorMode}
+                    intervalMs={2000}
+                  />
+                </motion.div>
               )}
 
               <div className="mt-20 pt-16 border-t border-outline-variant/30">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12">
+                <motion.div
+                  initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-12"
+                >
                   <div>
                     <div className="flex items-center gap-space-sm mb-2">
-                      <span className="w-2 h-2 bg-[#DC2626]" />
+                      <span className="h-[2px] w-7 bg-[#DC2626]" aria-hidden="true" />
                       <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
                         [ {s.training.highlightsEyebrow} ]
                       </span>
@@ -836,12 +1066,20 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                       {s.training.highlightsSubtitle}
                     </p>
                   </div>
-                </div>
+                </motion.div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-6">
-                  {s.training.highlights.map((hl) => (
-                    <div
+                  {s.training.highlights.map((hl, idx) => (
+                    <motion.div
                       key={hl.id}
-                      className="bg-surface-container/40 rounded-xl p-space-md border border-outline-variant/30 flex flex-col justify-between hover:bg-surface-container transition-colors"
+                      initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 26 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: false, amount: 0.16, margin: '-16px 0px -24px 0px' }}
+                      transition={{
+                        duration: 0.52,
+                        delay: shouldReduceMotion ? 0 : idx * 0.07,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="bg-surface-container/40 rounded-xl p-space-md border border-outline-variant/30 flex flex-col justify-between hover:bg-surface-container hover:border-[#DC2626]/35 transition-colors"
                     >
                       <div>
                         <div className="w-9 h-9 rounded bg-primary-container flex items-center justify-center shrink-0 mb-4 text-[#DC2626]">
@@ -862,12 +1100,20 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                           check
                         </span>
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               </div>
 
-              <div className="mt-16 bg-gradient-to-r from-primary-container via-surface-container to-primary-container border border-outline-variant/30 rounded-xl p-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md shadow-xl text-center md:text-left">
+              <motion.div
+                initial={
+                  editorMode || shouldReduceMotion ? false : { opacity: 0, y: 22, scale: 0.985 }
+                }
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: false, amount: 0.2, margin: '-16px 0px -20px 0px' }}
+                transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                className="mt-16 bg-gradient-to-r from-primary-container via-surface-container to-primary-container border border-outline-variant/30 rounded-xl p-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md shadow-xl text-center md:text-left"
+              >
                 <div className="flex items-center gap-space-md">
                   <div className="w-10 h-10 rounded-lg bg-[#DC2626]/10 flex items-center justify-center shrink-0 text-[#DC2626] mx-auto md:mx-0">
                     <span className="material-symbols-outlined text-[24px]">fitness_center</span>
@@ -886,7 +1132,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     {s.training.philosophyBadge}
                   </span>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </section>
         )}
@@ -1017,43 +1263,64 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                 </p>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
-                {s.classes.items.map((cls) => (
-                  <div
-                    key={cls.id}
-                    className="bg-surface-container rounded-xl overflow-hidden border border-outline-variant/30 flex flex-col justify-between group shadow-xl transition-all duration-200 hover:border-[#DC2626]/70 hover:bg-surface-container-high"
-                  >
-                    <div className="relative w-full aspect-[16/10] overflow-hidden bg-surface-container-lowest">
-                      <img
-                        alt={cls.imageAlt || cls.title}
-                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-                        src={resolveWebsiteAssetUrl(cls.imageUrl)}
-                      />
-                    </div>
-                    <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between mb-1 sm:mb-2">
-                          <h3 className="font-headline-lg text-xs sm:text-headline-sm md:text-headline-lg uppercase text-white font-bold">
-                            {cls.title}
-                          </h3>
-                          <span className="material-symbols-outlined text-[#DC2626] text-[18px] sm:text-[20px]">
-                            {cls.icon || 'directions_run'}
+                {s.classes.items.map((cls) => {
+                  const fallbackClassImg = /aerobics/i.test(cls.title)
+                    ? '/src/assets/images/class_aerobics.jpg'
+                    : /yoga/i.test(cls.title)
+                    ? '/src/assets/images/yoga_mobility_studio_1795623788299.jpg'
+                    : '';
+                  const isDeadAidaUrl =
+                    typeof cls.imageUrl === 'string' &&
+                    cls.imageUrl.includes('googleusercontent.com/aida/');
+                  const resolvedClassSrc = isDeadAidaUrl
+                    ? resolveWebsiteAssetUrl(fallbackClassImg)
+                    : resolveWebsiteAssetUrl(cls.imageUrl) ||
+                      resolveWebsiteAssetUrl(fallbackClassImg);
+                  const fallbackResolved = resolveWebsiteAssetUrl(fallbackClassImg);
+
+                  return (
+                    <div
+                      key={cls.id}
+                      className="bg-surface-container rounded-xl overflow-hidden border border-outline-variant/30 flex flex-col justify-between group shadow-xl transition-all duration-200 hover:border-[#DC2626]/70 hover:bg-surface-container-high"
+                    >
+                      <div className="relative w-full aspect-[16/10] overflow-hidden bg-surface-container-lowest">
+                        <img
+                          alt={cls.imageAlt || cls.title}
+                          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                          src={resolvedClassSrc}
+                          onError={(e) => {
+                            if (fallbackResolved && e.currentTarget.src !== fallbackResolved) {
+                              e.currentTarget.src = fallbackResolved;
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-center justify-between mb-1 sm:mb-2">
+                            <h3 className="font-headline-lg text-xs sm:text-headline-sm md:text-headline-lg uppercase text-white font-bold">
+                              {cls.title}
+                            </h3>
+                            <span className="material-symbols-outlined text-[#DC2626] text-[18px] sm:text-[20px]">
+                              {cls.icon || 'directions_run'}
+                            </span>
+                          </div>
+                          <p className="font-body-md text-[11px] sm:text-body-md text-on-surface-variant line-clamp-2 sm:line-clamp-none mb-2 sm:mb-6">
+                            {cls.description}
+                          </p>
+                        </div>
+                        <div className="pt-2 sm:pt-4 border-t border-outline-variant/30 flex items-center justify-between">
+                          <span className="font-label-md text-[10px] sm:text-label-md uppercase text-on-surface-variant group-hover:text-white transition-colors">
+                            {cls.footerTag}
+                          </span>
+                          <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[20px] transition-transform duration-150 group-hover:translate-x-1">
+                            north_east
                           </span>
                         </div>
-                        <p className="font-body-md text-[11px] sm:text-body-md text-on-surface-variant line-clamp-2 sm:line-clamp-none mb-2 sm:mb-6">
-                          {cls.description}
-                        </p>
-                      </div>
-                      <div className="pt-2 sm:pt-4 border-t border-outline-variant/30 flex items-center justify-between">
-                        <span className="font-label-md text-[10px] sm:text-label-md uppercase text-on-surface-variant group-hover:text-white transition-colors">
-                          {cls.footerTag}
-                        </span>
-                        <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[20px] transition-transform duration-150 group-hover:translate-x-1">
-                          north_east
-                        </span>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="mt-16 bg-surface-container/60 border border-outline-variant/30 p-space-lg rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">
                 <div className="flex items-center gap-space-md text-on-surface-variant">
@@ -1163,7 +1430,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               ) : (
                 <div
                   ref={membershipCarouselRef}
-                  className="flex gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none items-stretch"
+                  className="flex gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pt-6 pb-6 px-2 focus:outline-none items-stretch"
                 >
                   {effectivePlans.map((plan) => {
                     const isRestricted = isPlanRestrictedByLadiesBatch(plan.id, policies);
@@ -1171,76 +1438,115 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     return (
                       <div
                         key={plan.id}
-                        className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 w-[85%] sm:w-[350px] md:w-[360px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start ${
+                        className={`group relative rounded-2xl p-6 sm:p-7 flex flex-col w-[86%] sm:w-[350px] md:w-[360px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 ${
                           isHighlighted
-                            ? 'border-2 border-[#DC2626] shadow-2xl hover:border-[#EF4444]'
-                            : 'border border-outline-variant/30 hover:border-outline-variant/60 shadow-xl'
+                            ? 'bg-gradient-to-b from-[#231516] via-[#181414] to-[#121010] border border-[#DC2626]/65 hover:border-[#EF4444] shadow-[0_28px_68px_-24px_rgba(0,0,0,0.96),0_0_44px_-22px_rgba(220,38,38,0.5)]'
+                            : 'bg-gradient-to-b from-[#1A1919] via-[#151414] to-[#111010] border border-white/[0.09] hover:border-white/[0.22] shadow-[0_24px_54px_-24px_rgba(0,0,0,0.92)]'
                         }`}
                       >
-                        {plan.topBadge && (
-                          <div className="absolute -top-3.5 left-6 bg-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
-                            {plan.topBadge}
+                        {/* Top subtle hairline accent */}
+                        <div
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute inset-x-6 top-0 h-[2px] rounded-[999px] ${
+                            isHighlighted
+                              ? 'bg-gradient-to-r from-transparent via-[#EF4444] to-transparent'
+                              : 'bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-60 group-hover:via-[#DC2626]/60 group-hover:opacity-100 transition-all duration-300'
+                          }`}
+                        />
+
+                        {/* Subtle ambient crimson glow on highlighted plan */}
+                        {isHighlighted && (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+                          >
+                            <div className="absolute -right-14 -top-14 h-44 w-44 rounded-[999px] bg-[#DC2626]/18 blur-3xl" />
                           </div>
                         )}
-                        <div>
-                          <div
-                            className={`flex items-center justify-between mb-4 ${
-                              plan.topBadge ? 'pt-1' : ''
-                            }`}
-                          >
+
+                        {plan.topBadge && (
+                          <div className="absolute -top-3.5 left-6 z-20 inline-flex items-center gap-1.5 rounded-[999px] bg-[#DC2626] px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white shadow-[0_8px_22px_-6px_rgba(220,38,38,0.85)]">
                             <span
-                              className={`font-label-sm text-label-sm uppercase tracking-wider ${
-                                isHighlighted
-                                  ? 'text-[#DC2626] font-semibold'
-                                  : 'text-on-surface-variant'
+                              aria-hidden="true"
+                              className="material-symbols-outlined text-[13px]"
+                            >
+                              star
+                            </span>
+                            <span>{plan.topBadge}</span>
+                          </div>
+                        )}
+
+                        <div className="relative z-10 flex flex-1 flex-col">
+                          {/* Top metadata row */}
+                          <div className="flex items-center justify-between gap-2 mb-4 pt-1">
+                            <span
+                              className={`font-label-sm text-[10px] uppercase tracking-[0.16em] font-semibold ${
+                                isHighlighted ? 'text-[#EF4444]' : 'text-on-surface-variant'
                               }`}
                             >
                               {plan.tierLabel}
                             </span>
                             <span
-                              className={`px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm ${
+                              className={`px-2.5 py-1 rounded-[999px] text-[10px] uppercase tracking-[0.1em] font-label-sm border ${
                                 isHighlighted
-                                  ? 'text-[#DC2626] border border-[#DC2626]/30'
-                                  : 'text-on-surface-variant border border-outline-variant/30'
+                                  ? 'bg-[#DC2626]/15 text-[#FCA5A5] border-[#DC2626]/40'
+                                  : 'bg-[#0E0E0E]/90 text-on-surface-variant border-white/[0.1]'
                               }`}
                             >
                               {plan.termBadge}
                             </span>
                           </div>
-                          <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
+
+                          {/* Plan Title & Description (min-height aligns prices across columns) */}
+                          <h3 className="font-headline-md text-[24px] leading-tight uppercase text-white tracking-wide mb-2">
                             {plan.tierName}
                           </h3>
-                          <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
+                          <p className="font-body-sm text-[13px] leading-relaxed text-on-surface-variant min-h-[42px] mb-5">
                             {plan.description}
                           </p>
-                          <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                            <span className="font-headline-xl text-headline-xl text-white font-bold">
+
+                          {/* Price Display Block */}
+                          <div className="mb-6 pb-6 border-b border-white/[0.08] flex items-baseline gap-1.5">
+                            <span className="font-headline-xl text-[42px] sm:text-[46px] leading-none text-white font-bold tracking-tight tabular-nums">
                               {plan.priceDisplay}
                             </span>
                             {plan.priceSuffix && (
-                              <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
+                              <span className="font-body-sm text-[13px] text-on-surface-variant">
                                 {plan.priceSuffix}
                               </span>
                             )}
                           </div>
-                          <ul className="space-y-3 mb-8">
+
+                          {/* Features List with unified circular check badges */}
+                          <ul className="space-y-3 mb-6">
                             {plan.features.map((feat) => (
                               <li
                                 key={feat}
-                                className={`flex items-start gap-space-sm text-body-sm ${
-                                  isHighlighted ? 'text-white' : 'text-on-surface-variant'
+                                className={`flex items-start gap-2.5 text-[13px] leading-snug ${
+                                  isHighlighted ? 'text-white/95' : 'text-on-surface-variant'
                                 }`}
                               >
-                                <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                                  {isHighlighted ? 'check_circle' : 'check'}
+                                <span
+                                  aria-hidden="true"
+                                  className={`mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[999px] border ${
+                                    isHighlighted
+                                      ? 'border-[#DC2626]/60 bg-[#DC2626]/20 text-[#EF4444]'
+                                      : 'border-white/[0.12] bg-white/[0.04] text-[#DC2626]'
+                                  }`}
+                                >
+                                  <span className="material-symbols-outlined text-[12px] leading-none font-bold">
+                                    check
+                                  </span>
                                 </span>
                                 <span>{feat}</span>
                               </li>
                             ))}
                           </ul>
+
+                          {/* Optional ladies batch / availability note */}
                           {isRestricted ? (
-                            <div className="mb-6 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
-                              <span className="font-bold uppercase tracking-wider text-[#DC2626] block text-[10px]">
+                            <div className="mb-6 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
+                              <span className="font-bold uppercase tracking-wider text-[#EF4444] block text-[10px]">
                                 {policies.ladiesRestriction.title}
                               </span>
                               <span className="text-on-surface-variant">
@@ -1249,29 +1555,35 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                             </div>
                           ) : (
                             plan.availabilityNote && (
-                              <div className="mb-6 rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface-variant">
+                              <div className="mb-6 rounded-xl border border-white/[0.08] bg-[#0D0D0D]/80 px-3.5 py-2.5 text-xs text-on-surface-variant">
                                 {plan.availabilityNote}
                               </div>
                             )
                           )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <a
-                            className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                            href="#contact"
-                            onClick={() => {
-                              if (!editorMode) setEnqPlanKey(plan.id);
-                            }}
-                          >
-                            Enquire Plan
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => handleJoinPlan(plan.id)}
-                            className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                          >
-                            Join Now
-                          </button>
+
+                          {/* Bottom CTA actions pinned neatly with subtle divider */}
+                          <div className="mt-auto pt-5 border-t border-white/[0.07] grid grid-cols-2 gap-2.5">
+                            <a
+                              className="inline-flex items-center justify-center rounded-lg border border-white/[0.14] bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/35 text-white font-label-md text-[11px] uppercase px-3 py-3 tracking-wider transition-all duration-150 whitespace-nowrap"
+                              href="#contact"
+                              onClick={() => {
+                                if (!editorMode) setEnqPlanKey(plan.id);
+                              }}
+                            >
+                              Enquire Plan
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleJoinPlan(plan.id)}
+                              className={`inline-flex items-center justify-center rounded-lg font-label-md text-[11px] uppercase px-3 py-3 tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                                isHighlighted
+                                  ? 'bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white shadow-[0_10px_24px_-10px_rgba(220,38,38,0.75)]'
+                                  : 'bg-[#222020] hover:bg-[#DC2626] active:bg-[#B91C1C] text-white border border-white/[0.12] hover:border-[#DC2626]'
+                              }`}
+                            >
+                              Join Now
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1330,7 +1642,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     {s.benefits.subtitle}
                   </p>
                 </div>
-                {s.benefits.items.length > 0 && (
+                {s.benefits.items.length > 4 && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -1401,91 +1713,282 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
           </section>
         )}
 
-        {/* SECTION 9: SPECIAL OFFERS */}
-        {(editorMode || vis.offers) && (
-          <section
-            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
-              'offers'
-            )}`}
-            id="offers"
-          >
-            <EditorSectionChrome
-              sectionKey="offers"
-              label="Seasonal Offers"
-              visible={vis.offers}
-              editorMode={editorMode}
-              onEditSection={onEditSection}
-              onToggleSectionVisibility={onToggleSectionVisibility}
-            />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.offers.eyebrow} ]
-                  </span>
-                </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.offers.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                  {s.offers.subtitle}
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {s.offers.items.map((offer) => (
-                  <div
-                    key={offer.id}
-                    className="bg-surface-container rounded-xl p-space-lg border border-outline-variant/30 flex flex-col justify-between relative overflow-hidden group shadow-xl hover:border-outline-variant transition-all"
-                  >
-                    <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-[#DC2626]/10 rounded-full blur-2xl pointer-events-none" />
-                    <div>
-                      <div className="flex items-center justify-between mb-4">
-                        <span className="px-2.5 py-1 rounded bg-[#DC2626]/10 text-[10px] uppercase font-label-sm text-[#DC2626] border border-[#DC2626]/30">
-                          {offer.badge}
-                        </span>
-                        <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-                          {offer.durationBadge}
-                        </span>
-                      </div>
-                      <h3 className="font-headline-lg text-headline-sm md:text-headline-lg uppercase text-white mb-2">
-                        {offer.title}
-                      </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant mb-6 leading-relaxed">
-                        {offer.description}
-                      </p>
-                      <div className="mb-6 pb-6 border-b border-outline-variant/30 flex items-baseline gap-space-sm">
-                        <span className="font-headline-xl text-headline-xl text-white font-bold">
-                          {offer.priceDisplay}
-                        </span>
-                        <span className="font-body-md text-body-md text-on-surface-variant">
-                          {offer.priceSuffix}
-                        </span>
-                      </div>
-                      <ul className="space-y-2 mb-8 font-body-sm text-body-sm text-on-surface-variant">
-                        {offer.features.map((feat, fIdx) => (
-                          <li key={fIdx} className="flex items-center gap-space-sm">
-                            <span className="material-symbols-outlined text-[#DC2626] text-[16px]">
-                              done_all
-                            </span>
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => navigateActionLink(offer.ctaLink || '#contact')}
-                      className="w-full inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] text-white font-label-md text-label-md uppercase py-3 rounded-lg tracking-wider transition-all duration-150 cursor-pointer"
+        {/* SECTION 9: SPECIAL OFFERS (PERIODIC PROMOTIONS) */}
+        {(editorMode || vis.offers) && (() => {
+          const offerItems = s.offers.items || [];
+          const hasFlankingPair = offerItems.length >= 2;
+          const leftOffer = hasFlankingPair ? offerItems[0] : offerItems[0] || null;
+          const rightOffer = hasFlankingPair ? offerItems[1] : null;
+          const extraOffers = hasFlankingPair ? offerItems.slice(2) : [];
+
+          const renderPromoCard = (
+            offer: (typeof offerItems)[number],
+            variant: 'standard' | 'featured',
+            tiltClass = ''
+          ) => {
+            const isFeatured = variant === 'featured';
+            return (
+              <div
+                key={offer.id}
+                className={`relative flex flex-col justify-between rounded-xl border p-6 sm:p-7 overflow-hidden group transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isFeatured
+                    ? 'bg-[#1F1B1B] border-[#DC2626]/45 shadow-[0_30px_70px_-24px_rgba(0,0,0,0.92),0_0_40px_-24px_rgba(220,38,38,0.45)] hover:border-[#DC2626]/80'
+                    : 'bg-[#1A1919] border-white/10 shadow-[0_28px_65px_-24px_rgba(0,0,0,0.88)] hover:border-white/25'
+                } ${tiltClass}`}
+              >
+                {/* Top hairline accent */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
+                    isFeatured
+                      ? 'bg-gradient-to-r from-[#DC2626] via-[#EF4444] to-transparent'
+                      : 'bg-gradient-to-r from-white/30 via-[#DC2626]/60 to-transparent'
+                  }`}
+                />
+                {/* Ambient corner glow */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -right-10 -bottom-10 h-36 w-36 rounded-full blur-3xl transition-opacity duration-300 ${
+                    isFeatured
+                      ? 'bg-[#DC2626]/18 opacity-80 group-hover:opacity-100'
+                      : 'bg-[#DC2626]/10 opacity-60 group-hover:opacity-100'
+                  }`}
+                />
+
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[10px] uppercase font-label-sm tracking-wider border ${
+                        isFeatured
+                          ? 'bg-[#DC2626]/15 text-[#EF4444] border-[#DC2626]/40'
+                          : 'bg-[#DC2626]/10 text-[#DC2626] border-[#DC2626]/25'
+                      }`}
                     >
-                      {offer.ctaLabel}
-                    </button>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
+                      {offer.badge}
+                    </span>
+                    <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0">
+                      {offer.durationBadge}
+                    </span>
                   </div>
-                ))}
+
+                  <h3 className="font-headline-md text-headline-sm sm:text-headline-md uppercase text-white tracking-wide mb-2 leading-tight">
+                    {offer.title}
+                  </h3>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant mb-5 leading-relaxed">
+                    {offer.description}
+                  </p>
+
+                  <div className="mb-5 pb-5 border-b border-outline-variant/30 flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
+                    <span className="font-headline-xl text-3xl sm:text-[42px] leading-none text-white font-bold tracking-tight">
+                      {offer.priceDisplay}
+                    </span>
+                    <span className="font-body-sm text-body-sm text-on-surface-variant">
+                      {offer.priceSuffix}
+                    </span>
+                  </div>
+
+                  <ul className="space-y-2.5 mb-7 font-body-sm text-body-sm text-on-surface-variant">
+                    {offer.features.map((feat, fIdx) => (
+                      <li key={fIdx} className="flex items-start gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[#DC2626] text-[16px] mt-0.5 shrink-0"
+                        >
+                          done_all
+                        </span>
+                        <span className="leading-snug">{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigateActionLink(offer.ctaLink || '#contact')}
+                  className={`relative z-10 w-full inline-flex items-center justify-center gap-2 font-label-md text-label-md uppercase py-3 rounded-lg tracking-wider transition-all duration-150 cursor-pointer ${
+                    isFeatured
+                      ? 'bg-[#DC2626] hover:bg-[#EF4444] text-white shadow-[0_10px_24px_-10px_rgba(220,38,38,0.65)]'
+                      : 'bg-[#0E0E0E] hover:bg-[#DC2626] text-white border border-white/15 hover:border-[#DC2626]'
+                  }`}
+                >
+                  <span>{offer.ctaLabel}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px] transition-transform duration-150 group-hover:translate-x-0.5">
+                    arrow_forward
+                  </span>
+                </button>
               </div>
-            </div>
-          </section>
-        )}
+            );
+          };
+
+          return (
+            <section
+              className={`w-full bg-primary-container py-24 lg:py-28 lg:pb-36 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
+                'offers'
+              )}`}
+              id="offers"
+            >
+              <EditorSectionChrome
+                sectionKey="offers"
+                label="Seasonal Offers"
+                visible={vis.offers}
+                editorMode={editorMode}
+                onEditSection={onEditSection}
+                onToggleSectionVisibility={onToggleSectionVisibility}
+              />
+
+              <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+                {/* Architectural Dark Stage Banner with Flanking Tilted Cards */}
+                <div className="relative lg:pt-6">
+                  {/* Clipped backdrop layer: tonal stage surface + dashed track arcs + radial glow */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-2xl bg-[#131313] border border-white/[0.08] overflow-hidden shadow-[0_24px_80px_-32px_rgba(0,0,0,0.9)] lg:bottom-8"
+                  >
+                    {/* Subtle crimson spotlight behind center headline */}
+                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_70%_at_50%_18%,rgba(220,38,38,0.16),transparent_70%)]" />
+                    {/* Subtle bottom vignette */}
+                    <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0A0A0A]/75 to-transparent" />
+
+                    {/* Top-left decorative dashed track arc */}
+                    <svg
+                      className="hidden sm:block absolute -top-2 left-0 w-44 h-44 lg:w-64 lg:h-52 opacity-70"
+                      viewBox="0 0 260 210"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <defs>
+                        <linearGradient id="promoTrackLeft" x1="170" y1="0" x2="0" y2="190" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+                          <stop offset="55%" stopColor="rgba(220,38,38,0.26)" />
+                          <stop offset="100%" stopColor="rgba(255,255,255,0.03)" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M170 -8 C 165 62, 108 102, -10 112"
+                        stroke="url(#promoTrackLeft)"
+                        strokeWidth="12"
+                        strokeDasharray="6 10"
+                      />
+                    </svg>
+
+                    {/* Top-right decorative dashed track arc */}
+                    <svg
+                      className="hidden sm:block absolute -top-2 right-0 w-44 h-44 lg:w-64 lg:h-52 opacity-70"
+                      viewBox="0 0 260 210"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <defs>
+                        <linearGradient id="promoTrackRight" x1="90" y1="0" x2="260" y2="190" gradientUnits="userSpaceOnUse">
+                          <stop offset="0%" stopColor="rgba(255,255,255,0.22)" />
+                          <stop offset="55%" stopColor="rgba(220,38,38,0.26)" />
+                          <stop offset="100%" stopColor="rgba(255,255,255,0.03)" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M90 -8 C 95 62, 152 102, 270 112"
+                        stroke="url(#promoTrackRight)"
+                        strokeWidth="12"
+                        strokeDasharray="6 10"
+                      />
+                    </svg>
+                  </div>
+
+                  {/* Foreground 3-Column Stage Layout */}
+                  <div
+                    className={`relative z-10 px-5 py-10 sm:px-8 sm:py-12 lg:px-6 lg:py-14 xl:px-10 ${
+                      hasFlankingPair
+                        ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)_minmax(0,1fr)] gap-8 lg:gap-6 xl:gap-10 items-center'
+                        : leftOffer
+                        ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] gap-8 lg:gap-10 items-center max-w-5xl mx-auto'
+                        : 'flex flex-col items-center text-center'
+                    }`}
+                  >
+                    {/* Center Headline Block (shows first on mobile, center column on desktop) */}
+                    <div
+                      className={`text-center flex flex-col items-center ${
+                        hasFlankingPair
+                          ? 'order-1 lg:order-2 lg:px-2 lg:-mt-8'
+                          : leftOffer
+                          ? 'order-1 lg:items-start lg:text-left'
+                          : 'order-1 max-w-2xl'
+                      }`}
+                    >
+                      <div className="inline-flex items-center gap-space-sm mb-3">
+                        <span className="w-2 h-2 bg-[#DC2626]" />
+                        <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                          [ {s.offers.eyebrow} ]
+                        </span>
+                      </div>
+
+                      <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl lg:text-[40px] lg:leading-[44px] xl:text-[46px] xl:leading-[50px] uppercase text-white tracking-tight text-balance">
+                        {s.offers.title}
+                      </h2>
+
+                      <p className="font-body-lg text-body-md lg:text-body-md text-on-surface-variant mt-3 max-w-md leading-relaxed">
+                        {s.offers.subtitle}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => navigateActionLink('#membership')}
+                        className="mt-7 inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#DC2626] text-[#0A0A0A] hover:text-white px-7 py-3.5 font-label-md text-label-md uppercase tracking-wider transition-all duration-200 shadow-xl cursor-pointer group"
+                      >
+                        <span>Explore Plans</span>
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[18px] transition-transform duration-200 group-hover:translate-x-1"
+                        >
+                          arrow_forward
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Left Flanking Offer Card */}
+                    {leftOffer && (
+                      <div
+                        className={
+                          hasFlankingPair
+                            ? 'order-2 lg:order-1'
+                            : 'order-2 w-full max-w-md mx-auto lg:mx-0 lg:justify-self-end'
+                        }
+                      >
+                        {renderPromoCard(
+                          leftOffer,
+                          'standard',
+                          hasFlankingPair
+                            ? 'lg:-rotate-[6deg] lg:-translate-x-1 lg:translate-y-10 lg:hover:rotate-0 lg:hover:translate-x-0 lg:hover:translate-y-4 lg:hover:z-20'
+                            : 'lg:rotate-[2deg] lg:translate-y-4 lg:hover:rotate-0 lg:hover:translate-y-0'
+                        )}
+                      </div>
+                    )}
+
+                    {/* Right Flanking Offer Card */}
+                    {rightOffer && (
+                      <div className="order-3 lg:order-3">
+                        {renderPromoCard(
+                          rightOffer,
+                          'featured',
+                          'lg:rotate-[6deg] lg:translate-x-1 lg:translate-y-10 lg:hover:rotate-0 lg:hover:translate-x-0 lg:hover:translate-y-4 lg:hover:z-20'
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Extra offers if owner adds more than 2 in the CMS */}
+                {extraOffers.length > 0 && (
+                  <div className="mt-10 lg:mt-20 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {extraOffers.map((offer, idx) =>
+                      renderPromoCard(offer, idx % 2 === 1 ? 'featured' : 'standard')
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* SECTION 10: MEMBER TESTIMONIALS */}
         {showTestimonialsSection && (
@@ -1794,7 +2297,126 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
           </section>
         )}
 
-        {/* SECTION 13: FINAL CALL TO ACTION BANNER */}
+        {/* SECTION 13: FREQUENTLY ASKED QUESTIONS */}
+        {(editorMode || vis.faq) && (
+          <section
+            id="faq"
+            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 overflow-x-clip ${sectionDimClass(
+              'faq'
+            )}`}
+          >
+            <EditorSectionChrome
+              sectionKey="faq"
+              label="FAQs"
+              visible={vis.faq}
+              editorMode={editorMode}
+              onEditSection={onEditSection}
+              onToggleSectionVisibility={onToggleSectionVisibility}
+            />
+            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="mb-12 lg:mb-16 text-center flex flex-col items-center"
+              >
+                <div className="inline-flex items-center gap-space-sm mb-3">
+                  <span className="w-2 h-2 bg-[#DC2626]" />
+                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+                    [ {s.faq.eyebrow} ]
+                  </span>
+                </div>
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight text-balance">
+                  {s.faq.title}
+                </h2>
+                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2.5 max-w-xl">
+                  {s.faq.subtitle}
+                </p>
+              </motion.div>
+              <div className="max-w-[920px] mx-auto flex flex-col gap-3.5 sm:gap-4">
+                {s.faq.items.map((item, idx) => {
+                  const isOpen = openFaqIds.includes(item.id);
+                  const isStaggerRight = idx % 2 === 1;
+                  const triggerId = `faq-trigger-${item.id}`;
+                  const panelId = `faq-panel-${item.id}`;
+                  return (
+                    <motion.div
+                      key={item.id}
+                      initial={
+                        editorMode || shouldReduceMotion
+                          ? false
+                          : { opacity: 0, x: isStaggerRight ? 28 : -28, y: 16 }
+                      }
+                      whileInView={{ opacity: 1, x: 0, y: 0 }}
+                      viewport={{ once: false, amount: 0.15, margin: '-20px 0px -32px 0px' }}
+                      transition={{
+                        duration: 0.45,
+                        delay: shouldReduceMotion ? 0 : (idx % 3) * 0.04,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className={`w-full md:w-[82%] ${
+                        isStaggerRight ? 'md:self-end' : 'md:self-start'
+                      }`}
+                    >
+                      <div
+                        className={`group relative w-full rounded-xl border transition-[border-color,box-shadow,background-color] duration-300 ${
+                          isOpen
+                            ? 'bg-gradient-to-r from-[#151313] via-[#1D1818] to-[#281E1E] border-[#DC2626]/50 shadow-[0_18px_42px_-22px_rgba(0,0,0,0.95),0_0_28px_-18px_rgba(220,38,38,0.45)]'
+                            : 'bg-gradient-to-r from-[#111111] via-[#191818] to-[#242222] border-white/[0.08] shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] hover:border-white/[0.2]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          id={triggerId}
+                          aria-expanded={isOpen}
+                          aria-controls={panelId}
+                          onClick={() => toggleFaq(item.id)}
+                          className="w-full cursor-pointer px-6 py-5 sm:px-7 sm:py-5 font-headline-sm text-headline-sm uppercase text-white flex items-center justify-between gap-5 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#DC2626]"
+                        >
+                          <span className="leading-snug tracking-wide">{item.question}</span>
+                          <span
+                            aria-hidden="true"
+                            className={`material-symbols-outlined shrink-0 text-[22px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              isOpen
+                                ? 'rotate-180 text-[#DC2626]'
+                                : 'rotate-0 text-white/60 group-hover:text-[#DC2626]'
+                            }`}
+                          >
+                            expand_more
+                          </span>
+                        </button>
+                        <div
+                          id={panelId}
+                          role="region"
+                          aria-labelledby={triggerId}
+                          aria-hidden={!isOpen}
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                          }`}
+                        >
+                          <div className="min-h-0 overflow-hidden">
+                            <div
+                              className={`px-6 pb-5 sm:px-7 sm:pb-6 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                isOpen ? 'translate-y-0' : '-translate-y-2'
+                              }`}
+                            >
+                              <p className="font-body-md text-body-md text-on-surface-variant pt-4 border-t border-white/[0.08] leading-relaxed">
+                                {item.answer}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* FINAL CALL TO ACTION BANNER */}
         {(editorMode || vis.finalCta) && (
           <section
             id="final-cta"
@@ -2445,62 +3067,6 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     )}
                   </div>
                 </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* SECTION 16: FREQUENTLY ASKED QUESTIONS */}
-        {(editorMode || vis.faq) && (
-          <section
-            className={`w-full bg-surface-container-lowest py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
-              'faq'
-            )}`}
-            id="faq"
-          >
-            <EditorSectionChrome
-              sectionKey="faq"
-              label="FAQs"
-              visible={vis.faq}
-              editorMode={editorMode}
-              onEditSection={onEditSection}
-              onToggleSectionVisibility={onToggleSectionVisibility}
-            />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
-                  <span className="w-2 h-2 bg-[#DC2626]" />
-                  <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                    [ {s.faq.eyebrow} ]
-                  </span>
-                </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                  {s.faq.title}
-                </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
-                  {s.faq.subtitle}
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5">
-                {s.faq.items.map((item) => (
-                  <details
-                    key={item.id}
-                    className="group bg-surface-container/60 hover:bg-surface-container border border-outline-variant/30 rounded-lg sm:rounded-xl p-3.5 sm:p-4 transition-all duration-200 hover:border-outline-variant/60 shadow-sm"
-                  >
-                    <summary className="cursor-pointer text-xs sm:text-sm font-semibold text-white/95 flex items-center justify-between gap-3 list-none select-none">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] shrink-0" />
-                        <span className="leading-snug tracking-normal">{item.question}</span>
-                      </div>
-                      <span className="material-symbols-outlined text-[#DC2626] text-[18px] transition-transform duration-200 group-open:rotate-180 shrink-0">
-                        expand_more
-                      </span>
-                    </summary>
-                    <p className="text-xs sm:text-body-sm text-on-surface-variant mt-2.5 pt-2.5 border-t border-outline-variant/20 leading-relaxed pl-4">
-                      {item.answer}
-                    </p>
-                  </details>
-                ))}
               </div>
             </div>
           </section>
