@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Eye, EyeOff, Pencil, Play, X } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../../components/ui/SmartVideoPlayer';
 import { useAuth } from '../../../../context/AuthContext';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
@@ -18,6 +19,7 @@ import {
   WebsiteGalleryItem,
   WebsiteSectionKey,
 } from '../../../../types/website';
+import { FacilitiesCardDeck } from './FacilitiesCardDeck';
 
 export type WebsiteContentShortcutTab =
   | 'plans'
@@ -133,6 +135,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
   const { publishedContent } = useWebsiteContent();
+  const shouldReduceMotion = useReducedMotion();
   const {
     effectivePlans,
     loading: plansLoading,
@@ -154,7 +157,6 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const [enqError, setEnqError] = useState('');
   const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
 
-  const [facilitiesExpanded, setFacilitiesExpanded] = useState(false);
   const [openFaqIds, setOpenFaqIds] = useState<string[]>([]);
   const toggleFaq = (id: string) => {
     setOpenFaqIds((prev) =>
@@ -164,12 +166,103 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
   const trainingCarouselRef = useRef<HTMLDivElement>(null);
   const membershipCarouselRef = useRef<HTMLDivElement>(null);
   const benefitsCarouselRef = useRef<HTMLDivElement>(null);
+  const [trainingAutoPaused, setTrainingAutoPaused] = useState(false);
+
+  // About section 4-photo crossfade showcase
+  const aboutSlides = useMemo(() => {
+    const primaryUrl = resolveWebsiteAssetUrl(s.about.imageUrl);
+    const candidates = [
+      {
+        src: primaryUrl,
+        alt: s.about.imageAlt || 'Training in GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/program_strength_1795614767588.jpg'),
+        alt: 'Heavy barbell squat training at GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/facility_personal_training.jpg'),
+        alt: 'Personal coaching session at GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/muscle_building_floor_1795623790016.jpg'),
+        alt: 'Focused strength workout on the gym floor at GYM REVOLUTION',
+      },
+      {
+        src: resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg'),
+        alt: 'Power racks and strength floor at GYM REVOLUTION',
+      },
+    ];
+    const seen = new Set<string>();
+    const unique: { src: string; alt: string }[] = [];
+    for (const item of candidates) {
+      if (item.src && !seen.has(item.src)) {
+        seen.add(item.src);
+        unique.push(item);
+      }
+      if (unique.length === 4) break;
+    }
+    return unique;
+  }, [s.about.imageUrl, s.about.imageAlt]);
+
+  const [aboutSlideIdx, setAboutSlideIdx] = useState(0);
+  const [aboutSlidePaused, setAboutSlidePaused] = useState(false);
+
+  React.useEffect(() => {
+    if (editorMode || shouldReduceMotion || aboutSlidePaused || aboutSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setAboutSlideIdx((prev) => (prev + 1) % aboutSlides.length);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [editorMode, shouldReduceMotion, aboutSlidePaused, aboutSlides.length]);
 
   const scrollCarousel = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
-    if (!ref.current) return;
-    const scrollAmount = direction === 'left' ? -380 : 380;
-    ref.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    const el = ref.current;
+    if (!el) return;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const styles = window.getComputedStyle(el);
+    const gap = parseFloat(styles.columnGap || styles.gap || '24') || 24;
+    const step = firstCard ? firstCard.offsetWidth + gap : 380;
+    const maxScrollLeft = el.scrollWidth - el.clientWidth;
+
+    if (maxScrollLeft <= 4) return;
+
+    if (direction === 'right') {
+      if (el.scrollLeft >= maxScrollLeft - 8) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: step, behavior: 'smooth' });
+      }
+    } else if (el.scrollLeft <= 8) {
+      el.scrollTo({ left: maxScrollLeft, behavior: 'smooth' });
+    } else {
+      el.scrollBy({ left: -step, behavior: 'smooth' });
+    }
   };
+
+  // Auto-scroll Training Programs carousel every 2 seconds (pauses on hover/focus/editor/reduced motion)
+  React.useEffect(() => {
+    if (editorMode || shouldReduceMotion || trainingAutoPaused) return;
+    const timer = window.setInterval(() => {
+      const el = trainingCarouselRef.current;
+      if (!el) return;
+      const maxScrollLeft = el.scrollWidth - el.clientWidth;
+      if (maxScrollLeft <= 8) return;
+
+      const firstCard = el.firstElementChild as HTMLElement | null;
+      const styles = window.getComputedStyle(el);
+      const gap = parseFloat(styles.columnGap || styles.gap || '24') || 24;
+      const step = firstCard ? firstCard.offsetWidth + gap : 380;
+
+      if (el.scrollLeft >= maxScrollLeft - 8) {
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: step, behavior: 'smooth' });
+      }
+    }, 2000);
+
+    return () => window.clearInterval(timer);
+  }, [editorMode, shouldReduceMotion, trainingAutoPaused]);
 
   React.useEffect(() => {
     if (profile) {
@@ -488,20 +581,63 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               </h2>
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
                 <div className="lg:col-span-6 relative">
-                  <div className="relative w-full aspect-[4/5] rounded-xl overflow-hidden bg-surface-container shadow-2xl">
-                    <img
-                      alt={s.about.imageAlt || 'Training in GYM REVOLUTION'}
-                      className="w-full h-full object-cover object-center filter grayscale contrast-[1.25] brightness-[0.9]"
-                      src={resolveWebsiteAssetUrl(s.about.imageUrl)}
-                    />
-                    <div className="absolute bottom-0 left-0 right-0 p-space-lg bg-gradient-to-t from-primary-container via-primary-container/80 to-transparent flex items-end justify-between">
-                      <div>
-                        <p className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
-                          {s.about.imageBadgeLabel}
-                        </p>
-                        <p className="font-headline-sm text-headline-sm uppercase text-white mt-1">
-                          {s.about.imageBadgeTitle}
-                        </p>
+                  <div
+                    onMouseEnter={() => setAboutSlidePaused(true)}
+                    onMouseLeave={() => setAboutSlidePaused(false)}
+                    onFocusCapture={() => setAboutSlidePaused(true)}
+                    onBlurCapture={() => setAboutSlidePaused(false)}
+                    className="relative w-full aspect-[4/5] rounded-xl overflow-hidden bg-surface-container shadow-2xl group"
+                  >
+                    {aboutSlides.map((slide, idx) => {
+                      const isActive = idx === aboutSlideIdx % aboutSlides.length;
+                      return (
+                        <img
+                          key={slide.src}
+                          alt={slide.alt}
+                          src={slide.src}
+                          aria-hidden={!isActive}
+                          className={`absolute inset-0 w-full h-full object-cover object-center filter grayscale contrast-[1.22] brightness-[0.88] transition-[opacity,transform] duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                            isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.05]'
+                          }`}
+                        />
+                      );
+                    })}
+                    <div className="relative z-10 h-full w-full flex flex-col justify-end">
+                      <div className="p-space-lg bg-gradient-to-t from-primary-container via-primary-container/80 to-transparent flex items-end justify-between gap-4">
+                        <div>
+                          <p className="font-label-sm text-label-sm uppercase tracking-widest text-[#DC2626]">
+                            {s.about.imageBadgeLabel}
+                          </p>
+                          <p className="font-headline-sm text-headline-sm uppercase text-white mt-1">
+                            {s.about.imageBadgeTitle}
+                          </p>
+                        </div>
+                        {aboutSlides.length > 1 && (
+                          <div
+                            className="flex items-center gap-1.5 shrink-0 pb-1"
+                            role="tablist"
+                            aria-label="About gym photos"
+                          >
+                            {aboutSlides.map((slide, idx) => {
+                              const isActive = idx === aboutSlideIdx % aboutSlides.length;
+                              return (
+                                <button
+                                  key={slide.src}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={isActive}
+                                  aria-label={`Show photo ${idx + 1}`}
+                                  onClick={() => setAboutSlideIdx(idx)}
+                                  className={`h-1.5 rounded-[999px] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                                    isActive
+                                      ? 'w-6 bg-[#DC2626]'
+                                      : 'w-2 bg-white/35 hover:bg-white/70'
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -557,7 +693,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         {/* SECTION 3: FACILITIES AND EQUIPMENT */}
         {(editorMode || vis.facilities) && (
           <section
-            className={`w-full bg-primary-container py-24 relative scroll-mt-20 ${sectionDimClass(
+            className={`w-full bg-primary-container relative scroll-mt-20 ${sectionDimClass(
               'facilities'
             )}`}
             id="facilities"
@@ -570,126 +706,16 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onEditSection={onEditSection}
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
-            <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-space-md mb-16">
-                <div>
-                  <div className="flex items-center gap-space-sm mb-3">
-                    <span className="w-2 h-2 bg-[#DC2626]" />
-                    <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-                      {s.facilities.eyebrow}
-                    </span>
-                  </div>
-                  <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-                    {s.facilities.title}
-                  </h2>
-                  <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-xl">
-                    {s.facilities.subtitle}
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-6 transition-all duration-300">
-                {(facilitiesExpanded ? s.facilities.items : s.facilities.items.slice(0, 3)).map((item, idx) => {
-                  const activeItems = facilitiesExpanded ? s.facilities.items : s.facilities.items.slice(0, 3);
-                  const isWideLast =
-                    activeItems.length % 3 === 2 && idx === activeItems.length - 1;
-                  const resolvedImageUrl = resolveWebsiteAssetUrl(item.imageUrl);
-                  const fallbackIcon = /machine|plate-loaded/i.test(item.title)
-                    ? 'hardware'
-                    : /free\s*weight|dumbbell|barbell/i.test(item.title)
-                    ? 'fitness_center'
-                    : /cardio|treadmill|elliptical/i.test(item.title)
-                    ? 'directions_run'
-                    : /functional|crossfit|turf/i.test(item.title)
-                    ? 'bolt'
-                    : /wellness|environment|steam|sauna|climate/i.test(item.title)
-                    ? 'hot_tub'
-                    : /training|service|personal/i.test(item.title)
-                    ? 'groups'
-                    : 'fitness_center';
-                  return (
-                    <div
-                      key={item.id}
-                      className={`group bg-surface-container rounded-xl overflow-hidden flex flex-col justify-between transition-all duration-200 hover:bg-surface-container-high shadow-xl ${
-                        isWideLast ? 'lg:col-span-2' : ''
-                      }`}
-                    >
-                      <div
-                        className={`relative w-full ${
-                          isWideLast ? 'aspect-[21/9]' : 'aspect-[16/10]'
-                        } overflow-hidden bg-surface-container-lowest`}
-                      >
-                        {resolvedImageUrl ? (
-                          <img
-                            alt={item.imageAlt || item.title}
-                            className="w-full h-full object-cover object-center filter grayscale group-hover:scale-105 transition-transform duration-300"
-                            src={resolvedImageUrl}
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-[#1A1A1A] via-[#111111] to-[#0A0A0A] border-b border-outline-variant/20 flex flex-col items-center justify-center gap-2 sm:gap-3 px-4">
-                            <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl border border-[#DC2626]/30 bg-[#DC2626]/10 flex items-center justify-center">
-                              <span className="material-symbols-outlined text-[#DC2626] text-[22px] sm:text-[28px]">
-                                {fallbackIcon}
-                              </span>
-                            </div>
-                            <span className="w-8 h-[2px] bg-[#DC2626]/60" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
-                        <div>
-                          <h3 className="font-headline-lg text-xs sm:text-headline-sm md:text-headline-lg uppercase text-white font-bold mb-1 sm:mb-2">
-                            {item.title}
-                          </h3>
-                          <p
-                            className={`font-body-md text-[11px] sm:text-body-md text-on-surface-variant mb-2 sm:mb-6 ${
-                              isWideLast ? 'max-w-2xl' : ''
-                            }`}
-                          >
-                            {item.description}
-                          </p>
-                        </div>
-                        <div className="pt-2 sm:pt-4 flex items-center justify-between">
-                          <span className="font-label-md text-[10px] sm:text-label-md uppercase text-on-surface-variant group-hover:text-white transition-colors">
-                            {item.tag}
-                          </span>
-                          <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[20px] transition-transform duration-150 group-hover:translate-x-1">
-                            north_east
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {s.facilities.items.length > 3 && (
-                <div className="mt-10 flex items-center justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setFacilitiesExpanded((prev) => !prev)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-outline-variant/40 bg-surface-container hover:border-[#DC2626] hover:bg-surface-container-high px-8 py-3.5 text-xs font-bold uppercase tracking-wider text-white transition-all duration-200 cursor-pointer shadow-lg"
-                  >
-                    <span>{facilitiesExpanded ? 'Show Less Facilities' : `View All Facilities (${s.facilities.items.length})`}</span>
-                    <span className="material-symbols-outlined text-[18px] text-[#DC2626]">
-                      {facilitiesExpanded ? 'expand_less' : 'expand_more'}
-                    </span>
-                  </button>
-                </div>
-              )}
-              <div className="mt-16 pt-8 bg-surface-container-lowest p-space-lg rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">
-                <div className="flex items-center gap-space-md text-on-surface-variant">
-                  <span className="material-symbols-outlined text-[#DC2626] text-[22px]">info</span>
-                  <p className="font-body-sm text-body-sm italic">{s.facilities.disclaimerText}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigateActionLink(s.facilities.ctaLink || '#contact')}
-                  className="shrink-0 font-label-md text-label-md uppercase text-white hover:text-[#DC2626] transition-colors flex items-center gap-space-xs cursor-pointer"
-                >
-                  <span>{s.facilities.ctaLabel}</span>
-                  <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-                </button>
-              </div>
-            </div>
+            <FacilitiesCardDeck
+              items={s.facilities.items}
+              eyebrow={s.facilities.eyebrow}
+              title={s.facilities.title}
+              subtitle={s.facilities.subtitle}
+              disclaimerText={s.facilities.disclaimerText}
+              ctaLabel={s.facilities.ctaLabel}
+              onCtaClick={() => navigateActionLink(s.facilities.ctaLink || '#contact')}
+              editorMode={editorMode}
+            />
           </section>
         )}
 
@@ -777,7 +803,13 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               ) : (
                 <div
                   ref={trainingCarouselRef}
-                  className="flex gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none"
+                  onMouseEnter={() => setTrainingAutoPaused(true)}
+                  onMouseLeave={() => setTrainingAutoPaused(false)}
+                  onFocusCapture={() => setTrainingAutoPaused(true)}
+                  onBlurCapture={() => setTrainingAutoPaused(false)}
+                  onTouchStart={() => setTrainingAutoPaused(true)}
+                  onTouchEnd={() => setTrainingAutoPaused(false)}
+                  className="flex gap-4 sm:gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none scroll-smooth"
                 >
                   {homePrograms.map((program) => (
                     <div
@@ -1011,43 +1043,64 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                 </p>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
-                {s.classes.items.map((cls) => (
-                  <div
-                    key={cls.id}
-                    className="bg-surface-container rounded-xl overflow-hidden border border-outline-variant/30 flex flex-col justify-between group shadow-xl transition-all duration-200 hover:border-[#DC2626]/70 hover:bg-surface-container-high"
-                  >
-                    <div className="relative w-full aspect-[16/10] overflow-hidden bg-surface-container-lowest">
-                      <img
-                        alt={cls.imageAlt || cls.title}
-                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
-                        src={resolveWebsiteAssetUrl(cls.imageUrl)}
-                      />
-                    </div>
-                    <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between mb-1 sm:mb-2">
-                          <h3 className="font-headline-lg text-xs sm:text-headline-sm md:text-headline-lg uppercase text-white font-bold">
-                            {cls.title}
-                          </h3>
-                          <span className="material-symbols-outlined text-[#DC2626] text-[18px] sm:text-[20px]">
-                            {cls.icon || 'directions_run'}
+                {s.classes.items.map((cls) => {
+                  const fallbackClassImg = /aerobics/i.test(cls.title)
+                    ? '/src/assets/images/class_aerobics.jpg'
+                    : /yoga/i.test(cls.title)
+                    ? '/src/assets/images/yoga_mobility_studio_1795623788299.jpg'
+                    : '';
+                  const isDeadAidaUrl =
+                    typeof cls.imageUrl === 'string' &&
+                    cls.imageUrl.includes('googleusercontent.com/aida/');
+                  const resolvedClassSrc = isDeadAidaUrl
+                    ? resolveWebsiteAssetUrl(fallbackClassImg)
+                    : resolveWebsiteAssetUrl(cls.imageUrl) ||
+                      resolveWebsiteAssetUrl(fallbackClassImg);
+                  const fallbackResolved = resolveWebsiteAssetUrl(fallbackClassImg);
+
+                  return (
+                    <div
+                      key={cls.id}
+                      className="bg-surface-container rounded-xl overflow-hidden border border-outline-variant/30 flex flex-col justify-between group shadow-xl transition-all duration-200 hover:border-[#DC2626]/70 hover:bg-surface-container-high"
+                    >
+                      <div className="relative w-full aspect-[16/10] overflow-hidden bg-surface-container-lowest">
+                        <img
+                          alt={cls.imageAlt || cls.title}
+                          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                          src={resolvedClassSrc}
+                          onError={(e) => {
+                            if (fallbackResolved && e.currentTarget.src !== fallbackResolved) {
+                              e.currentTarget.src = fallbackResolved;
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="p-3 sm:p-space-lg flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-center justify-between mb-1 sm:mb-2">
+                            <h3 className="font-headline-lg text-xs sm:text-headline-sm md:text-headline-lg uppercase text-white font-bold">
+                              {cls.title}
+                            </h3>
+                            <span className="material-symbols-outlined text-[#DC2626] text-[18px] sm:text-[20px]">
+                              {cls.icon || 'directions_run'}
+                            </span>
+                          </div>
+                          <p className="font-body-md text-[11px] sm:text-body-md text-on-surface-variant line-clamp-2 sm:line-clamp-none mb-2 sm:mb-6">
+                            {cls.description}
+                          </p>
+                        </div>
+                        <div className="pt-2 sm:pt-4 border-t border-outline-variant/30 flex items-center justify-between">
+                          <span className="font-label-md text-[10px] sm:text-label-md uppercase text-on-surface-variant group-hover:text-white transition-colors">
+                            {cls.footerTag}
+                          </span>
+                          <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[20px] transition-transform duration-150 group-hover:translate-x-1">
+                            north_east
                           </span>
                         </div>
-                        <p className="font-body-md text-[11px] sm:text-body-md text-on-surface-variant line-clamp-2 sm:line-clamp-none mb-2 sm:mb-6">
-                          {cls.description}
-                        </p>
-                      </div>
-                      <div className="pt-2 sm:pt-4 border-t border-outline-variant/30 flex items-center justify-between">
-                        <span className="font-label-md text-[10px] sm:text-label-md uppercase text-on-surface-variant group-hover:text-white transition-colors">
-                          {cls.footerTag}
-                        </span>
-                        <span className="material-symbols-outlined text-[#DC2626] text-[16px] sm:text-[20px] transition-transform duration-150 group-hover:translate-x-1">
-                          north_east
-                        </span>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               <div className="mt-16 bg-surface-container/60 border border-outline-variant/30 p-space-lg rounded-xl flex flex-col sm:flex-row items-center justify-between gap-space-md">
                 <div className="flex items-center gap-space-md text-on-surface-variant">
@@ -1157,7 +1210,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               ) : (
                 <div
                   ref={membershipCarouselRef}
-                  className="flex gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pb-4 pt-1 px-1 focus:outline-none items-stretch"
+                  className="flex gap-6 overflow-x-auto snap-x snap-mandatory scrollbar-none pt-6 pb-6 px-2 focus:outline-none items-stretch"
                 >
                   {effectivePlans.map((plan) => {
                     const isRestricted = isPlanRestrictedByLadiesBatch(plan.id, policies);
@@ -1165,76 +1218,115 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     return (
                       <div
                         key={plan.id}
-                        className={`bg-surface-container rounded-xl p-space-lg flex flex-col justify-between relative transition-all duration-200 w-[85%] sm:w-[350px] md:w-[360px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start ${
+                        className={`group relative rounded-2xl p-6 sm:p-7 flex flex-col w-[86%] sm:w-[350px] md:w-[360px] lg:w-[calc(33.333%-16px)] shrink-0 snap-start transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 ${
                           isHighlighted
-                            ? 'border-2 border-[#DC2626] shadow-2xl hover:border-[#EF4444]'
-                            : 'border border-outline-variant/30 hover:border-outline-variant/60 shadow-xl'
+                            ? 'bg-gradient-to-b from-[#231516] via-[#181414] to-[#121010] border border-[#DC2626]/65 hover:border-[#EF4444] shadow-[0_28px_68px_-24px_rgba(0,0,0,0.96),0_0_44px_-22px_rgba(220,38,38,0.5)]'
+                            : 'bg-gradient-to-b from-[#1A1919] via-[#151414] to-[#111010] border border-white/[0.09] hover:border-white/[0.22] shadow-[0_24px_54px_-24px_rgba(0,0,0,0.92)]'
                         }`}
                       >
-                        {plan.topBadge && (
-                          <div className="absolute -top-3.5 left-6 bg-[#DC2626] text-white font-label-sm text-label-sm uppercase tracking-widest px-3 py-1 rounded-full shadow-md">
-                            {plan.topBadge}
+                        {/* Top subtle hairline accent */}
+                        <div
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute inset-x-6 top-0 h-[2px] rounded-[999px] ${
+                            isHighlighted
+                              ? 'bg-gradient-to-r from-transparent via-[#EF4444] to-transparent'
+                              : 'bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-60 group-hover:via-[#DC2626]/60 group-hover:opacity-100 transition-all duration-300'
+                          }`}
+                        />
+
+                        {/* Subtle ambient crimson glow on highlighted plan */}
+                        {isHighlighted && (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+                          >
+                            <div className="absolute -right-14 -top-14 h-44 w-44 rounded-[999px] bg-[#DC2626]/18 blur-3xl" />
                           </div>
                         )}
-                        <div>
-                          <div
-                            className={`flex items-center justify-between mb-4 ${
-                              plan.topBadge ? 'pt-1' : ''
-                            }`}
-                          >
+
+                        {plan.topBadge && (
+                          <div className="absolute -top-3.5 left-6 z-20 inline-flex items-center gap-1.5 rounded-[999px] bg-[#DC2626] px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white shadow-[0_8px_22px_-6px_rgba(220,38,38,0.85)]">
                             <span
-                              className={`font-label-sm text-label-sm uppercase tracking-wider ${
-                                isHighlighted
-                                  ? 'text-[#DC2626] font-semibold'
-                                  : 'text-on-surface-variant'
+                              aria-hidden="true"
+                              className="material-symbols-outlined text-[13px]"
+                            >
+                              star
+                            </span>
+                            <span>{plan.topBadge}</span>
+                          </div>
+                        )}
+
+                        <div className="relative z-10 flex flex-1 flex-col">
+                          {/* Top metadata row */}
+                          <div className="flex items-center justify-between gap-2 mb-4 pt-1">
+                            <span
+                              className={`font-label-sm text-[10px] uppercase tracking-[0.16em] font-semibold ${
+                                isHighlighted ? 'text-[#EF4444]' : 'text-on-surface-variant'
                               }`}
                             >
                               {plan.tierLabel}
                             </span>
                             <span
-                              className={`px-2.5 py-1 rounded bg-surface-container-lowest text-[10px] uppercase font-label-sm ${
+                              className={`px-2.5 py-1 rounded-[999px] text-[10px] uppercase tracking-[0.1em] font-label-sm border ${
                                 isHighlighted
-                                  ? 'text-[#DC2626] border border-[#DC2626]/30'
-                                  : 'text-on-surface-variant border border-outline-variant/30'
+                                  ? 'bg-[#DC2626]/15 text-[#FCA5A5] border-[#DC2626]/40'
+                                  : 'bg-[#0E0E0E]/90 text-on-surface-variant border-white/[0.1]'
                               }`}
                             >
                               {plan.termBadge}
                             </span>
                           </div>
-                          <h3 className="font-headline-md text-headline-md uppercase text-white mb-2">
+
+                          {/* Plan Title & Description (min-height aligns prices across columns) */}
+                          <h3 className="font-headline-md text-[24px] leading-tight uppercase text-white tracking-wide mb-2">
                             {plan.tierName}
                           </h3>
-                          <p className="font-body-sm text-body-sm text-on-surface-variant italic mb-6">
+                          <p className="font-body-sm text-[13px] leading-relaxed text-on-surface-variant min-h-[42px] mb-5">
                             {plan.description}
                           </p>
-                          <div className="mb-6 pb-6 border-b border-outline-variant/30">
-                            <span className="font-headline-xl text-headline-xl text-white font-bold">
+
+                          {/* Price Display Block */}
+                          <div className="mb-6 pb-6 border-b border-white/[0.08] flex items-baseline gap-1.5">
+                            <span className="font-headline-xl text-[42px] sm:text-[46px] leading-none text-white font-bold tracking-tight tabular-nums">
                               {plan.priceDisplay}
                             </span>
                             {plan.priceSuffix && (
-                              <span className="font-body-sm text-body-sm text-on-surface-variant ml-1">
+                              <span className="font-body-sm text-[13px] text-on-surface-variant">
                                 {plan.priceSuffix}
                               </span>
                             )}
                           </div>
-                          <ul className="space-y-3 mb-8">
+
+                          {/* Features List with unified circular check badges */}
+                          <ul className="space-y-3 mb-6">
                             {plan.features.map((feat) => (
                               <li
                                 key={feat}
-                                className={`flex items-start gap-space-sm text-body-sm ${
-                                  isHighlighted ? 'text-white' : 'text-on-surface-variant'
+                                className={`flex items-start gap-2.5 text-[13px] leading-snug ${
+                                  isHighlighted ? 'text-white/95' : 'text-on-surface-variant'
                                 }`}
                               >
-                                <span className="material-symbols-outlined text-[#DC2626] text-[18px] shrink-0 mt-0.5">
-                                  {isHighlighted ? 'check_circle' : 'check'}
+                                <span
+                                  aria-hidden="true"
+                                  className={`mt-0.5 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[999px] border ${
+                                    isHighlighted
+                                      ? 'border-[#DC2626]/60 bg-[#DC2626]/20 text-[#EF4444]'
+                                      : 'border-white/[0.12] bg-white/[0.04] text-[#DC2626]'
+                                  }`}
+                                >
+                                  <span className="material-symbols-outlined text-[12px] leading-none font-bold">
+                                    check
+                                  </span>
                                 </span>
                                 <span>{feat}</span>
                               </li>
                             ))}
                           </ul>
+
+                          {/* Optional ladies batch / availability note */}
                           {isRestricted ? (
-                            <div className="mb-6 rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
-                              <span className="font-bold uppercase tracking-wider text-[#DC2626] block text-[10px]">
+                            <div className="mb-6 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-3.5 py-2.5 text-xs text-white">
+                              <span className="font-bold uppercase tracking-wider text-[#EF4444] block text-[10px]">
                                 {policies.ladiesRestriction.title}
                               </span>
                               <span className="text-on-surface-variant">
@@ -1243,29 +1335,35 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                             </div>
                           ) : (
                             plan.availabilityNote && (
-                              <div className="mb-6 rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3.5 py-2.5 text-xs text-on-surface-variant">
+                              <div className="mb-6 rounded-xl border border-white/[0.08] bg-[#0D0D0D]/80 px-3.5 py-2.5 text-xs text-on-surface-variant">
                                 {plan.availabilityNote}
                               </div>
                             )
                           )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <a
-                            className="inline-flex items-center justify-center border border-outline-variant/50 hover:border-white text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap"
-                            href="#contact"
-                            onClick={() => {
-                              if (!editorMode) setEnqPlanKey(plan.id);
-                            }}
-                          >
-                            Enquire Plan
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => handleJoinPlan(plan.id)}
-                            className="inline-flex items-center justify-center bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-label-md text-[11px] sm:text-label-md uppercase px-3 py-3 rounded-lg tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer"
-                          >
-                            Join Now
-                          </button>
+
+                          {/* Bottom CTA actions pinned neatly with subtle divider */}
+                          <div className="mt-auto pt-5 border-t border-white/[0.07] grid grid-cols-2 gap-2.5">
+                            <a
+                              className="inline-flex items-center justify-center rounded-lg border border-white/[0.14] bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/35 text-white font-label-md text-[11px] uppercase px-3 py-3 tracking-wider transition-all duration-150 whitespace-nowrap"
+                              href="#contact"
+                              onClick={() => {
+                                if (!editorMode) setEnqPlanKey(plan.id);
+                              }}
+                            >
+                              Enquire Plan
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleJoinPlan(plan.id)}
+                              className={`inline-flex items-center justify-center rounded-lg font-label-md text-[11px] uppercase px-3 py-3 tracking-wider transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                                isHighlighted
+                                  ? 'bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white shadow-[0_10px_24px_-10px_rgba(220,38,38,0.75)]'
+                                  : 'bg-[#222020] hover:bg-[#DC2626] active:bg-[#B91C1C] text-white border border-white/[0.12] hover:border-[#DC2626]'
+                              }`}
+                            >
+                              Join Now
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -1324,7 +1422,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
                     {s.benefits.subtitle}
                   </p>
                 </div>
-                {s.benefits.items.length > 0 && (
+                {s.benefits.items.length > 4 && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -1980,7 +2078,7 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
         {/* SECTION 13: FREQUENTLY ASKED QUESTIONS */}
         {(editorMode || vis.faq) && (
           <section
-            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 ${sectionDimClass(
+            className={`w-full bg-primary-container py-24 relative border-t border-outline-variant/30 scroll-mt-20 overflow-x-clip ${sectionDimClass(
               'faq'
             )}`}
             id="faq"
@@ -1994,74 +2092,101 @@ export const StitchHomeView: React.FC<StitchHomeViewProps> = ({
               onToggleSectionVisibility={onToggleSectionVisibility}
             />
             <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin">
-              <div className="mb-16">
-                <div className="flex items-center gap-space-sm mb-3">
+              <motion.div
+                initial={editorMode || shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: false, amount: 0.25, margin: '-20px 0px -24px 0px' }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="mb-12 lg:mb-16 text-center flex flex-col items-center"
+              >
+                <div className="inline-flex items-center gap-space-sm mb-3">
                   <span className="w-2 h-2 bg-[#DC2626]" />
                   <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
                     [ {s.faq.eyebrow} ]
                   </span>
                 </div>
-                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+                <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight text-balance">
                   {s.faq.title}
                 </h2>
-                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-2xl">
+                <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2.5 max-w-xl">
                   {s.faq.subtitle}
                 </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                {s.faq.items.map((item) => {
+              </motion.div>
+              <div className="max-w-[920px] mx-auto flex flex-col gap-3.5 sm:gap-4">
+                {s.faq.items.map((item, idx) => {
                   const isOpen = openFaqIds.includes(item.id);
+                  const isStaggerRight = idx % 2 === 1;
                   const triggerId = `faq-trigger-${item.id}`;
                   const panelId = `faq-panel-${item.id}`;
                   return (
-                    <div
+                    <motion.div
                       key={item.id}
-                      className={`rounded-xl border transition-colors duration-300 ${
-                        isOpen
-                          ? 'bg-surface-container border-[#DC2626]/45'
-                          : 'bg-surface-container/70 border-outline-variant/30 hover:border-outline-variant/60'
+                      initial={
+                        editorMode || shouldReduceMotion
+                          ? false
+                          : { opacity: 0, x: isStaggerRight ? 28 : -28, y: 16 }
+                      }
+                      whileInView={{ opacity: 1, x: 0, y: 0 }}
+                      viewport={{ once: false, amount: 0.15, margin: '-20px 0px -32px 0px' }}
+                      transition={{
+                        duration: 0.45,
+                        delay: shouldReduceMotion ? 0 : (idx % 3) * 0.04,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className={`w-full md:w-[82%] ${
+                        isStaggerRight ? 'md:self-end' : 'md:self-start'
                       }`}
                     >
-                      <button
-                        type="button"
-                        id={triggerId}
-                        aria-expanded={isOpen}
-                        aria-controls={panelId}
-                        onClick={() => toggleFaq(item.id)}
-                        className="w-full cursor-pointer p-6 md:min-h-[92px] font-headline-sm text-headline-sm uppercase text-white flex items-center justify-between gap-4 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#DC2626]"
-                      >
-                        <span>{item.question}</span>
-                        <span
-                          aria-hidden="true"
-                          className={`material-symbols-outlined text-[#DC2626] shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                            isOpen ? 'rotate-180' : 'rotate-0'
-                          }`}
-                        >
-                          expand_more
-                        </span>
-                      </button>
                       <div
-                        id={panelId}
-                        role="region"
-                        aria-labelledby={triggerId}
-                        aria-hidden={!isOpen}
-                        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                        className={`group relative w-full rounded-xl border transition-[border-color,box-shadow,background-color] duration-300 ${
+                          isOpen
+                            ? 'bg-gradient-to-r from-[#151313] via-[#1D1818] to-[#281E1E] border-[#DC2626]/50 shadow-[0_18px_42px_-22px_rgba(0,0,0,0.95),0_0_28px_-18px_rgba(220,38,38,0.45)]'
+                            : 'bg-gradient-to-r from-[#111111] via-[#191818] to-[#242222] border-white/[0.08] shadow-[0_12px_30px_-20px_rgba(0,0,0,0.9)] hover:border-white/[0.2]'
                         }`}
                       >
-                        <div className="min-h-0 overflow-hidden">
-                          <div
-                            className={`px-6 pb-6 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                              isOpen ? 'translate-y-0' : '-translate-y-2'
+                        <button
+                          type="button"
+                          id={triggerId}
+                          aria-expanded={isOpen}
+                          aria-controls={panelId}
+                          onClick={() => toggleFaq(item.id)}
+                          className="w-full cursor-pointer px-6 py-5 sm:px-7 sm:py-5 font-headline-sm text-headline-sm uppercase text-white flex items-center justify-between gap-5 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#DC2626]"
+                        >
+                          <span className="leading-snug tracking-wide">{item.question}</span>
+                          <span
+                            aria-hidden="true"
+                            className={`material-symbols-outlined shrink-0 text-[22px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              isOpen
+                                ? 'rotate-180 text-[#DC2626]'
+                                : 'rotate-0 text-white/60 group-hover:text-[#DC2626]'
                             }`}
                           >
-                            <p className="font-body-md text-body-md text-on-surface-variant pt-4 border-t border-outline-variant/30 leading-relaxed">
-                              {item.answer}
-                            </p>
+                            expand_more
+                          </span>
+                        </button>
+                        <div
+                          id={panelId}
+                          role="region"
+                          aria-labelledby={triggerId}
+                          aria-hidden={!isOpen}
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                          }`}
+                        >
+                          <div className="min-h-0 overflow-hidden">
+                            <div
+                              className={`px-6 pb-5 sm:px-7 sm:pb-6 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                isOpen ? 'translate-y-0' : '-translate-y-2'
+                              }`}
+                            >
+                              <p className="font-body-md text-body-md text-on-surface-variant pt-4 border-t border-white/[0.08] leading-relaxed">
+                                {item.answer}
+                              </p>
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })}
               </div>

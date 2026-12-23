@@ -3,16 +3,23 @@ import {
   BadgeCheck,
   CalendarCheck,
   CreditCard,
+  Dumbbell,
+  Flame,
+  HelpCircle,
+  Home,
+  Info,
   LayoutDashboard,
   LifeBuoy,
   LogIn,
   LogOut,
   Menu,
+  Phone,
   Receipt,
   Shield,
   ShieldCheck,
   User,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -31,6 +38,24 @@ const HOME_SECTIONS: { label: string; id: string }[] = [
   { label: 'FAQ', id: 'faq' },
   { label: 'Contact', id: 'contact' },
 ];
+
+const HOME_SECTION_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  hero: Home,
+  about: Info,
+  facilities: Dumbbell,
+  training: Flame,
+  trainers: Users,
+  membership: CreditCard,
+  faq: HelpCircle,
+  contact: Phone,
+};
+
+const PORTAL_NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  '/member': LayoutDashboard,
+  '/member/attendance': CalendarCheck,
+  '/member/workouts': Dumbbell,
+  '/membership': CreditCard,
+};
 
 const PORTAL_NAV_LINKS: { label: string; route: string }[] = [
   { label: 'Dashboard', route: '/member' },
@@ -62,6 +87,7 @@ export const Navbar: React.FC = () => {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('hero');
+  const [hoveredSidebarKey, setHoveredSidebarKey] = useState<string | null>(null);
 
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const isHome = currentPath === '/';
@@ -636,10 +662,10 @@ export const Navbar: React.FC = () => {
               exit={{ x: '-100%' }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               aria-label="Mobile Navigation"
-              className="fixed inset-y-0 left-0 w-72 max-w-[85vw] border-r border-[#303030] bg-[#171717] p-6 flex flex-col justify-between shadow-2xl overflow-y-auto"
+              className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-[#1B1919] py-6 pl-5 pr-0 flex flex-col justify-between shadow-[16px_0_48px_-12px_rgba(0,0,0,0.85)] overflow-y-auto overflow-x-hidden"
             >
               <div>
-                <div className="flex items-center justify-between border-b border-[#303030] pb-4">
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 pr-5">
                   <span className="inline-flex items-center gap-2.5">
                     <img
                       src={businessProfile.logoUrl || DEFAULT_GYM_LOGO_URL}
@@ -652,68 +678,129 @@ export const Navbar: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setMobileOpen(false)}
+                    onClick={() => {
+                      setHoveredSidebarKey(null);
+                      setMobileOpen(false);
+                    }}
                     aria-label="Close navigation menu"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#303030] text-[#B8B8B8] hover:text-[#FFFFFF] cursor-pointer"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/[0.12] bg-[#111010] text-[#B8B8B8] hover:border-[#DC2626] hover:text-[#FFFFFF] transition-colors cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <nav className="mt-6 flex flex-col gap-1">
-                  {isMemberUser
-                    ? PORTAL_NAV_LINKS.map((item) => {
-                        const isActive = currentPath === item.route;
-                        return (
-                          <a
-                            key={item.route}
-                            href={item.route}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              navigateDashboard(item.route);
+                {/* Inverted-curve cutout navigation list */}
+                <nav
+                  aria-label="Sidebar navigation links"
+                  onMouseLeave={() => setHoveredSidebarKey(null)}
+                  className="mt-4 py-5 flex flex-col gap-1"
+                >
+                  {(isMemberUser
+                    ? PORTAL_NAV_LINKS.map((item) => ({
+                        key: item.route,
+                        label: item.label,
+                        href: item.route,
+                        isActive: currentPath === item.route,
+                        Icon: PORTAL_NAV_ICONS[item.route] || Home,
+                        onSelect: () => {
+                          setHoveredSidebarKey(null);
+                          navigateDashboard(item.route);
+                        },
+                      }))
+                    : HOME_SECTIONS.map((item) => ({
+                        key: item.id,
+                        label: item.label,
+                        href: item.id === 'hero' ? '/' : `/#${item.id}`,
+                        isActive: isHome && activeSection === item.id,
+                        Icon: HOME_SECTION_ICONS[item.id] || Home,
+                        onSelect: () => {
+                          setHoveredSidebarKey(null);
+                          scrollToSection(item.id);
+                        },
+                      }))
+                  ).map(({ key, label, href, isActive, Icon, onSelect }) => {
+                    const activeKey = isMemberUser
+                      ? PORTAL_NAV_LINKS.find((p) => currentPath === p.route)?.route || null
+                      : isHome
+                      ? activeSection
+                      : currentPath === '/membership'
+                      ? 'membership'
+                      : null;
+                    const showCutout = (hoveredSidebarKey ?? activeKey) === key;
+
+                    return (
+                      <a
+                        key={key}
+                        href={href}
+                        onMouseEnter={() => setHoveredSidebarKey(key)}
+                        onFocus={() => setHoveredSidebarKey(key)}
+                        onBlur={() => setHoveredSidebarKey(null)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onSelect();
+                        }}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`relative flex items-center gap-3.5 pl-5 pr-6 py-3.5 text-sm font-semibold uppercase tracking-wider transition-colors duration-200 ${
+                          showCutout
+                            ? 'text-[#FFFFFF]'
+                            : 'text-[#A3A3A3] hover:text-[#FFFFFF]'
+                        }`}
+                      >
+                        {/* Animated inverted-curve cutout pill */}
+                        {showCutout && (
+                          <motion.div
+                            layoutId="sidebar-cutout-indicator"
+                            transition={{
+                              type: 'spring',
+                              stiffness: 380,
+                              damping: 32,
+                              mass: 0.75,
                             }}
-                            className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
-                              isActive
-                                ? 'bg-[#090909] text-[#FFFFFF] border border-[#DC2626]'
-                                : 'text-[#B8B8B8] hover:bg-[#090909] hover:text-[#FFFFFF]'
-                            }`}
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-y-0 left-0 right-0 rounded-l-full bg-[#090909]"
                           >
-                            <span>{item.label}</span>
-                          </a>
-                        );
-                      })
-                    : HOME_SECTIONS.map((item) => {
-                        const isActive = isHome && activeSection === item.id;
-                        return (
-                          <a
-                            key={item.id}
-                            href={item.id === 'hero' ? '/' : `/#${item.id}`}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              scrollToSection(item.id);
-                            }}
-                            className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
-                              isActive
-                                ? 'bg-[#090909] text-[#FFFFFF] border border-[#DC2626]'
-                                : 'text-[#B8B8B8] hover:bg-[#090909] hover:text-[#FFFFFF]'
-                            }`}
-                          >
-                            <span>{item.label}</span>
-                          </a>
-                        );
-                      })}
+                            {/* Top-right concave curve scoop */}
+                            <span
+                              className="pointer-events-none absolute -top-5 right-0 h-5 w-5"
+                              style={{
+                                background:
+                                  'radial-gradient(circle at 0 0, transparent 20px, #090909 20.5px)',
+                              }}
+                            />
+                            {/* Bottom-right concave curve scoop */}
+                            <span
+                              className="pointer-events-none absolute -bottom-5 right-0 h-5 w-5"
+                              style={{
+                                background:
+                                  'radial-gradient(circle at 0 100%, transparent 20px, #090909 20.5px)',
+                              }}
+                            />
+                            {/* Subtle crimson active bar accent */}
+                            <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-4 w-[3px] rounded-full bg-[#DC2626]" />
+                          </motion.div>
+                        )}
+
+                        <Icon
+                          className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-colors duration-200 ${
+                            showCutout ? 'text-[#DC2626]' : 'text-[#7A7A7A]'
+                          }`}
+                        />
+                        <span className="relative z-10">{label}</span>
+                      </a>
+                    );
+                  })}
                 </nav>
               </div>
 
-              <div className="border-t border-[#303030] pt-5 space-y-3 mt-6">
+              <div className="border-t border-white/[0.08] pt-5 pr-5 space-y-3 mt-4">
                 <a
                   href={user || isDemoOverride ? '/membership' : '/signup?redirect=/membership'}
                   onClick={handleJoinNowClick}
-                  className="flex w-full items-center justify-center rounded-md bg-[#DC2626] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors"
+                  className="flex w-full items-center justify-center rounded-md bg-[#DC2626] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#EF4444] transition-colors"
                 >
                   Join Now
                 </a>
-                <p className="text-xs text-[#B8B8B8]">{businessProfile.tagline}</p>
+                <p className="text-xs text-[#A3A3A3]">{businessProfile.tagline}</p>
               </div>
             </motion.aside>
           </div>
