@@ -40,6 +40,7 @@ import muscleBuildingFloorImg from '../../../assets/images/muscle_building_floor
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import {
   clearReadNotificationIds,
   dismissNotificationId,
@@ -170,6 +171,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
 }) => {
   const { navigate } = useRouter();
   const { businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const staffPortalConfig = activeContent.globalSettings.portals.staffPortal;
+  const showDemoPortalSwitcher = activeContent.globalSettings.behaviour.showDemoPortalSwitcher;
   const { user, setDemoRole, clearDemoRole } = useAuth();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -343,7 +347,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                   {businessProfile.gymName}
                 </span>
                 <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A3A3A3] truncate">
-                  Operations Portal
+                  {staffPortalConfig.portalBadge || 'Operations Portal'}
                 </span>
               </div>
             </button>
@@ -366,9 +370,14 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
         </div>
 
         {/* Grouped Navigation Links */}
-        <nav aria-label="Staff navigation" className="flex-1 overflow-y-auto py-4 px-2.5 space-y-5">
+        <nav
+          aria-label="Staff navigation"
+          className={`flex-1 overflow-y-auto px-2.5 ${
+            staffPortalConfig.compactNavigation ? 'py-2.5 space-y-2.5' : 'py-4 space-y-5'
+          }`}
+        >
           {groupedSections.map((group, groupIdx) => (
-            <div key={group.id} className="space-y-1">
+            <div key={group.id} className={staffPortalConfig.compactNavigation ? 'space-y-0.5' : 'space-y-1'}>
               {!sidebarCollapsed ? (
                 <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#737373]">
                   {group.label}
@@ -388,9 +397,11 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                     aria-label={sidebarCollapsed ? item.label : undefined}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => handleSelectNav(item)}
-                    className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
+                    className={`w-full flex items-center gap-3 rounded-lg px-3 ${
+                      staffPortalConfig.compactNavigation ? 'py-1.5' : 'py-2'
+                    } text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#DC2626] text-white'
+                        ? 'bg-[var(--gr-portal-accent,#DC2626)] text-white'
                         : 'text-[#A3A3A3] hover:bg-[#181818] hover:text-white'
                     } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
                   >
@@ -595,8 +606,8 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
             )}
             <div className="absolute inset-0 bg-gradient-to-r from-[#0A0A0A] via-[#0A0A0A]/85 to-[#0A0A0A]/75" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/35 to-[#0A0A0A]/75" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.22),transparent_60%)]" />
-            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#DC2626] via-[#EF4444]/60 to-transparent" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,var(--gr-color-primary-soft,rgba(220,38,38,0.22)),transparent_60%)]" />
+            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[var(--gr-portal-accent,#DC2626)] via-[var(--gr-portal-accent-hover,#EF4444)] to-transparent" />
           </div>
 
           <div className="relative gr-portal-container gr-portal-header-bar">
@@ -633,22 +644,24 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
               </div>
 
               {/* Middle: Quick Search (Tablet & Desktop) */}
-              <form onSubmit={handleSearchSubmit} className="hidden md:block flex-1 max-w-xs lg:max-w-sm">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#A3A3A3]" />
-                  <input
-                    type="search"
-                    value={globalSearch}
-                    onChange={(e) => onGlobalSearchChange(e.target.value)}
-                    placeholder="Search members, orders, logs..."
-                    className="w-full h-9 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm pl-9 pr-3 text-xs text-white placeholder:text-[#A3A3A3] focus:outline-none focus:border-[#DC2626] transition-colors"
-                  />
-                </div>
-              </form>
+              {staffPortalConfig.showQuickSearch && (
+                <form onSubmit={handleSearchSubmit} className="hidden md:block flex-1 max-w-xs lg:max-w-sm">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#A3A3A3]" />
+                    <input
+                      type="search"
+                      value={globalSearch}
+                      onChange={(e) => onGlobalSearchChange(e.target.value)}
+                      placeholder="Search members, orders, logs..."
+                      className="w-full h-9 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm pl-9 pr-3 text-xs text-white placeholder:text-[#A3A3A3] focus:outline-none focus:border-[var(--gr-portal-accent,#DC2626)] transition-colors"
+                    />
+                  </div>
+                </form>
+              )}
 
               {/* Right: Role Switcher (Owner/Preview), Notifications, Profile */}
               <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                {(isDemoPreview || staffRole === 'owner') && (
+                {(staffRole === 'owner' || (isDemoPreview && showDemoPortalSwitcher)) && (
                   <div className="hidden md:flex items-center gap-0.5 rounded-lg border border-white/15 bg-[#101010]/85 backdrop-blur-sm p-1 max-w-full overflow-x-auto">
                     {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
                       <button
@@ -689,7 +702,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                 )}
 
                 {/* Personal Shift Quick Action (Clock In / Out) */}
-                {personalShiftAction && (
+                {staffPortalConfig.showShiftClockBanner && personalShiftAction && (
                   <button
                     type="button"
                     disabled={personalShiftAction.busy}
@@ -1010,11 +1023,15 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
             <div className="py-5 sm:py-7 lg:py-8 flex items-end justify-between gap-6">
               <div className="min-w-0 max-w-2xl space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A3A3A3]">
-                  <span className="font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+                  <span className="font-semibold uppercase tracking-[0.18em] text-[var(--gr-portal-accent-hover,#EF4444)]">
                     {getStaffRoleLabel(staffRole)}
                   </span>
                   <span aria-hidden="true">&middot;</span>
-                  <span className="truncate">{businessProfile.gymName} Operations</span>
+                  <span className="truncate">
+                    {staffRole === 'owner'
+                      ? staffPortalConfig.ownerWorkspaceTitle || `${businessProfile.gymName} Executive Command`
+                      : staffPortalConfig.staffWorkspaceTitle || `${businessProfile.gymName} Operations`}
+                  </span>
                 </div>
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-tight text-white leading-[1.08] text-balance break-words">
                   {activeSection === 'dashboard'
@@ -1074,18 +1091,20 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
         {/* Viewport Body */}
         <main className="flex-1 min-w-0 gr-portal-main">
           {/* Mobile-accessible search input */}
-          <form onSubmit={handleSearchSubmit} className="md:hidden">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A3A3A3]" />
-              <input
-                type="search"
-                value={globalSearch}
-                onChange={(e) => onGlobalSearchChange(e.target.value)}
-                placeholder="Search members, orders, logs..."
-                className="w-full h-11 rounded-lg border border-[#303030] bg-[#181818] pl-10 pr-3 text-xs text-white placeholder:text-[#A3A3A3] focus:outline-none focus:border-[#DC2626]"
-              />
-            </div>
-          </form>
+          {staffPortalConfig.showQuickSearch && (
+            <form onSubmit={handleSearchSubmit} className="md:hidden">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A3A3A3]" />
+                <input
+                  type="search"
+                  value={globalSearch}
+                  onChange={(e) => onGlobalSearchChange(e.target.value)}
+                  placeholder="Search members, orders, logs..."
+                  className="w-full h-11 rounded-lg border border-[#303030] bg-[#181818] pl-10 pr-3 text-xs text-white placeholder:text-[#A3A3A3] focus:outline-none focus:border-[var(--gr-portal-accent,#DC2626)]"
+                />
+              </div>
+            </form>
+          )}
 
           <div className="min-w-0">{children}</div>
         </main>

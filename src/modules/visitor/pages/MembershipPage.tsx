@@ -22,6 +22,7 @@ import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
 import {
   ExtendedMembershipPlan,
@@ -65,6 +66,8 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
   const { openInquiryModal, selectedPlan, setSelectedPlan, navigate } = useRouter();
   const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const globalFeatures = activeContent.globalSettings.behaviour.features;
   const {
     effectivePlans,
     loading: plansLoading,
@@ -108,6 +111,14 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
   const handleChoosePlan = (plan: ExtendedMembershipPlan) => {
     if (editorMode) {
       onOpenContentTab?.('plans');
+      return;
+    }
+    if (!globalFeatures.onlineMembershipSignup) {
+      openInquiryModal({
+        mode: 'membership',
+        planId: plan.id,
+        subjectLabel: `${plan.tierName} (${plan.priceDisplay})`,
+      });
       return;
     }
     setSelectedPlan({
@@ -316,8 +327,35 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
             </div>
           </div>
 
-          {/* Plan Cards Grid with Loading / Error / Empty States */}
-          {plansLoading && effectivePlans.length === 0 ? (
+          {/* Plan Cards Grid with Global Pricing Visibility Gate + Loading / Error / Empty States */}
+          {!globalFeatures.showPricingOnPublicSite && !editorMode ? (
+            <div className="rounded-xl border border-[#27272A] bg-[#141414] p-8 sm:p-10 text-center space-y-4">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#DC2626]">
+                IN-CLUB MEMBERSHIP DESK
+              </p>
+              <h3 className="font-display text-2xl sm:text-3xl font-bold uppercase text-[#FFFFFF]">
+                Membership Packages Available at Reception
+              </h3>
+              <p className="mx-auto max-w-xl text-xs sm:text-sm text-[#A1A1AA] leading-relaxed">
+                Public pricing tiers are currently provided directly by our membership advisors at {businessProfile.gymName}. Contact our front desk for personalized package quotes and trial access.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openInquiryModal({
+                      mode: 'membership',
+                      subjectLabel: 'Membership Pricing & Package Consultation',
+                    })
+                  }
+                  className="inline-flex items-center gap-2 rounded bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors cursor-pointer"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Request Membership Pricing</span>
+                </button>
+              </div>
+            </div>
+          ) : plansLoading && effectivePlans.length === 0 ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {[1, 2, 3].map((n) => (
                 <div
@@ -541,7 +579,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
               WHAT EVERY MEMBERSHIP INCLUDES
             </h2>
             <p className="mt-2 text-sm text-[#A1A1AA]">
-              Every athlete joining GYM REVOLUTION enjoys unrivaled access to precision equipment
+              Every athlete joining {businessProfile.gymName} enjoys unrivaled access to precision equipment
               and high-discipline facilities.
             </p>
           </div>

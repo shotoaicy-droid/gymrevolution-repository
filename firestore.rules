@@ -3209,7 +3209,7 @@ service cloud.firestore {
       allow delete: if isOwnerRole() && isValidId(followUpId);
     }
 
-    // 35. Website Management CMS (Draft Owner-Only / Published Public Read)
+    // 35. Website Management CMS & Global Settings (Draft Owner-Only / Published Public Read / Immutable Version Audit)
     function isValidWebsiteCore(data) {
       return data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 50
         && data.sectionVisibility is map
@@ -3218,13 +3218,15 @@ service cloud.firestore {
         && data.galleryItems is list && data.galleryItems.size() <= 80
         && data.testimonials is list && data.testimonials.size() <= 50
         && data.aboutPage is map
+        && (!('globalSettings' in data) || data.globalSettings is map)
         && data.updatedAt is timestamp
         && (!('lastPublishedAtIso' in data) || (data.lastPublishedAtIso is string && data.lastPublishedAtIso.size() <= 40));
     }
 
     function isValidWebsiteAdminDoc(data) {
       return isValidWebsiteCore(data)
-        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'hasUnpublishedChanges', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastUpdatedBy', 'updatedAt'])&& data.docId == 'draft'
+        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'hasUnpublishedChanges', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastUpdatedBy', 'updatedAt'])
+        && data.docId == 'draft'
         && data.status in ['draft', 'published']
         && data.hasUnpublishedChanges is bool
         && data.lastUpdatedBy is string && data.lastUpdatedBy.size() >= 1 && data.lastUpdatedBy.size() <= 128
@@ -3235,7 +3237,8 @@ service cloud.firestore {
 
     function isValidWebsitePublicDoc(data) {
       return isValidWebsiteCore(data)
-        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastPublishedBy', 'updatedAt'])&& data.docId == 'live'
+        && data.keys().hasAll(['docId', 'schemaVersion', 'status', 'sectionVisibility', 'sections', 'programs', 'galleryItems', 'testimonials', 'aboutPage', 'lastPublishedBy', 'updatedAt'])
+        && data.docId == 'live'
         && data.status == 'published'
         && data.lastPublishedBy is string && data.lastPublishedBy.size() >= 1 && data.lastPublishedBy.size() <= 128
         && (!('lastPublishedByName' in data) || (data.lastPublishedByName is string && data.lastPublishedByName.size() <= 80));
@@ -3259,6 +3262,18 @@ service cloud.firestore {
         && incoming().lastPublishedBy == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if isOwnerRole() && docId == 'live';
+    }
+
+    match /websiteConfigVersions/{versionId} {
+      allow get, list: if isOwnerRole();
+      allow create: if isOwnerRole()
+        && isValidId(versionId)
+        && incoming().versionId == versionId
+        && incoming().publishedByUid == request.auth.uid
+        && incoming().changeSummary is string
+        && incoming().snapshot is map
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
   }
 }

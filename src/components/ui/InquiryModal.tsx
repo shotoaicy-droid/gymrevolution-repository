@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, Phone, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
+import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { useRouter } from '../../context/RouterContext';
+import { useWebsiteContent } from '../../context/WebsiteContentContext';
+import { buildPhoneHref, buildWhatsappHref } from '../../lib/businessSettingsUtils';
 import { db } from '../../lib/firebase';
 import { useManagedMembershipPlans } from '../../lib/managedPlansUtils';
 
@@ -15,6 +18,9 @@ interface ModalInterestOption {
 export const InquiryModal: React.FC = () => {
   const { inquiryModal, closeInquiryModal } = useRouter();
   const { profile } = useAuth();
+  const { businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const globalFeatures = activeContent.globalSettings.behaviour.features;
   const { effectivePlans, loading: plansLoading } = useManagedMembershipPlans({
     onlyPublicVisible: true,
   });
@@ -192,7 +198,7 @@ export const InquiryModal: React.FC = () => {
         <div className="flex items-start justify-between gap-4 border-b border-[#303030] pb-4">
           <div>
             <p className="text-xs font-semibold tracking-wider uppercase text-[#E32636]">
-              GYM REVOLUTION Front Desk
+              {businessProfile.gymName} Front Desk
             </p>
             <h2
               id="inquiry-modal-title"
@@ -211,7 +217,36 @@ export const InquiryModal: React.FC = () => {
           </button>
         </div>
 
-        {submittedSummary ? (
+        {!globalFeatures.onlineEnquiryForms ? (
+          <div className="py-6 space-y-4">
+            <p className="text-sm text-[#B8B8B8] leading-relaxed">
+              Online enquiry submissions are temporarily paused. Call or visit{' '}
+              <span className="font-semibold text-white">{businessProfile.gymName}</span> directly to discuss packages or schedule a tour.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={buildPhoneHref(businessProfile.contactNumber)}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#E32636] px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-[#B91C2B] transition-colors"
+              >
+                <Phone className="h-4 w-4" />
+                <span>Call {businessProfile.contactNumber}</span>
+              </a>
+              {globalFeatures.showWhatsappCta &&
+                (businessProfile.whatsappNumber || businessProfile.contactNumber) && (
+                  <a
+                    href={buildWhatsappHref(
+                      businessProfile.whatsappNumber || businessProfile.contactNumber
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#303030] bg-[#090909] px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-white hover:border-[#E32636] transition-colors"
+                  >
+                    <span>WhatsApp Reception</span>
+                  </a>
+                )}
+            </div>
+          </div>
+        ) : submittedSummary ? (
           <div className="py-6 space-y-4">
             <div className="flex items-start gap-3 rounded-lg border border-[#E32636] bg-[#090909] p-4">
               <CheckCircle2 className="w-5 h-5 text-[#E32636] shrink-0 mt-0.5" />
@@ -220,8 +255,7 @@ export const InquiryModal: React.FC = () => {
                   Enquiry logged ({submittedSummary.refId})
                 </p>
                 <p>
-                  Thank you, {submittedSummary.name}. Your enquiry has been sent to the GYM
-                  REVOLUTION front desk team. We will contact you shortly.
+                  Thank you, {submittedSummary.name}. Your enquiry has been sent to the {businessProfile.gymName} front desk team. We will contact you shortly.
                 </p>
               </div>
             </div>

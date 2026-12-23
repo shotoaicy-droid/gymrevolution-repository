@@ -337,6 +337,146 @@ export interface WebsiteSectionsData {
   };
 }
 
+export type GlobalThemePresetId =
+  | 'obsidian-crimson'
+  | 'steel-cobalt'
+  | 'emerald-iron'
+  | 'amber-forge'
+  | 'monochrome-slate'
+  | 'custom';
+
+export type GlobalDisplayFont =
+  | 'Oswald'
+  | 'Barlow Condensed'
+  | 'Outfit'
+  | 'Plus Jakarta Sans'
+  | 'Inter';
+
+export type GlobalBodyFont = 'Plus Jakarta Sans' | 'Inter' | 'DM Sans' | 'Manrope';
+export type GlobalMonoFont = 'JetBrains Mono';
+export type GlobalTypeScale = 'compact' | 'standard' | 'large';
+export type GlobalCardRadiusScale = 'sharp' | 'rounded' | 'soft';
+export type GlobalButtonStyle = 'solid' | 'gradient' | 'outline-accent';
+export type GlobalButtonRadius = 'sharp' | 'rounded' | 'pill';
+export type GlobalDensity = 'compact' | 'comfortable' | 'spacious';
+
+export interface GlobalThemeColors {
+  primary: string;
+  primaryHover: string;
+  secondary: string;
+  background: string;
+  surface: string;
+  elevatedSurface: string;
+  border: string;
+  textPrimary: string;
+  textMuted: string;
+}
+
+export interface GlobalAppearanceConfig {
+  presetId: GlobalThemePresetId;
+  colors: GlobalThemeColors;
+  typography: {
+    displayFont: GlobalDisplayFont;
+    bodyFont: GlobalBodyFont;
+    monoFont: GlobalMonoFont;
+    scale: GlobalTypeScale;
+  };
+  shape: {
+    cardRadius: GlobalCardRadiusScale;
+    buttonStyle: GlobalButtonStyle;
+    buttonRadius: GlobalButtonRadius;
+    buttonUppercase: boolean;
+  };
+  preferences: {
+    density: GlobalDensity;
+    reducedMotion: boolean;
+    highContrastBorders: boolean;
+  };
+}
+
+export interface GlobalNavItem {
+  id: string;
+  label: string;
+  to: string;
+  visible: boolean;
+  sectionKey?: WebsiteSectionKey;
+}
+
+export interface GlobalBehaviourFeatures {
+  onlineMembershipSignup: boolean;
+  onlineEnquiryForms: boolean;
+  showPricingOnPublicSite: boolean;
+  showClassSchedulePublic: boolean;
+  showGalleryPublic: boolean;
+  showTestimonialsPublic: boolean;
+  showQrEntranceFeature: boolean;
+  showWhatsappCta: boolean;
+}
+
+export interface GlobalBehaviourConfig {
+  navigationItems: GlobalNavItem[];
+  footerShowQuickLinks: boolean;
+  footerShowPrograms: boolean;
+  footerShowHours: boolean;
+  showJoinNowCta: boolean;
+  joinNowCtaLabel: string;
+  joinNowCtaTarget: string;
+  showDemoPortalSwitcher: boolean;
+  features: GlobalBehaviourFeatures;
+  maintenanceNotice: {
+    enabled: boolean;
+    message: string;
+  };
+}
+
+export interface GlobalBrandingConfig {
+  browserTitleTemplate: string;
+  metaDescription: string;
+  announcementBar: {
+    enabled: boolean;
+    tone: 'accent' | 'neutral' | 'warning';
+    message: string;
+    ctaLabel: string;
+    ctaLink: string;
+  };
+}
+
+export interface GlobalMemberPortalConfig {
+  portalTitle: string;
+  welcomeEyebrow: string;
+  welcomeHeadline: string;
+  welcomeSubtitle: string;
+  accentColor: string;
+  showQrCheckInCard: boolean;
+  showCrowdOccupancyWidget: boolean;
+  showWorkoutLibrary: boolean;
+  showClassBooking: boolean;
+  showSupportHub: boolean;
+}
+
+export interface GlobalStaffPortalConfig {
+  portalBadge: string;
+  ownerWorkspaceTitle: string;
+  staffWorkspaceTitle: string;
+  accentColor: string;
+  compactNavigation: boolean;
+  showQuickSearch: boolean;
+  showShiftClockBanner: boolean;
+}
+
+export interface GlobalPortalConfig {
+  memberPortal: GlobalMemberPortalConfig;
+  staffPortal: GlobalStaffPortalConfig;
+}
+
+export interface GlobalWebsiteConfig {
+  schemaVersion: number;
+  theme: GlobalAppearanceConfig;
+  behaviour: GlobalBehaviourConfig;
+  branding: GlobalBrandingConfig;
+  portals: GlobalPortalConfig;
+}
+
 export interface WebsiteContentBundle {
   schemaVersion: number;
   sectionVisibility: WebsiteVisibilityMap;
@@ -345,6 +485,7 @@ export interface WebsiteContentBundle {
   galleryItems: WebsiteGalleryItem[];
   testimonials: WebsiteTestimonialItem[];
   aboutPage: WebsiteAboutPageContent;
+  globalSettings: GlobalWebsiteConfig;
 }
 
 export interface WebsiteAdminDoc extends WebsiteContentBundle {
@@ -364,6 +505,604 @@ export interface WebsitePublicDoc extends WebsiteContentBundle {
   lastPublishedAtIso?: string;
   lastPublishedBy: string;
   lastPublishedByName?: string;
+}
+
+export interface WebsiteConfigVersionSnapshot {
+  versionId: string;
+  publishedAtIso: string;
+  publishedByUid: string;
+  publishedByName: string;
+  changeSummary: string;
+  themePresetId: GlobalThemePresetId;
+  primaryColor: string;
+  displayFont: GlobalDisplayFont;
+  snapshot: WebsiteContentBundle;
+}
+
+export interface GlobalThemePresetDefinition {
+  id: Exclude<GlobalThemePresetId, 'custom'>;
+  name: string;
+  description: string;
+  colors: GlobalThemeColors;
+}
+
+export const GLOBAL_THEME_PRESETS: GlobalThemePresetDefinition[] = [
+  {
+    id: 'obsidian-crimson',
+    name: 'Obsidian Crimson (Default)',
+    description: 'High-contrast deep obsidian surfaces with signature athletic crimson accents.',
+    colors: {
+      primary: '#DC2626',
+      primaryHover: '#EF4444',
+      secondary: '#B91C1C',
+      background: '#090909',
+      surface: '#171717',
+      elevatedSurface: '#222222',
+      border: '#303030',
+      textPrimary: '#FFFFFF',
+      textMuted: '#A3A3A3',
+    },
+  },
+  {
+    id: 'steel-cobalt',
+    name: 'Steel Cobalt',
+    description: 'Performance steel dark surfaces paired with electric cobalt blue actions.',
+    colors: {
+      primary: '#2563EB',
+      primaryHover: '#3B82F6',
+      secondary: '#1D4ED8',
+      background: '#080C14',
+      surface: '#111827',
+      elevatedSurface: '#1F2937',
+      border: '#2B3648',
+      textPrimary: '#F8FAFC',
+      textMuted: '#94A3B8',
+    },
+  },
+  {
+    id: 'emerald-iron',
+    name: 'Emerald Iron',
+    description: 'Matte carbon charcoal with sharp athletic emerald performance highlights.',
+    colors: {
+      primary: '#059669',
+      primaryHover: '#10B981',
+      secondary: '#047857',
+      background: '#070B09',
+      surface: '#111916',
+      elevatedSurface: '#1B2722',
+      border: '#273831',
+      textPrimary: '#F9FAFB',
+      textMuted: '#9CA3AF',
+    },
+  },
+  {
+    id: 'amber-forge',
+    name: 'Amber Forge',
+    description: 'Warm industrial iron dark surfaces with forged gold-amber highlights.',
+    colors: {
+      primary: '#D97706',
+      primaryHover: '#F59E0B',
+      secondary: '#B45309',
+      background: '#0C0A08',
+      surface: '#1A1612',
+      elevatedSurface: '#26201B',
+      border: '#3A3129',
+      textPrimary: '#FFFBEB',
+      textMuted: '#A8A29E',
+    },
+  },
+  {
+    id: 'monochrome-slate',
+    name: 'Monochrome Slate',
+    description: 'Ultra-clean architectural slate grayscale with crisp light contrast actions.',
+    colors: {
+      primary: '#E5E7EB',
+      primaryHover: '#FFFFFF',
+      secondary: '#9CA3AF',
+      background: '#09090B',
+      surface: '#18181B',
+      elevatedSurface: '#27272A',
+      border: '#3F3F46',
+      textPrimary: '#FAFAFA',
+      textMuted: '#A1A1AA',
+    },
+  },
+];
+
+export const DEFAULT_GLOBAL_NAV_ITEMS: GlobalNavItem[] = [
+  { id: 'nav-home', label: 'Home', to: '/', visible: true },
+  { id: 'nav-about', label: 'About', to: '/about', visible: true, sectionKey: 'about' },
+  { id: 'nav-programs', label: 'Programs', to: '/programs', visible: true, sectionKey: 'training' },
+  { id: 'nav-membership', label: 'Memberships', to: '/membership', visible: true, sectionKey: 'membership' },
+  { id: 'nav-schedule', label: 'Schedule', to: '/schedule', visible: true, sectionKey: 'classes' },
+  { id: 'nav-gallery', label: 'Gallery', to: '/gallery', visible: true, sectionKey: 'gallery' },
+  { id: 'nav-contact', label: 'Contact', to: '/contact', visible: true, sectionKey: 'contact' },
+];
+
+export const DEFAULT_GLOBAL_SETTINGS: GlobalWebsiteConfig = {
+  schemaVersion: 2,
+  theme: {
+    presetId: 'obsidian-crimson',
+    colors: { ...GLOBAL_THEME_PRESETS[0].colors },
+    typography: {
+      displayFont: 'Oswald',
+      bodyFont: 'Plus Jakarta Sans',
+      monoFont: 'JetBrains Mono',
+      scale: 'standard',
+    },
+    shape: {
+      cardRadius: 'rounded',
+      buttonStyle: 'solid',
+      buttonRadius: 'rounded',
+      buttonUppercase: true,
+    },
+    preferences: {
+      density: 'comfortable',
+      reducedMotion: false,
+      highContrastBorders: false,
+    },
+  },
+  behaviour: {
+    navigationItems: DEFAULT_GLOBAL_NAV_ITEMS.map((item) => ({ ...item })),
+    footerShowQuickLinks: true,
+    footerShowPrograms: true,
+    footerShowHours: true,
+    showJoinNowCta: true,
+    joinNowCtaLabel: 'Join Now',
+    joinNowCtaTarget: '/signup',
+    showDemoPortalSwitcher: true,
+    features: {
+      onlineMembershipSignup: true,
+      onlineEnquiryForms: true,
+      showPricingOnPublicSite: true,
+      showClassSchedulePublic: true,
+      showGalleryPublic: true,
+      showTestimonialsPublic: true,
+      showQrEntranceFeature: true,
+      showWhatsappCta: true,
+    },
+    maintenanceNotice: {
+      enabled: false,
+      message: '',
+    },
+  },
+  branding: {
+    browserTitleTemplate: '{gymName} — {tagline}',
+    metaDescription: 'GYM REVOLUTION — Strength, conditioning, and fitness training club in Ahmedabad, India.',
+    announcementBar: {
+      enabled: false,
+      tone: 'accent',
+      message: '',
+      ctaLabel: 'View Plans',
+      ctaLink: '/membership',
+    },
+  },
+  portals: {
+    memberPortal: {
+      portalTitle: 'Member Portal',
+      welcomeEyebrow: 'ATHLETE WORKSPACE',
+      welcomeHeadline: 'STAY CONSISTENT. TRAIN WITH PURPOSE.',
+      welcomeSubtitle: 'Track attendance, manage membership renewals, follow your coach workouts, and book studio batches.',
+      accentColor: '',
+      showQrCheckInCard: true,
+      showCrowdOccupancyWidget: true,
+      showWorkoutLibrary: true,
+      showClassBooking: true,
+      showSupportHub: true,
+    },
+    staffPortal: {
+      portalBadge: 'GYM OPERATIONS',
+      ownerWorkspaceTitle: 'Owner Command Console',
+      staffWorkspaceTitle: 'Staff Operations Portal',
+      accentColor: '',
+      compactNavigation: false,
+      showQuickSearch: true,
+      showShiftClockBanner: true,
+    },
+  },
+};
+
+export const DEVELOPER_MANAGED_CONFIG_AREAS: Array<{
+  area: string;
+  location: string;
+  whyDeveloperOnly: string;
+}> = [
+  {
+    area: 'Firebase Project, Database ID & Client Config',
+    location: 'firebase-applet-config.json & src/lib/firebase.ts',
+    whyDeveloperOnly: 'Infrastructure binding deployed with build artifacts; cannot be safely altered from browser runtime.',
+  },
+  {
+    area: 'Server Environment Variables & Secrets',
+    location: 'Server environment & server.ts (/api/* routes)',
+    whyDeveloperOnly: 'Contains private API secrets and token verification keys isolated on Node.js server.',
+  },
+  {
+    area: 'Firestore Security Rules & Indexes',
+    location: 'firestore.rules & firebase-blueprint.json',
+    whyDeveloperOnly: 'Server-enforced database RBAC rules requiring Firebase CLI/RPC deployment.',
+  },
+  {
+    area: 'Core Routing Paths & Build Pipeline',
+    location: 'src/App.tsx, package.json, vite.config.ts',
+    whyDeveloperOnly: 'Code-level SPA routes, TypeScript compilation, and production asset bundling.',
+  },
+];
+
+const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+export function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (HEX_COLOR_PATTERN.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  return fallback;
+}
+
+export function sanitizeOptionalHexColor(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return HEX_COLOR_PATTERN.test(trimmed) ? trimmed.toUpperCase() : '';
+}
+
+export function sanitizeSafeNavTarget(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/') || trimmed.startsWith('#')) {
+    return trimmed.slice(0, 140);
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.slice(0, 260);
+  }
+  return fallback;
+}
+
+function getRelativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+export function getContrastRatio(hexA: string, hexB: string): number {
+  if (!HEX_COLOR_PATTERN.test(hexA) || !HEX_COLOR_PATTERN.test(hexB)) {
+    return 21;
+  }
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+}
+
+const VALID_DISPLAY_FONTS: GlobalDisplayFont[] = [
+  'Oswald',
+  'Barlow Condensed',
+  'Outfit',
+  'Plus Jakarta Sans',
+  'Inter',
+];
+const VALID_BODY_FONTS: GlobalBodyFont[] = ['Plus Jakarta Sans', 'Inter', 'DM Sans', 'Manrope'];
+const VALID_SCALES: GlobalTypeScale[] = ['compact', 'standard', 'large'];
+const VALID_CARD_RADII: GlobalCardRadiusScale[] = ['sharp', 'rounded', 'soft'];
+const VALID_BUTTON_STYLES: GlobalButtonStyle[] = ['solid', 'gradient', 'outline-accent'];
+const VALID_BUTTON_RADII: GlobalButtonRadius[] = ['sharp', 'rounded', 'pill'];
+const VALID_DENSITIES: GlobalDensity[] = ['compact', 'comfortable', 'spacious'];
+const VALID_PRESETS: GlobalThemePresetId[] = [
+  'obsidian-crimson',
+  'steel-cobalt',
+  'emerald-iron',
+  'amber-forge',
+  'monochrome-slate',
+  'custom',
+];
+
+export function normalizeGlobalSettings(raw?: Partial<GlobalWebsiteConfig> | null): GlobalWebsiteConfig {
+  const def = DEFAULT_GLOBAL_SETTINGS;
+  if (!raw || typeof raw !== 'object') {
+    return JSON.parse(JSON.stringify(def)) as GlobalWebsiteConfig;
+  }
+
+  const rawTheme = raw.theme && typeof raw.theme === 'object' ? raw.theme : ({} as Partial<GlobalAppearanceConfig>);
+  const rawColors =
+    rawTheme.colors && typeof rawTheme.colors === 'object'
+      ? rawTheme.colors
+      : ({} as Partial<GlobalThemeColors>);
+  const rawTypo =
+    rawTheme.typography && typeof rawTheme.typography === 'object'
+      ? rawTheme.typography
+      : ({} as Partial<GlobalAppearanceConfig['typography']>);
+  const rawShape =
+    rawTheme.shape && typeof rawTheme.shape === 'object'
+      ? rawTheme.shape
+      : ({} as Partial<GlobalAppearanceConfig['shape']>);
+  const rawPrefs =
+    rawTheme.preferences && typeof rawTheme.preferences === 'object'
+      ? rawTheme.preferences
+      : ({} as Partial<GlobalAppearanceConfig['preferences']>);
+
+  const rawBehaviour =
+    raw.behaviour && typeof raw.behaviour === 'object' ? raw.behaviour : ({} as Partial<GlobalBehaviourConfig>);
+  const rawFeatures =
+    rawBehaviour.features && typeof rawBehaviour.features === 'object'
+      ? rawBehaviour.features
+      : ({} as Partial<GlobalBehaviourFeatures>);
+  const rawMaint =
+    rawBehaviour.maintenanceNotice && typeof rawBehaviour.maintenanceNotice === 'object'
+      ? rawBehaviour.maintenanceNotice
+      : ({} as Partial<GlobalBehaviourConfig['maintenanceNotice']>);
+
+  const rawBranding =
+    raw.branding && typeof raw.branding === 'object' ? raw.branding : ({} as Partial<GlobalBrandingConfig>);
+  const rawAnnounce =
+    rawBranding.announcementBar && typeof rawBranding.announcementBar === 'object'
+      ? rawBranding.announcementBar
+      : ({} as Partial<GlobalBrandingConfig['announcementBar']>);
+
+  const rawPortals =
+    raw.portals && typeof raw.portals === 'object' ? raw.portals : ({} as Partial<GlobalPortalConfig>);
+  const rawMemberPortal =
+    rawPortals.memberPortal && typeof rawPortals.memberPortal === 'object'
+      ? rawPortals.memberPortal
+      : ({} as Partial<GlobalMemberPortalConfig>);
+  const rawStaffPortal =
+    rawPortals.staffPortal && typeof rawPortals.staffPortal === 'object'
+      ? rawPortals.staffPortal
+      : ({} as Partial<GlobalStaffPortalConfig>);
+
+  const normalizedNav: GlobalNavItem[] =
+    Array.isArray(rawBehaviour.navigationItems) && rawBehaviour.navigationItems.length > 0
+      ? rawBehaviour.navigationItems.slice(0, 10).map((item, idx) => ({
+          id: typeof item?.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 40) : `nav-${idx + 1}`,
+          label:
+            typeof item?.label === 'string' && item.label.trim()
+              ? item.label.trim().slice(0, 32)
+              : `Link ${idx + 1}`,
+          to: sanitizeSafeNavTarget(item?.to, '/'),
+          visible: typeof item?.visible === 'boolean' ? item.visible : true,
+          ...(item?.sectionKey ? { sectionKey: item.sectionKey } : {}),
+        }))
+      : DEFAULT_GLOBAL_NAV_ITEMS.map((item) => ({ ...item }));
+
+  return {
+    schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : def.schemaVersion,
+    theme: {
+      presetId: VALID_PRESETS.includes(rawTheme.presetId as GlobalThemePresetId)
+        ? (rawTheme.presetId as GlobalThemePresetId)
+        : def.theme.presetId,
+      colors: {
+        primary: sanitizeHexColor(rawColors.primary, def.theme.colors.primary),
+        primaryHover: sanitizeHexColor(rawColors.primaryHover, def.theme.colors.primaryHover),
+        secondary: sanitizeHexColor(rawColors.secondary, def.theme.colors.secondary),
+        background: sanitizeHexColor(rawColors.background, def.theme.colors.background),
+        surface: sanitizeHexColor(rawColors.surface, def.theme.colors.surface),
+        elevatedSurface: sanitizeHexColor(rawColors.elevatedSurface, def.theme.colors.elevatedSurface),
+        border: sanitizeHexColor(rawColors.border, def.theme.colors.border),
+        textPrimary: sanitizeHexColor(rawColors.textPrimary, def.theme.colors.textPrimary),
+        textMuted: sanitizeHexColor(rawColors.textMuted, def.theme.colors.textMuted),
+      },
+      typography: {
+        displayFont: VALID_DISPLAY_FONTS.includes(rawTypo.displayFont as GlobalDisplayFont)
+          ? (rawTypo.displayFont as GlobalDisplayFont)
+          : def.theme.typography.displayFont,
+        bodyFont: VALID_BODY_FONTS.includes(rawTypo.bodyFont as GlobalBodyFont)
+          ? (rawTypo.bodyFont as GlobalBodyFont)
+          : def.theme.typography.bodyFont,
+        monoFont: 'JetBrains Mono',
+        scale: VALID_SCALES.includes(rawTypo.scale as GlobalTypeScale)
+          ? (rawTypo.scale as GlobalTypeScale)
+          : def.theme.typography.scale,
+      },
+      shape: {
+        cardRadius: VALID_CARD_RADII.includes(rawShape.cardRadius as GlobalCardRadiusScale)
+          ? (rawShape.cardRadius as GlobalCardRadiusScale)
+          : def.theme.shape.cardRadius,
+        buttonStyle: VALID_BUTTON_STYLES.includes(rawShape.buttonStyle as GlobalButtonStyle)
+          ? (rawShape.buttonStyle as GlobalButtonStyle)
+          : def.theme.shape.buttonStyle,
+        buttonRadius: VALID_BUTTON_RADII.includes(rawShape.buttonRadius as GlobalButtonRadius)
+          ? (rawShape.buttonRadius as GlobalButtonRadius)
+          : def.theme.shape.buttonRadius,
+        buttonUppercase:
+          typeof rawShape.buttonUppercase === 'boolean'
+            ? rawShape.buttonUppercase
+            : def.theme.shape.buttonUppercase,
+      },
+      preferences: {
+        density: VALID_DENSITIES.includes(rawPrefs.density as GlobalDensity)
+          ? (rawPrefs.density as GlobalDensity)
+          : def.theme.preferences.density,
+        reducedMotion:
+          typeof rawPrefs.reducedMotion === 'boolean'
+            ? rawPrefs.reducedMotion
+            : def.theme.preferences.reducedMotion,
+        highContrastBorders:
+          typeof rawPrefs.highContrastBorders === 'boolean'
+            ? rawPrefs.highContrastBorders
+            : def.theme.preferences.highContrastBorders,
+      },
+    },
+    behaviour: {
+      navigationItems: normalizedNav,
+      footerShowQuickLinks:
+        typeof rawBehaviour.footerShowQuickLinks === 'boolean'
+          ? rawBehaviour.footerShowQuickLinks
+          : def.behaviour.footerShowQuickLinks,
+      footerShowPrograms:
+        typeof rawBehaviour.footerShowPrograms === 'boolean'
+          ? rawBehaviour.footerShowPrograms
+          : def.behaviour.footerShowPrograms,
+      footerShowHours:
+        typeof rawBehaviour.footerShowHours === 'boolean'
+          ? rawBehaviour.footerShowHours
+          : def.behaviour.footerShowHours,
+      showJoinNowCta:
+        typeof rawBehaviour.showJoinNowCta === 'boolean'
+          ? rawBehaviour.showJoinNowCta
+          : def.behaviour.showJoinNowCta,
+      joinNowCtaLabel:
+        typeof rawBehaviour.joinNowCtaLabel === 'string' && rawBehaviour.joinNowCtaLabel.trim()
+          ? rawBehaviour.joinNowCtaLabel.trim().slice(0, 32)
+          : def.behaviour.joinNowCtaLabel,
+      joinNowCtaTarget: sanitizeSafeNavTarget(
+        rawBehaviour.joinNowCtaTarget,
+        def.behaviour.joinNowCtaTarget
+      ),
+      showDemoPortalSwitcher:
+        typeof rawBehaviour.showDemoPortalSwitcher === 'boolean'
+          ? rawBehaviour.showDemoPortalSwitcher
+          : def.behaviour.showDemoPortalSwitcher,
+      features: {
+        onlineMembershipSignup:
+          typeof rawFeatures.onlineMembershipSignup === 'boolean'
+            ? rawFeatures.onlineMembershipSignup
+            : def.behaviour.features.onlineMembershipSignup,
+        onlineEnquiryForms:
+          typeof rawFeatures.onlineEnquiryForms === 'boolean'
+            ? rawFeatures.onlineEnquiryForms
+            : def.behaviour.features.onlineEnquiryForms,
+        showPricingOnPublicSite:
+          typeof rawFeatures.showPricingOnPublicSite === 'boolean'
+            ? rawFeatures.showPricingOnPublicSite
+            : def.behaviour.features.showPricingOnPublicSite,
+        showClassSchedulePublic:
+          typeof rawFeatures.showClassSchedulePublic === 'boolean'
+            ? rawFeatures.showClassSchedulePublic
+            : def.behaviour.features.showClassSchedulePublic,
+        showGalleryPublic:
+          typeof rawFeatures.showGalleryPublic === 'boolean'
+            ? rawFeatures.showGalleryPublic
+            : def.behaviour.features.showGalleryPublic,
+        showTestimonialsPublic:
+          typeof rawFeatures.showTestimonialsPublic === 'boolean'
+            ? rawFeatures.showTestimonialsPublic
+            : def.behaviour.features.showTestimonialsPublic,
+        showQrEntranceFeature:
+          typeof rawFeatures.showQrEntranceFeature === 'boolean'
+            ? rawFeatures.showQrEntranceFeature
+            : def.behaviour.features.showQrEntranceFeature,
+        showWhatsappCta:
+          typeof rawFeatures.showWhatsappCta === 'boolean'
+            ? rawFeatures.showWhatsappCta
+            : def.behaviour.features.showWhatsappCta,
+      },
+      maintenanceNotice: {
+        enabled:
+          typeof rawMaint.enabled === 'boolean'
+            ? rawMaint.enabled
+            : def.behaviour.maintenanceNotice.enabled,
+        message:
+          typeof rawMaint.message === 'string'
+            ? rawMaint.message.trim().slice(0, 220)
+            : def.behaviour.maintenanceNotice.message,
+      },
+    },
+    branding: {
+      browserTitleTemplate:
+        typeof rawBranding.browserTitleTemplate === 'string' && rawBranding.browserTitleTemplate.trim()
+          ? rawBranding.browserTitleTemplate.trim().slice(0, 120)
+          : def.branding.browserTitleTemplate,
+      metaDescription:
+        typeof rawBranding.metaDescription === 'string' && rawBranding.metaDescription.trim()
+          ? rawBranding.metaDescription.trim().slice(0, 260)
+          : def.branding.metaDescription,
+      announcementBar: {
+        enabled:
+          typeof rawAnnounce.enabled === 'boolean'
+            ? rawAnnounce.enabled
+            : def.branding.announcementBar.enabled,
+        tone:
+          rawAnnounce.tone === 'neutral' || rawAnnounce.tone === 'warning'
+            ? rawAnnounce.tone
+            : 'accent',
+        message:
+          typeof rawAnnounce.message === 'string'
+            ? rawAnnounce.message.trim().slice(0, 180)
+            : def.branding.announcementBar.message,
+        ctaLabel:
+          typeof rawAnnounce.ctaLabel === 'string'
+            ? rawAnnounce.ctaLabel.trim().slice(0, 32)
+            : def.branding.announcementBar.ctaLabel,
+        ctaLink: sanitizeSafeNavTarget(
+          rawAnnounce.ctaLink,
+          def.branding.announcementBar.ctaLink
+        ),
+      },
+    },
+    portals: {
+      memberPortal: {
+        portalTitle:
+          typeof rawMemberPortal.portalTitle === 'string' && rawMemberPortal.portalTitle.trim()
+            ? rawMemberPortal.portalTitle.trim().slice(0, 48)
+            : def.portals.memberPortal.portalTitle,
+        welcomeEyebrow:
+          typeof rawMemberPortal.welcomeEyebrow === 'string' && rawMemberPortal.welcomeEyebrow.trim()
+            ? rawMemberPortal.welcomeEyebrow.trim().slice(0, 48)
+            : def.portals.memberPortal.welcomeEyebrow,
+        welcomeHeadline:
+          typeof rawMemberPortal.welcomeHeadline === 'string' && rawMemberPortal.welcomeHeadline.trim()
+            ? rawMemberPortal.welcomeHeadline.trim().slice(0, 100)
+            : def.portals.memberPortal.welcomeHeadline,
+        welcomeSubtitle:
+          typeof rawMemberPortal.welcomeSubtitle === 'string'
+            ? rawMemberPortal.welcomeSubtitle.trim().slice(0, 220)
+            : def.portals.memberPortal.welcomeSubtitle,
+        accentColor: sanitizeOptionalHexColor(rawMemberPortal.accentColor),
+        showQrCheckInCard:
+          typeof rawMemberPortal.showQrCheckInCard === 'boolean'
+            ? rawMemberPortal.showQrCheckInCard
+            : def.portals.memberPortal.showQrCheckInCard,
+        showCrowdOccupancyWidget:
+          typeof rawMemberPortal.showCrowdOccupancyWidget === 'boolean'
+            ? rawMemberPortal.showCrowdOccupancyWidget
+            : def.portals.memberPortal.showCrowdOccupancyWidget,
+        showWorkoutLibrary:
+          typeof rawMemberPortal.showWorkoutLibrary === 'boolean'
+            ? rawMemberPortal.showWorkoutLibrary
+            : def.portals.memberPortal.showWorkoutLibrary,
+        showClassBooking:
+          typeof rawMemberPortal.showClassBooking === 'boolean'
+            ? rawMemberPortal.showClassBooking
+            : def.portals.memberPortal.showClassBooking,
+        showSupportHub:
+          typeof rawMemberPortal.showSupportHub === 'boolean'
+            ? rawMemberPortal.showSupportHub
+            : def.portals.memberPortal.showSupportHub,
+      },
+      staffPortal: {
+        portalBadge:
+          typeof rawStaffPortal.portalBadge === 'string' && rawStaffPortal.portalBadge.trim()
+            ? rawStaffPortal.portalBadge.trim().slice(0, 40)
+            : def.portals.staffPortal.portalBadge,
+        ownerWorkspaceTitle:
+          typeof rawStaffPortal.ownerWorkspaceTitle === 'string' && rawStaffPortal.ownerWorkspaceTitle.trim()
+            ? rawStaffPortal.ownerWorkspaceTitle.trim().slice(0, 60)
+            : def.portals.staffPortal.ownerWorkspaceTitle,
+        staffWorkspaceTitle:
+          typeof rawStaffPortal.staffWorkspaceTitle === 'string' && rawStaffPortal.staffWorkspaceTitle.trim()
+            ? rawStaffPortal.staffWorkspaceTitle.trim().slice(0, 60)
+            : def.portals.staffPortal.staffWorkspaceTitle,
+        accentColor: sanitizeOptionalHexColor(rawStaffPortal.accentColor),
+        compactNavigation:
+          typeof rawStaffPortal.compactNavigation === 'boolean'
+            ? rawStaffPortal.compactNavigation
+            : def.portals.staffPortal.compactNavigation,
+        showQuickSearch:
+          typeof rawStaffPortal.showQuickSearch === 'boolean'
+            ? rawStaffPortal.showQuickSearch
+            : def.portals.staffPortal.showQuickSearch,
+        showShiftClockBanner:
+          typeof rawStaffPortal.showShiftClockBanner === 'boolean'
+            ? rawStaffPortal.showShiftClockBanner
+            : def.portals.staffPortal.showShiftClockBanner,
+      },
+    },
+  };
 }
 
 export const DEFAULT_WEBSITE_VISIBILITY: WebsiteVisibilityMap = {
@@ -387,8 +1126,9 @@ export const DEFAULT_WEBSITE_VISIBILITY: WebsiteVisibilityMap = {
 };
 
 export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   sectionVisibility: { ...DEFAULT_WEBSITE_VISIBILITY },
+  globalSettings: JSON.parse(JSON.stringify(DEFAULT_GLOBAL_SETTINGS)) as GlobalWebsiteConfig,
   sections: {
     hero: {
       eyebrow: 'THE BIGGEST GYM IN NEW SHAHIBAUG',

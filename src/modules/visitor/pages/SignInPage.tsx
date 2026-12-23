@@ -24,6 +24,8 @@ import muscleFloorImg from '../../../assets/images/muscle_building_floor_1795623
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
+import { buildPhoneHref } from '../../../lib/businessSettingsUtils';
 import { db } from '../../../lib/firebase';
 import { getStaffRoleLabel, mapRawRoleToStaffPortalRole } from '../../../lib/permissions';
 import { normalizePhoneE164Client } from '../../../lib/memberActivationService';
@@ -69,7 +71,10 @@ const RECAPTCHA_CONTAINER_ID = 'gymrev-recaptcha-container';
 
 export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' }) => {
   const { navigate, currentPath, currentSearch, selectedPlan } = useRouter();
-  const { businessProfile } = useGymPolicies();
+  const { businessProfile, policies } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const globalFeatures = activeContent.globalSettings.behaviour.features;
+  const showDemoPortalSwitcher = activeContent.globalSettings.behaviour.showDemoPortalSwitcher;
   const {
     user,
     profile,
@@ -564,10 +569,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               />
               <span className="flex flex-col leading-none">
                 <span className="font-display text-base font-bold uppercase tracking-wider text-[#FFFFFF]">
-                  GYM <span className="text-[#E11D2E]">REVOLUTION</span>
+                  {businessProfile.gymName}
                 </span>
                 <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.26em] text-[#A1A1AA]">
-                  MEMBER PORTAL
+                  {activeContent.globalSettings.portals.memberPortal.portalTitle || 'MEMBER PORTAL'}
                 </span>
               </span>
             </a>
@@ -585,7 +590,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
           {/* Center Brand Copy */}
           <div className="relative z-10 my-10 max-w-[520px] lg:my-auto py-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#EF3340]">
-              STRONGER &middot; FITTER &middot; BETTER
+              {businessProfile.tagline || 'STRONGER · FITTER · BETTER'}
             </p>
 
             <h1 className="mt-4 font-display text-[40px] sm:text-[54px] xl:text-[62px] font-bold uppercase leading-[0.95] tracking-tight text-[#FFFFFF] drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]">
@@ -596,7 +601,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
             </h1>
 
             <p className="mt-5 max-w-[460px] text-[15px] sm:text-base leading-relaxed text-[#D4D4D8]">
-              Sign in or create your GYM REVOLUTION account to manage your membership, track your
+              Sign in or create your {businessProfile.gymName} account to manage your membership, track your
               attendance calendar, book classes, and train with certified coaches.
             </p>
 
@@ -608,7 +613,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                   FACILITY ACCESS
                 </p>
                 <p className="mt-1.5 font-display text-sm font-bold leading-snug tracking-wide text-[#FFFFFF]">
-                  SP Ring Road, New Shahibaug
+                  {businessProfile.addressLandmark || businessProfile.address}
                 </p>
               </div>
 
@@ -617,7 +622,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                   OPERATING HOURS
                 </p>
                 <p className="mt-1.5 font-display text-sm font-bold tracking-wide text-[#FFFFFF] tabular-nums">
-                  6:00 AM – 11:00 PM
+                  {policies.operatingHours.monday}
                 </p>
               </div>
 
@@ -626,10 +631,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                   QUICK SUPPORT
                 </p>
                 <a
-                  href="tel:+919727252239"
+                  href={buildPhoneHref(businessProfile.contactNumber)}
                   className="mt-1.5 inline-block font-display text-sm font-bold tracking-wide text-[#EF3340] hover:text-[#FFFFFF] transition-colors tabular-nums"
                 >
-                  +91 97272 52239
+                  {businessProfile.contactNumber}
                 </a>
               </div>
             </div>
@@ -637,7 +642,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
 
           {/* Left Footer Legal Row */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 pt-4 text-[11px] text-[#A1A1AA]">
-            <p>&copy; {new Date().getFullYear()} GYM REVOLUTION. All rights reserved.</p>
+            <p>&copy; {new Date().getFullYear()} {businessProfile.gymName}. All rights reserved.</p>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -1425,7 +1430,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                       <span>Continue with Google</span>
                     </button>
 
-                    {/* Instant Demo Sign-In Box */}
+                    {showDemoPortalSwitcher && (
                     <div className="mt-4 rounded-xl border border-[#262626] bg-[#0E0E0E] p-3.5 space-y-2">
                       <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#EF3340]">
                         Instant Demo Sign-In (Skip Password)
@@ -1478,6 +1483,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         </button>
                       </div>
                     </div>
+                    )}
 
                     <div className="mt-5 border-t border-[#1D1D1D] pt-4 text-center text-xs text-[#8E8E8E]">
                       New to Gym Revolution?{' '}
@@ -1496,8 +1502,43 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                     <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-[#FFFFFF]">
                       START YOUR FITNESS JOURNEY
                     </h2>
+                    {!globalFeatures.onlineMembershipSignup ? (
+                      <div className="mt-4 space-y-4 rounded-xl border border-[#262626] bg-[#121212] p-5">
+                        <p className="text-xs leading-relaxed text-[#D4D4D4]">
+                          New online self-signup is currently paused by club management. Please visit {businessProfile.gymName} reception or contact our front desk to register your membership.
+                        </p>
+                        <p className="text-[11px] leading-relaxed text-[#A3A3A3]">
+                          Already registered offline with a Gym Member ID? Switch to{' '}
+                          <button
+                            type="button"
+                            onClick={() => switchTab('activate')}
+                            className="font-semibold text-[#EF3340] underline underline-offset-2 hover:text-white cursor-pointer"
+                          >
+                            Activate Existing Membership
+                          </button>{' '}
+                          to set up your online login.
+                        </p>
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          <a
+                            href={buildPhoneHref(businessProfile.contactNumber)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E11D2E] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#DC2626] transition-colors"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            <span>Call Reception</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => navigate('/contact')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#1A1A1A] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#E11D2E] transition-colors cursor-pointer"
+                          >
+                            <span>Contact Us</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                    <>
                     <p className="mt-1 text-xs text-[#8E8E8E]">
-                      Create your GYM REVOLUTION account and take the first step towards a stronger
+                      Create your {businessProfile.gymName} account and take the first step towards a stronger
                       you.
                     </p>
                     <p className="mt-2 text-[11px] text-[#7A7A7A]">
@@ -1767,6 +1808,8 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                         Sign In
                       </button>
                     </div>
+                    </>
+                    )}
                   </div>
                 )}
 

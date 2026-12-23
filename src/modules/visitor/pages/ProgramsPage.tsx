@@ -36,8 +36,8 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({
   onNavigateEditorPage,
 }) => {
   const { openInquiryModal } = useRouter();
-  const { publishedContent, loading: websiteLoading } = useWebsiteContent();
-  const content = overrideContent || publishedContent;
+  const { activeContent, loading: websiteLoading } = useWebsiteContent();
+  const content = overrideContent || activeContent;
   const [selectedCategory, setSelectedCategory] = useState<ProgramFilter>('All');
 
   const allPrograms = content.programs.filter((p) => p.visible !== false);

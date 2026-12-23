@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BadgeCheck,
   CalendarCheck,
   CreditCard,
@@ -7,6 +8,7 @@ import {
   LifeBuoy,
   LogIn,
   LogOut,
+  Megaphone,
   Menu,
   Receipt,
   Shield,
@@ -19,6 +21,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
 import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { useRouter } from '../../context/RouterContext';
+import { useWebsiteContent } from '../../context/WebsiteContentContext';
 import { scrollToSectionById } from '../../lib/scroll';
 
 const HOME_SECTIONS: { label: string; id: string }[] = [
@@ -44,6 +47,7 @@ const DEFAULT_GYM_LOGO_URL = '/assets/gr-logo-symbol.png?v=2';
 export const Navbar: React.FC = () => {
   const { currentPath, navigate } = useRouter();
   const { businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
   const {
     user,
     profile,
@@ -66,6 +70,18 @@ export const Navbar: React.FC = () => {
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const isHome = currentPath === '/';
   const isMemberUser = Boolean((user || isDemoOverride) && role === 'member');
+  const globalCfg = activeContent.globalSettings;
+  const behaviour = globalCfg.behaviour;
+  const branding = globalCfg.branding;
+  const visiblePublicNavItems = behaviour.navigationItems.filter((item) => {
+    if (!item.visible) return false;
+    if (item.to === '/schedule' && !behaviour.features.showClassSchedulePublic) return false;
+    if (item.to === '/gallery' && !behaviour.features.showGalleryPublic) return false;
+    if (item.sectionKey && activeContent.sectionVisibility[item.sectionKey] === false) {
+      return false;
+    }
+    return true;
+  });
 
   useEffect(() => {
     setMobileOpen(false);
@@ -136,6 +152,24 @@ export const Navbar: React.FC = () => {
     scrollToSectionById(sectionId);
   };
 
+  const handlePublicNavClick = (to: string) => {
+    setMobileOpen(false);
+    setProfileMenuOpen(false);
+    if (to.startsWith('#')) {
+      scrollToSection(to.slice(1));
+      return;
+    }
+    if (to.startsWith('/#')) {
+      scrollToSection(to.slice(2));
+      return;
+    }
+    if (/^https?:\/\//i.test(to)) {
+      window.open(to, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    navigate(to);
+  };
+
   const isTransparent = isHome && !scrolled;
 
   const displayName = profile?.displayName || user?.displayName || 'Member';
@@ -188,8 +222,13 @@ export const Navbar: React.FC = () => {
     clearAuthError();
     setMobileOpen(false);
     setProfileMenuOpen(false);
+    const target = behaviour.joinNowCtaTarget || '/signup';
+    if (target.startsWith('#') || target.startsWith('/#')) {
+      handlePublicNavClick(target);
+      return;
+    }
     if (!user && !isDemoOverride) {
-      navigate('/signup?redirect=/membership');
+      navigate(target);
     } else {
       navigate('/membership');
     }
@@ -208,6 +247,11 @@ export const Navbar: React.FC = () => {
     </span>
   );
 
+  const showAnnouncement =
+    !isMemberUser && branding.announcementBar.enabled && Boolean(branding.announcementBar.message);
+  const showMaintenance =
+    !isMemberUser && behaviour.maintenanceNotice.enabled && Boolean(behaviour.maintenanceNotice.message);
+
   return (
     <>
       <header
@@ -219,6 +263,37 @@ export const Navbar: React.FC = () => {
             : 'bg-primary-container/95 backdrop-blur-md border-b border-outline-variant/30'
         }`}
       >
+        {showAnnouncement && (
+          <div
+            className={`px-4 py-1.5 text-center text-[11px] sm:text-xs font-medium flex flex-wrap items-center justify-center gap-2 ${
+              branding.announcementBar.tone === 'warning'
+                ? 'bg-[#92400E] text-[#FEF3C7]'
+                : branding.announcementBar.tone === 'neutral'
+                ? 'bg-[#1F1F1F] text-[#E5E7EB] border-b border-[#303030]'
+                : 'bg-[var(--gr-color-primary,#DC2626)] text-[var(--gr-color-primary-contrast,#FFFFFF)]'
+            }`}
+          >
+            <Megaphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{branding.announcementBar.message}</span>
+            {branding.announcementBar.ctaLabel && (
+              <button
+                type="button"
+                onClick={() => handlePublicNavClick(branding.announcementBar.ctaLink || '/membership')}
+                className="underline font-bold uppercase tracking-wider text-[10px] hover:opacity-85 cursor-pointer"
+              >
+                {branding.announcementBar.ctaLabel}
+              </button>
+            )}
+          </div>
+        )}
+
+        {showMaintenance && (
+          <div className="bg-[#78350F] border-b border-[#D97706]/40 px-4 py-1.5 text-center text-[11px] sm:text-xs font-medium text-[#FEF3C7] flex items-center justify-center gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" aria-hidden="true" />
+            <span>{behaviour.maintenanceNotice.message}</span>
+          </div>
+        )}
+
         <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-4 px-gutter-mobile lg:px-margin">
           {/* Left Zone: Hamburger Sidebar Trigger + Brand Logo */}
           <div className="flex items-center gap-3 shrink-0">
@@ -267,7 +342,7 @@ export const Navbar: React.FC = () => {
                       aria-current={isActive ? 'page' : undefined}
                       className={`font-label-md text-label-md uppercase transition-colors py-1 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626] ${
                         isActive
-                          ? 'text-on-surface font-semibold border-b border-tertiary'
+                          ? 'text-on-surface font-semibold border-b border-[var(--gr-color-primary,#DC2626)]'
                           : 'text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
@@ -275,20 +350,21 @@ export const Navbar: React.FC = () => {
                     </a>
                   );
                 })
-              : HOME_SECTIONS.map((item) => {
-                  const isActive = isHome && activeSection === item.id;
+              : visiblePublicNavItems.map((item) => {
+                  const isActive =
+                    item.to === '/' ? isHome && activeSection === 'hero' : currentPath === item.to;
                   return (
                     <a
                       key={item.id}
-                      href={item.id === 'hero' ? '/' : `/#${item.id}`}
+                      href={item.to}
                       onClick={(e) => {
                         e.preventDefault();
-                        scrollToSection(item.id);
+                        handlePublicNavClick(item.to);
                       }}
                       aria-current={isActive ? 'page' : undefined}
                       className={`font-label-md text-label-md uppercase transition-colors py-1 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#DC2626] ${
                         isActive
-                          ? 'text-on-surface font-semibold border-b border-tertiary'
+                          ? 'text-on-surface font-semibold border-b border-[var(--gr-color-primary,#DC2626)]'
                           : 'text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
@@ -300,13 +376,15 @@ export const Navbar: React.FC = () => {
 
           {/* Right Zone: Join Now CTA + Profile Dropdown Menu */}
           <div className="flex items-center gap-3 shrink-0">
-            <a
-              href={user || isDemoOverride ? '/membership' : '/signup?redirect=/membership'}
-              onClick={handleJoinNowClick}
-              className="hidden md:inline-flex items-center justify-center rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] px-6 py-3 font-label-md text-label-md tracking-widest text-[#FFFFFF] uppercase transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FFFFFF]"
-            >
-              Join Now
-            </a>
+            {behaviour.showJoinNowCta && behaviour.features.onlineMembershipSignup && (
+              <a
+                href={user || isDemoOverride ? '/membership' : behaviour.joinNowCtaTarget || '/signup'}
+                onClick={handleJoinNowClick}
+                className="hidden md:inline-flex items-center justify-center rounded bg-[var(--gr-color-primary,#DC2626)] hover:bg-[var(--gr-color-primary-hover,#EF4444)] px-6 py-3 font-label-md text-label-md tracking-widest text-[var(--gr-color-primary-contrast,#FFFFFF)] uppercase transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#FFFFFF]"
+              >
+                {behaviour.joinNowCtaLabel || 'Join Now'}
+              </a>
+            )}
 
             <div className="relative" ref={profileMenuRef}>
               <button
@@ -365,45 +443,47 @@ export const Navbar: React.FC = () => {
                         </div>
 
                         {/* Quick Demo Role Switcher */}
-                        <div className="border-b border-[#303030] bg-[#111111] px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8E8E8E] mb-1.5">
-                            Preview Portal Role
-                          </p>
-                          <div className="grid grid-cols-3 gap-1">
-                            {(
-                              [
-                                { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
-                                { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
-                                { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
-                                { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
-                                { label: 'Member', userRole: 'member', staffSub: undefined },
-                              ] as const
-                            ).map((item) => {
-                              const active =
-                                item.userRole === 'member'
-                                  ? role === 'member'
-                                  : role !== 'member' && staffRole === item.staffSub;
-                              return (
-                                <button
-                                  key={item.label}
-                                  type="button"
-                                  onClick={() => {
-                                    setDemoRole(item.userRole, item.staffSub);
-                                    setProfileMenuOpen(false);
-                                    navigate(item.userRole === 'member' ? '/member' : '/staff');
-                                  }}
-                                  className={`rounded px-1.5 py-1 text-[10px] font-bold uppercase transition-colors cursor-pointer ${
-                                    active
-                                      ? 'bg-[#E32636] text-white'
-                                      : 'bg-[#1C1C1C] text-[#A1A1A1] hover:text-white hover:bg-[#262626]'
-                                  }`}
-                                >
-                                  {item.label}
-                                </button>
-                              );
-                            })}
+                        {behaviour.showDemoPortalSwitcher && (
+                          <div className="border-b border-[#303030] bg-[#111111] px-3 py-2.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8E8E8E] mb-1.5">
+                              Preview Portal Role
+                            </p>
+                            <div className="grid grid-cols-3 gap-1">
+                              {(
+                                [
+                                  { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
+                                  { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
+                                  { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
+                                  { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
+                                  { label: 'Member', userRole: 'member', staffSub: undefined },
+                                ] as const
+                              ).map((item) => {
+                                const active =
+                                  item.userRole === 'member'
+                                    ? role === 'member'
+                                    : role !== 'member' && staffRole === item.staffSub;
+                                return (
+                                  <button
+                                    key={item.label}
+                                    type="button"
+                                    onClick={() => {
+                                      setDemoRole(item.userRole, item.staffSub);
+                                      setProfileMenuOpen(false);
+                                      navigate(item.userRole === 'member' ? '/member' : '/staff');
+                                    }}
+                                    className={`rounded px-1.5 py-1 text-[10px] font-bold uppercase transition-colors cursor-pointer ${
+                                      active
+                                        ? 'bg-[#E32636] text-white'
+                                        : 'bg-[#1C1C1C] text-[#A1A1A1] hover:text-white hover:bg-[#262626]'
+                                    }`}
+                                  >
+                                    {item.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         {/* Logged-in Account Navigation Options */}
                         <div className="p-1.5 space-y-0.5">
@@ -574,34 +654,36 @@ export const Navbar: React.FC = () => {
                         </div>
 
                         {/* Instant Test Portals for Demo */}
-                        <div className="border-t border-[#303030] bg-[#111111] px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8E8E8E] mb-1.5">
-                            Preview Staff Portals
-                          </p>
-                          <div className="grid grid-cols-2 gap-1">
-                            {(
-                              [
-                                { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
-                                { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
-                                { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
-                                { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
-                              ] as const
-                            ).map((item) => (
-                              <button
-                                key={item.label}
-                                type="button"
-                                onClick={() => {
-                                  setDemoRole(item.userRole, item.staffSub);
-                                  setProfileMenuOpen(false);
-                                  navigate('/staff');
-                                }}
-                                className="rounded bg-[#1C1C1C] hover:bg-[#E32636] px-2 py-1 text-[10px] font-bold uppercase text-[#FFFFFF] transition-colors cursor-pointer text-center"
-                              >
-                                {item.label}
-                              </button>
-                            ))}
+                        {behaviour.showDemoPortalSwitcher && (
+                          <div className="border-t border-[#303030] bg-[#111111] px-3 py-2.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8E8E8E] mb-1.5">
+                              Preview Staff Portals
+                            </p>
+                            <div className="grid grid-cols-2 gap-1">
+                              {(
+                                [
+                                  { label: 'Owner', userRole: 'admin', staffSub: 'owner' },
+                                  { label: 'Manager', userRole: 'staff', staffSub: 'manager' },
+                                  { label: 'Reception', userRole: 'staff', staffSub: 'receptionist' },
+                                  { label: 'Trainer', userRole: 'staff', staffSub: 'trainer' },
+                                ] as const
+                              ).map((item) => (
+                                <button
+                                  key={item.label}
+                                  type="button"
+                                  onClick={() => {
+                                    setDemoRole(item.userRole, item.staffSub);
+                                    setProfileMenuOpen(false);
+                                    navigate('/staff');
+                                  }}
+                                  className="rounded bg-[#1C1C1C] hover:bg-[#E32636] px-2 py-1 text-[10px] font-bold uppercase text-[#FFFFFF] transition-colors cursor-pointer text-center"
+                                >
+                                  {item.label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         {authError && (
                           <p role="alert" className="px-4 pb-3 text-xs font-medium text-[#E32636]">
@@ -682,19 +764,20 @@ export const Navbar: React.FC = () => {
                           </a>
                         );
                       })
-                    : HOME_SECTIONS.map((item) => {
-                        const isActive = isHome && activeSection === item.id;
+                    : visiblePublicNavItems.map((item) => {
+                        const isActive =
+                          item.to === '/' ? isHome && activeSection === 'hero' : currentPath === item.to;
                         return (
                           <a
                             key={item.id}
-                            href={item.id === 'hero' ? '/' : `/#${item.id}`}
+                            href={item.to}
                             onClick={(e) => {
                               e.preventDefault();
-                              scrollToSection(item.id);
+                              handlePublicNavClick(item.to);
                             }}
                             className={`flex items-center justify-between rounded-md px-3.5 py-3 text-sm font-semibold uppercase tracking-wider transition-colors ${
                               isActive
-                                ? 'bg-[#090909] text-[#FFFFFF] border border-[#DC2626]'
+                                ? 'bg-[#090909] text-[#FFFFFF] border border-[var(--gr-color-primary,#DC2626)]'
                                 : 'text-[#B8B8B8] hover:bg-[#090909] hover:text-[#FFFFFF]'
                             }`}
                           >
@@ -706,13 +789,15 @@ export const Navbar: React.FC = () => {
               </div>
 
               <div className="border-t border-[#303030] pt-5 space-y-3 mt-6">
-                <a
-                  href={user || isDemoOverride ? '/membership' : '/signup?redirect=/membership'}
-                  onClick={handleJoinNowClick}
-                  className="flex w-full items-center justify-center rounded-md bg-[#DC2626] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors"
-                >
-                  Join Now
-                </a>
+                {behaviour.showJoinNowCta && behaviour.features.onlineMembershipSignup && (
+                  <a
+                    href={user || isDemoOverride ? '/membership' : behaviour.joinNowCtaTarget || '/signup'}
+                    onClick={handleJoinNowClick}
+                    className="flex w-full items-center justify-center rounded-md bg-[var(--gr-color-primary,#DC2626)] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--gr-color-primary-contrast,#FFFFFF)] hover:bg-[var(--gr-color-primary-hover,#EF4444)] transition-colors"
+                  >
+                    {behaviour.joinNowCtaLabel || 'Join Now'}
+                  </a>
+                )}
                 <p className="text-xs text-[#B8B8B8]">{businessProfile.tagline}</p>
               </div>
             </motion.aside>
