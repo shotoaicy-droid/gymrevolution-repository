@@ -20,6 +20,7 @@ import { AboutPage } from './modules/visitor/pages/AboutPage';
 import { ContactPage } from './modules/visitor/pages/ContactPage';
 import { GalleryPage } from './modules/visitor/pages/GalleryPage';
 import { HomePage } from './modules/visitor/pages/HomePage';
+import { LegalPage } from './modules/visitor/pages/LegalPage';
 import { MembershipPage } from './modules/visitor/pages/MembershipPage';
 import { NotFoundPage } from './modules/visitor/pages/NotFoundPage';
 import { ProgramsPage } from './modules/visitor/pages/ProgramsPage';
@@ -107,6 +108,8 @@ const VisitorShell: React.FC = () => {
 
   const resolveStaffSection = () => {
     switch (matchedRoute) {
+      case '/staff/staff-attendance':
+        return 'staff-attendance' as const;
       case '/staff/members':
         return 'members' as const;
       case '/staff/front-desk':
@@ -117,8 +120,12 @@ const VisitorShell: React.FC = () => {
         return 'training' as const;
       case '/staff/team':
         return 'team' as const;
-      case '/staff/communication':
-        return 'communication' as const;
+      case '/staff/announcements':
+        return 'announcements' as const;
+      case '/staff/tasks':
+        return 'tasks' as const;
+      case '/staff/support-requests':
+        return 'support-requests' as const;
       case '/staff/inventory':
         return 'inventory' as const;
       case '/staff/reports':
@@ -223,6 +230,12 @@ const VisitorShell: React.FC = () => {
         return <GalleryPage />;
       case '/contact':
         return <ContactPage />;
+      case '/privacy':
+        return <LegalPage kind="privacy" />;
+      case '/terms':
+        return <LegalPage kind="terms" />;
+      case '/refund-policy':
+        return <LegalPage kind="refund" />;
       case '/signin':
         return <SignInPage initialTab="signin" />;
       case '/signup':

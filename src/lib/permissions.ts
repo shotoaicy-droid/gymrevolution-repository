@@ -14,6 +14,10 @@ export const OWNER_FULL_PERMISSIONS: StaffPermissionSet = {
   inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: true,
+  viewStaffAttendance: true,
+  manageStaffAttendance: true,
+  approveStaffAttendanceCorrections: true,
+  exportStaffAttendanceReports: true,
   viewMemberships: true,
   manageMemberships: true,
   viewPayments: true,
@@ -28,6 +32,8 @@ export const OWNER_FULL_PERMISSIONS: StaffPermissionSet = {
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: true,
+  manageTasks: true,
+  manageSupportRequests: true,
   viewReports: true,
   viewFinancialReports: true,
   viewStaff: true,
@@ -47,6 +53,10 @@ export const DEFAULT_MANAGER_PERMISSIONS: StaffPermissionSet = {
   inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: true,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: true,
   viewMemberships: true,
   manageMemberships: true,
   viewPayments: true,
@@ -61,6 +71,8 @@ export const DEFAULT_MANAGER_PERMISSIONS: StaffPermissionSet = {
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: true,
+  manageTasks: true,
+  manageSupportRequests: true,
   viewReports: true,
   viewFinancialReports: false,
   viewStaff: true,
@@ -76,10 +88,14 @@ export const RECEPTIONIST_PERMISSIONS: StaffPermissionSet = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: true,
-  preRegisterMembers: false,
+  preRegisterMembers: true,
   inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: false,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: false,
   viewMemberships: true,
   manageMemberships: false,
   viewPayments: true,
@@ -94,6 +110,8 @@ export const RECEPTIONIST_PERMISSIONS: StaffPermissionSet = {
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: false,
+  manageTasks: false,
+  manageSupportRequests: false,
   viewReports: false,
   viewFinancialReports: false,
   viewStaff: false,
@@ -113,6 +131,10 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   inviteMembers: false,
   viewAttendance: false,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: false,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: false,
   viewMemberships: false,
   manageMemberships: false,
   viewPayments: false,
@@ -127,6 +149,8 @@ export const TRAINER_PERMISSIONS: StaffPermissionSet = {
   manageEnquiries: false,
   viewCommunication: true,
   sendAnnouncements: false,
+  manageTasks: false,
+  manageSupportRequests: false,
   viewReports: false,
   viewFinancialReports: false,
   viewStaff: false,
@@ -164,6 +188,10 @@ export const FLOOR_LEAD_MANAGER_PERMISSIONS: StaffPermissionSet = {
   inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: true,
+  viewStaffAttendance: true,
+  manageStaffAttendance: true,
+  approveStaffAttendanceCorrections: true,
+  exportStaffAttendanceReports: true,
   viewMemberships: true,
   manageMemberships: false,
   viewPayments: true,
@@ -178,6 +206,8 @@ export const FLOOR_LEAD_MANAGER_PERMISSIONS: StaffPermissionSet = {
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: true,
+  manageTasks: true,
+  manageSupportRequests: true,
   viewReports: true,
   viewFinancialReports: false,
   viewStaff: true,
@@ -273,6 +303,8 @@ export function canAccessStaffSection(
   switch (section) {
     case 'dashboard':
       return perms.viewDashboard;
+    case 'staff-attendance':
+      return true;
     case 'members':
       return perms.viewMembers || perms.viewMemberships;
     case 'front-desk':
@@ -286,15 +318,12 @@ export function canAccessStaffSection(
       );
     case 'team':
       return perms.viewStaff || perms.manageStaff;
-    case 'communication':
-      return (
-        staffRole === 'receptionist' ||
-        (perms.viewCommunication &&
-          (staffRole === undefined ||
-            staffRole === 'owner' ||
-            staffRole === 'manager' ||
-            perms.sendAnnouncements))
-      );
+    case 'announcements':
+      return true;
+    case 'tasks':
+      return true;
+    case 'support-requests':
+      return true;
     case 'inventory':
       return perms.viewInventory;
     case 'reports':
@@ -361,12 +390,35 @@ export interface ConsolidatedSectionResolution {
 
 const CANONICAL_STAFF_NAV_DEFS: ConsolidatedStaffNavConfig[] = [
   { id: 'dashboard', label: 'Overview', shortTitle: 'Overview', route: '/staff' },
+  {
+    id: 'staff-attendance',
+    label: 'Staff Attendance',
+    shortTitle: 'Staff Check-In & Attendance',
+    route: '/staff/staff-attendance',
+  },
   { id: 'members', label: 'Members', shortTitle: 'Members & Plans', route: '/staff/members' },
   { id: 'front-desk', label: 'Front Desk', shortTitle: 'Front Desk Operations', route: '/staff/front-desk' },
   { id: 'finance', label: 'Finance', shortTitle: 'Payments & Expenses', route: '/staff/finance' },
   { id: 'training', label: 'Training', shortTitle: 'Classes & Coaches', route: '/staff/training' },
   { id: 'team', label: 'Team', shortTitle: 'Staff & Schedules', route: '/staff/team' },
-  { id: 'communication', label: 'Communication', shortTitle: 'Announcements & Support', route: '/staff/communication' },
+  {
+    id: 'announcements',
+    label: 'Announcements',
+    shortTitle: 'Announcements & Notices',
+    route: '/staff/announcements',
+  },
+  {
+    id: 'tasks',
+    label: 'Tasks & Instructions',
+    shortTitle: 'Tasks & Instructions',
+    route: '/staff/tasks',
+  },
+  {
+    id: 'support-requests',
+    label: 'Support & Requests',
+    shortTitle: 'Support & Requests',
+    route: '/staff/support-requests',
+  },
   { id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory' },
   { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports' },
   { id: 'settings', label: 'Settings', shortTitle: 'Club Settings & Plans', route: '/staff/settings' },
@@ -395,6 +447,9 @@ export function resolveConsolidatedStaffSection(
   switch (rawSection) {
     case 'dashboard':
       return { section: 'dashboard' };
+
+    case 'staff-attendance':
+      return { section: 'staff-attendance' };
 
     case 'members':
       if (!canAccess('members')) return { section: 'dashboard' };
@@ -478,9 +533,14 @@ export function resolveConsolidatedStaffSection(
       if (!canAccess('team')) return { section: 'dashboard' };
       return { section: 'team', staffSubTab: 'team' };
 
-    case 'communication':
-      if (!canAccess('communication')) return { section: 'dashboard' };
-      return { section: 'communication' };
+    case 'announcements':
+      return { section: 'announcements' };
+
+    case 'tasks':
+      return { section: 'tasks' };
+
+    case 'support-requests':
+      return { section: 'support-requests' };
 
     case 'inventory':
       if (!canAccess('inventory')) return { section: 'dashboard' };
@@ -620,8 +680,20 @@ export const PERMISSION_TOGGLE_DEFINITIONS: {
   {
     key: 'sendAnnouncements',
     label: 'Publish Announcements',
-    description: 'Send member and staff communication notices.',
+    description: 'Create, edit, pin, and archive member and staff announcements.',
     category: 'Content & Leads',
+  },
+  {
+    key: 'manageTasks',
+    label: 'Create & Manage Staff Tasks',
+    description: 'Assign operational tasks, monitor deadlines, reassign work, and review completions.',
+    category: 'Operations',
+  },
+  {
+    key: 'manageSupportRequests',
+    label: 'Manage & Approve Support Requests',
+    description: 'Assign staff and member requests, approve/reject leave or operational requests, and add internal notes.',
+    category: 'Operations',
   },
   {
     key: 'manageCrowdSettings',
@@ -638,7 +710,31 @@ export const PERMISSION_TOGGLE_DEFINITIONS: {
   {
     key: 'viewStaff',
     label: 'View Staff Directory & Schedules',
-    description: 'View employee profiles, duty attendance, and team schedules.',
+    description: 'View employee profiles, team schedules, and directory info.',
+    category: 'Administration',
+  },
+  {
+    key: 'viewStaffAttendance',
+    label: 'View Team Staff Attendance',
+    description: 'View all staff check-ins, live duty status, history, and daily metrics.',
+    category: 'Administration',
+  },
+  {
+    key: 'manageStaffAttendance',
+    label: 'Manage & Adjust Staff Attendance',
+    description: 'Clock staff in/out manually, flag missed check-outs, and adjust records with audit reasons.',
+    category: 'Administration',
+  },
+  {
+    key: 'approveStaffAttendanceCorrections',
+    label: 'Approve Staff Correction Requests',
+    description: 'Approve or reject staff attendance correction requests while preserving original timestamps.',
+    category: 'Administration',
+  },
+  {
+    key: 'exportStaffAttendanceReports',
+    label: 'Export Staff Attendance Reports (CSV)',
+    description: 'Generate and export daily, weekly, monthly, and staff-wise attendance reports.',
     category: 'Administration',
   },
   {

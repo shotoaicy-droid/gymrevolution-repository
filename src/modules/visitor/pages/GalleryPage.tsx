@@ -7,6 +7,7 @@ import { SmartMediaImage, SmartVideoPlayer } from '../../../components/ui/SmartV
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { db } from '../../../lib/firebase';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { GalleryCategory, GymContentRecord } from '../../../types/platform';
 import { WebsiteContentBundle } from '../../../types/website';
 
@@ -94,8 +95,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         description: item.description,
         category: item.category,
         mediaType: item.mediaType,
-        mediaUrl: item.mediaUrl,
-        thumbnailUrl: item.thumbnailUrl,
+        mediaUrl: resolveWebsiteAssetUrl(item.mediaUrl),
+        thumbnailUrl: resolveWebsiteAssetUrl(item.thumbnailUrl) || undefined,
         featuredWide: item.featuredWide,
       }));
 
@@ -105,8 +106,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
       description: media.description || '',
       category: media.category || 'Training Sessions',
       mediaType: media.type === 'video' || Boolean(media.videoUrl) ? 'video' : 'image',
-      mediaUrl: media.videoUrl || media.imageUrl || media.coverImage || '',
-      thumbnailUrl: media.coverImage || media.imageUrl,
+      mediaUrl: resolveWebsiteAssetUrl(media.videoUrl || media.imageUrl || media.coverImage || ''),
+      thumbnailUrl: resolveWebsiteAssetUrl(media.coverImage || media.imageUrl) || undefined,
     }));
 
     return [...cmsItems, ...studioItems];

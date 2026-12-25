@@ -8,22 +8,30 @@ import {
 } from '../lib/businessSettingsUtils';
 import { OperationType, auth, db, handleFirestoreError } from '../lib/firebase';
 import {
+  DEFAULT_UPI_PAYMENT_SETTINGS,
+  normalizeUpiPaymentSettings,
+} from '../lib/paymentService';
+import {
   BusinessProfileSettings,
   GymFacilityPolicies,
   GymHolidayClosure,
   GymSpecialHoursEntry,
+  UpiPaymentSettings,
   WeekdayKey,
 } from '../types/platform';
 
 const POLICIES_STORAGE_KEY = 'gymrev_facility_policies';
 const BUSINESS_PROFILE_STORAGE_KEY = 'gymrev_business_profile';
+const UPI_CONFIG_STORAGE_KEY = 'gymrev_upi_payment_settings';
 
 interface GymPoliciesContextValue {
   policies: GymFacilityPolicies;
   businessProfile: BusinessProfileSettings;
+  upiConfig: UpiPaymentSettings;
   policiesLoaded: boolean;
   isLiveFromFirestore: boolean;
   isProfileLiveFromFirestore: boolean;
+  isUpiLiveFromFirestore: boolean;
   savePolicies: (
     next: GymFacilityPolicies,
     updatedByUid: string,
@@ -55,6 +63,18 @@ function readStoredBusinessProfile(): BusinessProfileSettings | null {
     const raw = window.localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
     if (raw) {
       return normalizeBusinessProfile(JSON.parse(raw) as Record<string, unknown>);
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function readStoredUpiConfig(): UpiPaymentSettings | null {
+  try {
+    const raw = window.localStorage.getItem(UPI_CONFIG_STORAGE_KEY);
+    if (raw) {
+      return normalizeUpiPaymentSettings(JSON.parse(raw) as Record<string, unknown>);
     }
   } catch {
     // Ignore storage read errors
@@ -266,9 +286,13 @@ export const GymPoliciesProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [businessProfile, setBusinessProfile] = useState<BusinessProfileSettings>(
     () => readStoredBusinessProfile() ?? DEFAULT_BUSINESS_PROFILE
   );
+  const [upiConfig, setUpiConfig] = useState<UpiPaymentSettings>(
+    () => readStoredUpiConfig() ?? DEFAULT_UPI_PAYMENT_SETTINGS
+  );
   const [policiesLoaded, setPoliciesLoaded] = useState(false);
   const [isLiveFromFirestore, setIsLiveFromFirestore] = useState(false);
   const [isProfileLiveFromFirestore, setIsProfileLiveFromFirestore] = useState(false);
+  const [isUpiLiveFromFirestore, setIsUpiLiveFromFirestore] = useState(false);
 
   useEffect(() => {
     const unsubPolicies = onSnapshot(
@@ -317,9 +341,32 @@ export const GymPoliciesProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
     );
 
+    const unsubUpi = onSnapshot(
+      doc(db, 'gymSettings', 'upiConfig'),
+      (snap) => {
+        if (snap.exists()) {
+          const normalized = normalizeUpiPaymentSettings(snap.data() as Record<string, unknown>);
+          setUpiConfig(normalized);
+          setIsUpiLiveFromFirestore(true);
+          try {
+            window.localStorage.setItem(UPI_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+          } catch {
+            // Ignore storage errors
+          }
+        } else {
+          setUpiConfig({ ...DEFAULT_UPI_PAYMENT_SETTINGS });
+          setIsUpiLiveFromFirestore(false);
+        }
+      },
+      () => {
+        setUpiConfig(readStoredUpiConfig() ?? DEFAULT_UPI_PAYMENT_SETTINGS);
+      }
+    );
+
     return () => {
       unsubPolicies();
       unsubProfile();
+      unsubUpi();
     };
   }, []);
 
@@ -479,9 +526,11 @@ export const GymPoliciesProvider: React.FC<{ children: React.ReactNode }> = ({ c
       value={{
         policies,
         businessProfile,
+        upiConfig,
         policiesLoaded,
         isLiveFromFirestore,
         isProfileLiveFromFirestore,
+        isUpiLiveFromFirestore,
         savePolicies,
         saveBusinessProfile,
       }}

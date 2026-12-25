@@ -76,6 +76,7 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
 
   const [inviteModal, setInviteModal] = useState<GeneratedInviteModalData | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
   const [copiedMemberId, setCopiedMemberId] = useState<string | null>(null);
 
   const canVerifyClaims = staffPermissions.verifyPayments;
@@ -192,18 +193,21 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
     }
   };
 
-  const handleCopyText = async (value: string, kind: 'invite' | 'id') => {
+  const handleCopyText = async (value: string, kind: 'invite' | 'id' | 'message') => {
     try {
       await navigator.clipboard.writeText(value);
       if (kind === 'invite') {
         setCopiedLink(true);
         setTimeout(() => setCopiedLink(false), 2000);
+      } else if (kind === 'message') {
+        setCopiedMessage(true);
+        setTimeout(() => setCopiedMessage(false), 2000);
       } else {
         setCopiedMemberId(value);
         setTimeout(() => setCopiedMemberId(null), 1500);
       }
     } catch {
-      onSetError('Clipboard copy failed. Please copy the link manually.');
+      onSetError('Clipboard copy failed. Please copy the text manually.');
     }
   };
 
@@ -590,10 +594,47 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
             </div>
 
             <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200">
-              <strong>Manual Share Required:</strong> Automated SMS delivery is not configured in
-              this environment. Copy and send this single-use link to the member (for example via
-              WhatsApp or SMS). The link alone cannot activate the account — the member must still
-              verify their registered mobile number via OTP.
+              <strong>Manual Share Required:</strong> Automated SMS delivery is postponed. Copy and send the pre-formatted invitation message below via WhatsApp or manual SMS. The link alone cannot activate the account — the member must still verify their registered mobile number via OTP.
+            </div>
+
+            {/* Pre-Formulated Invitation Message for WhatsApp / Manual Sharing */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+                  Ready-to-Send Invitation Message (WhatsApp / SMS)
+                </label>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `Hi ${inviteModal.memberName}, welcome to GYM REVOLUTION! Your Member ID is ${inviteModal.memberId}. Activate your online account securely here: ${inviteModal.activationUrl}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:underline"
+                >
+                  <span>Open WhatsApp</span>
+                </a>
+              </div>
+              <div className="flex items-start gap-2">
+                <textarea
+                  readOnly
+                  rows={3}
+                  value={`Hi ${inviteModal.memberName}, welcome to GYM REVOLUTION! Your Member ID is ${inviteModal.memberId}. Activate your online account securely here: ${inviteModal.activationUrl}`}
+                  className="flex-1 rounded-lg border border-[#303030] bg-[#121212] p-2.5 font-sans text-xs text-white resize-none"
+                />
+                <MotionButton
+                  type="button"
+                  onClick={() =>
+                    void handleCopyText(
+                      `Hi ${inviteModal.memberName}, welcome to GYM REVOLUTION! Your Member ID is ${inviteModal.memberId}. Activate your online account securely here: ${inviteModal.activationUrl}`,
+                      'message'
+                    )
+                  }
+                  className="px-3.5 rounded-lg bg-[#262626] border border-[#303030] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 hover:bg-[#333333] cursor-pointer shrink-0 transition-colors self-stretch"
+                >
+                  {copiedMessage ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedMessage ? 'Copied' : 'Copy Msg'}</span>
+                </MotionButton>
+              </div>
             </div>
 
             <div className="space-y-1.5">

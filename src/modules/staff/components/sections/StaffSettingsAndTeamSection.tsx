@@ -4,7 +4,6 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   Activity,
   AlertTriangle,
@@ -28,9 +27,12 @@ import {
   ShieldCheck,
   Sliders,
   Smartphone,
+  Trash2,
+  Upload,
   Users,
 } from 'lucide-react';
 import { GymPoliciesEditor } from '../../../../components/admin/GymPoliciesEditor';
+import { PaymentReceivingQrDisplay } from '../../../../components/shared/PaymentReceivingQrDisplay';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { DEFAULT_GYM_LEGAL_CONTENT } from '../../../../data/legalDocuments';
 import {
@@ -44,9 +46,12 @@ import {
   buildUpiPaymentUri,
   DEFAULT_UPI_PAYMENT_SETTINGS,
   fetchOwnerUpiConfig,
+  isUpiCheckoutEnabled,
   isValidUpiId,
+  resolveEffectivePaymentQrMode,
   saveOwnerUpiConfig,
 } from '../../../../lib/paymentService';
+import { deleteWebsiteCloudMedia, uploadWebsiteImageToCloud } from '../../../../lib/videoMedia';
 import {
   DEFAULT_CROWD_CONFIG,
   DEFAULT_MANAGER_PERMISSIONS,
@@ -58,6 +63,7 @@ import {
   BusinessProfileSettings,
   CrowdManagementConfig,
   GymBranchRecord,
+  PaymentQrDisplayMode,
   SettingsAuditEntry,
   StaffPermissionSet,
   StaffRoleRecord,
@@ -210,8 +216,14 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   renderMembershipPlansTab,
 }) => {
   const isOwner = staffRole === 'owner';
-  const { policies, businessProfile, isProfileLiveFromFirestore, saveBusinessProfile } =
-    useGymPolicies();
+  const {
+    policies,
+    businessProfile,
+    upiConfig: liveUpiConfig,
+    isProfileLiveFromFirestore,
+    isUpiLiveFromFirestore,
+    saveBusinessProfile,
+  } = useGymPolicies();
 
   const canManageBusinessAndPolicies = isOwner || staffPermissions.manageSettings;
   const canManageMembershipPlans =
@@ -309,17 +321,33 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     setProfileDraft(businessProfile);
   }, [businessProfile]);
 
-  // 2b. Owner Direct UPI Payment Configuration State
-  const [upiDraft, setUpiDraft] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
+  // 2b. Owner Direct UPI & Payment Receiving QR Configuration State
+  const [upiDraft, setUpiDraft] = useState<UpiPaymentSettings>(liveUpiConfig || DEFAULT_UPI_PAYMENT_SETTINGS);
+  const [upiDirty, setUpiDirty] = useState(false);
   const [upiBusy, setUpiBusy] = useState(false);
-  const [upiPreviewQrUrl, setUpiPreviewQrUrl] = useState('');
+  const [qrUploading, setQrUploading] = useState(false);
+  const [qrUploadPct, setQrUploadPct] = useState(0);
+  const [savedQrStoragePath, setSavedQrStoragePath] = useState<string>(
+    liveUpiConfig?.paymentQrStoragePath || ''
+  );
+  const paymentQrInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!upiDirty) {
+      setUpiDraft(liveUpiConfig);
+      setSavedQrStoragePath(liveUpiConfig.paymentQrStoragePath || '');
+    }
+  }, [liveUpiConfig, upiDirty]);
 
   useEffect(() => {
     if (!isOwner) return;
     let active = true;
     fetchOwnerUpiConfig()
       .then((cfg) => {
-        if (active) setUpiDraft(cfg);
+        if (active && !upiDirty) {
+          setUpiDraft(cfg);
+          setSavedQrStoragePath(cfg.paymentQrStoragePath || '');
+        }
       })
       .catch(() => {});
     return () => {
@@ -338,27 +366,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     });
   }, [upiDraft.upiId, upiDraft.beneficiaryName, upiDraft.description, businessProfile.gymName]);
 
-  useEffect(() => {
-    let active = true;
-    if (!upiPreviewUri) {
-      setUpiPreviewQrUrl('');
-      return;
-    }
-    QRCode.toDataURL(upiPreviewUri, {
-      width: 220,
-      margin: 2,
-      color: { dark: '#09090B', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (active) setUpiPreviewQrUrl(url);
-      })
-      .catch(() => {
-        if (active) setUpiPreviewQrUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [upiPreviewUri]);
+  const effectiveDraftQrMode = resolveEffectivePaymentQrMode(upiDraft);
 
   // 3b. Legal Settings State (Owner only inside Policies tab)
   const [docVer, setDocVer] = useState(
@@ -526,34 +534,115 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
     }
   };
 
+  const handlePaymentQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!isOwner) {
+      onSetError('Only the Club Owner can upload the Payment Receiving QR code.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      onSetError('Please select a valid image file (PNG, JPG, or WebP) for the payment QR.');
+      return;
+    }
+    setQrUploading(true);
+    setQrUploadPct(0);
+    const prevDraftStoragePath = upiDraft.paymentQrStoragePath || '';
+    try {
+      const uploaded = await uploadWebsiteImageToCloud(file, {
+        maxWidth: 1000,
+        onProgress: (pct) => setQrUploadPct(pct),
+      });
+      if (uploaded.mediaUrl.startsWith('data:')) {
+        onSetError('Please sign in with your Owner account to upload the QR image live across the website.');
+        return;
+      }
+      // If replacing a previous unsaved temp upload, delete it right away.
+      if (
+        prevDraftStoragePath &&
+        prevDraftStoragePath !== savedQrStoragePath &&
+        prevDraftStoragePath !== uploaded.storagePath
+      ) {
+        void deleteWebsiteCloudMedia(prevDraftStoragePath).catch(() => {});
+      }
+      setUpiDirty(true);
+      setUpiDraft((prev) => ({
+        ...prev,
+        qrDisplayMode: 'uploaded',
+        paymentQrImageUrl: uploaded.mediaUrl,
+        paymentQrStoragePath: uploaded.storagePath,
+      }));
+      onSetStatus(
+        'Payment receiving QR uploaded. Click "Save Payment QR Settings" to publish it live across the entire website.'
+      );
+    } catch (err: any) {
+      onSetError(err?.message || 'Unable to upload payment receiving QR image.');
+    } finally {
+      setQrUploading(false);
+      setQrUploadPct(0);
+      if (paymentQrInputRef.current) paymentQrInputRef.current.value = '';
+    }
+  };
+
+  const handleClearPaymentQrToBlank = () => {
+    const currentDraftPath = upiDraft.paymentQrStoragePath || '';
+    if (currentDraftPath && currentDraftPath !== savedQrStoragePath) {
+      void deleteWebsiteCloudMedia(currentDraftPath).catch(() => {});
+    }
+    setUpiDirty(true);
+    setUpiDraft((prev) => ({
+      ...prev,
+      qrDisplayMode: 'blank',
+      paymentQrImageUrl: '',
+      paymentQrStoragePath: '',
+    }));
+    onSetStatus('Cleared to blank reserved QR space. Click Save to apply live across the website.');
+  };
+
   const handleSaveUpiSettingsForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isOwner) {
-      onSetError('Only the Club Owner can configure Direct UPI payment settings.');
+      onSetError('Only the Club Owner can configure Direct UPI & Payment QR settings.');
       return;
     }
     setUpiBusy(true);
+    const oldSavedPath = savedQrStoragePath;
     try {
       const saved = await saveOwnerUpiConfig({
         enabled: upiDraft.enabled,
         upiId: upiDraft.upiId,
         beneficiaryName: upiDraft.beneficiaryName,
         description: upiDraft.description,
+        qrDisplayMode: upiDraft.qrDisplayMode || 'blank',
+        paymentQrImageUrl: upiDraft.paymentQrImageUrl || '',
+        paymentQrStoragePath: upiDraft.paymentQrStoragePath || '',
+        paymentQrLabel: upiDraft.paymentQrLabel || '',
         updatedBy: currentStaffUid,
         updatedByName: currentStaffName,
       });
+      if (oldSavedPath && oldSavedPath !== (saved.paymentQrStoragePath || '')) {
+        void deleteWebsiteCloudMedia(oldSavedPath).catch(() => {});
+      }
+      setSavedQrStoragePath(saved.paymentQrStoragePath || '');
       setUpiDraft(saved);
+      setUpiDirty(false);
+      const modeLabel =
+        saved.qrDisplayMode === 'uploaded'
+          ? 'Uploaded QR'
+          : saved.qrDisplayMode === 'dynamic'
+          ? 'Dynamic UPI QR'
+          : 'Blank Reserved Space';
       await onRecordSettingsAudit(
         'upi_settings',
-        `${saved.enabled ? 'Enabled' : 'Disabled'} Direct UPI payments (${saved.upiId || 'Not set'} · ${saved.beneficiaryName})`
+        `${saved.enabled ? 'Enabled' : 'Disabled'} Direct UPI/QR (${modeLabel} · ${saved.upiId || 'No UPI ID'} · ${saved.beneficiaryName})`
       );
       onSetStatus(
         saved.enabled
-          ? `Direct UPI payments enabled for ${saved.upiId}. Dynamic QR checkout is live.`
-          : 'Direct UPI settings saved (online UPI checkout currently disabled).'
+          ? `Payment QR settings published live across the entire website (${modeLabel}).`
+          : `Payment QR settings saved (${modeLabel}; online UPI/QR checkout currently disabled).`
       );
     } catch (err: any) {
-      onSetError(err?.message || 'Unable to save Direct UPI settings.');
+      onSetError(err?.message || 'Unable to save Direct UPI & Payment QR settings.');
     } finally {
       setUpiBusy(false);
     }
@@ -1182,7 +1271,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
         <div>{renderMembershipPlansTab()}</div>
       )}
 
-      {/* TAB 3B: OWNER DIRECT UPI SETTINGS */}
+      {/* TAB 3B: OWNER DIRECT UPI & PAYMENT RECEIVING QR SETTINGS */}
       {tab === 'upi_settings' && isOwner && (
         <form
           onSubmit={handleSaveUpiSettingsForm}
@@ -1192,46 +1281,154 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             <div>
               <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
                 <Smartphone className="h-5 w-5 text-[#EF4444]" />
-                <span>Direct UPI Payment Configuration (Owner Only)</span>
+                <span>Direct UPI &amp; Payment Receiving QR (Owner Only)</span>
               </h3>
               <p className="text-xs text-[#A3A3A3] mt-1">
-                Configure your club&apos;s bank-linked UPI VPA. Checkout dynamically generates scannable UPI QR codes and payment intents directly from these settings.
+                Leave a blank reserved QR slot, upload your gym&apos;s real receiving QR image, or generate a dynamic UPI QR. Any saved change syncs live across Checkout, Pending Payment, and Reception Desk.
               </p>
             </div>
-            <span
-              className={`rounded-lg border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                upiDraft.enabled && isValidUpiId(upiDraft.upiId)
-                  ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
-                  : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
-              }`}
-            >
-              {upiDraft.enabled && isValidUpiId(upiDraft.upiId)
-                ? 'Online UPI Active'
-                : 'Online UPI Disabled'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isUpiLiveFromFirestore && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3A5F] bg-[#0B1929] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#60A5FA]">
+                  <Globe className="h-3 w-3" />
+                  <span>Synced Live Across Entire Website</span>
+                </span>
+              )}
+              <span
+                className={`rounded-lg border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                  isUpiCheckoutEnabled(upiDraft)
+                    ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
+                    : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
+                }`}
+              >
+                {isUpiCheckoutEnabled(upiDraft)
+                  ? 'Online UPI/QR Active'
+                  : 'Online UPI/QR Disabled'}
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7 space-y-4 text-xs">
               <label className="flex items-center justify-between gap-3 rounded-xl border border-[#303030] bg-[#101010] p-4 cursor-pointer">
                 <div>
-                  <p className="font-semibold text-white">Enable Online Direct UPI Payments</p>
+                  <p className="font-semibold text-white">Enable Online Direct UPI / QR Payments</p>
                   <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                    Allows members to pay via Dynamic QR Code or UPI apps during checkout before staff confirmation.
+                    Allows members to pay via your uploaded Payment QR image or Business UPI ID before staff verification.
                   </p>
                 </div>
                 <input
                   type="checkbox"
                   checked={upiDraft.enabled}
-                  onChange={(e) => setUpiDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  onChange={(e) => {
+                    setUpiDirty(true);
+                    setUpiDraft((prev) => ({ ...prev, enabled: e.target.checked }));
+                  }}
                   className="h-4 w-4 accent-[#DC2626] shrink-0"
                 />
               </label>
 
+              {/* 3-Mode Selector for Payment Receiving QR */}
+              <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold uppercase text-[#B8B8B8]">
+                    Payment Receiving QR Display Mode
+                  </p>
+                  <span className="text-[10px] font-mono uppercase text-[#A3A3A3]">
+                    Active: {effectiveDraftQrMode}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      {
+                        id: 'blank' as PaymentQrDisplayMode,
+                        title: 'Blank Space',
+                        desc: 'Leave empty slot ready to update later',
+                      },
+                      {
+                        id: 'uploaded' as PaymentQrDisplayMode,
+                        title: 'Upload Receiving QR',
+                        desc: 'Use your bank / merchant QR image',
+                      },
+                      {
+                        id: 'dynamic' as PaymentQrDisplayMode,
+                        title: 'Dynamic UPI QR',
+                        desc: 'Auto-generate from Business UPI ID',
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = (upiDraft.qrDisplayMode || 'blank') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setUpiDirty(true);
+                          setUpiDraft((prev) => ({ ...prev, qrDisplayMode: opt.id }));
+                        }}
+                        className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-[#DC2626] bg-[#1B0B0C] text-white'
+                            : 'border-[#303030] bg-[#161618] text-[#B8B8B8] hover:border-[#52525B]'
+                        }`}
+                      >
+                        <p className="font-bold text-[11px] uppercase tracking-wider">{opt.title}</p>
+                        <p className="text-[10px] text-[#A3A3A3] mt-0.5 leading-snug">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Upload / Replace / Clear QR Image Controls */}
+                <div className="border-t border-[#26262A] pt-3 flex flex-wrap items-center gap-2.5">
+                  <input
+                    ref={paymentQrInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => void handlePaymentQrUpload(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={qrUploading}
+                    onClick={() => paymentQrInputRef.current?.click()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-3.5 text-[11px] font-bold uppercase tracking-wider text-white cursor-pointer disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>
+                      {qrUploading
+                        ? `Uploading ${qrUploadPct}%...`
+                        : upiDraft.paymentQrImageUrl
+                        ? 'Replace QR Image'
+                        : 'Upload Payment QR Image'}
+                    </span>
+                  </button>
+
+                  {(upiDraft.paymentQrImageUrl || upiDraft.qrDisplayMode !== 'blank') && (
+                    <button
+                      type="button"
+                      disabled={qrUploading}
+                      onClick={handleClearPaymentQrToBlank}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#3F3F46] bg-[#18181B] hover:border-[#EF4444] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#D4D4D8] hover:text-white cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-[#EF4444]" />
+                      <span>Clear to Blank Space</span>
+                    </button>
+                  )}
+
+                  <span className="text-[10px] text-[#8E8E93]">
+                    PNG, JPG, or WebP · Uploaded securely to cloud media
+                  </span>
+                </div>
+              </div>
+
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold uppercase text-[#B8B8B8]">
-                    Business UPI ID (VPA) *
+                    Business UPI ID (VPA){' '}
+                    {upiDraft.qrDisplayMode === 'dynamic' ? '*' : '(Optional if QR uploaded)'}
                   </label>
                   {upiDraft.upiId.trim() && (
                     <span
@@ -1247,26 +1444,49 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   type="text"
                   maxLength={100}
                   value={upiDraft.upiId}
-                  onChange={(e) => setUpiDraft((prev) => ({ ...prev, upiId: e.target.value }))}
+                  onChange={(e) => {
+                    setUpiDirty(true);
+                    setUpiDraft((prev) => ({ ...prev, upiId: e.target.value }));
+                  }}
                   placeholder="gymrevolution@icici"
                   className="h-10 w-full rounded-xl border border-[#303030] bg-[#101010] px-3 font-mono text-white focus:border-[#DC2626] focus:outline-none"
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Registered Beneficiary Name *
-                </label>
-                <input
-                  type="text"
-                  maxLength={100}
-                  value={upiDraft.beneficiaryName}
-                  onChange={(e) =>
-                    setUpiDraft((prev) => ({ ...prev, beneficiaryName: e.target.value }))
-                  }
-                  placeholder="GYM REVOLUTION FITNESS"
-                  className="h-10 w-full rounded-xl border border-[#303030] bg-[#101010] px-3 text-white focus:border-[#DC2626] focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    Registered Beneficiary Name *
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={upiDraft.beneficiaryName}
+                    onChange={(e) => {
+                      setUpiDirty(true);
+                      setUpiDraft((prev) => ({ ...prev, beneficiaryName: e.target.value }));
+                    }}
+                    placeholder="GYM REVOLUTION FITNESS"
+                    className="h-10 w-full rounded-xl border border-[#303030] bg-[#101010] px-3 text-white focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    QR Caption Label (Sitewide)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={upiDraft.paymentQrLabel || ''}
+                    onChange={(e) => {
+                      setUpiDirty(true);
+                      setUpiDraft((prev) => ({ ...prev, paymentQrLabel: e.target.value }));
+                    }}
+                    placeholder="Scan to pay GYM REVOLUTION"
+                    className="h-10 w-full rounded-xl border border-[#303030] bg-[#101010] px-3 text-white focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div>
@@ -1277,9 +1497,10 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   type="text"
                   maxLength={120}
                   value={upiDraft.description}
-                  onChange={(e) =>
-                    setUpiDraft((prev) => ({ ...prev, description: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setUpiDirty(true);
+                    setUpiDraft((prev) => ({ ...prev, description: e.target.value }));
+                  }}
                   placeholder="GYM REVOLUTION Membership Fee"
                   className="h-10 w-full rounded-xl border border-[#303030] bg-[#101010] px-3 text-white focus:border-[#DC2626] focus:outline-none"
                 />
@@ -1287,7 +1508,9 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#303030] pt-4">
                 <p className="text-[11px] text-[#A3A3A3]">
-                  {upiDraft.updatedAtIso
+                  {upiDirty
+                    ? 'Unsaved changes — click Save to publish live across the entire website.'
+                    : upiDraft.updatedAtIso
                     ? `Last updated by ${upiDraft.updatedByName || 'Owner'} on ${new Date(
                         upiDraft.updatedAtIso
                       ).toLocaleString()}`
@@ -1295,40 +1518,57 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 </p>
                 <button
                   type="submit"
-                  disabled={upiBusy}
+                  disabled={upiBusy || qrUploading}
                   className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#DC2626] px-6 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>{upiBusy ? 'Saving...' : 'Save UPI Settings'}</span>
+                  <span>{upiBusy ? 'Publishing Live...' : 'Save Payment QR Settings'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Live Dynamic QR Code Preview */}
+            {/* Live Sitewide Payment QR Preview */}
             <div className="lg:col-span-5 rounded-2xl border border-[#303030] bg-[#101010] p-5 space-y-4 text-center">
               <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 <span className="flex items-center gap-1.5 text-white">
                   <QrCode className="h-3.5 w-3.5 text-[#EF4444]" />
-                  <span>Dynamic UPI QR Preview</span>
+                  <span>Live Payment QR Preview</span>
                 </span>
-                <span>Sample ₹1,000.00</span>
+                <span className="uppercase">
+                  {effectiveDraftQrMode === 'uploaded'
+                    ? 'Uploaded QR'
+                    : effectiveDraftQrMode === 'dynamic'
+                    ? 'Sample ₹1,000'
+                    : 'Blank Slot'}
+                </span>
               </div>
 
-              {upiPreviewQrUrl ? (
-                <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-lg">
-                  <img
-                    src={upiPreviewQrUrl}
-                    alt="Live UPI QR Preview"
-                    className="h-44 w-44 object-contain"
-                  />
-                </div>
-              ) : (
-                <div className="mx-auto flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#303030] bg-[#181818] p-4 text-xs text-[#A3A3A3]">
-                  Enter a valid Business UPI ID to preview the dynamic QR code.
-                </div>
-              )}
+              <div className="flex justify-center">
+                <PaymentReceivingQrDisplay
+                  upiConfig={upiDraft}
+                  amountInr={1000}
+                  transactionRef="GRSAMPLE1000"
+                  size="md"
+                  onEditClick={
+                    effectiveDraftQrMode === 'blank'
+                      ? () => paymentQrInputRef.current?.click()
+                      : undefined
+                  }
+                  editLabel="Upload QR"
+                />
+              </div>
 
               <div className="rounded-xl border border-[#303030] bg-[#181818] p-3 text-left text-[11px] space-y-1">
+                <p className="text-[#A3A3A3]">
+                  Mode:{' '}
+                  <span className="font-semibold text-white uppercase">
+                    {effectiveDraftQrMode === 'uploaded'
+                      ? 'Uploaded Receiving QR Image'
+                      : effectiveDraftQrMode === 'dynamic'
+                      ? 'Dynamic UPI QR Code'
+                      : 'Blank Reserved Space'}
+                  </span>
+                </p>
                 <p className="text-[#A3A3A3]">
                   Payee:{' '}
                   <span className="font-semibold text-white">
@@ -1339,7 +1579,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   UPI ID:{' '}
                   <span className="font-mono text-white">{upiDraft.upiId || 'Not configured'}</span>
                 </p>
-                {upiPreviewUri && (
+                {effectiveDraftQrMode === 'dynamic' && upiPreviewUri && (
                   <p className="font-mono text-[10px] text-[#A3A3A3] break-all pt-1">
                     {upiPreviewUri}
                   </p>

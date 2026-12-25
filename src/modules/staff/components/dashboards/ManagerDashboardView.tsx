@@ -23,25 +23,34 @@ import { formatAttendanceMethodLabel } from '../../../../lib/membershipLifecycle
 import { isOpenOrderStatus } from '../../../../lib/paymentService';
 import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { formatInr, isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
+import { StaffAttendanceDashboardCard } from '../attendance/StaffAttendanceDashboardCard';
 import { StaffCrowdModule } from '../StaffCrowdModule';
+import {
+  AnnouncementSummaryWidget,
+  TasksOverviewWidget,
+} from '../widgets/OperationalOverviewWidgets';
 
-export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = ({
-  staffPermissions,
-  members,
-  orders,
-  enquiries,
-  attendanceRecords,
-  expectedPlans = [],
-  classBookings,
-  scheduleSessions,
-  staffRoles,
-  announcements,
-  crowdConfig,
-  paymentTransactions = [],
-  renewalFollowUps = [],
-  managedPlans = [],
-  onNavigateSection,
-}) => {
+export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = (props) => {
+  const {
+    staffPermissions,
+    members,
+    orders,
+    enquiries,
+    attendanceRecords,
+    expectedPlans = [],
+    classBookings,
+    scheduleSessions,
+    staffRoles,
+    announcements,
+    announcementAcknowledgements = [],
+    staffTasks = [],
+    currentStaffUid,
+    crowdConfig,
+    paymentTransactions = [],
+    renewalFollowUps = [],
+    managedPlans = [],
+    onNavigateSection,
+  } = props;
   const activeMembers = members.filter(
     (m) => m.membershipStatus === 'active' || m.membershipStatus === 'expiring_soon'
   ).length;
@@ -174,6 +183,9 @@ export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = ({
           )}
         </div>
       </div>
+
+      {/* Secondary Staff Shift & Attendance Quick Bar */}
+      <StaffAttendanceDashboardCard {...props} />
 
       {/* Renewals & Dues Follow-Up System */}
       <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-5 space-y-3">
@@ -327,10 +339,10 @@ export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = ({
             {staffPermissions.sendAnnouncements && (
               <button
                 type="button"
-                onClick={() => onNavigateSection('communication')}
+                onClick={() => onNavigateSection('announcements')}
                 className="text-xs font-semibold uppercase text-[#EF4444] hover:underline cursor-pointer"
               >
-                Send Notice
+                Manage Notices
               </button>
             )}
           </div>
@@ -372,6 +384,26 @@ export const ManagerDashboardView: React.FC<StaffPortalSharedProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* Compact Announcements & Tasks Overview */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <AnnouncementSummaryWidget
+          announcements={announcements}
+          acknowledgements={announcementAcknowledgements}
+          currentUid={currentStaffUid}
+          staffRole="manager"
+          viewerType="staff"
+          canManageAnnouncements={staffPermissions.sendAnnouncements}
+          onOpenAnnouncements={() => onNavigateSection('announcements')}
+        />
+        <TasksOverviewWidget
+          staffTasks={staffTasks}
+          staffRole="manager"
+          staffPermissions={staffPermissions}
+          currentStaffUid={currentStaffUid}
+          onNavigateSection={onNavigateSection}
+        />
       </div>
     </div>
   );

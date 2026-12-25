@@ -13,6 +13,10 @@ import {
   subscribeWebsiteConfigVersions,
 } from '../lib/websiteContentService';
 import {
+  collectBundleMediaRefs,
+  eraseUnreferencedWebsiteMedia,
+} from '../lib/websiteMediaCleanup';
+import {
   DEFAULT_WEBSITE_CONTENT,
   WebsiteAdminDoc,
   WebsiteConfigVersionSnapshot,
@@ -101,6 +105,12 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
   const [historyLoading, setHistoryLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const hasRemoteDraftDocRef = useRef(false);
+  const publishedContentRef = useRef(publishedContent);
+  const draftContentRef = useRef(draftContent);
+  const publishedLastAtRef = useRef(publishedMeta.lastPublishedAtIso);
+  publishedContentRef.current = publishedContent;
+  draftContentRef.current = draftContent;
+  publishedLastAtRef.current = publishedMeta.lastPublishedAtIso;
 
   const canAccessOwnerDrafts = Boolean(
     user && isVerifiedUser && !isDemoOverride && staffRole === 'owner'
@@ -177,12 +187,12 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
   useEffect(() => {
     if (!canAccessOwnerDrafts) {
       hasRemoteDraftDocRef.current = false;
-      setDraftContent(cloneWebsiteBundle(publishedContent));
+      setDraftContent(cloneWebsiteBundle(publishedContentRef.current));
       setDraftMeta({
         hasRemoteDraftDoc: false,
         status: 'published',
         hasUnpublishedChanges: false,
-        lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
+        lastPublishedAtIso: publishedLastAtRef.current,
       });
       setVersionHistory([]);
       setHistoryLoading(false);
@@ -203,7 +213,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
             hasUnpublishedChanges: Boolean(data.hasUnpublishedChanges),
             lastUpdatedAtIso: data.lastUpdatedAtIso,
             lastUpdatedByName: data.lastUpdatedByName,
-            lastPublishedAtIso: data.lastPublishedAtIso || publishedMeta.lastPublishedAtIso,
+            lastPublishedAtIso: data.lastPublishedAtIso || publishedLastAtRef.current,
           });
         } else {
           hasRemoteDraftDocRef.current = false;
@@ -233,17 +243,11 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
       unsubDraft();
       unsubVersions();
     };
-  }, [canAccessOwnerDrafts, publishedContent, publishedMeta.lastPublishedAtIso]);
+  }, [canAccessOwnerDrafts]);
 
   const saveDraft = useCallback(
     async (nextBundle: WebsiteContentBundle): Promise<{ success: boolean; error?: string }> => {
-      if (!user || !isVerifiedUser || staffRole !== 'owner') {
-        return {
-          success: false,
-          error: 'Only signed-in verified Owner accounts can save live website drafts.',
-        };
-      }
-      if (isDemoOverride) {
+      if (isDemoOverride && staffRole === 'owner') {
         setDraftContent(normalizeWebsiteBundle(nextBundle));
         setDraftMeta((prev) => ({
           ...prev,
@@ -252,6 +256,12 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
           lastUpdatedAtIso: new Date().toISOString(),
         }));
         return { success: true };
+      }
+      if (!user || !isVerifiedUser || staffRole !== 'owner') {
+        return {
+          success: false,
+          error: 'Only signed-in verified Owner accounts can save live website drafts.',
+        };
       }
 
       try {
@@ -296,27 +306,38 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
       nextBundle?: WebsiteContentBundle,
       changeSummary?: string
     ): Promise<{ success: boolean; error?: string }> => {
+      const sourceBundle = normalizeWebsiteBundle(nextBundle || draftContent || DEFAULT_WEBSITE_CONTENT);
+
+      if (isDemoOverride && staffRole === 'owner') {
+        const nowIso = new Date().toISOString();
+        setPublishedContent(sourceBundle);
+        setDraftContent(sourceBundle);
+        setPublishedMeta((prev) => ({
+          ...prev,
+          lastPublishedAtIso: nowIso,
+        }));
+        setDraftMeta((prev) => ({
+          ...prev,
+          status: 'published',
+          hasUnpublishedChanges: false,
+          lastPublishedAtIso: nowIso,
+        }));
+        cachePublicWebsite(sourceBundle, nowIso);
+        return { success: true };
+      }
+
       if (!user || !isVerifiedUser || staffRole !== 'owner') {
         return {
           success: false,
           error: 'Only signed-in verified Owner accounts can publish changes to the live website.',
         };
       }
-      const sourceBundle = normalizeWebsiteBundle(nextBundle || draftContent || DEFAULT_WEBSITE_CONTENT);
-
-      if (isDemoOverride) {
-        setPublishedContent(sourceBundle);
-        setDraftContent(sourceBundle);
-        setDraftMeta((prev) => ({
-          ...prev,
-          status: 'published',
-          hasUnpublishedChanges: false,
-          lastPublishedAtIso: new Date().toISOString(),
-        }));
-        return { success: true };
-      }
 
       try {
+        const previousRefs = new Set<string>([
+          ...collectBundleMediaRefs(publishedContentRef.current),
+          ...collectBundleMediaRefs(draftContentRef.current),
+        ]);
         const staffName = profile?.displayName || user.displayName || user.email || 'Owner';
         const { publicDoc, adminDoc } = await publishWebsiteLiveDoc(
           sourceBundle,
@@ -341,6 +362,11 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
           lastUpdatedByName: adminDoc.lastUpdatedByName,
           lastPublishedAtIso: adminDoc.lastPublishedAtIso,
         });
+        const nextKeepRefs = new Set<string>([
+          ...collectBundleMediaRefs(normalizedPublic),
+          ...collectBundleMediaRefs(normalizedAdmin),
+        ]);
+        void eraseUnreferencedWebsiteMedia(previousRefs, nextKeepRefs);
         return { success: true };
       } catch (err) {
         return {
@@ -367,6 +393,8 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
       return { success: true };
     }
     try {
+      const discardedDraftRefs = collectBundleMediaRefs(draftContentRef.current);
+      const liveKeepRefs = collectBundleMediaRefs(reverted);
       const staffName = profile?.displayName || user.displayName || user.email || 'Owner';
       const adminDoc = await resetWebsiteDraftToLiveDoc(reverted, user.uid, staffName, {
         lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
@@ -380,6 +408,7 @@ export const WebsiteContentProvider: React.FC<{ children: React.ReactNode }> = (
         lastUpdatedByName: adminDoc.lastUpdatedByName,
         lastPublishedAtIso: publishedMeta.lastPublishedAtIso,
       });
+      void eraseUnreferencedWebsiteMedia(discardedDraftRefs, liveKeepRefs);
       return { success: true };
     } catch (err) {
       return {

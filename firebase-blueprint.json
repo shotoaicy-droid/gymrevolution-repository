@@ -499,25 +499,100 @@
     },
     "StaffDutyAttendanceRecord": {
       "title": "StaffDutyAttendanceRecord",
-      "description": "Staff shift duty clock-in and clock-out attendance logged via Staff QR badge scan or reception terminal.",
+      "description": "Staff shift duty check-in and check-out attendance logged via Common QR, Staff Portal, or authorized Management.",
       "type": "object",
       "properties": {
         "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "role": { "type": "string", "enum": ["owner", "manager", "receptionist", "trainer", "staff"] },
+        "designation": { "type": "string", "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "attendanceDateIso": { "type": "string", "maxLength": 16 },
         "clockInIso": { "type": "string", "minLength": 1, "maxLength": 40 },
         "clockOutIso": { "type": "string", "maxLength": 40 },
+        "originalClockInIso": { "type": "string", "maxLength": 40 },
+        "originalClockOutIso": { "type": "string", "maxLength": 40 },
         "shiftType": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "status": { "type": "string", "enum": ["on_duty", "completed"] },
+        "status": { "type": "string", "enum": ["on_duty", "completed", "missed_checkout"] },
+        "workingMinutes": { "type": "number" },
+        "lateMinutes": { "type": "number" },
+        "isLate": { "type": "boolean" },
+        "earlyDepartureMinutes": { "type": "number" },
+        "isEarlyDeparture": { "type": "boolean" },
+        "isCorrected": { "type": "boolean" },
+        "correctedByUid": { "type": "string", "maxLength": 128 },
+        "correctedByName": { "type": "string", "maxLength": 80 },
+        "correctedAtIso": { "type": "string", "maxLength": 40 },
+        "correctionReason": { "type": "string", "maxLength": 400 },
         "notes": { "type": "string", "maxLength": 240 },
-        "verifiedMethod": { "type": "string", "enum": ["staff_qr_scan", "manual_terminal"] },
+        "verifiedMethod": { "type": "string", "enum": ["qr_common", "self_portal", "desk_manual", "owner_override", "staff_qr_scan", "manual_terminal"] },
         "terminalLocation": { "type": "string", "maxLength": 120 },
         "branchId": { "type": "string", "maxLength": 128 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["recordId", "staffId", "staffName", "role", "clockInIso", "shiftType", "status", "verifiedMethod", "updatedAt"]
+    },
+    "StaffAttendanceCorrectionRequest": {
+      "title": "StaffAttendanceCorrectionRequest",
+      "description": "Staff attendance correction request workflow reviewed by Owner or authorized Manager without mutating original records.",
+      "type": "object",
+      "properties": {
+        "correctionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "staffRole": { "type": "string", "enum": ["owner", "manager", "receptionist", "trainer", "staff"] },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "attendanceDateIso": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "requestType": { "type": "string", "enum": ["missed_checkin", "missed_checkout", "time_adjustment", "late_excuse", "status_correction"] },
+        "requestedClockInIso": { "type": "string", "maxLength": 40 },
+        "requestedClockOutIso": { "type": "string", "maxLength": 40 },
+        "originalClockInIso": { "type": "string", "maxLength": 40 },
+        "originalClockOutIso": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 80 },
+        "reviewedByRole": { "type": "string", "maxLength": 32 },
+        "reviewedAtIso": { "type": "string", "maxLength": 40 },
+        "reviewNote": { "type": "string", "maxLength": 400 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["correctionId", "staffId", "staffName", "staffRole", "attendanceDateIso", "requestType", "reason", "status", "createdAtIso", "updatedAtIso", "createdAt", "updatedAt"]
+    },
+    "StaffAttendanceAuditRecord": {
+      "title": "StaffAttendanceAuditRecord",
+      "description": "Immutable permanent audit log for all staff check-ins, check-outs, correction requests, approvals, rejections, and manual adjustments.",
+      "type": "object",
+      "properties": {
+        "auditId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "correctionId": { "type": "string", "maxLength": 128 },
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "action": { "type": "string", "enum": ["check_in", "check_out", "qr_check_in", "qr_check_out", "correction_requested", "correction_approved", "correction_rejected", "manual_adjustment", "marked_missed_checkout"] },
+        "performedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "performedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "performedByRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "beforeStatus": { "type": "string", "maxLength": 32 },
+        "afterStatus": { "type": "string", "maxLength": 32 },
+        "beforeClockInIso": { "type": "string", "maxLength": 40 },
+        "afterClockInIso": { "type": "string", "maxLength": 40 },
+        "beforeClockOutIso": { "type": "string", "maxLength": 40 },
+        "afterClockOutIso": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "method": { "type": "string", "maxLength": 40 },
+        "createdAtIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auditId", "staffId", "staffName", "action", "performedByUid", "performedByName", "performedByRole", "createdAtIso", "createdAt"]
     },
     "WorkoutPlanRecord": {
       "title": "WorkoutPlanRecord",
@@ -713,23 +788,101 @@
     },
     "AnnouncementRecord": {
       "title": "AnnouncementRecord",
-      "description": "Gym-wide and role-targeted announcements published by Owner or authorized Manager.",
+      "description": "Gym-wide, role-targeted, or member-group operational announcements published by Owner or authorized Manager.",
       "type": "object",
       "properties": {
         "announcementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
-        "audience": { "type": "string", "enum": ["all_members", "active_members", "staff_only", "trainers_only"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "audience": { "type": "string", "enum": ["all_staff", "staff_roles", "selected_staff", "all_members", "active_members", "member_groups", "staff_only", "trainers_only"] },
+        "targetRoles": { "type": "array" },
+        "targetUserIds": { "type": "array" },
+        "targetPlanIds": { "type": "array" },
         "priority": { "type": "string", "enum": ["normal", "important", "urgent"] },
+        "pinned": { "type": "boolean" },
+        "requiresAcknowledgement": { "type": "boolean" },
+        "attachments": { "type": "array" },
         "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "publishDateIso": { "type": "string", "maxLength": 40 },
+        "expiryDateIso": { "type": "string", "maxLength": 40 },
         "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "archivedAtIso": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["published", "scheduled", "archived"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["announcementId", "title", "message", "audience", "priority", "authorId", "authorName", "publishDateIso", "status", "createdAt", "updatedAt"]
+    },
+    "AnnouncementAcknowledgementRecord": {
+      "title": "AnnouncementAcknowledgementRecord",
+      "description": "Per-user read and acknowledgement confirmation for announcements.",
+      "type": "object",
+      "properties": {
+        "ackId": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "announcementId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "acknowledgedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ackId", "announcementId", "uid", "userName", "userRole", "acknowledgedAtIso", "createdAt"]
+    },
+    "StaffTaskRecord": {
+      "title": "StaffTaskRecord",
+      "description": "Operational task assigned by Owner or authorized Manager to one or more staff members with priority, due schedule, and proof tracking.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "instructions": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed", "cancelled"] },
+        "dueDateIso": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "dueTime": { "type": "string", "maxLength": 16 },
+        "assigneeUids": { "type": "array" },
+        "assigneeNames": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdByRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "attachments": { "type": "array" },
+        "proofAttachments": { "type": "array" },
+        "completionNotes": { "type": "string", "maxLength": 2000 },
+        "completedByUid": { "type": "string", "maxLength": 128 },
+        "completedByName": { "type": "string", "maxLength": 80 },
+        "completedAtIso": { "type": "string", "maxLength": 40 },
+        "cancelledReason": { "type": "string", "maxLength": 400 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "title", "instructions", "category", "priority", "status", "dueDateIso", "assigneeUids", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "StaffTaskHistoryRecord": {
+      "title": "StaffTaskHistoryRecord",
+      "description": "Immutable operational audit log for task creation, edits, reassignments, status changes, and completion.",
+      "type": "object",
+      "properties": {
+        "historyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "action": { "type": "string", "enum": ["created", "edited", "reassigned", "status_changed", "completed", "cancelled"] },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "assigneeUids": { "type": "array" },
+        "previousStatus": { "type": "string", "maxLength": 32 },
+        "nextStatus": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 600 },
+        "timestampIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["historyId", "taskId", "taskTitle", "action", "actorUid", "actorName", "actorRole", "timestampIso", "createdAt"]
     },
     "ManagedMembershipPlan": {
       "title": "ManagedMembershipPlan",
@@ -908,22 +1061,94 @@
     },
     "SupportTicketRecord": {
       "title": "SupportTicketRecord",
-      "description": "Member-submitted support enquiries and staff resolution responses.",
+      "description": "Unified formal Support & Operational Request records for members and staff with assignment, approval reason, internal notes, and attachments.",
       "type": "object",
       "properties": {
         "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "subject": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "category": { "type": "string", "enum": ["Membership", "Payment", "Attendance", "Workout", "Account", "General enquiry"] },
-        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
-        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "requesterType": { "type": "string", "enum": ["member", "staff"] },
+        "requesterRole": { "type": "string", "maxLength": 32 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Membership", "Payment", "Attendance", "Workout", "Account", "Equipment", "General enquiry", "Leave Request", "Attendance Correction", "Equipment / Maintenance", "Technical Issue", "Work Assistance", "Other Operational"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["Open", "Submitted", "Pending Review", "Under Review", "Approved", "Rejected", "In Progress", "Resolved", "Closed"] },
         "staffResponse": { "type": "string", "maxLength": 2000 },
+        "internalNotes": { "type": "string", "maxLength": 2000 },
+        "decisionReason": { "type": "string", "maxLength": 1000 },
+        "additionalNote": { "type": "string", "maxLength": 1500 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 80 },
+        "attachments": { "type": "array" },
         "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "closedAtIso": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ticketId", "uid", "memberName", "subject", "category", "description", "status", "createdAt", "updatedAt"]
+    },
+    "SupportRequestHistoryRecord": {
+      "title": "SupportRequestHistoryRecord",
+      "description": "Immutable status transition, assignment, approval, and clarification history log for formal support & operational requests.",
+      "type": "object",
+      "properties": {
+        "historyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requesterType": { "type": "string", "enum": ["member", "staff"] },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "enum": ["submitted", "assigned", "status_updated", "approved", "rejected", "response_added", "internal_note_added", "clarification_added", "resolved", "closed"] },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "previousStatus": { "type": "string", "maxLength": 40 },
+        "nextStatus": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "timestampIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["historyId", "requestId", "requesterUid", "requesterType", "action", "actorUid", "actorName", "actorRole", "timestampIso", "createdAt"]
+    },
+    "OperationalNotificationRecord": {
+      "title": "OperationalNotificationRecord",
+      "description": "Strictly recipient-scoped in-app notifications for announcements, tasks, deadlines, and support requests.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dedupeKey": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientRole": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "sourceType": { "type": "string", "enum": ["announcement", "task", "request"] },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": { "type": "string", "enum": ["new_announcement", "urgent_announcement", "task_assigned", "task_deadline_approaching", "task_overdue", "task_completed", "request_submitted", "request_assigned", "request_approved", "request_rejected", "request_status_updated"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "priority": { "type": "string", "enum": ["normal", "important", "urgent"] },
+        "read": { "type": "boolean" },
+        "readAtIso": { "type": "string", "maxLength": 40 },
+        "targetRoute": { "type": "string", "maxLength": 128 },
+        "targetSection": { "type": "string", "maxLength": 64 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "dedupeKey", "recipientUid", "recipientRole", "sourceType", "sourceId", "eventType", "title", "detail", "priority", "read", "targetRoute", "targetSection", "createdAtIso", "createdAt"]
+    },
+    "OperationalAttachmentDoc": {
+      "title": "OperationalAttachmentDoc",
+      "description": "Size-bounded image/PDF attachment payload for announcements, tasks, task completion proof, and support requests.",
+      "type": "object",
+      "properties": {
+        "attachmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"] },
+        "dataBase64": { "type": "string", "minLength": 1, "maxLength": 800000 },
+        "sizeBytes": { "type": "integer" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attachmentId", "contentType", "dataBase64", "sizeBytes", "fileName", "uploadedBy", "createdAt"]
     },
     "GymSettingsDoc": {
       "title": "GymSettingsDoc",
@@ -1103,7 +1328,7 @@
     },
     "UpiPaymentSettings": {
       "title": "UpiPaymentSettings",
-      "description": "Owner-configured Direct UPI collection details stored in gymSettings/upiConfig.",
+      "description": "Owner-configured Direct UPI and payment receiving QR details stored in gymSettings/upiConfig and synced live across the entire platform.",
       "type": "object",
       "properties": {
         "settingId": { "type": "string", "enum": ["upiConfig"] },
@@ -1111,6 +1336,10 @@
         "upiId": { "type": "string", "maxLength": 100 },
         "beneficiaryName": { "type": "string", "maxLength": 100 },
         "description": { "type": "string", "maxLength": 120 },
+        "qrDisplayMode": { "type": "string", "enum": ["blank", "uploaded", "dynamic"], "maxLength": 20 },
+        "paymentQrImageUrl": { "type": "string", "maxLength": 500 },
+        "paymentQrStoragePath": { "type": "string", "maxLength": 160 },
+        "paymentQrLabel": { "type": "string", "maxLength": 120 },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedByName": { "type": "string", "maxLength": 80 },
         "updatedAtIso": { "type": "string", "maxLength": 40 },
@@ -1136,6 +1365,28 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["settingId", "tokenId", "version", "presenceVerificationEnabled", "presenceWindowSeconds", "incompleteThresholdHours", "updatedBy", "updatedAt"]
+    },
+    "StaffAttendanceSettingsConfig": {
+      "title": "StaffAttendanceSettingsConfig",
+      "description": "Owner-controlled policy configuration for staff reporting times, late arrival thresholds, working hours, permitted methods, and correction rules stored in gymSettings/staffAttendanceConfig.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["staffAttendanceConfig"] },
+        "reportingTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "operatingStartTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "operatingEndTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "lateThresholdMinutes": { "type": "number" },
+        "expectedWorkingMinutes": { "type": "number" },
+        "allowStaffCorrectionRequests": { "type": "boolean" },
+        "requireCorrectionReason": { "type": "boolean" },
+        "autoMarkMissedCheckoutHours": { "type": "number" },
+        "permittedMethods": { "type": "array" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 80 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "reportingTime", "operatingStartTime", "operatingEndTime", "lateThresholdMinutes", "expectedWorkingMinutes", "allowStaffCorrectionRequests", "requireCorrectionReason", "autoMarkMissedCheckoutHours", "permittedMethods", "updatedBy", "updatedAt"]
     },
     "SystemPreferencesConfig": {
       "title": "SystemPreferencesConfig",
@@ -1323,6 +1574,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["versionId", "publishedAtIso", "publishedByUid", "publishedByName", "changeSummary", "themePresetId", "primaryColor", "displayFont", "snapshot", "createdAt"]
+    },
+    "WebsiteMediaDoc": {
+      "title": "WebsiteMediaDoc",
+      "description": "Immutable compressed image asset stored in Firestore as a reliable fallback when Firebase Storage bucket is unavailable. Served publicly via /api/media/{mediaId} to keep websitePublic/live compact.",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "dataBase64": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "sizeBytes": { "type": "integer" },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "contentType", "dataBase64", "sizeBytes", "uploadedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -1388,7 +1654,15 @@
     },
     "/staffDutyAttendance/{recordId}": {
       "schema": { "$ref": "#/entities/StaffDutyAttendanceRecord" },
-      "description": "Staff shift QR badge and terminal clock-in/out logs."
+      "description": "Staff duty check-in/out attendance records, separate from member attendance."
+    },
+    "/staffAttendanceCorrections/{correctionId}": {
+      "schema": { "$ref": "#/entities/StaffAttendanceCorrectionRequest" },
+      "description": "Staff attendance correction requests awaiting or processed by Owner or permitted Manager."
+    },
+    "/staffAttendanceAudit/{auditId}": {
+      "schema": { "$ref": "#/entities/StaffAttendanceAuditRecord" },
+      "description": "Immutable permanent audit log for staff attendance punches, corrections, and approvals."
     },
     "/workoutPlans/{planId}": {
       "schema": { "$ref": "#/entities/WorkoutPlanRecord" },
@@ -1517,6 +1791,34 @@
     "/websiteConfigVersions/{versionId}": {
       "schema": { "$ref": "#/entities/WebsiteConfigVersionSnapshot" },
       "description": "Immutable Owner-only version snapshots and publish audit trail for global configuration and CMS rollback."
+    },
+    "/websiteMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/WebsiteMediaDoc" },
+      "description": "Immutable Owner-uploaded compressed website image assets served via /api/media/{mediaId} when Firebase Storage is unavailable."
+    },
+    "/announcementAcknowledgements/{ackId}": {
+      "schema": { "$ref": "#/entities/AnnouncementAcknowledgementRecord" },
+      "description": "Per-user announcement read and acknowledgement records."
+    },
+    "/staffTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StaffTaskRecord" },
+      "description": "Operational tasks and instructions assigned to staff members."
+    },
+    "/staffTaskHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/StaffTaskHistoryRecord" },
+      "description": "Immutable audit log for staff task assignments, status changes, and completion."
+    },
+    "/supportRequestHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/SupportRequestHistoryRecord" },
+      "description": "Immutable history log for support and operational requests."
+    },
+    "/operationalNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/OperationalNotificationRecord" },
+      "description": "Recipient-scoped in-app notifications for announcements, tasks, and support requests."
+    },
+    "/operationalAttachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/OperationalAttachmentDoc" },
+      "description": "Size-bounded attachment payloads for operational communication modules."
     }
   }
 }

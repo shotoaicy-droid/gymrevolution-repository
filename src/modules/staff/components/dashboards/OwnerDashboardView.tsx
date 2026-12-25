@@ -35,7 +35,12 @@ import { formatAttendanceMethodLabel } from '../../../../lib/membershipLifecycle
 import { isOpenOrderStatus } from '../../../../lib/paymentService';
 import { computeRenewalDashboardCounts } from '../../../../lib/renewalFollowUpService';
 import { formatInr, isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
+import { StaffAttendanceDashboardCard } from '../attendance/StaffAttendanceDashboardCard';
 import { StaffCrowdModule } from '../StaffCrowdModule';
+import {
+  AnnouncementSummaryWidget,
+  TasksOverviewWidget,
+} from '../widgets/OperationalOverviewWidgets';
 
 interface OwnerDashboardViewProps extends StaffPortalSharedProps {
   onOpenTeamSettingsTab?: () => void;
@@ -46,23 +51,28 @@ type TimeFilter = 'today' | 'this_week' | 'this_month' | 'custom';
 type ActivityTab = 'all' | 'checkins' | 'payments' | 'registrations' | 'enquiries';
 type AlertsTab = 'expiring_soon' | 'expired' | 'pending_dues';
 
-export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
-  staffRole,
-  members = [],
-  orders = [],
-  enquiries = [],
-  attendanceRecords = [],
-  expectedPlans = [],
-  classBookings = [],
-  scheduleSessions = [],
-  staffRoles = [],
-  crowdConfig,
-  paymentTransactions = [],
-  renewalFollowUps = [],
-  managedPlans = [],
-  onNavigateSection,
-  onOpenUpiSettings,
-}) => {
+export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = (props) => {
+  const {
+    staffRole,
+    members = [],
+    orders = [],
+    enquiries = [],
+    attendanceRecords = [],
+    expectedPlans = [],
+    classBookings = [],
+    scheduleSessions = [],
+    staffRoles = [],
+    announcements = [],
+    announcementAcknowledgements = [],
+    staffTasks = [],
+    currentStaffUid,
+    crowdConfig,
+    paymentTransactions = [],
+    renewalFollowUps = [],
+    managedPlans = [],
+    onNavigateSection,
+    onOpenUpiSettings,
+  } = props;
   // Permission Guard: Only authorized owners should access executive financial and business records
   if (staffRole !== 'owner') {
     return (
@@ -471,6 +481,9 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Secondary Staff Shift & Attendance Quick Bar */}
+      <StaffAttendanceDashboardCard {...props} />
 
       {/* 2. Key Statistics — Architectural 2-Row Executive Metrics Strip */}
       <div className="overflow-hidden rounded-xl border border-[#303030] bg-[#181818]">
@@ -1090,6 +1103,26 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
             ))}
           </div>
         )}
+      </div>
+
+      {/* Compact Announcements & Tasks Management Overview */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <AnnouncementSummaryWidget
+          announcements={announcements}
+          acknowledgements={announcementAcknowledgements}
+          currentUid={currentStaffUid}
+          staffRole="owner"
+          viewerType="staff"
+          canManageAnnouncements
+          onOpenAnnouncements={() => onNavigateSection('announcements')}
+        />
+        <TasksOverviewWidget
+          staffTasks={staffTasks}
+          staffRole="owner"
+          staffPermissions={props.staffPermissions}
+          currentStaffUid={currentStaffUid}
+          onNavigateSection={onNavigateSection}
+        />
       </div>
     </div>
   );

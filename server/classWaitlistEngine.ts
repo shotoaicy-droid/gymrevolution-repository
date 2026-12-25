@@ -749,8 +749,9 @@ class ClassWaitlistEngine {
     idToken?: string;
     actorUid?: string;
     isStaff?: boolean;
+    canReconcileBookings?: boolean;
   }): Promise<void> {
-    const { sessions, idToken, actorUid, isStaff } = params;
+    const { sessions, idToken, actorUid, isStaff, canReconcileBookings = true } = params;
     if (!idToken || !isStaff || !actorUid || !Array.isArray(sessions) || sessions.length === 0) {
       return;
     }
@@ -797,6 +798,10 @@ class ClassWaitlistEngine {
       if (writes.length > 0) {
         await fsCommit(writes, idToken);
       }
+    }
+
+    if (!canReconcileBookings) {
+      return;
     }
 
     // Reconcile classAvailability counters from authoritative classBookings for staff

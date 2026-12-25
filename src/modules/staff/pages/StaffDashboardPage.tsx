@@ -138,6 +138,11 @@ import {
   RenewalFollowUpOutcome,
   RenewalFollowUpRecord,
   ScheduleSession,
+  StaffAttendanceAuditRecord,
+  StaffAttendanceCorrectionRequest,
+  StaffAttendanceCorrectionType,
+  StaffAttendanceMethod,
+  StaffAttendanceSettingsConfig,
   StaffDutyAttendanceRecord,
   StaffInvitation,
   StaffPermissionSet,
@@ -157,7 +162,22 @@ import {
   InventoryMovementRecord,
   SettingsAuditEntry,
   SystemPreferencesConfig,
+  AnnouncementAcknowledgementRecord,
+  StaffTaskRecord,
+  StaffTaskHistoryRecord,
+  SupportRequestHistoryRecord,
+  OperationalNotificationRecord,
 } from '../../../types/platform';
+import {
+  apiManualAdjustAttendance,
+  apiReviewAttendanceCorrection,
+  apiStaffCheckIn,
+  apiStaffCheckOut,
+  apiSubmitAttendanceCorrection,
+  DEFAULT_STAFF_ATTENDANCE_SETTINGS,
+  evaluateDutyRecordMetrics,
+  normalizeStaffAttendanceSettings,
+} from '../../../lib/staffAttendanceService';
 import {
   importPhysicalMembersServer,
   syncClaimLookupIndex,
@@ -166,11 +186,13 @@ import { ManagerDashboardView } from '../components/dashboards/ManagerDashboardV
 import { OwnerDashboardView } from '../components/dashboards/OwnerDashboardView';
 import { ReceptionistDashboardView } from '../components/dashboards/ReceptionistDashboardView';
 import { TrainerDashboardView } from '../components/dashboards/TrainerDashboardView';
+import { StaffAttendanceWorkspace } from '../components/attendance/StaffAttendanceWorkspace';
 import { StaffPortalLayout } from '../components/StaffPortalLayout';
 import { StaffAttendanceSection } from '../components/sections/StaffAttendanceSection';
 import { StaffClassesSection } from '../components/sections/StaffClassesSection';
-import { StaffCommunicationSection } from '../components/sections/StaffCommunicationSection';
-import { StaffSupportInboxPanel } from '../components/sections/StaffSupportInboxPanel';
+import { StaffAnnouncementsSection } from '../components/sections/StaffAnnouncementsSection';
+import { StaffTasksSection } from '../components/sections/StaffTasksSection';
+import { StaffSupportRequestsSection } from '../components/sections/StaffSupportRequestsSection';
 import { StaffEnquiriesSection } from '../components/sections/StaffEnquiriesSection';
 import { MembersAttendanceSubHub } from '../../../components/attendance/MembersAttendanceSubHub';
 import { StaffMembersSection } from '../components/sections/StaffMembersSection';
@@ -186,10 +208,15 @@ import {
 import { StaffTrainersSection } from '../components/sections/StaffTrainersSection';
 import { StaffInventorySection } from '../components/sections/StaffInventorySection';
 import { StaffWebsiteManagementSection } from '../components/sections/StaffWebsiteManagementSection';
+import { FrontDeskManagementVisibilitySection } from '../components/sections/FrontDeskManagementVisibilitySection';
 import {
   AddStaffAccountInput,
   StaffManagementSection,
 } from '../components/sections/StaffManagementSection';
+import {
+  checkTaskDeadlinesClient,
+  markOperationalNotificationsReadClient,
+} from '../../../lib/operationsHubService';
 import {
   formatInr,
   isTodayIso,
@@ -228,6 +255,9 @@ const PREVIEW_SALARY_PAYMENTS: StaffSalaryPaymentRecord[] = [];
 const PREVIEW_SCHEDULE_REQUESTS: StaffScheduleChangeRequest[] = [];
 
 const STAFF_DUTY_STORAGE_KEY = 'gymrev_staff_duty_attendance';
+const STAFF_CORRECTIONS_STORAGE_KEY = 'gymrev_staff_attendance_corrections';
+const STAFF_AUDIT_STORAGE_KEY = 'gymrev_staff_attendance_audit';
+const STAFF_ATTENDANCE_CONFIG_STORAGE_KEY = 'gymrev_staff_attendance_config';
 const EXPENSES_STORAGE_KEY = 'gymrev_expenses';
 
 function getInitialExpenses(): ExpenseRecord[] {
@@ -279,6 +309,44 @@ function getInitialStaffDutyRecords(): StaffDutyAttendanceRecord[] {
     // Ignore storage read errors
   }
   return [];
+}
+
+function getInitialStaffCorrections(): StaffAttendanceCorrectionRequest[] {
+  try {
+    const raw = localStorage.getItem(STAFF_CORRECTIONS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as StaffAttendanceCorrectionRequest[];
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [];
+}
+
+function getInitialStaffAudit(): StaffAttendanceAuditRecord[] {
+  try {
+    const raw = localStorage.getItem(STAFF_AUDIT_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as StaffAttendanceAuditRecord[];
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [];
+}
+
+function getInitialStaffAttendanceConfig(): StaffAttendanceSettingsConfig {
+  try {
+    const raw = localStorage.getItem(STAFF_ATTENDANCE_CONFIG_STORAGE_KEY);
+    if (raw) {
+      return normalizeStaffAttendanceSettings(JSON.parse(raw) as Partial<StaffAttendanceSettingsConfig>);
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return DEFAULT_STAFF_ATTENDANCE_SETTINGS;
 }
 
 const INITIAL_PHYSICAL_MEMBERS: PhysicalMemberRecord[] = [];
@@ -417,8 +485,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     'directory' | 'live_attendance' | 'history' | 'exceptions' | 'analytics' | 'plans' | 'verification'
   >('directory');
   const [frontDeskViewTab, setFrontDeskViewTab] = useState<
-    'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift'
-  >('attendance');
+    'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift' | 'management_overview'
+  >('management_overview');
   const [attendanceSubTab, setAttendanceSubTab] = useState<'checkin' | 'classes'>('checkin');
   const [financeTab, setFinanceTab] = useState<
     'transactions' | 'upi' | 'offline' | 'expenses' | 'reports' | 'audit'
@@ -463,6 +531,16 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const [staffDutyRecords, setStaffDutyRecords] = useState<StaffDutyAttendanceRecord[]>(
     getInitialStaffDutyRecords
   );
+  const [staffAttendanceCorrections, setStaffAttendanceCorrections] = useState<
+    StaffAttendanceCorrectionRequest[]
+  >(getInitialStaffCorrections);
+  const [staffAttendanceAudit, setStaffAttendanceAudit] = useState<StaffAttendanceAuditRecord[]>(
+    getInitialStaffAudit
+  );
+  const [staffAttendanceConfig, setStaffAttendanceConfig] = useState<StaffAttendanceSettingsConfig>(
+    getInitialStaffAttendanceConfig
+  );
+  const [staffAttendanceBusy, setStaffAttendanceBusy] = useState(false);
   const [classBookings, setClassBookings] = useState<ClassBookingRecord[]>([]);
   const [scheduleSessions, setScheduleSessions] = useState<ScheduleSession[]>(
     getStoredScheduleSessions
@@ -471,6 +549,11 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
   const [gymContent, setGymContent] = useState<GymContentRecord[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>(getStoredAnnouncements);
+  const [announcementAcknowledgements, setAnnouncementAcknowledgements] = useState<AnnouncementAcknowledgementRecord[]>([]);
+  const [staffTasks, setStaffTasks] = useState<StaffTaskRecord[]>([]);
+  const [staffTaskHistory, setStaffTaskHistory] = useState<StaffTaskHistoryRecord[]>([]);
+  const [supportRequestHistory, setSupportRequestHistory] = useState<SupportRequestHistoryRecord[]>([]);
+  const [operationalNotifications, setOperationalNotifications] = useState<OperationalNotificationRecord[]>([]);
   const [supportTickets, setSupportTickets] = useState<SharedSupportTicketRecord[]>(
     getStoredSupportTickets
   );
@@ -1298,7 +1381,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             rows.sort((a, b) => b.lastUpdatedIso.localeCompare(a.lastUpdatedIso));
             setInventoryItems(rows);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'inventoryItems')
+          (error) => {
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'inventoryItems');
+            } catch (err) {
+              console.warn('Inventory items listener warning:', err);
+            }
+          }
         )
       );
 
@@ -1334,7 +1423,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             rows.sort((a, b) => b.timestampIso.localeCompare(a.timestampIso));
             setInventoryMovements(rows);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'inventoryMovements')
+          (error) => {
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'inventoryMovements');
+            } catch (err) {
+              console.warn('Inventory movements listener warning:', err);
+            }
+          }
         )
       );
     } else {
@@ -1666,7 +1761,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               rows.push({
                 inviteId: String(d.inviteId || docSnap.id),
                 email: String(d.email || ''),
-                fullName: String(d.fullName || ''),
+                fullName: String(d.displayName || ''),
                 role: (d.role as StaffInvitation['role']) || 'trainer',
                 status:
                   d.status === 'accepted' || d.status === 'revoked' ? d.status : 'pending',
@@ -1737,7 +1832,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             });
             setStaffSalaryProfiles(rows);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'staffSalaries')
+          (error) => {
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'staffSalaries');
+            } catch (err) {
+              console.warn('Staff salaries listener warning:', err);
+            }
+          }
         )
       );
 
@@ -1766,7 +1867,13 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             rows.sort((a, b) => b.paymentDateIso.localeCompare(a.paymentDateIso));
             setStaffSalaryPayments(rows);
           },
-          (error) => handleFirestoreError(error, OperationType.LIST, 'staffSalaryPayments')
+          (error) => {
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'staffSalaryPayments');
+            } catch (err) {
+              console.warn('Staff salary payments listener warning:', err);
+            }
+          }
         )
       );
     } else {
@@ -1797,6 +1904,108 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         safeOnSnapError
       )
     );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'announcementAcknowledgements'),
+        (snap) => {
+          const rows: AnnouncementAcknowledgementRecord[] = snap.docs.map((d) => d.data() as AnnouncementAcknowledgementRecord);
+          setAnnouncementAcknowledgements(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    const canViewAllTasks = staffRole === 'owner' || staffPermissions.manageTasks;
+    unsubs.push(
+      onSnapshot(
+        canViewAllTasks
+          ? collection(db, 'staffTasks')
+          : query(collection(db, 'staffTasks'), where('assigneeUids', 'array-contains', user.uid)),
+        (snap) => {
+          const rows: StaffTaskRecord[] = snap.docs.map((d) => d.data() as StaffTaskRecord);
+          rows.sort((a, b) => b.updatedAtIso.localeCompare(a.updatedAtIso));
+          setStaffTasks(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        canViewAllTasks
+          ? collection(db, 'staffTaskHistory')
+          : query(collection(db, 'staffTaskHistory'), where('assigneeUids', 'array-contains', user.uid)),
+        (snap) => {
+          const rows: StaffTaskHistoryRecord[] = snap.docs.map((d) => d.data() as StaffTaskHistoryRecord);
+          rows.sort((a, b) => b.timestampIso.localeCompare(a.timestampIso));
+          setStaffTaskHistory(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'supportTickets'), staffRole === 'owner' || staffPermissions.manageSupportRequests ? limit(250) : where('uid', '==', user.uid)),
+        (snap) => {
+          const rows: SharedSupportTicketRecord[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              ticketId: String(d.ticketId || docSnap.id),
+              uid: String(d.uid || ''),
+              memberName: String(d.memberName || 'Member'),
+              requesterType: d.requesterType === 'staff' ? 'staff' : 'member',
+              requesterRole: d.requesterRole ? String(d.requesterRole) : undefined,
+              subject: String(d.subject || ''),
+              category: (d.category as any) || 'General enquiry',
+              description: String(d.description || ''),
+              status: (d.status as any) || 'Submitted',
+              staffResponse: d.staffResponse ? String(d.staffResponse) : undefined,
+              internalNotes: d.internalNotes ? String(d.internalNotes) : undefined,
+              decisionReason: d.decisionReason ? String(d.decisionReason) : undefined,
+              additionalNote: d.additionalNote ? String(d.additionalNote) : undefined,
+              assignedToUid: d.assignedToUid ? String(d.assignedToUid) : undefined,
+              assignedToName: d.assignedToName ? String(d.assignedToName) : undefined,
+              attachments: Array.isArray(d.attachments) ? d.attachments : [],
+              createdAtIso: String(d.createdAtIso || new Date().toISOString()),
+              updatedAtIso: d.updatedAtIso ? String(d.updatedAtIso) : undefined,
+              closedAtIso: d.closedAtIso ? String(d.closedAtIso) : undefined,
+            };
+          });
+          rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          setSupportTickets(rows);
+          saveStoredSupportTickets(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        collection(db, 'supportRequestHistory'),
+        (snap) => {
+          const rows: SupportRequestHistoryRecord[] = snap.docs.map((d) => d.data() as SupportRequestHistoryRecord);
+          rows.sort((a, b) => b.timestampIso.localeCompare(a.timestampIso));
+          setSupportRequestHistory(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'operationalNotifications'), where('recipientUid', '==', user.uid)),
+        (snap) => {
+          const rows: OperationalNotificationRecord[] = snap.docs.map((d) => d.data() as OperationalNotificationRecord);
+          rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          setOperationalNotifications(rows);
+        },
+        safeOnSnapError
+      )
+    );
+
+    void checkTaskDeadlinesClient(user);
 
     unsubs.push(
       onSnapshot(
@@ -1850,11 +2059,19 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       )
     );
 
+    const canViewAllStaffDuty =
+      staffRole === 'owner' ||
+      (staffRole === 'manager' && Boolean(staffPermissions.viewStaffAttendance));
+    const canViewAllStaffCorrections =
+      canViewAllStaffDuty ||
+      (staffRole === 'manager' && Boolean(staffPermissions.approveStaffAttendanceCorrections));
+
     unsubs.push(
       onSnapshot(
-        collection(db, 'staffDutyAttendance'),
+        canViewAllStaffDuty
+          ? collection(db, 'staffDutyAttendance')
+          : query(collection(db, 'staffDutyAttendance'), where('staffId', '==', user.uid)),
         (snap) => {
-          if (snap.empty) return;
           const rows: StaffDutyAttendanceRecord[] = snap.docs.map((docSnap) => {
             const d = docSnap.data();
             return {
@@ -1862,19 +2079,158 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               staffId: String(d.staffId || ''),
               staffName: String(d.staffName || 'Staff'),
               role: (d.role as StaffPortalRole) || 'receptionist',
+              designation: d.designation ? String(d.designation) : undefined,
+              photoURL: d.photoURL ? String(d.photoURL) : undefined,
+              attendanceDateIso: d.attendanceDateIso ? String(d.attendanceDateIso) : undefined,
               clockInIso: String(d.clockInIso || new Date().toISOString()),
               clockOutIso: d.clockOutIso ? String(d.clockOutIso) : undefined,
+              originalClockInIso: d.originalClockInIso ? String(d.originalClockInIso) : undefined,
+              originalClockOutIso: d.originalClockOutIso ? String(d.originalClockOutIso) : undefined,
               shiftType: (d.shiftType as StaffShiftType) || 'Morning Shift (06:00 - 14:00)',
-              status: d.status === 'completed' ? 'completed' : 'on_duty',
+              status:
+                d.status === 'completed' || d.status === 'missed_checkout'
+                  ? d.status
+                  : 'on_duty',
+              workingMinutes: typeof d.workingMinutes === 'number' ? d.workingMinutes : undefined,
+              lateMinutes: typeof d.lateMinutes === 'number' ? d.lateMinutes : undefined,
+              isLate: typeof d.isLate === 'boolean' ? d.isLate : undefined,
+              earlyDepartureMinutes:
+                typeof d.earlyDepartureMinutes === 'number' ? d.earlyDepartureMinutes : undefined,
+              isEarlyDeparture:
+                typeof d.isEarlyDeparture === 'boolean' ? d.isEarlyDeparture : undefined,
+              isCorrected: typeof d.isCorrected === 'boolean' ? d.isCorrected : undefined,
+              correctedByUid: d.correctedByUid || d.lastCorrectedBy ? String(d.correctedByUid || d.lastCorrectedBy) : undefined,
+              correctedByName: d.correctedByName || d.lastCorrectedByName ? String(d.correctedByName || d.lastCorrectedByName) : undefined,
+              correctedAtIso: d.correctedAtIso || d.lastCorrectedAtIso ? String(d.correctedAtIso || d.lastCorrectedAtIso) : undefined,
+              correctionReason: d.correctionReason ? String(d.correctionReason) : undefined,
               notes: d.notes ? String(d.notes) : undefined,
-              verifiedMethod: 'manual_terminal',
+              verifiedMethod: (d.verifiedMethod as StaffAttendanceMethod) || 'self_portal',
               terminalLocation: d.terminalLocation ? String(d.terminalLocation) : undefined,
+              branchId: d.branchId ? String(d.branchId) : undefined,
             };
           });
           rows.sort((a, b) => b.clockInIso.localeCompare(a.clockInIso));
           setStaffDutyRecords(rows);
           try {
             localStorage.setItem(STAFF_DUTY_STORAGE_KEY, JSON.stringify(rows));
+          } catch {
+            // Ignore storage errors
+          }
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        canViewAllStaffCorrections
+          ? collection(db, 'staffAttendanceCorrections')
+          : query(collection(db, 'staffAttendanceCorrections'), where('staffId', '==', user.uid)),
+        (snap) => {
+          const rows: StaffAttendanceCorrectionRequest[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              correctionId: String(d.correctionId || docSnap.id),
+              recordId: d.recordId ? String(d.recordId) : undefined,
+              staffId: String(d.staffId || ''),
+              staffName: String(d.staffName || 'Staff'),
+              staffRole: (d.staffRole as StaffPortalRole) || 'receptionist',
+              attendanceDateIso: String(d.attendanceDateIso || ''),
+              requestType: (d.requestType as StaffAttendanceCorrectionType) || 'time_adjustment',
+              originalClockInIso: d.originalClockInIso ? String(d.originalClockInIso) : undefined,
+              originalClockOutIso: d.originalClockOutIso ? String(d.originalClockOutIso) : undefined,
+              requestedClockInIso: d.requestedClockInIso ? String(d.requestedClockInIso) : undefined,
+              requestedClockOutIso: d.requestedClockOutIso ? String(d.requestedClockOutIso) : undefined,
+              reason: String(d.reason || ''),
+              status:
+                d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',
+              reviewedByUid: d.reviewedByUid ? String(d.reviewedByUid) : undefined,
+              reviewedByName: d.reviewedByName ? String(d.reviewedByName) : undefined,
+              reviewNote: d.reviewNote ? String(d.reviewNote) : undefined,
+              reviewedAtIso: d.reviewedAtIso ? String(d.reviewedAtIso) : undefined,
+              createdAtIso: String(d.createdAtIso || new Date().toISOString()),
+              updatedAtIso: String(d.updatedAtIso || d.createdAtIso || new Date().toISOString()),
+              branchId: d.branchId ? String(d.branchId) : undefined,
+            };
+          });
+          rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          setStaffAttendanceCorrections(rows);
+          try {
+            localStorage.setItem(STAFF_CORRECTIONS_STORAGE_KEY, JSON.stringify(rows));
+          } catch {
+            // Ignore storage errors
+          }
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        canViewAllStaffCorrections
+          ? collection(db, 'staffAttendanceAudit')
+          : query(collection(db, 'staffAttendanceAudit'), where('staffId', '==', user.uid)),
+        (snap) => {
+          const rows: StaffAttendanceAuditRecord[] = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              auditId: String(d.auditId || docSnap.id),
+              recordId: d.recordId ? String(d.recordId) : undefined,
+              correctionId: d.correctionId ? String(d.correctionId) : undefined,
+              staffId: String(d.staffId || ''),
+              staffName: String(d.staffName || 'Staff'),
+              action: d.action || 'check_in',
+              performedByUid: String(d.performedByUid || d.actorUid || ''),
+              performedByName: String(d.performedByName || d.actorName || 'System'),
+              performedByRole: ((d.performedByRole || d.actorRole) as StaffPortalRole) || 'receptionist',
+              beforeStatus: d.beforeStatus || d.previousStatus,
+              afterStatus: d.afterStatus || d.newStatus,
+              beforeClockInIso:
+                d.beforeClockInIso || d.previousClockInIso
+                  ? String(d.beforeClockInIso || d.previousClockInIso)
+                  : undefined,
+              afterClockInIso:
+                d.afterClockInIso || d.newClockInIso
+                  ? String(d.afterClockInIso || d.newClockInIso)
+                  : undefined,
+              beforeClockOutIso:
+                d.beforeClockOutIso || d.previousClockOutIso
+                  ? String(d.beforeClockOutIso || d.previousClockOutIso)
+                  : undefined,
+              afterClockOutIso:
+                d.afterClockOutIso || d.newClockOutIso
+                  ? String(d.afterClockOutIso || d.newClockOutIso)
+                  : undefined,
+              reason: d.reason ? String(d.reason) : undefined,
+              createdAtIso: String(d.createdAtIso || new Date().toISOString()),
+            };
+          });
+          rows.sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          setStaffAttendanceAudit(rows);
+          try {
+            localStorage.setItem(STAFF_AUDIT_STORAGE_KEY, JSON.stringify(rows));
+          } catch {
+            // Ignore storage errors
+          }
+        },
+        safeOnSnapError
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'gymSettings', 'staffAttendanceConfig'),
+        (snap) => {
+          if (!snap.exists()) return;
+          const normalized = normalizeStaffAttendanceSettings(
+            snap.data() as Partial<StaffAttendanceSettingsConfig>
+          );
+          setStaffAttendanceConfig(normalized);
+          try {
+            localStorage.setItem(
+              STAFF_ATTENDANCE_CONFIG_STORAGE_KEY,
+              JSON.stringify(normalized)
+            );
           } catch {
             // Ignore storage errors
           }
@@ -1942,7 +2298,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     if (
       staffRole !== 'trainer' &&
       (staffRole === 'owner' ||
-        staffPermissions.viewMembers ||
+        staffRole === 'receptionist' ||
         staffPermissions.preRegisterMembers ||
         staffPermissions.verifyPayments ||
         staffPermissions.editMembers ||
@@ -2131,6 +2487,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     staffPermissions.editMembers,
     staffPermissions.manageMemberships,
     staffPermissions.viewAttendance,
+    staffPermissions.viewStaffAttendance,
+    staffPermissions.approveStaffAttendanceCorrections,
     staffPermissions.viewClasses,
     staffPermissions.manageClasses,
     staffPermissions.viewEnquiries,
@@ -2449,31 +2807,22 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       }
     }
 
-    if (staffPermissions.viewCommunication) {
-      announcements
-        .filter((ann) => ann.status === 'published')
-        .filter((ann) => {
-          if (ann.audience === 'trainers_only') {
-            return staffRole === 'trainer' || staffRole === 'manager' || staffRole === 'owner';
-          }
-          if (ann.audience === 'staff_only') {
-            return true;
-          }
-          return staffRole === 'owner' || staffRole === 'manager' || staffRole === 'receptionist';
-        })
-        .slice(0, 5)
-        .forEach((ann) => {
-          items.push({
-            id: `not_ann_${ann.announcementId}`,
-            title: ann.title,
-            detail: ann.message,
-            category: 'announcement',
-            priority: ann.priority,
-            timestampLabel: ann.publishDateIso,
-            targetSection: 'communication',
-          });
+    operationalNotifications
+      .filter((n) => !n.read)
+      .forEach((n) => {
+        items.push({
+          id: `ops_notif_${n.notificationId}`,
+          notificationId: n.notificationId,
+          sourceId: n.sourceId,
+          read: n.read,
+          title: n.title,
+          detail: n.detail,
+          category: n.sourceType === 'announcement' ? 'announcement' : n.sourceType === 'task' ? 'task' : 'support',
+          priority: n.priority,
+          timestampLabel: n.createdAtIso ? new Date(n.createdAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'New',
+          targetSection: n.targetSection as StaffPortalSection,
         });
-    }
+      });
 
     if (
       staffPermissions.viewMembers ||
@@ -6213,6 +6562,631 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     return { success: true };
   };
 
+  const persistStaffAttendanceCorrections = (
+    updater: (
+      prev: StaffAttendanceCorrectionRequest[]
+    ) => StaffAttendanceCorrectionRequest[]
+  ) => {
+    setStaffAttendanceCorrections((prev) => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem(STAFF_CORRECTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const persistStaffAttendanceAudit = (
+    updater: (prev: StaffAttendanceAuditRecord[]) => StaffAttendanceAuditRecord[]
+  ) => {
+    setStaffAttendanceAudit((prev) => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem(STAFF_AUDIT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleV2StaffCheckIn = async (input: {
+    targetStaffUid?: string;
+    targetStaffName?: string;
+    targetStaffRole?: StaffPortalRole;
+    shiftType?: string;
+    notes?: string;
+    method?: StaffAttendanceMethod;
+    qrToken?: string;
+    presenceCode?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const targetUid = input.targetStaffUid || resolvedStaffUid;
+    const targetStaffRow = staffRoles.find((s) => s.uid === targetUid);
+    const targetName = input.targetStaffName || targetStaffRow?.displayName || actorName;
+    const targetRole: StaffPortalRole =
+      input.targetStaffRole ||
+      (targetStaffRow?.role === 'owner' || targetStaffRow?.role === 'admin'
+        ? 'owner'
+        : targetStaffRow?.role === 'manager'
+        ? 'manager'
+        : targetStaffRow?.role === 'receptionist'
+        ? 'receptionist'
+        : staffRole);
+    const method: StaffAttendanceMethod = input.method || 'self_portal';
+
+    if (!staffAttendanceConfig.permittedMethods.includes(method === 'staff_qr_scan' ? 'qr_common' : method === 'manual_terminal' ? 'desk_manual' : (method as 'qr_common' | 'self_portal' | 'desk_manual'))) {
+      const msg = 'This attendance check-in method is disabled by the Club Owner.';
+      showError(msg);
+      return { success: false, error: msg };
+    }
+
+    setStaffAttendanceBusy(true);
+    try {
+      if (hasLiveBackendStaff && user) {
+        const res = await apiStaffCheckIn({
+          staffUid: targetUid,
+          staffName: targetName,
+          staffRole: targetRole,
+          designation: targetStaffRow?.specialty,
+          photoURL: targetStaffRow?.photoURL,
+          shiftType: input.shiftType,
+          notes: input.notes,
+          verifiedMethod: method,
+          qrToken: input.qrToken,
+          presenceCode: input.presenceCode,
+          actorName,
+          branchId: activeWriteBranchId,
+        });
+        if (!res.success || !res.record) {
+          const msg = res.error || 'Unable to complete staff check-in.';
+          showError(msg);
+          return { success: false, error: msg };
+        }
+        persistStaffDutyRecords((prev) => [
+          res.record!,
+          ...prev.filter((r) => r.recordId !== res.record!.recordId),
+        ]);
+        if (res.auditRecord) {
+          persistStaffAttendanceAudit((prev) => [
+            res.auditRecord!,
+            ...prev.filter((a) => a.auditId !== res.auditRecord!.auditId),
+          ]);
+        }
+        return { success: true };
+      }
+
+      // Demo Preview local persistence fallback
+      const existingOpen = staffDutyRecords.find(
+        (r) => r.staffId === targetUid && r.status === 'on_duty'
+      );
+      if (existingOpen) {
+        const msg = `${targetName} is already checked in (since ${existingOpen.clockInIso.slice(
+          11,
+          16
+        )}). Check out first before checking in again.`;
+        showError(msg);
+        return { success: false, error: msg };
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const todayIso = formatIsoDateInTimezoneClient(nowMs, DEFAULT_GYM_TIMEZONE);
+      const record: StaffDutyAttendanceRecord = {
+        recordId: `sd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        staffId: targetUid,
+        staffName: targetName,
+        role: targetRole,
+        designation: targetStaffRow?.specialty,
+        photoURL: targetStaffRow?.photoURL,
+        attendanceDateIso: todayIso,
+        clockInIso: nowIso,
+        originalClockInIso: nowIso,
+        shiftType: (input.shiftType as StaffShiftType) || 'Morning Shift (06:00 - 14:00)',
+        status: 'on_duty',
+        notes: input.notes,
+        verifiedMethod: method,
+        terminalLocation: 'Gym Revolution Staff Portal',
+        branchId: activeWriteBranchId,
+      };
+      const m = evaluateDutyRecordMetrics(
+        record,
+        staffAttendanceConfig,
+        nowMs,
+        DEFAULT_GYM_TIMEZONE
+      );
+      record.isLate = m.isLate;
+      record.lateMinutes = m.lateMinutes;
+
+      const audit: StaffAttendanceAuditRecord = {
+        auditId: `saud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        recordId: record.recordId,
+        staffId: targetUid,
+        staffName: targetName,
+        action: method === 'qr_common' ? 'qr_check_in' : 'check_in',
+        performedByUid: resolvedStaffUid,
+        performedByName: actorName,
+        performedByRole: staffRole,
+        afterStatus: 'on_duty',
+        afterClockInIso: nowIso,
+        reason: input.notes || 'Preview shift check-in',
+        createdAtIso: nowIso,
+      };
+
+      persistStaffDutyRecords((prev) => [record, ...prev]);
+      persistStaffAttendanceAudit((prev) => [audit, ...prev]);
+      return { success: true };
+    } finally {
+      setStaffAttendanceBusy(false);
+    }
+  };
+
+  const handleV2StaffCheckOut = async (input: {
+    targetStaffUid?: string;
+    recordId?: string;
+    notes?: string;
+    method?: StaffAttendanceMethod;
+    qrToken?: string;
+    presenceCode?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const targetUid = input.targetStaffUid || resolvedStaffUid;
+    const method: StaffAttendanceMethod = input.method || 'self_portal';
+
+    setStaffAttendanceBusy(true);
+    try {
+      if (hasLiveBackendStaff && user) {
+        const res = await apiStaffCheckOut({
+          staffUid: targetUid,
+          recordId: input.recordId,
+          notes: input.notes,
+          verifiedMethod: method,
+          qrToken: input.qrToken,
+          presenceCode: input.presenceCode,
+          actorName,
+        });
+        if (!res.success || !res.record) {
+          const msg = res.error || 'No active check-in found to check out.';
+          showError(msg);
+          return { success: false, error: msg };
+        }
+        persistStaffDutyRecords((prev) => [
+          res.record!,
+          ...prev.filter((r) => r.recordId !== res.record!.recordId),
+        ]);
+        if (res.auditRecord) {
+          persistStaffAttendanceAudit((prev) => [
+            res.auditRecord!,
+            ...prev.filter((a) => a.auditId !== res.auditRecord!.auditId),
+          ]);
+        }
+        return { success: true };
+      }
+
+      const openRecord = input.recordId
+        ? staffDutyRecords.find((r) => r.recordId === input.recordId)
+        : staffDutyRecords.find((r) => r.staffId === targetUid && r.status === 'on_duty');
+
+      if (!openRecord || openRecord.status !== 'on_duty') {
+        const msg = 'No active check-in found. Staff must check in before checking out.';
+        showError(msg);
+        return { success: false, error: msg };
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const inMs = Date.parse(openRecord.clockInIso);
+      const workingMinutes = Number.isFinite(inMs)
+        ? Math.max(0, Math.round((nowMs - inMs) / 60_000))
+        : 0;
+      const shortfall = staffAttendanceConfig.expectedWorkingMinutes - workingMinutes;
+      const updated: StaffDutyAttendanceRecord = {
+        ...openRecord,
+        status: 'completed',
+        clockOutIso: nowIso,
+        originalClockOutIso: openRecord.originalClockOutIso || nowIso,
+        workingMinutes,
+        earlyDepartureMinutes: shortfall > 0 ? shortfall : 0,
+        isEarlyDeparture: shortfall > 15,
+        notes: input.notes || openRecord.notes,
+      };
+      const audit: StaffAttendanceAuditRecord = {
+        auditId: `saud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        recordId: updated.recordId,
+        staffId: updated.staffId,
+        staffName: updated.staffName,
+        action: method === 'qr_common' ? 'qr_check_out' : 'check_out',
+        performedByUid: resolvedStaffUid,
+        performedByName: actorName,
+        performedByRole: staffRole,
+        beforeStatus: 'on_duty',
+        afterStatus: 'completed',
+        afterClockOutIso: nowIso,
+        reason: input.notes || 'Preview shift check-out',
+        createdAtIso: nowIso,
+      };
+      persistStaffDutyRecords((prev) =>
+        prev.map((r) => (r.recordId === updated.recordId ? updated : r))
+      );
+      persistStaffAttendanceAudit((prev) => [audit, ...prev]);
+      return { success: true };
+    } finally {
+      setStaffAttendanceBusy(false);
+    }
+  };
+
+  const handleV2SubmitCorrection = async (input: {
+    recordId?: string;
+    attendanceDateIso: string;
+    requestType: StaffAttendanceCorrectionType;
+    requestedClockInIso?: string;
+    requestedClockOutIso?: string;
+    reason: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    setStaffAttendanceBusy(true);
+    try {
+      if (hasLiveBackendStaff && user) {
+        const res = await apiSubmitAttendanceCorrection({
+          staffName: actorName,
+          recordId: input.recordId,
+          attendanceDateIso: input.attendanceDateIso,
+          requestType: input.requestType,
+          requestedClockInIso: input.requestedClockInIso,
+          requestedClockOutIso: input.requestedClockOutIso,
+          reason: input.reason,
+          branchId: activeWriteBranchId,
+        });
+        if (!res.success || !res.correction) {
+          const msg = res.error || 'Unable to submit correction request.';
+          showError(msg);
+          return { success: false, error: msg };
+        }
+        persistStaffAttendanceCorrections((prev) => [
+          res.correction!,
+          ...prev.filter((c) => c.correctionId !== res.correction!.correctionId),
+        ]);
+        if (res.auditRecord) {
+          persistStaffAttendanceAudit((prev) => [
+            res.auditRecord!,
+            ...prev.filter((a) => a.auditId !== res.auditRecord!.auditId),
+          ]);
+        }
+        return { success: true };
+      }
+
+      const nowIso = new Date().toISOString();
+      const linked = input.recordId
+        ? staffDutyRecords.find((r) => r.recordId === input.recordId)
+        : undefined;
+      const correction: StaffAttendanceCorrectionRequest = {
+        correctionId: `corr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        recordId: input.recordId,
+        staffId: resolvedStaffUid,
+        staffName: actorName,
+        staffRole,
+        attendanceDateIso: input.attendanceDateIso,
+        requestType: input.requestType,
+        originalClockInIso: linked?.originalClockInIso || linked?.clockInIso,
+        originalClockOutIso: linked?.originalClockOutIso || linked?.clockOutIso,
+        requestedClockInIso: input.requestedClockInIso,
+        requestedClockOutIso: input.requestedClockOutIso,
+        reason: input.reason,
+        status: 'pending',
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+      };
+      const audit: StaffAttendanceAuditRecord = {
+        auditId: `saud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        recordId: input.recordId,
+        correctionId: correction.correctionId,
+        staffId: resolvedStaffUid,
+        staffName: actorName,
+        action: 'correction_requested',
+        performedByUid: resolvedStaffUid,
+        performedByName: actorName,
+        performedByRole: staffRole,
+        reason: input.reason,
+        createdAtIso: nowIso,
+      };
+      persistStaffAttendanceCorrections((prev) => [correction, ...prev]);
+      persistStaffAttendanceAudit((prev) => [audit, ...prev]);
+      return { success: true };
+    } finally {
+      setStaffAttendanceBusy(false);
+    }
+  };
+
+  const handleV2ReviewCorrection = async (input: {
+    correctionId: string;
+    decision: 'approved' | 'rejected';
+    reviewNote?: string;
+    overrideClockInIso?: string;
+    overrideClockOutIso?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    setStaffAttendanceBusy(true);
+    try {
+      if (hasLiveBackendStaff && user) {
+        const res = await apiReviewAttendanceCorrection({
+          correctionId: input.correctionId,
+          decision: input.decision,
+          reviewNote: input.reviewNote,
+          overrideClockInIso: input.overrideClockInIso,
+          overrideClockOutIso: input.overrideClockOutIso,
+          actorName,
+        });
+        if (!res.success) {
+          const msg = res.error || 'Unable to process correction review.';
+          showError(msg);
+          return { success: false, error: msg };
+        }
+        persistStaffAttendanceCorrections((prev) =>
+          prev.map((c) =>
+            c.correctionId === input.correctionId
+              ? {
+                  ...c,
+                  status: input.decision,
+                  reviewedByUid: user.uid,
+                  reviewedByName: actorName,
+                  reviewNote: input.reviewNote,
+                  reviewedAtIso: new Date().toISOString(),
+                }
+              : c
+          )
+        );
+        if (res.record) {
+          persistStaffDutyRecords((prev) => [
+            res.record!,
+            ...prev.filter((r) => r.recordId !== res.record!.recordId),
+          ]);
+        }
+        if (res.auditRecord) {
+          persistStaffAttendanceAudit((prev) => [
+            res.auditRecord!,
+            ...prev.filter((a) => a.auditId !== res.auditRecord!.auditId),
+          ]);
+        }
+        return { success: true };
+      }
+
+      const targetCorr = staffAttendanceCorrections.find(
+        (c) => c.correctionId === input.correctionId
+      );
+      if (!targetCorr || targetCorr.status !== 'pending') {
+        return { success: false, error: 'Correction request not found or already decided.' };
+      }
+      const nowIso = new Date().toISOString();
+      persistStaffAttendanceCorrections((prev) =>
+        prev.map((c) =>
+          c.correctionId === input.correctionId
+            ? {
+                ...c,
+                status: input.decision,
+                reviewedByUid: resolvedStaffUid,
+                reviewedByName: actorName,
+                reviewNote: input.reviewNote,
+                reviewedAtIso: nowIso,
+                updatedAtIso: nowIso,
+              }
+            : c
+        )
+      );
+
+      let updatedRec: StaffDutyAttendanceRecord | undefined;
+      if (input.decision === 'approved') {
+        const existingRec = targetCorr.recordId
+          ? staffDutyRecords.find((r) => r.recordId === targetCorr.recordId)
+          : staffDutyRecords.find(
+              (r) =>
+                r.staffId === targetCorr.staffId &&
+                r.attendanceDateIso === targetCorr.attendanceDateIso
+            );
+        const finalIn =
+          input.overrideClockInIso ||
+          targetCorr.requestedClockInIso ||
+          existingRec?.clockInIso ||
+          `${targetCorr.attendanceDateIso}T06:00:00.000Z`;
+        const finalOut =
+          input.overrideClockOutIso ||
+          targetCorr.requestedClockOutIso ||
+          existingRec?.clockOutIso;
+        const workingMinutes =
+          finalOut && Date.parse(finalOut) >= Date.parse(finalIn)
+            ? Math.round((Date.parse(finalOut) - Date.parse(finalIn)) / 60_000)
+            : existingRec?.workingMinutes;
+
+        updatedRec = {
+          recordId: existingRec?.recordId || `sd_${Date.now().toString(36)}`,
+          staffId: targetCorr.staffId,
+          staffName: targetCorr.staffName,
+          role: targetCorr.staffRole,
+          attendanceDateIso: targetCorr.attendanceDateIso,
+          clockInIso: finalIn,
+          clockOutIso: finalOut,
+          originalClockInIso: existingRec?.originalClockInIso || existingRec?.clockInIso,
+          originalClockOutIso: existingRec?.originalClockOutIso || existingRec?.clockOutIso,
+          shiftType: existingRec?.shiftType || 'Morning Shift (06:00 - 14:00)',
+          status: finalOut ? 'completed' : existingRec?.status || 'on_duty',
+          workingMinutes,
+          isCorrected: true,
+          correctedByUid: resolvedStaffUid,
+          correctedByName: actorName,
+          correctedAtIso: nowIso,
+          correctionReason: input.reviewNote || targetCorr.reason,
+          notes: existingRec?.notes || targetCorr.reason,
+          verifiedMethod: existingRec?.verifiedMethod || 'owner_override',
+        };
+        persistStaffDutyRecords((prev) => [
+          updatedRec!,
+          ...prev.filter((r) => r.recordId !== updatedRec!.recordId),
+        ]);
+      }
+
+      const audit: StaffAttendanceAuditRecord = {
+        auditId: `saud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        recordId: updatedRec?.recordId || targetCorr.recordId,
+        correctionId: targetCorr.correctionId,
+        staffId: targetCorr.staffId,
+        staffName: targetCorr.staffName,
+        action: input.decision === 'approved' ? 'correction_approved' : 'correction_rejected',
+        performedByUid: resolvedStaffUid,
+        performedByName: actorName,
+        performedByRole: staffRole,
+        afterClockInIso: updatedRec?.clockInIso,
+        afterClockOutIso: updatedRec?.clockOutIso,
+        reason: input.reviewNote || targetCorr.reason,
+        createdAtIso: nowIso,
+      };
+      persistStaffAttendanceAudit((prev) => [audit, ...prev]);
+      return { success: true };
+    } finally {
+      setStaffAttendanceBusy(false);
+    }
+  };
+
+  const handleV2ManualAdjustAttendance = async (input: {
+    recordId: string;
+    status?: 'on_duty' | 'completed' | 'missed_checkout';
+    clockInIso?: string;
+    clockOutIso?: string;
+    notes?: string;
+    reason: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    setStaffAttendanceBusy(true);
+    try {
+      if (hasLiveBackendStaff && user) {
+        const res = await apiManualAdjustAttendance({
+          recordId: input.recordId,
+          status: input.status,
+          clockInIso: input.clockInIso,
+          clockOutIso: input.clockOutIso,
+          notes: input.notes,
+          reason: input.reason,
+          actorName,
+        });
+        if (!res.success || !res.record) {
+          const msg = res.error || 'Unable to save manual attendance adjustment.';
+          showError(msg);
+          return { success: false, error: msg };
+        }
+        persistStaffDutyRecords((prev) => [
+          res.record!,
+          ...prev.filter((r) => r.recordId !== res.record!.recordId),
+        ]);
+        if (res.auditRecord) {
+          persistStaffAttendanceAudit((prev) => [
+            res.auditRecord!,
+            ...prev.filter((a) => a.auditId !== res.auditRecord!.auditId),
+          ]);
+        }
+        return { success: true };
+      }
+
+      const existing = staffDutyRecords.find((r) => r.recordId === input.recordId);
+      if (!existing) return { success: false, error: 'Shift record not found.' };
+      const nowIso = new Date().toISOString();
+      const nextIn = input.clockInIso || existing.clockInIso;
+      const nextOut = input.clockOutIso !== undefined ? input.clockOutIso : existing.clockOutIso;
+      const workingMinutes =
+        nextOut && Date.parse(nextOut) >= Date.parse(nextIn)
+          ? Math.round((Date.parse(nextOut) - Date.parse(nextIn)) / 60_000)
+          : existing.workingMinutes;
+      const updated: StaffDutyAttendanceRecord = {
+        ...existing,
+        status: input.status || existing.status,
+        clockInIso: nextIn,
+        clockOutIso: nextOut,
+        originalClockInIso: existing.originalClockInIso || existing.clockInIso,
+        originalClockOutIso: existing.originalClockOutIso || existing.clockOutIso,
+        workingMinutes,
+        notes: input.notes !== undefined ? input.notes : existing.notes,
+        isCorrected: true,
+        correctedByUid: resolvedStaffUid,
+        correctedByName: actorName,
+        correctedAtIso: nowIso,
+        correctionReason: input.reason,
+      };
+      const audit: StaffAttendanceAuditRecord = {
+        auditId: `saud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        recordId: updated.recordId,
+        staffId: updated.staffId,
+        staffName: updated.staffName,
+        action: input.status === 'missed_checkout' ? 'marked_missed_checkout' : 'manual_adjustment',
+        performedByUid: resolvedStaffUid,
+        performedByName: actorName,
+        performedByRole: staffRole,
+        beforeStatus: existing.status,
+        afterStatus: updated.status,
+        beforeClockInIso: existing.clockInIso,
+        afterClockInIso: updated.clockInIso,
+        beforeClockOutIso: existing.clockOutIso,
+        afterClockOutIso: updated.clockOutIso,
+        reason: input.reason,
+        createdAtIso: nowIso,
+      };
+      persistStaffDutyRecords((prev) =>
+        prev.map((r) => (r.recordId === updated.recordId ? updated : r))
+      );
+      persistStaffAttendanceAudit((prev) => [audit, ...prev]);
+      return { success: true };
+    } finally {
+      setStaffAttendanceBusy(false);
+    }
+  };
+
+  const handleSaveStaffAttendanceConfig = async (
+    next: StaffAttendanceSettingsConfig
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (staffRole !== 'owner') {
+      const msg = 'Only the Club Owner can modify staff attendance policy settings.';
+      showError(msg);
+      return { success: false, error: msg };
+    }
+    const actorName =
+      profile?.displayName || user?.displayName || `${getStaffRoleLabel(staffRole)} User`;
+    const nowIso = new Date().toISOString();
+    const normalized = normalizeStaffAttendanceSettings({
+      ...next,
+      updatedBy: resolvedStaffUid,
+      updatedByName: actorName,
+      updatedAtIso: nowIso,
+    });
+    setStaffAttendanceConfig(normalized);
+    try {
+      localStorage.setItem(STAFF_ATTENDANCE_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!hasLiveBackendStaff || !user) {
+      return { success: true };
+    }
+    try {
+      await setDoc(
+        doc(db, 'gymSettings', 'staffAttendanceConfig'),
+        stripUndefined({
+          ...normalized,
+          updatedBy: user.uid,
+          updatedAt: serverTimestamp(),
+        })
+      );
+      return { success: true };
+    } catch {
+      const msg = 'Unable to save staff attendance settings to Firestore.';
+      showError(msg);
+      return { success: false, error: msg };
+    }
+  };
+
   const sharedProps: StaffPortalSharedProps = {
     staffRole,
     staffPermissions,
@@ -6228,9 +7202,25 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     classBookings,
     scheduleSessions: scopedScheduleSessions,
     staffRoles,
+    staffDutyRecords,
+    staffAttendanceCorrections,
+    staffAttendanceAudit,
+    staffAttendanceConfig,
+    staffAttendanceBusy,
+    onStaffCheckIn: handleV2StaffCheckIn,
+    onStaffCheckOut: handleV2StaffCheckOut,
+    onSubmitStaffAttendanceCorrection: handleV2SubmitCorrection,
+    onReviewStaffAttendanceCorrection: handleV2ReviewCorrection,
+    onManualAdjustStaffAttendance: handleV2ManualAdjustAttendance,
+    onSaveStaffAttendanceConfig: handleSaveStaffAttendanceConfig,
     invitations: staffPermissions.manageStaff ? invitations : [],
     gymContent,
     announcements,
+    announcementAcknowledgements,
+    staffTasks,
+    staffTaskHistory,
+    supportRequestHistory,
+    operationalNotifications,
     managedPlans,
     workoutPlans,
     physicalMembers,
@@ -6245,6 +7235,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     onSaveRenewalFollowUp: handleSaveRenewalFollowUp,
     onNavigateSection: (sec) => {
       navigateConsolidatedSection(sec, true);
+    },
+    onOpenMemberProfile: (memberUid) => {
+      setFocusedMemberUid(memberUid);
+      setMembersSubTab('directory');
+      setActiveSection('members');
+      navigate('/staff/members');
     },
     onSetStatus: showStatus,
     onSetError: showError,
@@ -7579,6 +8575,29 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         }
         return <TrainerDashboardView {...sharedProps} />;
 
+      case 'staff-attendance': {
+        const params = new URLSearchParams(currentSearch || '');
+        const qrSource = params.get('source') || '';
+        const qrToken = params.get('token') || '';
+        const openQrFlow = params.get('qr_scan') === '1' || params.get('open_qr') === '1';
+        return (
+          <StaffAttendanceWorkspace
+            {...sharedProps}
+            qrSource={qrSource}
+            qrToken={qrToken}
+            openQrFlow={openQrFlow}
+            managerPermissionsConfig={managerPermissionsConfig}
+            onSaveManagerPermissions={async (next: StaffPermissionSet) => {
+              if (staffRole !== 'owner') {
+                showError('Only the Owner can modify Manager permissions.');
+                return;
+              }
+              await saveManagerPermissions(next);
+            }}
+          />
+        );
+      }
+
       case 'members': {
         const canSeePlans = staffPermissions.viewMemberships;
         const canSeeVerification =
@@ -7742,6 +8761,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       case 'front-desk':
       case 'attendance':
       case 'enquiries': {
+        const isOwnerOrManager = staffRole === 'owner' || staffRole === 'manager';
         const canSeeAttendance = staffPermissions.viewAttendance;
         const canSeeEnquiries = staffPermissions.viewEnquiries;
         const urlTab = new URLSearchParams(currentSearch || '').get('tab');
@@ -7749,13 +8769,16 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         const urlToken = new URLSearchParams(currentSearch || '').get('token') || '';
         const requestedStaffShift = urlTab === 'staff_shift' || urlSource === 'entrance_qr';
 
-        const allowedFrontDeskTabs: ('attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift')[] = [
+        const allowedFrontDeskTabs: ('attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift' | 'management_overview')[] = [
           'staff_shift',
+          ...(isOwnerOrManager ? (['management_overview'] as const) : []),
           ...(canSeeAttendance ? (['attendance', 'occupancy'] as const) : []),
           ...(canSeeEnquiries ? (['enquiries'] as const) : []),
           ...(canSeeAttendance ? (['reception_qr', 'audit_shift'] as const) : []),
         ];
-        const fallbackFdTab = requestedStaffShift
+        const fallbackFdTab = isOwnerOrManager
+          ? 'management_overview'
+          : requestedStaffShift
           ? 'staff_shift'
           : canSeeAttendance
           ? 'attendance'
@@ -7770,7 +8793,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             : fallbackFdTab;
 
         const handleSelectFrontDeskTab = (
-          tab: 'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift'
+          tab: 'attendance' | 'occupancy' | 'enquiries' | 'reception_qr' | 'staff_shift' | 'audit_shift' | 'management_overview'
         ) => {
           setFrontDeskViewTab(tab);
         };
@@ -7812,6 +8835,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             {renderSubTabBar(
               [
                 { id: 'staff_shift' as const, label: 'My Shift Check-In', show: true },
+                { id: 'management_overview' as const, label: 'Management & Audit Overview', show: isOwnerOrManager },
                 { id: 'attendance' as const, label: 'Attendance', show: canSeeAttendance },
                 { id: 'occupancy' as const, label: 'Occupancy', show: canSeeAttendance },
                 { id: 'enquiries' as const, label: 'Enquiries', show: canSeeEnquiries },
@@ -7821,7 +8845,21 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               activeFdTab,
               handleSelectFrontDeskTab
             )}
-            {activeFdTab === 'staff_shift' ? (
+            {activeFdTab === 'management_overview' && isOwnerOrManager ? (
+              <FrontDeskManagementVisibilitySection
+                {...sharedProps}
+                onOpenMemberProfile={(memberUid) => {
+                  setFocusedMemberUid(memberUid);
+                  setMembersSubTab('directory');
+                  setActiveSection('members');
+                  navigate('/staff/members');
+                }}
+                onOpenFinanceSection={() => {
+                  setActiveSection('finance');
+                  navigate('/staff/finance');
+                }}
+              />
+            ) : activeFdTab === 'staff_shift' ? (
               renderAttendanceSubView('staff_shift')
             ) : activeFdTab === 'enquiries' && canSeeEnquiries ? (
               <StaffEnquiriesSection
@@ -8124,63 +9162,57 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         );
       }
 
-      case 'communication': {
-        const canSeeAnnouncements =
-          staffRole !== 'receptionist' &&
-          staffPermissions.viewCommunication &&
-          (staffRole === 'owner' ||
-            staffRole === 'manager' ||
-            staffPermissions.sendAnnouncements);
-        const canSeeSupportInbox =
-          staffRole !== 'trainer' &&
-          (staffRole === 'owner' || staffPermissions.viewMembers || staffRole === 'receptionist');
-        const openSupportCount = supportTickets.filter((t) => t.status === 'Open').length;
-        const activeCommTab: 'announcements' | 'support' =
-          !canSeeAnnouncements && canSeeSupportInbox
-            ? 'support'
-            : communicationTab === 'support' && canSeeSupportInbox
-            ? 'support'
-            : 'announcements';
-
+      case 'announcements': {
         return (
-          <div>
-            {renderSubTabBar(
-              [
-                {
-                  id: 'announcements' as const,
-                  label: 'Announcements',
-                  show: canSeeAnnouncements,
-                },
-                {
-                  id: 'support' as const,
-                  label:
-                    openSupportCount > 0
-                      ? `Support Inbox (${openSupportCount})`
-                      : 'Support Inbox',
-                  show: canSeeSupportInbox,
-                },
-              ],
-              activeCommTab,
-              setCommunicationTab
-            )}
-            {activeCommTab === 'support' && canSeeSupportInbox ? (
-              <StaffSupportInboxPanel
-                {...sharedProps}
-                onUpdateTicket={handleUpdateSupportTicket}
-              />
-            ) : canSeeAnnouncements ? (
-              <StaffCommunicationSection
-                {...sharedProps}
-                onCreateAnnouncement={handleCreateAnnouncement}
-                onDeleteAnnouncement={handleDeleteAnnouncement}
-              />
-            ) : (
-              <StaffSupportInboxPanel
-                {...sharedProps}
-                onUpdateTicket={handleUpdateSupportTicket}
-              />
-            )}
-          </div>
+          <StaffAnnouncementsSection
+            {...sharedProps}
+            announcements={announcements}
+            announcementAcknowledgements={announcementAcknowledgements}
+            onCreateAnnouncement={(ann) =>
+              setAnnouncements((prev) => [ann, ...prev.filter((a) => a.announcementId !== ann.announcementId)])
+            }
+            onUpdateAnnouncement={(ann) =>
+              setAnnouncements((prev) => prev.map((a) => (a.announcementId === ann.announcementId ? ann : a)))
+            }
+            onRemoveAnnouncement={(id) =>
+              setAnnouncements((prev) => prev.filter((a) => a.announcementId !== id))
+            }
+            onAddAnnouncementAck={(ack) =>
+              setAnnouncementAcknowledgements((prev) => [ack, ...prev.filter((a) => a.ackId !== ack.ackId)])
+            }
+          />
+        );
+      }
+
+      case 'tasks': {
+        return (
+          <StaffTasksSection
+            {...sharedProps}
+            staffTasks={staffTasks}
+            staffTaskHistory={staffTaskHistory}
+            onUpsertStaffTask={(task, hist) => {
+              setStaffTasks((prev) => [task, ...prev.filter((t) => t.taskId !== task.taskId)]);
+              if (hist) {
+                setStaffTaskHistory((prev) => [hist, ...prev.filter((h) => h.historyId !== hist.historyId)]);
+              }
+            }}
+          />
+        );
+      }
+
+      case 'support-requests': {
+        return (
+          <StaffSupportRequestsSection
+            {...sharedProps}
+            supportTickets={supportTickets}
+            supportRequestHistory={supportRequestHistory}
+            onUpsertSupportTicket={(ticket, hist) => {
+              setSupportTickets((prev) => [ticket, ...prev.filter((t) => t.ticketId !== ticket.ticketId)]);
+              if (hist) {
+                setSupportRequestHistory((prev) => [hist, ...prev.filter((h) => h.historyId !== hist.historyId)]);
+              }
+            }}
+          />
         );
       }
 
@@ -8397,22 +9429,36 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       onSwitchPreviewRole={handleSwitchPreviewRole}
       onSignOut={() => void signOutUser()}
       authBusy={authBusy}
-      personalShiftAction={
-        staffPermissions.viewAttendance
-          ? {
-              isOnDuty: Boolean(hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords)),
-              busy: personalShiftBusy,
-              onToggle: () => {
-                if (personalShiftBusy) return;
-                setPersonalShiftBusy(true);
-                const run = hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords)
-                  ? handleStaffSelfCheckOut()
-                  : handleStaffSelfCheckIn();
-                void run.finally(() => setPersonalShiftBusy(false));
-              },
-            }
-          : undefined
-      }
+      staffAttendanceNavBadge={(() => {
+        const isOnDuty = Boolean(hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords));
+        const canSeeTeamAtt =
+          staffRole === 'owner' ||
+          (staffRole === 'manager' && Boolean(staffPermissions.viewStaffAttendance));
+        const pendingCorrCount = staffAttendanceCorrections.filter(
+          (c) => c.status === 'pending' && (canSeeTeamAtt || c.staffId === resolvedStaffUid)
+        ).length;
+        return {
+          isOnDuty,
+          attentionCount: pendingCorrCount,
+        };
+      })()}
+      personalShiftAction={{
+        isOnDuty: Boolean(hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords)),
+        busy: staffAttendanceBusy || personalShiftBusy,
+        onToggle: () => {
+          if (staffAttendanceBusy || personalShiftBusy) return;
+          setPersonalShiftBusy(true);
+          const isOn = hasActiveShiftCheckIn(resolvedStaffUid, staffDutyRecords);
+          const run = isOn
+            ? handleV2StaffCheckOut({ method: 'self_portal', notes: 'Header punch check-out' })
+            : handleV2StaffCheckIn({
+                shiftType: 'Morning Shift (06:00 - 14:00)',
+                method: 'self_portal',
+                notes: 'Header punch check-in',
+              });
+          void run.finally(() => setPersonalShiftBusy(false));
+        },
+      }}
     >
       {systemConfig.multiBranchEnabled && effectiveBranches.length > 1 && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#303030] bg-[#181818] px-4 py-2.5 text-xs">

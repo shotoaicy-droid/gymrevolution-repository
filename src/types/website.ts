@@ -122,6 +122,9 @@ export interface WebsiteOfferCard {
   features: string[];
   ctaLabel: string;
   ctaLink: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  storagePath?: string;
 }
 
 export interface WebsiteFaqItem {
@@ -213,6 +216,12 @@ export interface WebsiteSectionsData {
     imageUrl: string;
     imageAlt: string;
     imageStoragePath?: string;
+    images: Array<{
+      id: string;
+      imageUrl: string;
+      imageAlt: string;
+      storagePath?: string;
+    }>;
     imageBadgeLabel: string;
     imageBadgeTitle: string;
     paragraph1: string;
@@ -1170,6 +1179,29 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
       title: 'MORE THAN JUST A GYM',
       imageUrl: '/src/assets/images/regenerated_image_1796311908036.png',
       imageAlt: 'Focused athletic man training in GYM REVOLUTION',
+      imageStoragePath: '',
+      images: [
+        {
+          id: 'abt_img_1',
+          imageUrl: '/src/assets/images/regenerated_image_1796311908036.png',
+          imageAlt: 'Focused athletic man training in GYM REVOLUTION',
+        },
+        {
+          id: 'abt_img_2',
+          imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.15 AM (2).jpeg',
+          imageAlt: 'Strength athlete holding heavy dumbbells at GYM REVOLUTION',
+        },
+        {
+          id: 'abt_img_3',
+          imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.16 AM (1).jpeg',
+          imageAlt: 'Be Strong and Train Hard at GYM REVOLUTION Nana Chiloda Ahmedabad',
+        },
+        {
+          id: 'abt_img_4',
+          imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.16 AM.jpeg',
+          imageAlt: 'Dedicated physique and strength workout inside GYM REVOLUTION',
+        },
+      ],
       imageBadgeLabel: 'CONSISTENCY & EFFORT',
       imageBadgeTitle: 'TRAIN AT YOUR OWN PACE.',
       paragraph1:
@@ -1256,8 +1288,8 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'Certified floor trainers, occasional outdoor group workout sessions, and paid one-on-one personal training with customized workout plans (offered separately from general gym access).',
           tag: 'PAID PT AVAILABLE',
-          imageUrl: '/src/assets/images/facility_personal_training.jpg',
-          imageAlt: 'Training and services at GYM REVOLUTION',
+          imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.15 AM (1).jpeg',
+          imageAlt: 'Personal training and floor coaching at GYM REVOLUTION',
         },
       ],
       disclaimerText:
@@ -1327,7 +1359,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           credentials: 'Certified Strength & Conditioning Specialist',
           bio: 'Dedicated to barbell mastery, structural symmetry, progressive overload, and injury-free athletic performance.',
           footerTag: '1-ON-1 INSTRUCTION',
-          imageUrl: '/src/assets/images/trainer_portrait_1795614768836.jpg',
+          imageUrl: '/assets/aistudio/download_066d851c.png',
           imageAlt: 'GYM REVOLUTION Strength & Conditioning Coach',
         },
         {
@@ -1338,7 +1370,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           credentials: 'Certified Nutrition & Metabolic Coach',
           bio: 'Guides sustainable fat loss, metabolic conditioning, and structured muscle definition programs.',
           footerTag: 'TECHNIQUE & FORM',
-          imageUrl: '/src/assets/images/program_conditioning_1795614768488.jpg',
+          imageUrl: '/assets/aistudio/download_066d851c.png',
           imageAlt: 'GYM REVOLUTION Weight Loss & Hypertrophy Specialist',
         },
         {
@@ -1349,7 +1381,7 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           credentials: 'Joint Mobility & Calisthenics Specialist',
           bio: 'Focuses on joint health, dynamic flexibility, rotational power, and full-body kinetic mobility.',
           footerTag: 'PROGRAM DESIGN',
-          imageUrl: '/src/assets/images/program_boxing_1795614768341.jpg',
+          imageUrl: '/assets/aistudio/download_066d851c.png',
           imageAlt: 'GYM REVOLUTION Functional & Mobility Coach',
         },
       ],
@@ -1368,9 +1400,8 @@ export const DEFAULT_WEBSITE_CONTENT: WebsiteContentBundle = {
           description:
             'High-energy dance fitness sessions set to upbeat music that make cardio fun and engaging. Held in group batches on the studio floor.',
           footerTag: 'DANCE & CARDIO',
-          imageUrl:
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuDDi1xWUypu59PcVJ2UR0S-ZSeU2E2hE5fBLFZ-fCIFR4q3v9odg02IfrOovRuOgcDYH42u8_frr9ARycKbY1UNw50Vg6tRPjXtiM7mtMzfkUw9Tp_ck4jnRTUwIksV9AWHGBsSX0X5m36jDxMMtlihQMaIXdId2E-Nb9w1ODNOzdvifq22hZgpm30VrQ9-iwjyEehf57KWq9mlEnHWCW7rRLHhUrSwjHp0NlEXQxdd',
-          imageAlt: 'Zumba group class in studio',
+          imageUrl: '/assets/aistudio/WhatsApp_Image_2026-12-25_at_8.17.15_AM_22a77231.jpeg',
+          imageAlt: 'Zumba group class in studio at GYM REVOLUTION',
         },
         {
           id: 'cls-home-2',

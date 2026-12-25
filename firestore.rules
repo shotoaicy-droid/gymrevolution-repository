@@ -19,6 +19,14 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isStr(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function optStr(d, k, max) {
+      return !(k in d) || isStr(d[k], max);
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -155,34 +163,34 @@ service cloud.firestore {
 
     // Validation Blueprints
     function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])&& isValidId(data.uid) && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!('username' in data) || (data.username is string && data.username.size() <= 40 && data.username.matches('^[a-zA-Z0-9_.-]*$')))
-        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
-        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
-        && (!('gender' in data) || (data.gender is string && data.gender.size() <= 30))
-        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
-        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 120000))
-        && (!('dateOfBirth' in data) || (data.dateOfBirth is string && data.dateOfBirth.size() <= 20))
-        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80))
-        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 24))
-        && (!('preferredGoal' in data) || (data.preferredGoal is string && data.preferredGoal.size() <= 80))
+        && optStr(data, 'email', 160)
+        && optStr(data, 'phone', 24)
+        && optStr(data, 'gender', 30)
+        && optStr(data, 'address', 300)
+        && optStr(data, 'photoURL', 120000)
+        && optStr(data, 'dateOfBirth', 20)
+        && optStr(data, 'emergencyContactName', 80)
+        && optStr(data, 'emergencyContactPhone', 24)
+        && optStr(data, 'preferredGoal', 80)
         && (!('profileCompleted' in data) || data.profileCompleted is bool)
         && (!('waiverAccepted' in data) || data.waiverAccepted is bool)
         && (!('enrolledGroupIds' in data) || (data.enrolledGroupIds is list && data.enrolledGroupIds.size() <= 15 && (data.enrolledGroupIds.size() == 0 || data.enrolledGroupIds[0] is string)))
-        && (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 64))
+        && optStr(data, 'memberId', 64)
         && (!('accountStatus' in data) || data.accountStatus in ['not_activated', 'invitation_pending', 'verification_pending', 'active', 'rejected', 'suspended'])
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidHealthDisclosure(data, userId) {
-      return data.keys().hasAll(['uid', 'hasConditions', 'consentGiven', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+      return data.keys().hasAll(['uid', 'hasConditions', 'consentGiven', 'createdAt', 'updatedAt'])&& isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
         && data.hasConditions is bool
-        && (!('conditionsSummary' in data) || (data.conditionsSummary is string && data.conditionsSummary.size() <= 600))
-        && (!('injuries' in data) || (data.injuries is string && data.injuries.size() <= 600))
-        && (!('medications' in data) || (data.medications is string && data.medications.size() <= 400))
+        && optStr(data, 'conditionsSummary', 600)
+        && optStr(data, 'injuries', 600)
+        && optStr(data, 'medications', 400)
         && data.consentGiven is bool && data.consentGiven == true
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -199,7 +207,7 @@ service cloud.firestore {
           'acceptedAt',
           'createdAt'
         ])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.acceptedRules == true
         && data.acceptedLiability == true
@@ -211,8 +219,8 @@ service cloud.firestore {
 
     function isValidSession(data, userId, sessionId) {
       return data.keys().hasOnly(['uid', 'sessionId', 'deviceLabel', 'authMethod', 'active', 'lastSeenAt', 'createdAt'])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
-        && data.sessionId is string && isValidId(data.sessionId) && data.sessionId == sessionId
+        && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && isValidId(data.sessionId) && data.sessionId == sessionId
         && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 120
         && data.authMethod is string && data.authMethod.size() >= 1 && data.authMethod.size() <= 32
         && data.active is bool
@@ -230,33 +238,33 @@ service cloud.firestore {
     }
 
     function isValidStaffRole(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])&& isValidId(data.uid) && data.uid == userId
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.role in ['owner', 'admin', 'manager', 'receptionist', 'trainer', 'staff']
-        && (!('inviteId' in data) || (data.inviteId is string && data.inviteId.size() <= 128))
+        && optStr(data, 'inviteId', 128)
         && data.active is bool
-        && (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120))
-        && (!('qualifications' in data) || (data.qualifications is string && data.qualifications.size() <= 240))
-        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
-        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
-        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
-        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80))
-        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 24))
-        && (!('joiningDate' in data) || (data.joiningDate is string && data.joiningDate.size() <= 32))
+        && optStr(data, 'specialty', 120)
+        && optStr(data, 'qualifications', 240)
+        && optStr(data, 'phone', 24)
+        && optStr(data, 'photoURL', 1000)
+        && optStr(data, 'address', 300)
+        && optStr(data, 'emergencyContactName', 80)
+        && optStr(data, 'emergencyContactPhone', 24)
+        && optStr(data, 'joiningDate', 32)
         && (!('employmentStatus' in data) || data.employmentStatus in ['active', 'on_leave', 'inactive'])
-        && (!('responsibilities' in data) || (data.responsibilities is string && data.responsibilities.size() <= 400))
+        && optStr(data, 'responsibilities', 400)
         && (!('weeklySchedule' in data) || isValidStaffWeeklySchedule(data.weeklySchedule))
-        && (!('primaryBranchId' in data) || (data.primaryBranchId is string && data.primaryBranchId.size() <= 128))
+        && optStr(data, 'primaryBranchId', 128)
         && (!('assignedBranchIds' in data) || (data.assignedBranchIds is list && data.assignedBranchIds.size() <= 50))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidStaffInvitation(data, inviteId) {
       return data.keys().hasOnly(['inviteId', 'email', 'fullName', 'role', 'status', 'invitedBy', 'createdAt', 'updatedAt'])
-        && data.inviteId is string && isValidId(data.inviteId) && data.inviteId == inviteId
+        && isValidId(data.inviteId) && data.inviteId == inviteId
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
         && data.role in ['manager', 'receptionist', 'trainer', 'staff']
@@ -267,29 +275,29 @@ service cloud.firestore {
     }
 
     function isValidMembership(data, userId) {
-      return data.keys().hasAll(['uid', 'planId', 'planName', 'durationLabel', 'priceDisplay', 'status', 'createdAt', 'updatedAt'])&& data.uid is string && isValidId(data.uid) && data.uid == userId
+      return data.keys().hasAll(['uid', 'planId', 'planName', 'durationLabel', 'priceDisplay', 'status', 'createdAt', 'updatedAt'])&& isValidId(data.uid) && data.uid == userId
         && data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64
         && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
         && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
         && data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 64
         && data.status in ['inactive', 'pending_verification', 'active', 'expiring_soon', 'expired', 'suspended', 'cancelled']
-        && (!('assignedTrainerId' in data) || (data.assignedTrainerId is string && data.assignedTrainerId.size() <= 128))
+        && optStr(data, 'assignedTrainerId', 128)
         && (!('autoPayConsent' in data) || data.autoPayConsent is bool)
-        && (!('startDateIso' in data) || (data.startDateIso is string && data.startDateIso.size() <= 32))
-        && (!('expiryDateIso' in data) || (data.expiryDateIso is string && data.expiryDateIso.size() <= 32))
+        && optStr(data, 'startDateIso', 32)
+        && optStr(data, 'expiryDateIso', 32)
         && (!('expiryAtMs' in data) || (data.expiryAtMs is number && data.expiryAtMs >= 0))
-        && (!('expiredAtIso' in data) || (data.expiredAtIso is string && data.expiredAtIso.size() <= 40))
+        && optStr(data, 'expiredAtIso', 40)
         && (!('expiredAtMs' in data) || (data.expiredAtMs is number && data.expiredAtMs >= 0))
-        && (!('suspendedAtIso' in data) || (data.suspendedAtIso is string && data.suspendedAtIso.size() <= 40))
-        && (!('cancelledAtIso' in data) || (data.cancelledAtIso is string && data.cancelledAtIso.size() <= 40))
-        && (!('suspensionReason' in data) || (data.suspensionReason is string && data.suspensionReason.size() <= 240))
-        && (!('manualCorrectionReason' in data) || (data.manualCorrectionReason is string && data.manualCorrectionReason.size() <= 240))
-        && (!('correctedBy' in data) || (data.correctedBy is string && data.correctedBy.size() <= 128))
-        && (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 64))
-        && (!('lastVerifiedOrderId' in data) || (data.lastVerifiedOrderId is string && data.lastVerifiedOrderId.size() <= 128))
+        && optStr(data, 'suspendedAtIso', 40)
+        && optStr(data, 'cancelledAtIso', 40)
+        && optStr(data, 'suspensionReason', 240)
+        && optStr(data, 'manualCorrectionReason', 240)
+        && optStr(data, 'correctedBy', 128)
+        && optStr(data, 'timezone', 64)
+        && optStr(data, 'lastVerifiedOrderId', 128)
         && (!('totalFeeInr' in data) || (data.totalFeeInr is number && data.totalFeeInr >= 0))
-        && (!('dueDateIso' in data) || (data.dueDateIso is string && data.dueDateIso.size() <= 32))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'dueDateIso', 32)
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -345,9 +353,9 @@ service cloud.firestore {
           'planName',
           'status',
           'createdAt'
-        ])&& data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
-        && data.orderId is string && isValidId(data.orderId)
-        && data.uid is string && isValidId(data.uid)
+        ])&& isValidId(data.paymentId) && data.paymentId == paymentId
+        && isValidId(data.orderId)
+        && isValidId(data.uid)
         && (!('memberName' in data) || (data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80))
         && data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 64
         && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
@@ -355,26 +363,26 @@ service cloud.firestore {
         && (!('currency' in data) || data.currency == 'INR')
         && data.status in ['captured', 'pending', 'failed', 'refunded', 'partially_refunded', 'adjustment']
         && (!('method' in data) || data.method in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer'])
-        && (!('paymentDateIso' in data) || (data.paymentDateIso is string && data.paymentDateIso.size() <= 40))
-        && (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120))
-        && (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 64))
-        && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 100))
-        && (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 64))
-        && (!('recordedByUid' in data) || (data.recordedByUid is string && data.recordedByUid.size() <= 128))
-        && (!('recordedByName' in data) || (data.recordedByName is string && data.recordedByName.size() <= 80))
-        && (!('recordedByRole' in data) || (data.recordedByRole is string && data.recordedByRole.size() <= 32))
-        && (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128))
-        && (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 80))
-        && (!('verifiedByRole' in data) || (data.verifiedByRole is string && data.verifiedByRole.size() <= 32))
-        && (!('verifiedAtIso' in data) || (data.verifiedAtIso is string && data.verifiedAtIso.size() <= 40))
+        && optStr(data, 'paymentDateIso', 40)
+        && optStr(data, 'referenceNumber', 120)
+        && optStr(data, 'transactionRef', 64)
+        && optStr(data, 'upiId', 100)
+        && optStr(data, 'receiptNumber', 64)
+        && optStr(data, 'recordedByUid', 128)
+        && optStr(data, 'recordedByName', 80)
+        && optStr(data, 'recordedByRole', 32)
+        && optStr(data, 'verifiedByUid', 128)
+        && optStr(data, 'verifiedByName', 80)
+        && optStr(data, 'verifiedByRole', 32)
+        && optStr(data, 'verifiedAtIso', 40)
         && (!('verificationMethod' in data) || data.verificationMethod in ['direct_upi_staff_verified', 'staff_offline_counter', 'historical_gateway'])
         && (!('source' in data) || data.source in ['online_checkout', 'staff_offline', 'historical_gateway', 'refund_adjustment'])
-        && (!('parentPaymentId' in data) || (data.parentPaymentId is string && isValidId(data.parentPaymentId)))
+        && (!('parentPaymentId' in data) || (isValidId(data.parentPaymentId)))
         && (!('adjustmentType' in data) || data.adjustmentType in ['refund', 'partial_refund', 'correction_credit', 'correction_debit'])
-        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 240))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'reason', 240)
+        && optStr(data, 'notes', 240)
+        && optStr(data, 'createdAtIso', 40)
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp;
     }
 
@@ -391,7 +399,7 @@ service cloud.firestore {
           'performedByRole',
           'createdAtIso',
           'createdAt'
-        ])&& data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
+        ])&& isValidId(data.auditId) && data.auditId == auditId
         && data.action in [
           'upi_intent_initiated',
           'upi_awaiting_submission',
@@ -406,136 +414,237 @@ service cloud.firestore {
           'refund_recorded',
           'adjustment_recorded'
         ]
-        && data.orderId is string && isValidId(data.orderId)
-        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
-        && data.uid is string && isValidId(data.uid)
+        && isValidId(data.orderId)
+        && optStr(data, 'paymentId', 128)
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.amountInr is number && data.amountInr >= -10000000 && data.amountInr <= 10000000
         && (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer'])
-        && (!('referenceNumber' in data) || (data.referenceNumber is string && data.referenceNumber.size() <= 120))
-        && (!('paymentDateIso' in data) || (data.paymentDateIso is string && data.paymentDateIso.size() <= 40))
+        && optStr(data, 'referenceNumber', 120)
+        && optStr(data, 'paymentDateIso', 40)
         && data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128
         && data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 80
         && data.performedByRole is string && data.performedByRole.size() >= 1 && data.performedByRole.size() <= 32
-        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 240))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && optStr(data, 'reason', 240)
+        && optStr(data, 'notes', 240)
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
         && data.createdAt is timestamp;
     }
 
     function isValidPaymentReferenceLock(data, refKey) {
       return data.keys().hasOnly(['refKey', 'referenceNumber', 'orderId', 'paymentId', 'uid', 'recordedByUid', 'createdAt'])
-        && data.refKey is string && isValidId(data.refKey) && data.refKey == refKey
+        && isValidId(data.refKey) && data.refKey == refKey
         && data.referenceNumber is string && data.referenceNumber.size() >= 1 && data.referenceNumber.size() <= 120
-        && data.orderId is string && isValidId(data.orderId)
-        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
-        && data.uid is string && isValidId(data.uid)
+        && isValidId(data.orderId)
+        && optStr(data, 'paymentId', 128)
+        && isValidId(data.uid)
         && data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128
         && data.createdAt is timestamp;
     }
 
     function isValidAttendanceRecord(data, recordId) {
-      return data.keys().hasAll(['recordId', 'uid', 'memberName', 'checkInMethod', 'recordedBy', 'createdAt'])&& data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
-        && data.uid is string && isValidId(data.uid)
+      return data.keys().hasAll(['recordId', 'uid', 'memberName', 'checkInMethod', 'recordedBy', 'createdAt'])&& isValidId(data.recordId) && data.recordId == recordId
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.checkInMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan']
         && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128
         && (!('status' in data) || data.status in ['checked_in', 'checked_out'])
         && (!('checkInAtMs' in data) || (data.checkInAtMs is number && data.checkInAtMs >= 0))
-        && (!('checkInAtIso' in data) || (data.checkInAtIso is string && data.checkInAtIso.size() <= 40))
+        && optStr(data, 'checkInAtIso', 40)
         && (!('departureAtMs' in data) || (data.departureAtMs is number && data.departureAtMs >= 0))
-        && (!('departureAtIso' in data) || (data.departureAtIso is string && data.departureAtIso.size() <= 40))
+        && optStr(data, 'departureAtIso', 40)
         && (!('departureMethod' in data) || data.departureMethod in ['member_dashboard', 'reception_qr', 'staff_manual'])
         && (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 10000))
-        && (!('expectedArrivalTime' in data) || (data.expectedArrivalTime is string && data.expectedArrivalTime.size() <= 16))
-        && (!('expectedDepartureTime' in data) || (data.expectedDepartureTime is string && data.expectedDepartureTime.size() <= 16))
+        && optStr(data, 'expectedArrivalTime', 16)
+        && optStr(data, 'expectedDepartureTime', 16)
         && (!('locationGranted' in data) || data.locationGranted is bool)
-        && (!('locationStatus' in data) || (data.locationStatus is string && data.locationStatus.size() <= 160))
+        && optStr(data, 'locationStatus', 160)
         && (!('presenceVerified' in data) || data.presenceVerified is bool)
         && (!('qrTokenVersion' in data) || (data.qrTokenVersion is number && data.qrTokenVersion >= 1 && data.qrTokenVersion <= 1000000))
-        && (!('correctedBy' in data) || (data.correctedBy is string && data.correctedBy.size() <= 128))
-        && (!('correctionReason' in data) || (data.correctionReason is string && data.correctionReason.size() <= 240))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'correctedBy', 128)
+        && optStr(data, 'correctionReason', 240)
+        && optStr(data, 'notes', 240)
+        && optStr(data, 'createdAtIso', 40)
+        && optStr(data, 'updatedAtIso', 40)
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidExpectedAttendancePlan(data, planId) {
-      return data.keys().hasAll(['planId', 'uid', 'memberName', 'dateIso', 'expectedArrivalTime', 'status', 'createdAt', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
-        && data.uid is string && isValidId(data.uid)
+      return data.keys().hasAll(['planId', 'uid', 'memberName', 'dateIso', 'expectedArrivalTime', 'status', 'createdAt', 'updatedAt'])&& isValidId(data.planId) && data.planId == planId
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.dateIso is string && data.dateIso.size() >= 10 && data.dateIso.size() <= 16
         && data.expectedArrivalTime is string && data.expectedArrivalTime.size() >= 4 && data.expectedArrivalTime.size() <= 16
-        && (!('expectedDepartureTime' in data) || (data.expectedDepartureTime is string && data.expectedDepartureTime.size() <= 16))
+        && optStr(data, 'expectedDepartureTime', 16)
         && data.status in ['expected', 'arrived', 'cancelled']
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && optStr(data, 'notes', 240)
+        && optStr(data, 'createdAtIso', 40)
+        && optStr(data, 'updatedAtIso', 40)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAttendanceCheckInLock(data, userId) {
       return data.keys().hasOnly(['uid', 'lastRecordId', 'recordedBy', 'lastCheckInAt', 'updatedAt'])
-        && data.uid is string && isValidId(data.uid) && data.uid == userId
-        && data.lastRecordId is string && isValidId(data.lastRecordId)
+        && isValidId(data.uid) && data.uid == userId
+        && isValidId(data.lastRecordId)
         && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128
         && data.lastCheckInAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidStaffDutyAttendance(data, recordId) {
-      return data.keys().hasAll(['recordId', 'staffId', 'staffName', 'role', 'clockInIso', 'shiftType', 'status', 'verifiedMethod', 'updatedAt'])&& data.recordId is string && isValidId(data.recordId) && data.recordId == recordId
-        && data.staffId is string && isValidId(data.staffId)
+      return data.keys().hasAll(['recordId', 'staffId', 'staffName', 'role', 'clockInIso', 'shiftType', 'status', 'verifiedMethod', 'updatedAt'])
+        && data.keys().hasOnly([
+          'recordId', 'staffId', 'staffName', 'role', 'designation', 'photoURL',
+          'attendanceDateIso', 'clockInIso', 'clockOutIso', 'originalClockInIso',
+          'originalClockOutIso', 'shiftType', 'status', 'workingMinutes',
+          'lateMinutes', 'isLate', 'earlyDepartureMinutes', 'isEarlyDeparture',
+          'isCorrected', 'correctedByUid', 'correctedByName', 'correctedAtIso',
+          'correctionReason', 'notes', 'verifiedMethod', 'terminalLocation',
+          'branchId', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.recordId) && data.recordId == recordId
+        && isValidId(data.staffId)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
         && data.role in ['owner', 'manager', 'receptionist', 'trainer', 'staff']
+        && optStr(data, 'designation', 80)
+        && optStr(data, 'photoURL', 1000)
+        && optStr(data, 'attendanceDateIso', 16)
         && data.clockInIso is string && data.clockInIso.size() >= 1 && data.clockInIso.size() <= 40
-        && (!('clockOutIso' in data) || (data.clockOutIso is string && data.clockOutIso.size() <= 40))
+        && optStr(data, 'clockOutIso', 40)
+        && optStr(data, 'originalClockInIso', 40)
+        && optStr(data, 'originalClockOutIso', 40)
         && data.shiftType is string && data.shiftType.size() >= 1 && data.shiftType.size() <= 80
-        && data.status in ['on_duty', 'completed']
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
-        && data.verifiedMethod in ['staff_qr_scan', 'manual_terminal']
-        && (!('terminalLocation' in data) || (data.terminalLocation is string && data.terminalLocation.size() <= 120))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && data.status in ['on_duty', 'completed', 'missed_checkout']
+        && (!('workingMinutes' in data) || (data.workingMinutes is number && data.workingMinutes >= 0 && data.workingMinutes <= 1440))
+        && (!('lateMinutes' in data) || (data.lateMinutes is number && data.lateMinutes >= 0 && data.lateMinutes <= 1440))
+        && (!('isLate' in data) || data.isLate is bool)
+        && (!('earlyDepartureMinutes' in data) || (data.earlyDepartureMinutes is number && data.earlyDepartureMinutes >= 0 && data.earlyDepartureMinutes <= 1440))
+        && (!('isEarlyDeparture' in data) || data.isEarlyDeparture is bool)
+        && (!('isCorrected' in data) || data.isCorrected is bool)
+        && optStr(data, 'correctedByUid', 128)
+        && optStr(data, 'correctedByName', 80)
+        && optStr(data, 'correctedAtIso', 40)
+        && optStr(data, 'correctionReason', 400)
+        && optStr(data, 'notes', 240)
+        && data.verifiedMethod in ['qr_common', 'self_portal', 'desk_manual', 'owner_override', 'staff_qr_scan', 'manual_terminal']
+        && optStr(data, 'terminalLocation', 120)
+        && optStr(data, 'branchId', 128)
+        && optStr(data, 'createdAtIso', 40)
+        && optStr(data, 'updatedAtIso', 40)
         && (!('createdAt' in data) || data.createdAt is timestamp)
         && data.updatedAt is timestamp;
     }
 
+    function isValidStaffAttendanceCorrection(data, correctionId) {
+      return data.keys().hasAll([
+          'correctionId', 'staffId', 'staffName', 'staffRole', 'attendanceDateIso',
+          'requestType', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'correctionId', 'staffId', 'staffName', 'staffRole', 'recordId',
+          'attendanceDateIso', 'requestType', 'requestedClockInIso', 'requestedClockOutIso',
+          'originalClockInIso', 'originalClockOutIso', 'reason', 'status',
+          'reviewedByUid', 'reviewedByName', 'reviewedByRole', 'reviewedAtIso',
+          'reviewNote', 'branchId', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.correctionId) && data.correctionId == correctionId
+        && isValidId(data.staffId)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && data.staffRole in ['owner', 'manager', 'receptionist', 'trainer', 'staff']
+        && optStr(data, 'recordId', 128)
+        && data.attendanceDateIso is string && data.attendanceDateIso.size() >= 8 && data.attendanceDateIso.size() <= 16
+        && data.requestType in ['missed_checkin', 'missed_checkout', 'time_adjustment', 'late_excuse', 'status_correction']
+        && optStr(data, 'requestedClockInIso', 40)
+        && optStr(data, 'requestedClockOutIso', 40)
+        && optStr(data, 'originalClockInIso', 40)
+        && optStr(data, 'originalClockOutIso', 40)
+        && data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 400
+        && data.status in ['pending', 'approved', 'rejected']
+        && optStr(data, 'reviewedByUid', 128)
+        && optStr(data, 'reviewedByName', 80)
+        && optStr(data, 'reviewedByRole', 32)
+        && optStr(data, 'reviewedAtIso', 40)
+        && optStr(data, 'reviewNote', 400)
+        && optStr(data, 'branchId', 128)
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffAttendanceAudit(data, auditId) {
+      return data.keys().hasAll([
+          'auditId', 'staffId', 'staffName', 'action',
+          'performedByUid', 'performedByName', 'performedByRole', 'createdAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'auditId', 'recordId', 'correctionId', 'staffId', 'staffName', 'action',
+          'performedByUid', 'performedByName', 'performedByRole',
+          'beforeStatus', 'afterStatus', 'beforeClockInIso', 'afterClockInIso',
+          'beforeClockOutIso', 'afterClockOutIso', 'reason', 'method',
+          'createdAtIso', 'createdAt'
+        ])
+        && isValidId(data.auditId) && data.auditId == auditId
+        && optStr(data, 'recordId', 128)
+        && optStr(data, 'correctionId', 128)
+        && isValidId(data.staffId)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
+        && data.action in [
+          'check_in', 'check_out', 'qr_check_in', 'qr_check_out',
+          'correction_requested', 'correction_approved', 'correction_rejected',
+          'manual_adjustment', 'marked_missed_checkout'
+        ]
+        && isValidId(data.performedByUid)
+        && data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 80
+        && data.performedByRole is string && data.performedByRole.size() >= 1 && data.performedByRole.size() <= 32
+        && optStr(data, 'beforeStatus', 32)
+        && optStr(data, 'afterStatus', 32)
+        && optStr(data, 'beforeClockInIso', 40)
+        && optStr(data, 'afterClockInIso', 40)
+        && optStr(data, 'beforeClockOutIso', 40)
+        && optStr(data, 'afterClockOutIso', 40)
+        && optStr(data, 'reason', 400)
+        && optStr(data, 'method', 40)
+        && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
     function isValidMemberWorkoutPlan(data, planId) {
-      return data.keys().hasAll(['planId', 'memberId', 'trainerId', 'title', 'focus', 'exercisesSummary', 'createdAt', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
-        && data.memberId is string && isValidId(data.memberId)
-        && data.trainerId is string && isValidId(data.trainerId)
+      return data.keys().hasAll(['planId', 'memberId', 'trainerId', 'title', 'focus', 'exercisesSummary', 'createdAt', 'updatedAt'])&& isValidId(data.planId) && data.planId == planId
+        && isValidId(data.memberId)
+        && isValidId(data.trainerId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
         && data.focus is string && data.focus.size() >= 1 && data.focus.size() <= 80
         && data.exercisesSummary is string && data.exercisesSummary.size() >= 1 && data.exercisesSummary.size() <= 1000
-        && (!('progressNotes' in data) || (data.progressNotes is string && data.progressNotes.size() <= 600))
+        && optStr(data, 'progressNotes', 600)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidCoachWorkoutPlan(data, planId) {
-      return data.keys().hasAll(['planId', 'title', 'description', 'category', 'trainerName', 'trainerId', 'exercises', 'scheduleFrequency', 'startDate', 'assignmentType', 'status', 'createdAtIso', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
-        && (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 128))
-        && (!('assignedMemberName' in data) || (data.assignedMemberName is string && data.assignedMemberName.size() <= 80))
+      return data.keys().hasAll(['planId', 'title', 'description', 'category', 'trainerName', 'trainerId', 'exercises', 'scheduleFrequency', 'startDate', 'assignmentType', 'status', 'createdAtIso', 'updatedAt'])&& isValidId(data.planId) && data.planId == planId
+        && optStr(data, 'memberId', 128)
+        && optStr(data, 'assignedMemberName', 80)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.description is string && data.description.size() <= 800
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
-        && (!('trainingObjectives' in data) || (data.trainingObjectives is string && data.trainingObjectives.size() <= 600))
+        && optStr(data, 'trainingObjectives', 600)
         && (!('trainingLevel' in data) || data.trainingLevel in ['Beginner', 'Intermediate', 'Advanced'])
-        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 600))
+        && optStr(data, 'coverImage', 600)
         && data.trainerName is string && data.trainerName.size() >= 1 && data.trainerName.size() <= 80
-        && data.trainerId is string && isValidId(data.trainerId)
+        && isValidId(data.trainerId)
         && data.exercises is list && data.exercises.size() >= 1 && data.exercises.size() <= 40 && data.exercises[0] is map
         && data.scheduleFrequency is string && data.scheduleFrequency.size() >= 1 && data.scheduleFrequency.size() <= 80
         && (!('scheduledDays' in data) || (data.scheduledDays is list && data.scheduledDays.size() <= 7))
         && (!('restDays' in data) || (data.restDays is list && data.restDays.size() <= 7))
-        && (!('estimatedDuration' in data) || (data.estimatedDuration is string && data.estimatedDuration.size() <= 60))
+        && optStr(data, 'estimatedDuration', 60)
         && data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 32
-        && (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 32))
-        && (!('trainerInstructions' in data) || (data.trainerInstructions is string && data.trainerInstructions.size() <= 1000))
+        && optStr(data, 'endDate', 32)
+        && optStr(data, 'trainerInstructions', 1000)
         && data.assignmentType in ['all', 'specific', 'group']
         && (!('assignedMemberIds' in data) || (data.assignedMemberIds is list && data.assignedMemberIds.size() <= 100 && (data.assignedMemberIds.size() == 0 || data.assignedMemberIds[0] is string)))
         && (!('assignedGroupIds' in data) || (data.assignedGroupIds is list && data.assignedGroupIds.size() <= 20 && (data.assignedGroupIds.size() == 0 || data.assignedGroupIds[0] is string)))
@@ -545,17 +654,17 @@ service cloud.firestore {
     }
 
     function isValidMemberWorkoutProgress(data, progressId) {
-      return data.keys().hasAll(['progressId', 'uid', 'planId', 'completedExerciseIds', 'status', 'updatedAtIso', 'createdAt', 'updatedAt'])&& data.progressId is string && isValidId(data.progressId) && data.progressId == progressId
-        && data.uid is string && isValidId(data.uid)
-        && (!('memberName' in data) || (data.memberName is string && data.memberName.size() <= 80))
-        && data.planId is string && isValidId(data.planId)
-        && (!('planTitle' in data) || (data.planTitle is string && data.planTitle.size() <= 140))
-        && (!('trainerId' in data) || (data.trainerId is string && isValidId(data.trainerId)))
+      return data.keys().hasAll(['progressId', 'uid', 'planId', 'completedExerciseIds', 'status', 'updatedAtIso', 'createdAt', 'updatedAt'])&& isValidId(data.progressId) && data.progressId == progressId
+        && isValidId(data.uid)
+        && optStr(data, 'memberName', 80)
+        && isValidId(data.planId)
+        && optStr(data, 'planTitle', 140)
+        && (!('trainerId' in data) || (isValidId(data.trainerId)))
         && data.completedExerciseIds is list && data.completedExerciseIds.size() <= 50
         && (!('completedSessionsCount' in data) || data.completedSessionsCount is number)
         && data.status in ['new', 'in_progress', 'completed']
-        && (!('lastActivityIso' in data) || (data.lastActivityIso is string && data.lastActivityIso.size() <= 40))
-        && (!('sessionNotes' in data) || (data.sessionNotes is string && data.sessionNotes.size() <= 1000))
+        && optStr(data, 'lastActivityIso', 40)
+        && optStr(data, 'sessionNotes', 1000)
         && (!('difficultyFeedback' in data) || data.difficultyFeedback in ['easy', 'moderate', 'challenging', 'too_hard'])
         && (!('exerciseWeights' in data) || data.exerciseWeights is map)
         && (!('exerciseNotes' in data) || data.exerciseNotes is map)
@@ -563,7 +672,7 @@ service cloud.firestore {
         && (!('skippedExercises' in data) || (data.skippedExercises is list && data.skippedExercises.size() <= 50))
         && (!('durationSeconds' in data) || data.durationSeconds is number)
         && (!('history' in data) || (data.history is list && data.history.size() <= 50))
-        && (!('completedAtIso' in data) || (data.completedAtIso is string && data.completedAtIso.size() <= 40))
+        && optStr(data, 'completedAtIso', 40)
         && data.updatedAtIso is string && data.updatedAtIso.size() <= 40
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -574,24 +683,24 @@ service cloud.firestore {
     }
 
     function isValidClassBooking(data, bookingId) {
-      return data.keys().hasAll(['bookingId', 'uid', 'memberName', 'classTitle', 'dayLabel', 'slotLabel', 'status', 'createdAt', 'updatedAt'])&& data.bookingId is string && isValidId(data.bookingId) && data.bookingId == bookingId
-        && (!('classId' in data) || (data.classId is string && isValidId(data.classId)))
-        && data.uid is string && isValidId(data.uid)
+      return data.keys().hasAll(['bookingId', 'uid', 'memberName', 'classTitle', 'dayLabel', 'slotLabel', 'status', 'createdAt', 'updatedAt'])&& isValidId(data.bookingId) && data.bookingId == bookingId
+        && (!('classId' in data) || (isValidId(data.classId)))
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.classTitle is string && data.classTitle.size() >= 1 && data.classTitle.size() <= 120
         && data.dayLabel is string && data.dayLabel.size() >= 1 && data.dayLabel.size() <= 40
         && data.slotLabel is string && data.slotLabel.size() >= 1 && data.slotLabel.size() <= 40
         && data.status in ['booked', 'cancelled', 'waitlisted', 'promoted', 'expired']
         && (!('waitlistPosition' in data) || (data.waitlistPosition is int && data.waitlistPosition >= 1))
-        && (!('offerExpiresAtIso' in data) || (data.offerExpiresAtIso is string && data.offerExpiresAtIso.size() <= 40))
-        && (!('promotedAtIso' in data) || (data.promotedAtIso is string && data.promotedAtIso.size() <= 40))
-        && (!('joinedAtIso' in data) || (data.joinedAtIso is string && data.joinedAtIso.size() <= 40))
+        && optStr(data, 'offerExpiresAtIso', 40)
+        && optStr(data, 'promotedAtIso', 40)
+        && optStr(data, 'joinedAtIso', 40)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidScheduleSession(data, sessionId) {
-      return data.keys().hasAll(['id', 'day', 'slotLabel', 'className', 'category', 'trainerLabel', 'durationLabel', 'sampleCapacityLabel', 'updatedBy', 'updatedAt'])&& data.id is string && isValidId(data.id) && data.id == sessionId
+      return data.keys().hasAll(['id', 'day', 'slotLabel', 'className', 'category', 'trainerLabel', 'durationLabel', 'sampleCapacityLabel', 'updatedBy', 'updatedAt'])&& isValidId(data.id) && data.id == sessionId
         && data.day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
         && data.slotLabel is string && data.slotLabel.size() >= 1 && data.slotLabel.size() <= 64
         && data.className is string && data.className.size() >= 1 && data.className.size() <= 120
@@ -602,75 +711,75 @@ service cloud.firestore {
         && (!('maxCapacity' in data) || (data.maxCapacity is int && data.maxCapacity >= 1 && data.maxCapacity <= 500))
         && (!('promotionWindowSeconds' in data) || (data.promotionWindowSeconds is number && data.promotionWindowSeconds >= 1 && data.promotionWindowSeconds <= 86400))
         && (!('status' in data) || data.status in ['active', 'cancelled'])
-        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && optStr(data, 'description', 600)
         && (!('isSample' in data) || data.isSample is bool)
         && (!('publicVisible' in data) || data.publicVisible is bool)
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'branchId', 128)
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
 
     function isValidEnquiry(data, enquiryId) {
-      return data.keys().hasAll(['enquiryId', 'name', 'phone', 'interest', 'status', 'createdAt', 'updatedAt'])&& data.enquiryId is string && isValidId(data.enquiryId) && data.enquiryId == enquiryId
+      return data.keys().hasAll(['enquiryId', 'name', 'phone', 'interest', 'status', 'createdAt', 'updatedAt'])&& isValidId(data.enquiryId) && data.enquiryId == enquiryId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
-        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && optStr(data, 'email', 160)
         && data.interest is string && data.interest.size() >= 1 && data.interest.size() <= 120
-        && (!('interestedPlanId' in data) || (data.interestedPlanId is string && data.interestedPlanId.size() <= 64))
-        && (!('source' in data) || (data.source is string && data.source.size() <= 60))
-        && (!('message' in data) || (data.message is string && data.message.size() <= 600))
+        && optStr(data, 'interestedPlanId', 64)
+        && optStr(data, 'source', 60)
+        && optStr(data, 'message', 600)
         && data.status in ['new', 'contacted', 'interested', 'trial_scheduled', 'converted', 'not_interested', 'closed']
-        && (!('followUpDate' in data) || (data.followUpDate is string && data.followUpDate.size() <= 32))
-        && (!('assignedStaffId' in data) || (data.assignedStaffId is string && data.assignedStaffId.size() <= 128))
-        && (!('assignedStaffName' in data) || (data.assignedStaffName is string && data.assignedStaffName.size() <= 80))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && optStr(data, 'followUpDate', 32)
+        && optStr(data, 'assignedStaffId', 128)
+        && optStr(data, 'assignedStaffName', 80)
+        && optStr(data, 'notes', 600)
         && (!('interactions' in data) || (data.interactions is list && data.interactions.size() <= 50 && (data.interactions.size() == 0 || data.interactions[0] is map)))
         && (!('trialVisits' in data) || (data.trialVisits is list && data.trialVisits.size() <= 20 && (data.trialVisits.size() == 0 || data.trialVisits[0] is map)))
-        && (!('convertedMemberUid' in data) || (data.convertedMemberUid is string && data.convertedMemberUid.size() <= 128))
-        && (!('convertedMemberName' in data) || (data.convertedMemberName is string && data.convertedMemberName.size() <= 80))
-        && (!('convertedAtIso' in data) || (data.convertedAtIso is string && data.convertedAtIso.size() <= 40))
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'convertedMemberUid', 128)
+        && optStr(data, 'convertedMemberName', 80)
+        && optStr(data, 'convertedAtIso', 40)
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidGymContent(data, contentId) {
-      return data.keys().hasAll(['contentId', 'type', 'title', 'category', 'authorName', 'authorId', 'visibility', 'status', 'publishedAtIso'])&& data.contentId is string && isValidId(data.contentId) && data.contentId == contentId
+      return data.keys().hasAll(['contentId', 'type', 'title', 'category', 'authorName', 'authorId', 'visibility', 'status', 'publishedAtIso'])&& isValidId(data.contentId) && data.contentId == contentId
         && data.type in ['note', 'info', 'exercise', 'video', 'image', 'guide', 'announcement', 'other']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && (!('description' in data) || (data.description is string && data.description.size() <= 800))
+        && optStr(data, 'description', 800)
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
-        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 600))
-        && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 600))
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 600))
-        && (!('targetMuscleGroup' in data) || (data.targetMuscleGroup is string && data.targetMuscleGroup.size() <= 80))
-        && (!('equipment' in data) || (data.equipment is string && data.equipment.size() <= 80))
+        && optStr(data, 'coverImage', 600)
+        && optStr(data, 'videoUrl', 600)
+        && optStr(data, 'imageUrl', 600)
+        && optStr(data, 'targetMuscleGroup', 80)
+        && optStr(data, 'equipment', 80)
         && (!('difficultyLevel' in data) || data.difficultyLevel in ['Beginner', 'Intermediate', 'Advanced'])
-        && (!('duration' in data) || (data.duration is string && data.duration.size() <= 40))
+        && optStr(data, 'duration', 40)
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
         && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
         && data.visibility in ['all', 'specific', 'group', 'staff_only']
         && (!('assignedMemberIds' in data) || (data.assignedMemberIds is list && data.assignedMemberIds.size() <= 100 && (data.assignedMemberIds.size() == 0 || data.assignedMemberIds[0] is string)))
         && (!('assignedGroupIds' in data) || (data.assignedGroupIds is list && data.assignedGroupIds.size() <= 20 && (data.assignedGroupIds.size() == 0 || data.assignedGroupIds[0] is string)))
-        && (!('writtenContent' in data) || (data.writtenContent is string && data.writtenContent.size() <= 8000))
+        && optStr(data, 'writtenContent', 8000)
         && (!('steps' in data) || (data.steps is list && data.steps.size() <= 30 && (data.steps.size() == 0 || data.steps[0] is string)))
         && (!('commonMistakes' in data) || (data.commonMistakes is list && data.commonMistakes.size() <= 20 && (data.commonMistakes.size() == 0 || data.commonMistakes[0] is string)))
         && (!('safetyTips' in data) || (data.safetyTips is list && data.safetyTips.size() <= 20 && (data.safetyTips.size() == 0 || data.safetyTips[0] is string)))
-        && (!('trainerNotes' in data) || (data.trainerNotes is string && data.trainerNotes.size() <= 1000))
+        && optStr(data, 'trainerNotes', 1000)
         && (!('galleryImages' in data) || (data.galleryImages is list && data.galleryImages.size() <= 25 && (data.galleryImages.size() == 0 || data.galleryImages[0] is map)))
         && (!('priority' in data) || data.priority in ['normal', 'important', 'urgent'])
-        && (!('expiresAtIso' in data) || (data.expiresAtIso is string && data.expiresAtIso.size() <= 40))
+        && optStr(data, 'expiresAtIso', 40)
         && (!('pinned' in data) || data.pinned is bool)
         && (!('notificationSent' in data) || data.notificationSent is bool)
         && (!('resourceType' in data) || data.resourceType in ['pdf', 'diet_sheet', 'workout_plan', 'checklist', 'document', 'image', 'external_link'])
-        && (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 600))
-        && (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 600))
-        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 160))
-        && (!('fileMimeType' in data) || (data.fileMimeType is string && data.fileMimeType.size() <= 120))
+        && optStr(data, 'attachmentUrl', 600)
+        && optStr(data, 'externalUrl', 600)
+        && optStr(data, 'fileName', 160)
+        && optStr(data, 'fileMimeType', 120)
         && (!('fileSizeBytes' in data) || (data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 200000000))
-        && (!('infoSectionKey' in data) || (data.infoSectionKey is string && data.infoSectionKey.size() <= 60))
+        && optStr(data, 'infoSectionKey', 60)
         && (!('infoOrder' in data) || (data.infoOrder is number && data.infoOrder >= 0 && data.infoOrder <= 500))
-        && (!('infoIcon' in data) || (data.infoIcon is string && data.infoIcon.size() <= 40))
+        && optStr(data, 'infoIcon', 40)
         && (!('infoEnabled' in data) || data.infoEnabled is bool)
         && (!('ruleCards' in data) || (data.ruleCards is list && data.ruleCards.size() <= 30 && (data.ruleCards.size() == 0 || data.ruleCards[0] is map)))
         && data.publishedAtIso is string && data.publishedAtIso.size() >= 4 && data.publishedAtIso.size() <= 40
@@ -718,37 +827,34 @@ service cloud.firestore {
     }
 
     function isValidAnnouncement(data, announcementId) {
-      return data.keys().hasAll(['announcementId', 'title', 'message', 'audience', 'priority', 'authorId', 'authorName', 'publishDateIso', 'status', 'createdAt', 'updatedAt'])&& data.announcementId is string && isValidId(data.announcementId) && data.announcementId == announcementId
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
-        && data.audience in ['all_members', 'active_members', 'staff_only', 'trainers_only']
+      return data.keys().hasAll(['announcementId', 'title', 'message', 'audience', 'priority', 'authorId', 'authorName', 'publishDateIso', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.announcementId) && data.announcementId == announcementId
+        && isStr(data.title, 140) && data.title.size() >= 1
+        && isStr(data.message, 4000) && data.message.size() >= 1
+        && data.audience in ['all_staff', 'staff_roles', 'selected_staff', 'all_members', 'active_members', 'member_groups', 'staff_only', 'trainers_only']
         && data.priority in ['normal', 'important', 'urgent']
-        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
-        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
-        && data.publishDateIso is string && data.publishDateIso.size() >= 4 && data.publishDateIso.size() <= 40
-        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
+        && isStr(data.authorId, 128) && isStr(data.authorName, 80) && isStr(data.publishDateIso, 40)
         && data.status in ['published', 'scheduled', 'archived']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
     }
 
     function isValidManagedPlan(data, planId) {
-      return data.keys().hasAll(['planId', 'tierName', 'durationLabel', 'priceDisplay', 'amountInr', 'category', 'ladiesRestrictedTiming', 'active', 'updatedAt'])&& data.planId is string && isValidId(data.planId) && data.planId == planId
+      return data.keys().hasAll(['planId', 'tierName', 'durationLabel', 'priceDisplay', 'amountInr', 'category', 'ladiesRestrictedTiming', 'active', 'updatedAt'])&& isValidId(data.planId) && data.planId == planId
         && data.tierName is string && data.tierName.size() >= 1 && data.tierName.size() <= 80
         && data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 64
         && (!('durationDays' in data) || (data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650))
         && data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 64
         && data.amountInr is number && data.amountInr >= 0
         && data.category in ['individual', 'group']
-        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && optStr(data, 'description', 400)
         && (!('features' in data) || (data.features is list && data.features.size() <= 20 && (data.features.size() == 0 || data.features[0] is string)))
-        && (!('applicableConditions' in data) || (data.applicableConditions is string && data.applicableConditions.size() <= 400))
+        && optStr(data, 'applicableConditions', 400)
         && data.ladiesRestrictedTiming is bool
-        && (!('restrictedWindowLabel' in data) || (data.restrictedWindowLabel is string && data.restrictedWindowLabel.size() <= 80))
+        && optStr(data, 'restrictedWindowLabel', 80)
         && data.active is bool
         && (!('publicVisible' in data) || data.publicVisible is bool)
         && (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && optStr(data, 'updatedAtIso', 40)
         && data.updatedAt is timestamp;
     }
 
@@ -764,8 +870,8 @@ service cloud.firestore {
         && (!('accountStatus' in data) || data.accountStatus in ['not_activated', 'invitation_pending', 'verification_pending', 'active', 'rejected', 'suspended'])
         && (!('invitationStatus' in data) || data.invitationStatus in ['not_invited', 'sent', 'activated', 'expired', 'cancelled'])
         && (!('paymentStatus' in data) || data.paymentStatus in ['not_recorded', 'unpaid', 'pending_verification', 'partial', 'verified'])
-        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 120000))
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && optStr(data, 'photoURL', 120000)
+        && optStr(data, 'notes', 600)
         && data.updatedAt is timestamp;
     }
 
@@ -812,37 +918,41 @@ service cloud.firestore {
     }
 
     function isValidMembershipClaim(data, claimId) {
-      return data.keys().hasAll(['claimId', 'memberId', 'fullName', 'phone', 'uid', 'status', 'submittedAtIso', 'updatedAt'])&& data.claimId is string && isValidId(data.claimId) && data.claimId == claimId
+      return data.keys().hasAll(['claimId', 'memberId', 'fullName', 'phone', 'uid', 'status', 'submittedAtIso', 'updatedAt'])&& isValidId(data.claimId) && data.claimId == claimId
         && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 64
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
         && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
-        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
-        && data.uid is string && isValidId(data.uid)
+        && optStr(data, 'email', 160)
+        && isValidId(data.uid)
         && data.status in ['pending', 'approved', 'rejected', 'needs_info']
         && data.submittedAtIso is string && data.submittedAtIso.size() >= 4 && data.submittedAtIso.size() <= 40
-        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
-        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 600))
-        && (!('reviewedAtIso' in data) || (data.reviewedAtIso is string && data.reviewedAtIso.size() <= 40))
+        && optStr(data, 'reviewedBy', 128)
+        && optStr(data, 'reviewNotes', 600)
+        && optStr(data, 'reviewedAtIso', 40)
         && (!('createdAt' in data) || data.createdAt is timestamp)
         && data.updatedAt is timestamp;
     }
 
     function isValidSupportTicket(data, ticketId) {
-      return data.keys().hasAll(['ticketId', 'uid', 'memberName', 'subject', 'category', 'description', 'status', 'createdAt', 'updatedAt'])&& data.ticketId is string && isValidId(data.ticketId) && data.ticketId == ticketId
-        && data.uid is string && isValidId(data.uid)
-        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
-        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 140
-        && data.category in ['Membership', 'Payment', 'Attendance', 'Workout', 'Account', 'General enquiry']
-        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
-        && data.status in ['Open', 'In Progress', 'Resolved']
-        && (!('staffResponse' in data) || (data.staffResponse is string && data.staffResponse.size() <= 2000))
-        && (!('createdAtIso' in data) || (data.createdAtIso is string && data.createdAtIso.size() <= 40))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+      return data.keys().hasAll(['ticketId', 'uid', 'memberName', 'subject', 'category', 'description', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ticketId) && data.ticketId == ticketId
+        && isValidId(data.uid)
+        && isStr(data.memberName, 80) && data.memberName.size() >= 1
+        && isStr(data.subject, 160) && data.subject.size() >= 1
+        && data.category in [
+          'Membership', 'Payment', 'Attendance', 'Workout', 'Account', 'Equipment', 'General enquiry',
+          'Leave Request', 'Attendance Correction', 'Equipment / Maintenance', 'Technical Issue', 'Work Assistance', 'Other Operational'
+        ]
+        && isStr(data.description, 3000) && data.description.size() >= 1
+        && data.status in ['Open', 'Submitted', 'Pending Review', 'Under Review', 'Approved', 'Rejected', 'In Progress', 'Resolved', 'Closed']
+        && optStr(data, 'staffResponse', 2000)
+        && optStr(data, 'internalNotes', 2000)
+        && optStr(data, 'decisionReason', 1000)
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
     }
 
     function isValidGymLegalSettings(data, settingId) {
-      return data.keys().hasAll(['settingId', 'documentVersion', 'gymRulesText', 'liabilityWaiverText', 'healthDeclarationText', 'updatedBy', 'updatedAt'])&& data.settingId is string && isValidId(data.settingId) && data.settingId == settingId
+      return data.keys().hasAll(['settingId', 'documentVersion', 'gymRulesText', 'liabilityWaiverText', 'healthDeclarationText', 'updatedBy', 'updatedAt'])&& isValidId(data.settingId) && data.settingId == settingId
         && data.documentVersion is string && data.documentVersion.size() >= 1 && data.documentVersion.size() <= 32
         && data.gymRulesText is string && data.gymRulesText.size() >= 10 && data.gymRulesText.size() <= 6000
         && data.liabilityWaiverText is string && data.liabilityWaiverText.size() >= 10 && data.liabilityWaiverText.size() <= 6000
@@ -853,7 +963,7 @@ service cloud.firestore {
 
     function isValidManagerPermissionsMap(perms) {
       return perms is map
-        && perms.size() >= 28 && perms.size() <= 30
+        && perms.size() >= 28 && perms.size() <= 40
         && perms.keys().hasAll([
           'viewDashboard', 'viewMembers', 'editMembers', 'viewAttendance', 'manualAttendanceCorrection',
           'viewMemberships', 'manageMemberships', 'viewPayments', 'verifyPayments', 'viewClasses',
@@ -865,6 +975,12 @@ service cloud.firestore {
         && perms.values().size() == perms.size()
         && (!('inviteMembers' in perms) || perms.inviteMembers is bool)
         && (!('preRegisterMembers' in perms) || perms.preRegisterMembers is bool)
+        && (!('viewStaffAttendance' in perms) || perms.viewStaffAttendance is bool)
+        && (!('manageStaffAttendance' in perms) || perms.manageStaffAttendance is bool)
+        && (!('approveStaffAttendanceCorrections' in perms) || perms.approveStaffAttendanceCorrections is bool)
+        && (!('exportStaffAttendanceReports' in perms) || perms.exportStaffAttendanceReports is bool)
+        && (!('manageTasks' in perms) || perms.manageTasks is bool)
+        && (!('manageSupportRequests' in perms) || perms.manageSupportRequests is bool)
         && perms.manageSettings is bool
         && perms.manageStaff is bool
         && perms.verifyPayments is bool
@@ -872,25 +988,25 @@ service cloud.firestore {
     }
 
     function isValidStaffSalaryProfile(data, staffUid) {
-      return data.keys().hasAll(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'updatedByUid', 'updatedAtIso', 'updatedAt'])&& data.staffUid is string && isValidId(data.staffUid) && data.staffUid == staffUid
+      return data.keys().hasAll(['staffUid', 'salaryAmountInr', 'paymentFrequency', 'updatedByUid', 'updatedAtIso', 'updatedAt'])&& isValidId(data.staffUid) && data.staffUid == staffUid
         && data.salaryAmountInr is number && data.salaryAmountInr >= 0 && data.salaryAmountInr <= 10000000
         && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && optStr(data, 'notes', 400)
         && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && optStr(data, 'updatedByName', 80)
         && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
         && data.updatedAt is timestamp;
     }
 
     function isValidStaffSalaryPayment(data, paymentId) {
-      return data.keys().hasAll(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])&& data.paymentId is string && isValidId(data.paymentId) && data.paymentId == paymentId
-        && data.staffUid is string && isValidId(data.staffUid)
+      return data.keys().hasAll(['paymentId', 'staffUid', 'staffName', 'amountInr', 'paymentDateIso', 'paymentFrequency', 'paymentMethod', 'recordedByUid', 'recordedByName', 'createdAtIso', 'createdAt'])&& isValidId(data.paymentId) && data.paymentId == paymentId
+        && isValidId(data.staffUid)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
         && data.amountInr is number && data.amountInr > 0 && data.amountInr <= 10000000
         && data.paymentDateIso is string && data.paymentDateIso.size() >= 4 && data.paymentDateIso.size() <= 32
         && data.paymentFrequency in ['monthly', 'weekly', 'biweekly', 'per_session']
         && data.paymentMethod in ['bank_transfer', 'upi', 'cash', 'card', 'cheque']
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && optStr(data, 'notes', 400)
         && data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128
         && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
@@ -898,8 +1014,8 @@ service cloud.firestore {
     }
 
     function isValidStaffScheduleRequest(data, requestId) {
-      return data.keys().hasAll(['requestId', 'staffUid', 'staffName', 'staffRole', 'requestedDays', 'requestedStartTime', 'requestedEndTime', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])&& data.requestId is string && isValidId(data.requestId) && data.requestId == requestId
-        && data.staffUid is string && isValidId(data.staffUid)
+      return data.keys().hasAll(['requestId', 'staffUid', 'staffName', 'staffRole', 'requestedDays', 'requestedStartTime', 'requestedEndTime', 'reason', 'status', 'createdAtIso', 'updatedAtIso', 'createdAt', 'updatedAt'])&& isValidId(data.requestId) && data.requestId == requestId
+        && isValidId(data.staffUid)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
         && data.staffRole in ['owner', 'manager', 'receptionist', 'trainer']
         && data.requestedDays is list && data.requestedDays.size() >= 1 && data.requestedDays.size() <= 7
@@ -907,9 +1023,9 @@ service cloud.firestore {
         && data.requestedEndTime is string && data.requestedEndTime.size() >= 1 && data.requestedEndTime.size() <= 16
         && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400
         && data.status in ['pending', 'approved', 'rejected']
-        && (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128))
-        && (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 80))
-        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 300))
+        && optStr(data, 'reviewedByUid', 128)
+        && optStr(data, 'reviewedByName', 80)
+        && optStr(data, 'reviewNotes', 300)
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
         && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
         && data.createdAt is timestamp
@@ -958,9 +1074,9 @@ service cloud.firestore {
     }
 
     function isValidMemberInternalNote(data, noteId) {
-      return data.keys().hasAll(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'createdAt'])&& data.noteId is string && isValidId(data.noteId) && data.noteId == noteId
-        && data.memberUid is string && isValidId(data.memberUid)
-        && data.authorStaffUid is string && isValidId(data.authorStaffUid)
+      return data.keys().hasAll(['noteId', 'memberUid', 'authorStaffUid', 'authorStaffName', 'authorStaffRole', 'category', 'content', 'createdAtIso', 'createdAt'])&& isValidId(data.noteId) && data.noteId == noteId
+        && isValidId(data.memberUid)
+        && isValidId(data.authorStaffUid)
         && data.authorStaffName is string && data.authorStaffName.size() >= 1 && data.authorStaffName.size() <= 80
         && data.authorStaffRole in ['owner', 'manager', 'receptionist', 'trainer']
         && data.category in ['general', 'service', 'billing', 'attendance', 'workout', 'alert']
@@ -982,32 +1098,32 @@ service cloud.firestore {
           'reason',
           'createdAtIso',
           'createdAt'
-        ])&& data.auditId is string && isValidId(data.auditId) && data.auditId == auditId
-        && data.uid is string && isValidId(data.uid)
+        ])&& isValidId(data.auditId) && data.auditId == auditId
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.action in ['attendance_corrected', 'duplicate_attempt', 'invalid_qr_attempt', 'ineligible_attempt', 'conflict_attempt']
         && (
           data.action != 'attendance_corrected'
           || (
-            'recordId' in data && data.recordId is string && isValidId(data.recordId)
+            'recordId' in data && isValidId(data.recordId)
             && 'nextStatus' in data && data.nextStatus in ['checked_in', 'checked_out']
             && 'nextMethod' in data && data.nextMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan']
           )
         )
-        && (!('recordId' in data) || (data.recordId is string && data.recordId.size() <= 128))
+        && optStr(data, 'recordId', 128)
         && (!('previousStatus' in data) || data.previousStatus in ['checked_in', 'checked_out'])
         && (!('nextStatus' in data) || data.nextStatus in ['checked_in', 'checked_out'])
         && (!('previousMethod' in data) || data.previousMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan'])
         && (!('nextMethod' in data) || data.nextMethod in ['reception_qr', 'online', 'front_desk', 'trainer_session', 'qr_scan'])
-        && (!('previousCheckInAtIso' in data) || (data.previousCheckInAtIso is string && data.previousCheckInAtIso.size() <= 40))
-        && (!('nextCheckInAtIso' in data) || (data.nextCheckInAtIso is string && data.nextCheckInAtIso.size() <= 40))
-        && (!('previousDepartureAtIso' in data) || (data.previousDepartureAtIso is string && data.previousDepartureAtIso.size() <= 40))
-        && (!('nextDepartureAtIso' in data) || (data.nextDepartureAtIso is string && data.nextDepartureAtIso.size() <= 40))
+        && optStr(data, 'previousCheckInAtIso', 40)
+        && optStr(data, 'nextCheckInAtIso', 40)
+        && optStr(data, 'previousDepartureAtIso', 40)
+        && optStr(data, 'nextDepartureAtIso', 40)
         && data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128
         && data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 80
         && data.performedByRole is string && data.performedByRole.size() >= 1 && data.performedByRole.size() <= 32
         && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 240
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && optStr(data, 'notes', 240)
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
         && data.createdAt is timestamp;
     }
@@ -1024,8 +1140,8 @@ service cloud.firestore {
           'timestampMs',
           'timestampIso',
           'createdAt'
-        ])&& data.historyId is string && isValidId(data.historyId) && data.historyId == historyId
-        && data.uid is string && isValidId(data.uid)
+        ])&& isValidId(data.historyId) && data.historyId == historyId
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
         && data.event in [
           'activated',
@@ -1042,14 +1158,14 @@ service cloud.firestore {
         && data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 120
         && (!('previousStatus' in data) || data.previousStatus in ['inactive', 'pending_verification', 'active', 'expiring_soon', 'expired', 'suspended', 'cancelled'])
         && data.nextStatus in ['inactive', 'pending_verification', 'active', 'expiring_soon', 'expired', 'suspended', 'cancelled']
-        && (!('previousExpiryIso' in data) || (data.previousExpiryIso is string && data.previousExpiryIso.size() <= 32))
-        && (!('nextExpiryIso' in data) || (data.nextExpiryIso is string && data.nextExpiryIso.size() <= 32))
-        && (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 128))
-        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
-        && (!('performedByUid' in data) || (data.performedByUid is string && data.performedByUid.size() <= 128))
-        && (!('performedByName' in data) || (data.performedByName is string && data.performedByName.size() <= 80))
-        && (!('performedByRole' in data) || (data.performedByRole is string && data.performedByRole.size() <= 32))
-        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 240))
+        && optStr(data, 'previousExpiryIso', 32)
+        && optStr(data, 'nextExpiryIso', 32)
+        && optStr(data, 'orderId', 128)
+        && optStr(data, 'paymentId', 128)
+        && optStr(data, 'performedByUid', 128)
+        && optStr(data, 'performedByName', 80)
+        && optStr(data, 'performedByRole', 32)
+        && optStr(data, 'reason', 240)
         && data.timestampMs is number && data.timestampMs >= 0
         && data.timestampIso is string && data.timestampIso.size() >= 4 && data.timestampIso.size() <= 40
         && data.createdAt is timestamp;
@@ -1068,9 +1184,9 @@ service cloud.firestore {
           'createdAtMs',
           'createdAtIso',
           'createdAt'
-        ])&& data.notificationId is string && isValidId(data.notificationId) && data.notificationId == notificationId
+        ])&& isValidId(data.notificationId) && data.notificationId == notificationId
         && data.dedupeKey is string && data.dedupeKey.size() >= 1 && data.dedupeKey.size() <= 160
-        && data.uid is string && isValidId(data.uid)
+        && isValidId(data.uid)
         && data.audience in ['member', 'staff']
         && data.type in [
           'expiry_reminder',
@@ -1091,7 +1207,7 @@ service cloud.firestore {
     }
 
     function isValidClassAvailability(data, classId) {
-      return data.keys().hasAll(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])&& data.classId is string && isValidId(data.classId) && data.classId == classId
+      return data.keys().hasAll(['classId', 'confirmedCount', 'waitlistCount', 'updatedAt'])&& isValidId(data.classId) && data.classId == classId
         && data.confirmedCount is int && data.confirmedCount >= 0 && data.confirmedCount <= 500
         && data.waitlistCount is int && data.waitlistCount >= 0 && data.waitlistCount <= 500
         && data.updatedAt is timestamp;
@@ -1163,24 +1279,24 @@ service cloud.firestore {
         && data.rulesTitle is string && data.rulesTitle.size() >= 3 && data.rulesTitle.size() <= 120
         && data.rulesSubtitle is string && data.rulesSubtitle.size() >= 3 && data.rulesSubtitle.size() <= 300
         && isValidOperatingHours(data.operatingHours)
-        && (!('defaultOpeningTime' in data) || (data.defaultOpeningTime is string && data.defaultOpeningTime.size() <= 16))
-        && (!('defaultClosingTime' in data) || (data.defaultClosingTime is string && data.defaultClosingTime.size() <= 16))
+        && optStr(data, 'defaultOpeningTime', 16)
+        && optStr(data, 'defaultClosingTime', 16)
         && (!('weeklyOperatingDays' in data) || (data.weeklyOperatingDays is list && data.weeklyOperatingDays.size() <= 7))
         && (!('holidayClosures' in data) || (data.holidayClosures is list && data.holidayClosures.size() <= 25))
         && (!('specialHours' in data) || (data.specialHours is list && data.specialHours.size() <= 25))
         && data.membershipRequirement is string && data.membershipRequirement.size() >= 10 && data.membershipRequirement.size() <= 600
-        && (!('cancellationPolicy' in data) || (data.cancellationPolicy is string && data.cancellationPolicy.size() <= 1200))
-        && (!('attendanceRulesText' in data) || (data.attendanceRulesText is string && data.attendanceRulesText.size() <= 1200))
-        && (!('memberInstructions' in data) || (data.memberInstructions is string && data.memberInstructions.size() <= 1200))
-        && (!('generalFacilityInfo' in data) || (data.generalFacilityInfo is string && data.generalFacilityInfo.size() <= 1200))
+        && optStr(data, 'cancellationPolicy', 1200)
+        && optStr(data, 'attendanceRulesText', 1200)
+        && optStr(data, 'memberInstructions', 1200)
+        && optStr(data, 'generalFacilityInfo', 1200)
         && data.groupClassesList is list && data.groupClassesList.size() >= 1 && data.groupClassesList.size() <= 10
         && data.groupClassesList[0] is string && data.groupClassesList[0].size() >= 1 && data.groupClassesList[0].size() <= 60
         && isValidLadiesRestriction(data.ladiesRestriction)
         && isValidClientAppPolicy(data.clientApp)
         && isValidFloorGuidelines(data.floorGuidelines)
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && optStr(data, 'updatedByName', 80)
+        && optStr(data, 'updatedAtIso', 40)
         && data.updatedAt is timestamp;
     }
 
@@ -1196,22 +1312,22 @@ service cloud.firestore {
           'updatedAt'
         ])&& data.settingId == 'businessProfile'
         && data.gymName is string && data.gymName.size() >= 1 && data.gymName.size() <= 80
-        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 140))
-        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 120000))
+        && optStr(data, 'tagline', 140)
+        && optStr(data, 'logoUrl', 120000)
         && data.contactNumber is string && data.contactNumber.size() >= 1 && data.contactNumber.size() <= 32
-        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 32))
+        && optStr(data, 'whatsappNumber', 32)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.address is string && data.address.size() >= 1 && data.address.size() <= 400
-        && (!('addressLandmark' in data) || (data.addressLandmark is string && data.addressLandmark.size() <= 180))
-        && (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 240))
-        && (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 80))
-        && (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 240))
-        && (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 240))
-        && (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 400))
+        && optStr(data, 'addressLandmark', 180)
+        && optStr(data, 'websiteUrl', 240)
+        && optStr(data, 'instagramHandle', 80)
+        && optStr(data, 'instagramUrl', 240)
+        && optStr(data, 'facebookUrl', 240)
+        && optStr(data, 'googleMapsUrl', 400)
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 800
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && optStr(data, 'updatedByName', 80)
+        && optStr(data, 'updatedAtIso', 40)
         && data.updatedAt is timestamp;
     }
 
@@ -1224,15 +1340,22 @@ service cloud.firestore {
           'description',
           'updatedBy',
           'updatedAt'
-        ])&& data.settingId == 'upiConfig'
+        ])&& data.settingId == 'upiConfig' && data.settingId == settingId
         && data.enabled is bool
         && data.upiId is string && data.upiId.size() <= 100
         && data.beneficiaryName is string && data.beneficiaryName.size() <= 100
         && data.description is string && data.description.size() <= 120
-        && (!data.enabled || (data.upiId.matches('^[^@\\s]{2,}@[^@\\s]{2,}$') && data.beneficiaryName.size() >= 2))
+        && (!('qrDisplayMode' in data) || (data.qrDisplayMode is string && data.qrDisplayMode in ['blank', 'uploaded', 'dynamic']))
+        && (!('paymentQrImageUrl' in data) || (data.paymentQrImageUrl is string && data.paymentQrImageUrl.size() <= 500 && (data.paymentQrImageUrl == '' || data.paymentQrImageUrl.matches('^(/api/media/|https://).*'))))
+        && optStr(data, 'paymentQrStoragePath', 160)
+        && optStr(data, 'paymentQrLabel', 120)
+        && (!data.enabled || (data.beneficiaryName.size() >= 2 && (
+          data.upiId.matches('^[^@\\s]{2,}@[^@\\s]{2,}$')
+          || (('paymentQrImageUrl' in data) && data.paymentQrImageUrl is string && data.paymentQrImageUrl.size() >= 8)
+        )))
         && data.updatedBy is string && data.updatedBy.size() <= 128
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && optStr(data, 'updatedByName', 80)
+        && optStr(data, 'updatedAtIso', 40)
         && data.updatedAt is timestamp;
     }
 
@@ -1254,9 +1377,38 @@ service cloud.firestore {
         && data.presenceWindowSeconds is number && data.presenceWindowSeconds >= 15 && data.presenceWindowSeconds <= 300
         && data.incompleteThresholdHours is number && data.incompleteThresholdHours >= 1 && data.incompleteThresholdHours <= 24
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
-        && (!('regeneratedAtIso' in data) || (data.regeneratedAtIso is string && data.regeneratedAtIso.size() <= 40))
+        && optStr(data, 'updatedByName', 80)
+        && optStr(data, 'updatedAtIso', 40)
+        && optStr(data, 'regeneratedAtIso', 40)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffAttendanceSettingsDoc(data, settingId) {
+      return data.keys().hasAll([
+          'settingId', 'reportingTime', 'operatingStartTime', 'operatingEndTime',
+          'lateThresholdMinutes', 'expectedWorkingMinutes', 'allowStaffCorrectionRequests',
+          'requireCorrectionReason', 'autoMarkMissedCheckoutHours', 'permittedMethods',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'settingId', 'reportingTime', 'operatingStartTime', 'operatingEndTime',
+          'lateThresholdMinutes', 'expectedWorkingMinutes', 'allowStaffCorrectionRequests',
+          'requireCorrectionReason', 'autoMarkMissedCheckoutHours', 'permittedMethods',
+          'updatedBy', 'updatedByName', 'updatedAtIso', 'updatedAt'
+        ])
+        && data.settingId == 'staffAttendanceConfig' && data.settingId == settingId
+        && data.reportingTime is string && data.reportingTime.size() >= 4 && data.reportingTime.size() <= 10
+        && data.operatingStartTime is string && data.operatingStartTime.size() >= 4 && data.operatingStartTime.size() <= 10
+        && data.operatingEndTime is string && data.operatingEndTime.size() >= 4 && data.operatingEndTime.size() <= 10
+        && data.lateThresholdMinutes is number && data.lateThresholdMinutes >= 0 && data.lateThresholdMinutes <= 180
+        && data.expectedWorkingMinutes is number && data.expectedWorkingMinutes >= 60 && data.expectedWorkingMinutes <= 960
+        && data.allowStaffCorrectionRequests is bool
+        && data.requireCorrectionReason is bool
+        && data.autoMarkMissedCheckoutHours is number && data.autoMarkMissedCheckoutHours >= 6 && data.autoMarkMissedCheckoutHours <= 24
+        && data.permittedMethods is list && data.permittedMethods.size() >= 1 && data.permittedMethods.size() <= 6
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && optStr(data, 'updatedByName', 80)
+        && optStr(data, 'updatedAtIso', 40)
         && data.updatedAt is timestamp;
     }
 
@@ -1278,11 +1430,11 @@ service cloud.firestore {
         && data.notifications is map
         && data.staffAccess is map
         && data.multiBranchEnabled is bool
-        && (!('defaultBranchId' in data) || (data.defaultBranchId is string && data.defaultBranchId.size() <= 128))
+        && optStr(data, 'defaultBranchId', 128)
         && (!('auditLogs' in data) || (data.auditLogs is list && data.auditLogs.size() <= 25))
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
-        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40))
+        && optStr(data, 'updatedByName', 80)
+        && optStr(data, 'updatedAtIso', 40)
         && data.updatedAt is timestamp;
     }
 
@@ -1296,22 +1448,22 @@ service cloud.firestore {
           'createdAtIso',
           'updatedAtIso',
           'updatedAt'
-        ])&& data.branchId is string && isValidId(data.branchId) && data.branchId == branchId
+        ])&& isValidId(data.branchId) && data.branchId == branchId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
-        && (!('code' in data) || (data.code is string && data.code.size() <= 32))
+        && optStr(data, 'code', 32)
         && data.address is string && data.address.size() >= 1 && data.address.size() <= 350
         && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 32
-        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
-        && (!('operatingHoursSummary' in data) || (data.operatingHoursSummary is string && data.operatingHoursSummary.size() <= 180))
+        && optStr(data, 'email', 160)
+        && optStr(data, 'operatingHoursSummary', 180)
         && (!('operatingHours' in data) || (data.operatingHours is map))
-        && (!('managerUid' in data) || (data.managerUid is string && isValidId(data.managerUid)))
-        && (!('managerName' in data) || (data.managerName is string && data.managerName.size() <= 80))
+        && (!('managerUid' in data) || (isValidId(data.managerUid)))
+        && optStr(data, 'managerName', 80)
         && data.status in ['active', 'inactive']
         && (!('isPrimary' in data) || data.isPrimary is bool)
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
         && data.updatedAtIso is string && data.updatedAtIso.size() >= 4 && data.updatedAtIso.size() <= 40
-        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
-        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 80))
+        && optStr(data, 'updatedBy', 128)
+        && optStr(data, 'updatedByName', 80)
         && data.updatedAt is timestamp;
     }
 
@@ -1328,20 +1480,20 @@ service cloud.firestore {
           'recordedByRole',
           'createdAtIso',
           'createdAt'
-        ])&& data.expenseId is string && isValidId(data.expenseId) && data.expenseId == expenseId
+        ])&& isValidId(data.expenseId) && data.expenseId == expenseId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.category in ['Rent', 'Electricity', 'Staff salaries', 'Equipment', 'Maintenance', 'Cleaning', 'Marketing', 'Other']
         && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 50000000
         && data.dateIso is string && data.dateIso.size() >= 4 && data.dateIso.size() <= 32
         && data.paymentMethod in ['upi', 'front_desk', 'cash', 'card', 'bank_transfer']
-        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
-        && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 600))
-        && (!('linkedMovementId' in data) || (data.linkedMovementId is string && isValidId(data.linkedMovementId)))
-        && (!('linkedInventoryItemId' in data) || (data.linkedInventoryItemId is string && isValidId(data.linkedInventoryItemId)))
-        && (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 120))
+        && optStr(data, 'description', 600)
+        && optStr(data, 'receiptUrl', 600)
+        && (!('linkedMovementId' in data) || (isValidId(data.linkedMovementId)))
+        && (!('linkedInventoryItemId' in data) || (isValidId(data.linkedInventoryItemId)))
+        && optStr(data, 'supplierName', 120)
         && (!('unitCostInr' in data) || (data.unitCostInr is number && data.unitCostInr >= 0 && data.unitCostInr <= 50000000))
         && (!('quantityPurchased' in data) || (data.quantityPurchased is number && data.quantityPurchased > 0 && data.quantityPurchased <= 1000000))
-        && data.recordedByUid is string && isValidId(data.recordedByUid) && data.recordedByUid == request.auth.uid
+        && isValidId(data.recordedByUid) && data.recordedByUid == request.auth.uid
         && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
         && data.recordedByRole is string && data.recordedByRole.size() >= 1 && data.recordedByRole.size() <= 32
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
@@ -1361,23 +1513,23 @@ service cloud.firestore {
           'createdAtIso',
           'createdAt',
           'updatedAt'
-        ])&& data.itemId is string && isValidId(data.itemId) && data.itemId == itemId
+        ])&& isValidId(data.itemId) && data.itemId == itemId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.category in ['Gym equipment', 'Accessories', 'Cleaning supplies', 'Maintenance supplies', 'Retail products', 'Other']
-        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && optStr(data, 'description', 500)
         && data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000
         && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
         && data.minStockLevel is number && data.minStockLevel >= 0 && data.minStockLevel <= 100000
         && (!('purchasePriceInr' in data) || (data.purchasePriceInr is number && data.purchasePriceInr >= 0 && data.purchasePriceInr <= 50000000))
-        && (!('supplierInfo' in data) || (data.supplierInfo is string && data.supplierInfo.size() <= 120))
-        && (!('purchaseDateIso' in data) || (data.purchaseDateIso is string && data.purchaseDateIso.size() <= 32))
+        && optStr(data, 'supplierInfo', 120)
+        && optStr(data, 'purchaseDateIso', 32)
         && data.condition in ['Good', 'Needs maintenance', 'Under repair', 'Unusable']
-        && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 500))
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
-        && (!('lastUpdatedByName' in data) || (data.lastUpdatedByName is string && data.lastUpdatedByName.size() <= 80))
+        && optStr(data, 'maintenanceNotes', 500)
+        && optStr(data, 'imageUrl', 1000)
+        && optStr(data, 'lastUpdatedByName', 80)
         && data.lastUpdatedIso is string && data.lastUpdatedIso.size() >= 4 && data.lastUpdatedIso.size() <= 40
         && data.createdAtIso is string && data.createdAtIso.size() >= 4 && data.createdAtIso.size() <= 40
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1397,8 +1549,8 @@ service cloud.firestore {
           'recordedByRole',
           'timestampIso',
           'createdAt'
-        ])&& data.movementId is string && isValidId(data.movementId) && data.movementId == movementId
-        && data.itemId is string && isValidId(data.itemId)
+        ])&& isValidId(data.movementId) && data.movementId == movementId
+        && isValidId(data.itemId)
         && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120
         && data.delta is number && data.delta != 0 && data.delta >= -1000000 && data.delta <= 1000000
         && data.previousQuantity is number && data.previousQuantity >= 0 && data.previousQuantity <= 1000000
@@ -1406,11 +1558,11 @@ service cloud.firestore {
         && data.newQuantity == data.previousQuantity + data.delta
         && data.movementType in ['stock_added', 'stock_used', 'damaged', 'lost', 'adjusted']
         && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
-        && (!('linkedExpenseId' in data) || (data.linkedExpenseId is string && isValidId(data.linkedExpenseId)))
-        && (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 120))
+        && (!('linkedExpenseId' in data) || (isValidId(data.linkedExpenseId)))
+        && optStr(data, 'supplierName', 120)
         && (!('unitCostInr' in data) || (data.unitCostInr is number && data.unitCostInr >= 0 && data.unitCostInr <= 50000000))
-        && (!('purchaseDateIso' in data) || (data.purchaseDateIso is string && data.purchaseDateIso.size() <= 32))
-        && data.recordedByUid is string && isValidId(data.recordedByUid) && data.recordedByUid == request.auth.uid
+        && optStr(data, 'purchaseDateIso', 32)
+        && isValidId(data.recordedByUid) && data.recordedByUid == request.auth.uid
         && data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80
         && data.recordedByRole is string && data.recordedByRole.size() >= 1 && data.recordedByRole.size() <= 32
         && data.timestampIso is string && data.timestampIso.size() >= 4 && data.timestampIso.size() <= 40
@@ -2170,45 +2322,130 @@ service cloud.firestore {
         && (isOwnerRole() || (isSignedIn() && existing().uid == request.auth.uid));
     }
 
-    // 10. Staff QR & Desk Shift Duty Attendance (Strictly for Gym Staff)
+    // 10. Staff Shift & QR Duty Attendance (Strictly Isolated from Member Attendance)
     match /staffDutyAttendance/{recordId} {
       allow get: if isValidId(recordId)
         && (
           isOwnerRole()
-          || isManagerWith('viewAttendance', true)
-          || isReceptionist()
+          || isManagerWith('viewStaffAttendance', true)
           || (isActiveStaffRole() && existing().staffId == request.auth.uid)
         );
       allow list: if isOwnerRole()
-        || isManagerWith('viewAttendance', true)
-        || isReceptionist()
+        || isManagerWith('viewStaffAttendance', true)
         || (isActiveStaffRole() && resource.data.staffId == request.auth.uid);
 
       allow create: if isValidId(recordId)
+        && isValidStaffDutyAttendance(incoming(), recordId)
         && (
           isOwnerRole()
-          || isManagerWith('viewAttendance', true)
-          || isReceptionist()
-          || (isActiveStaffRole() && incoming().staffId == request.auth.uid)
+          || isManagerWith('manageStaffAttendance', false)
+          || (
+            isActiveStaffRole()
+            && incoming().staffId == request.auth.uid
+            && incoming().status == 'on_duty'
+            && !('clockOutIso' in incoming())
+          )
         )
-        && isValidStaffDutyAttendance(incoming(), recordId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isValidId(recordId)
         && isValidStaffDutyAttendance(incoming(), recordId)
-        && (
-          isOwnerRole()
-          || isManagerWith('viewAttendance', true)
-          || isReceptionist()
-          || (isActiveStaffRole() && existing().staffId == request.auth.uid)
-        )
         && incoming().recordId == existing().recordId
         && incoming().staffId == existing().staffId
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && (!('originalClockInIso' in existing()) || incoming().originalClockInIso == existing().originalClockInIso)
+        && (!('originalClockOutIso' in existing()) || incoming().originalClockOutIso == existing().originalClockOutIso)
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clockOutIso', 'notes', 'updatedAt']);
+        && (
+          (
+            isActiveStaffRole()
+            && existing().staffId == request.auth.uid
+            && existing().status == 'on_duty'
+            && incoming().status == 'completed'
+            && incoming().clockInIso == existing().clockInIso
+            && (!('originalClockOutIso' in existing()))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'clockOutIso', 'originalClockOutIso', 'workingMinutes', 'earlyDepartureMinutes',
+              'isEarlyDeparture', 'notes', 'updatedAtIso', 'updatedAt'
+            ])
+          )
+          || (
+            (isOwnerRole() || isManagerWith('manageStaffAttendance', false) || isManagerWith('approveStaffAttendanceCorrections', false))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'clockInIso', 'clockOutIso', 'originalClockInIso', 'originalClockOutIso',
+              'workingMinutes', 'lateMinutes', 'isLate', 'earlyDepartureMinutes',
+              'isEarlyDeparture', 'isCorrected', 'correctedByUid', 'correctedByName',
+              'correctedAtIso', 'correctionReason', 'notes', 'updatedAtIso', 'updatedAt'
+            ])
+          )
+        );
 
       allow delete: if isOwnerRole() && isValidId(recordId);
+    }
+
+    // 10b. Staff Attendance Correction Requests (Reviewed by Owner or Authorized Manager)
+    match /staffAttendanceCorrections/{correctionId} {
+      allow get: if isValidId(correctionId)
+        && (
+          isOwnerRole()
+          || isManagerWith('viewStaffAttendance', true)
+          || isManagerWith('approveStaffAttendanceCorrections', false)
+          || (isActiveStaffRole() && existing().staffId == request.auth.uid)
+        );
+      allow list: if isOwnerRole()
+        || isManagerWith('viewStaffAttendance', true)
+        || isManagerWith('approveStaffAttendanceCorrections', false)
+        || (isActiveStaffRole() && resource.data.staffId == request.auth.uid);
+
+      allow create: if isValidId(correctionId)
+        && isValidStaffAttendanceCorrection(incoming(), correctionId)
+        && isActiveStaffRole()
+        && incoming().staffId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(correctionId)
+        && isValidStaffAttendanceCorrection(incoming(), correctionId)
+        && (isOwnerRole() || isManagerWith('approveStaffAttendanceCorrections', false))
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().correctionId == existing().correctionId
+        && incoming().staffId == existing().staffId
+        && incoming().reason == existing().reason
+        && incoming().requestType == existing().requestType
+        && incoming().attendanceDateIso == existing().attendanceDateIso
+        && incoming().createdAt == existing().createdAt
+        && incoming().reviewedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedByUid', 'reviewedByName', 'reviewedByRole',
+          'reviewedAtIso', 'reviewNote', 'updatedAtIso', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // 10c. Staff Attendance Immutable Audit History
+    match /staffAttendanceAudit/{auditId} {
+      allow get: if isValidId(auditId)
+        && (
+          isOwnerRole()
+          || isManagerWith('viewStaffAttendance', true)
+          || (isActiveStaffRole() && existing().staffId == request.auth.uid)
+        );
+      allow list: if isOwnerRole()
+        || isManagerWith('viewStaffAttendance', true)
+        || (isActiveStaffRole() && resource.data.staffId == request.auth.uid);
+
+      allow create: if isValidId(auditId)
+        && isValidStaffAttendanceAudit(incoming(), auditId)
+        && isActiveStaffRole()
+        && incoming().performedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
     }
 
     // 11. Workout Plans & Progress Notes (Trainers scoped to own plans & gym-wide templates)
@@ -2556,9 +2793,9 @@ service cloud.firestore {
     // 16. Announcements Broadcasts
     match /announcements/{announcementId} {
       allow get: if isValidId(announcementId)
-        && (isActiveStaffRole() || (isSignedIn() && existing().audience in ['all_members', 'active_members']));
+        && (isActiveStaffRole() || (isSignedIn() && existing().audience in ['all_members', 'active_members', 'member_groups']));
       allow list: if isActiveStaffRole()
-        || (isSignedIn() && resource.data.audience in ['all_members', 'active_members']);
+        || (isSignedIn() && resource.data.audience in ['all_members', 'active_members', 'member_groups']);
 
       allow create: if isValidId(announcementId)
         && (isOwnerRole() || isManagerWith('sendAnnouncements', true))
@@ -2572,7 +2809,11 @@ service cloud.firestore {
         && incoming().announcementId == existing().announcementId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'audience', 'priority', 'publishDateIso', 'status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'message', 'audience', 'targetRoles', 'targetUserIds', 'targetPlanIds',
+          'priority', 'pinned', 'requiresAcknowledgement', 'attachments',
+          'publishDateIso', 'expiryDateIso', 'status', 'updatedAtIso', 'archivedAtIso', 'updatedAt'
+        ]);
 
       allow delete: if isValidId(announcementId) && (isOwnerRole() || isManagerWith('sendAnnouncements', true));
     }
@@ -2746,46 +2987,62 @@ service cloud.firestore {
       allow delete: if isOwnerRole() && isValidId(claimId);
     }
 
-    // 20. Member Support Tickets
+    // 20. Support & Operational Requests (Member + Staff Unified Requests Inbox)
+    function isSupportRequestManager() {
+      return isOwnerRole() || isManagerWith('manageSupportRequests', true);
+    }
+
+    function canReadSupportTicket(data) {
+      return isSupportRequestManager()
+        || (isSignedIn() && (data.uid == request.auth.uid || data.get('assignedToUid', '') == request.auth.uid))
+        || (isReceptionist() && data.get('requesterType', 'member') == 'member');
+    }
+
     match /supportTickets/{ticketId} {
-      allow get: if isValidId(ticketId)
-        && (
-          isOwnerRole()
-          || isManagerWith('viewMembers', true)
-          || isReceptionist()
-          || (isSignedIn() && existing().uid == request.auth.uid)
-        );
-      allow list: if isOwnerRole()
-        || isManagerWith('viewMembers', true)
-        || isReceptionist()
-        || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(ticketId) && canReadSupportTicket(existing());
+      allow list: if canReadSupportTicket(resource.data);
 
       allow create: if isVerified()
         && isValidId(ticketId)
         && isValidSupportTicket(incoming(), ticketId)
         && incoming().uid == request.auth.uid
-        && incoming().status == 'Open'
+        && incoming().status in ['Open', 'Submitted', 'Pending Review']
+        && incoming().get('internalNotes', '') == ''
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isVerified()
         && isValidId(ticketId)
-        && (isOwnerRole() || isManagerWith('editMembers', true) || isReceptionist())
         && isValidSupportTicket(incoming(), ticketId)
         && incoming().ticketId == existing().ticketId
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'staffResponse', 'updatedAt']);
+        && (
+          (
+            (isSupportRequestManager()
+              || existing().get('assignedToUid', '') == request.auth.uid
+              || (isReceptionist() && existing().get('requesterType', 'member') == 'member'))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'staffResponse', 'internalNotes', 'decisionReason', 'assignedToUid', 'assignedToName', 'updatedAtIso', 'closedAtIso', 'updatedAt'
+            ])
+          )
+          || (
+            existing().uid == request.auth.uid
+            && !(existing().status in ['Resolved', 'Closed', 'Rejected'])
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['additionalNote', 'attachments', 'updatedAtIso', 'updatedAt'])
+          )
+        );
 
       allow delete: if isOwnerRole() && isValidId(ticketId);
     }
 
-    // 21. Gym Settings (Owner-only Legal & Manager Permissions; Staff/Manager Policies, Business Profile, System Config, Crowd & Membership Lifecycle Config)
+    // 21. Gym Settings (Owner-only Legal, Manager Permissions & Staff Attendance Config; Staff/Manager Policies, Business Profile, System Config, Crowd & Membership Lifecycle Config)
     match /gymSettings/{settingId} {
-      allow get: if (isValidId(settingId) && settingId in ['legal', 'policies', 'businessProfile', 'classConfig'])
-        || (isSignedIn() && isValidId(settingId) && settingId in ['crowdConfig', 'managerPermissions', 'upiConfig', 'entranceQrConfig'])
-        || ((isOwnerRole() || isActiveStaffRole()) && isValidId(settingId) && settingId in ['systemConfig', 'membershipConfig']);
+      allow get: if (isValidId(settingId) && settingId in ['legal', 'policies', 'businessProfile', 'classConfig', 'upiConfig'])
+        || (isSignedIn() && isValidId(settingId) && settingId in ['crowdConfig', 'managerPermissions', 'entranceQrConfig'])
+        || ((isOwnerRole() || isActiveStaffRole()) && isValidId(settingId) && settingId in ['systemConfig', 'membershipConfig', 'staffAttendanceConfig']);
       allow list: if isActiveStaffRole();
 
       allow create, update: if isValidId(settingId)
@@ -2797,6 +3054,7 @@ service cloud.firestore {
             || (settingId == 'managerPermissions' && isValidManagerPermissionsDoc(incoming(), settingId))
             || (settingId == 'upiConfig' && isValidUpiConfigDoc(incoming(), settingId))
             || (settingId == 'entranceQrConfig' && isValidEntranceQrConfigDoc(incoming(), settingId))
+            || (settingId == 'staffAttendanceConfig' && isValidStaffAttendanceSettingsDoc(incoming(), settingId))
           ))
           || ((isOwnerRole() || isManagerWith('manageSettings', false)) && (
             (settingId == 'businessProfile' && isValidBusinessProfileDoc(incoming(), settingId))
@@ -3083,7 +3341,7 @@ service cloud.firestore {
     // 32. Persistent Group Class Availability Counters
     match /classAvailability/{classId} {
       allow get: if isValidId(classId);
-      allow list: if resource.data.classId is string;
+      allow list: if true;
 
       allow create: if isVerified()
         && isValidId(classId)
@@ -3178,22 +3436,22 @@ service cloud.firestore {
 
     // 34. Renewal and Balance Follow-Up Records (Append-only history for authorized staff)
     function isValidRenewalFollowUp(data, followUpId) {
-      return data.keys().hasAll(['followUpId', 'uid', 'memberName', 'outcome', 'staffUid', 'staffName', 'followedUpAtIso', 'createdAt'])&& data.followUpId is string && isValidId(data.followUpId) && data.followUpId == followUpId
-        && data.uid is string && isValidId(data.uid)
+      return data.keys().hasAll(['followUpId', 'uid', 'memberName', 'outcome', 'staffUid', 'staffName', 'followedUpAtIso', 'createdAt'])&& isValidId(data.followUpId) && data.followUpId == followUpId
+        && isValidId(data.uid)
         && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
-        && (!('memberPhone' in data) || (data.memberPhone is string && data.memberPhone.size() <= 32))
-        && (!('planId' in data) || (data.planId is string && data.planId.size() <= 64))
-        && (!('planName' in data) || (data.planName is string && data.planName.size() <= 120))
-        && (!('expiryDateIso' in data) || (data.expiryDateIso is string && data.expiryDateIso.size() <= 32))
+        && optStr(data, 'memberPhone', 32)
+        && optStr(data, 'planId', 64)
+        && optStr(data, 'planName', 120)
+        && optStr(data, 'expiryDateIso', 32)
         && data.outcome in ['called', 'no_answer', 'interested', 'promised_to_renew', 'renewed', 'not_interested', 'dropped']
-        && (!('promisedDateIso' in data) || (data.promisedDateIso is string && data.promisedDateIso.size() <= 32))
-        && (!('nextFollowUpDateIso' in data) || (data.nextFollowUpDateIso is string && data.nextFollowUpDateIso.size() <= 32))
-        && (!('note' in data) || (data.note is string && data.note.size() <= 400))
-        && data.staffUid is string && isValidId(data.staffUid)
+        && optStr(data, 'promisedDateIso', 32)
+        && optStr(data, 'nextFollowUpDateIso', 32)
+        && optStr(data, 'note', 400)
+        && isValidId(data.staffUid)
         && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 80
-        && (!('staffRole' in data) || (data.staffRole is string && data.staffRole.size() <= 32))
+        && optStr(data, 'staffRole', 32)
         && data.followedUpAtIso is string && data.followedUpAtIso.size() <= 40
-        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && optStr(data, 'branchId', 128)
         && data.createdAt is timestamp;
     }
 
@@ -3220,7 +3478,7 @@ service cloud.firestore {
         && data.aboutPage is map
         && (!('globalSettings' in data) || data.globalSettings is map)
         && data.updatedAt is timestamp
-        && (!('lastPublishedAtIso' in data) || (data.lastPublishedAtIso is string && data.lastPublishedAtIso.size() <= 40));
+        && optStr(data, 'lastPublishedAtIso', 40);
     }
 
     function isValidWebsiteAdminDoc(data) {
@@ -3230,9 +3488,9 @@ service cloud.firestore {
         && data.status in ['draft', 'published']
         && data.hasUnpublishedChanges is bool
         && data.lastUpdatedBy is string && data.lastUpdatedBy.size() >= 1 && data.lastUpdatedBy.size() <= 128
-        && (!('lastUpdatedAtIso' in data) || (data.lastUpdatedAtIso is string && data.lastUpdatedAtIso.size() <= 40))
-        && (!('lastUpdatedByName' in data) || (data.lastUpdatedByName is string && data.lastUpdatedByName.size() <= 80))
-        && (!('lastPublishedBy' in data) || (data.lastPublishedBy is string && data.lastPublishedBy.size() <= 128));
+        && optStr(data, 'lastUpdatedAtIso', 40)
+        && optStr(data, 'lastUpdatedByName', 80)
+        && optStr(data, 'lastPublishedBy', 128);
     }
 
     function isValidWebsitePublicDoc(data) {
@@ -3241,7 +3499,7 @@ service cloud.firestore {
         && data.docId == 'live'
         && data.status == 'published'
         && data.lastPublishedBy is string && data.lastPublishedBy.size() >= 1 && data.lastPublishedBy.size() <= 128
-        && (!('lastPublishedByName' in data) || (data.lastPublishedByName is string && data.lastPublishedByName.size() <= 80));
+        && optStr(data, 'lastPublishedByName', 80);
     }
 
     match /websiteAdmin/{docId} {
@@ -3274,6 +3532,173 @@ service cloud.firestore {
         && incoming().snapshot is map
         && incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // 36. Website Media Fallback Assets (Owner-only create/delete; immutable; public single-doc get; no listing)
+    function isValidWebsiteMediaDoc(data, mediaId) {
+      return data.keys().hasAll(['mediaId', 'contentType', 'dataBase64', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['mediaId', 'contentType', 'dataBase64', 'sizeBytes', 'fileName', 'uploadedBy', 'createdAt'])
+        && isValidId(data.mediaId) && data.mediaId == mediaId
+        && data.contentType in ['image/jpeg', 'image/png', 'image/webp']
+        && data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 750000
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 600000
+        && optStr(data, 'fileName', 160)
+        && isValidId(data.uploadedBy) && data.uploadedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    match /websiteMedia/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if false;
+      allow create: if isOwnerRole()
+        && isValidId(mediaId)
+        && isValidWebsiteMediaDoc(incoming(), mediaId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isOwnerRole() && isValidId(mediaId);
+    }
+
+    // 37. Announcement Acknowledgements (Per-User Read/Ack Records)
+    match /announcementAcknowledgements/{ackId} {
+      allow get, list: if isOwnerRole() || isManagerWith('sendAnnouncements', true) || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create, update: if isVerified()
+        && isValidId(ackId)
+        && incoming().ackId == ackId
+        && incoming().uid == request.auth.uid
+        && isValidId(incoming().announcementId)
+        && isStr(incoming().userName, 80)
+        && incoming().createdAt == request.time;
+
+      allow delete: if isOwnerRole() && isValidId(ackId);
+    }
+
+    // 38. Operational Tasks & Instructions (Owner/Manager Manage; Assigned Staff Read & Update Progress)
+    function isValidStaffTask(data, taskId) {
+      return data.keys().hasAll(['taskId', 'title', 'instructions', 'category', 'priority', 'status', 'dueDateIso', 'assigneeUids', 'createdByUid', 'createdByName', 'createdAt', 'updatedAt'])
+        && isValidId(data.taskId) && data.taskId == taskId
+        && isStr(data.title, 160) && data.title.size() >= 1
+        && isStr(data.instructions, 4000) && data.instructions.size() >= 1
+        && data.priority in ['low', 'normal', 'high', 'urgent']
+        && data.status in ['not_started', 'in_progress', 'completed', 'cancelled']
+        && data.assigneeUids is list && data.assigneeUids.size() >= 1 && data.assigneeUids.size() <= 50
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    match /staffTasks/{taskId} {
+      allow get, list: if isOwnerRole()
+        || isManagerWith('manageTasks', true)
+        || (isActiveStaffRole() && request.auth.uid in resource.data.assigneeUids);
+
+      allow create: if isValidId(taskId)
+        && (isOwnerRole() || isManagerWith('manageTasks', true))
+        && isValidStaffTask(incoming(), taskId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().status == 'not_started'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(taskId)
+        && isValidStaffTask(incoming(), taskId)
+        && incoming().taskId == existing().taskId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOwnerRole()
+          || isManagerWith('manageTasks', true)
+          || (
+            isActiveStaffRole()
+            && request.auth.uid in existing().assigneeUids
+            && existing().status != 'cancelled'
+            && incoming().status in ['not_started', 'in_progress', 'completed']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'completionNotes', 'proofAttachments', 'completedByUid', 'completedByName', 'completedAtIso', 'updatedAtIso', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(taskId) && (isOwnerRole() || isManagerWith('manageTasks', true));
+    }
+
+    // 39. Immutable Staff Task History Log
+    match /staffTaskHistory/{historyId} {
+      allow get, list: if isOwnerRole()
+        || isManagerWith('manageTasks', true)
+        || (isActiveStaffRole() && request.auth.uid in resource.data.assigneeUids);
+
+      allow create: if isValidId(historyId)
+        && isActiveStaffRole()
+        && incoming().historyId == historyId
+        && incoming().actorUid == request.auth.uid
+        && incoming().action in ['created', 'edited', 'reassigned', 'status_changed', 'completed', 'cancelled']
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 40. Immutable Support Request History Log
+    match /supportRequestHistory/{historyId} {
+      allow get, list: if isSupportRequestManager()
+        || (isReceptionist() && resource.data.requesterType == 'member')
+        || (isSignedIn() && (resource.data.requesterUid == request.auth.uid || resource.data.get('assignedToUid', '') == request.auth.uid));
+
+      allow create: if isVerified()
+        && isValidId(historyId)
+        && incoming().historyId == historyId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 41. Strictly Recipient-Scoped Operational In-App Notifications
+    match /operationalNotifications/{notificationId} {
+      allow get, list: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(notificationId)
+        && incoming().notificationId == notificationId
+        && isValidId(incoming().recipientUid)
+        && incoming().sourceType in ['announcement', 'task', 'request']
+        && isStr(incoming().title, 160)
+        && isStr(incoming().detail, 500)
+        && incoming().read is bool
+        && incoming().createdAt == request.time
+        && (
+          isActiveStaffRole()
+          || (incoming().sourceType == 'request' && incoming().eventType == 'request_submitted')
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && existing().recipientUid == request.auth.uid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().notificationId == existing().notificationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'readAtIso', 'updatedAt']);
+
+      allow delete: if isOwnerRole() || (isSignedIn() && existing().recipientUid == request.auth.uid);
+    }
+
+    // 42. Size-Bounded Operational Attachments (Images/PDFs/Notes; no blind listing)
+    match /operationalAttachments/{attachmentId} {
+      allow get: if isSignedIn() && isValidId(attachmentId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(attachmentId)
+        && incoming().attachmentId == attachmentId
+        && incoming().contentType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain']
+        && incoming().dataBase64 is string && incoming().dataBase64.size() <= 800000
+        && incoming().sizeBytes is int && incoming().sizeBytes <= 600000
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(attachmentId) && (isOwnerRole() || existing().uploadedBy == request.auth.uid);
     }
   }
 }

@@ -35,6 +35,11 @@ import {
   MemberDirectoryRow,
   StaffPortalSharedProps,
 } from '../../types/staffPortal';
+import { StaffAttendanceDashboardCard } from '../attendance/StaffAttendanceDashboardCard';
+import {
+  AnnouncementSummaryWidget,
+  TasksOverviewWidget,
+} from '../widgets/OperationalOverviewWidgets';
 
 interface ReceptionistDashboardViewProps extends StaffPortalSharedProps {
   staffDutyRecords: StaffDutyAttendanceRecord[];
@@ -50,26 +55,31 @@ interface ReceptionistDashboardViewProps extends StaffPortalSharedProps {
   onOpenMemberProfile?: (memberUid: string) => void;
 }
 
-export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps> = ({
-  staffPermissions,
-  members,
-  orders,
-  enquiries,
-  attendanceRecords,
-  expectedPlans = [],
-  scheduleSessions,
-  staffDutyRecords,
-  crowdConfig,
-  paymentTransactions = [],
-  renewalFollowUps = [],
-  managedPlans = [],
-  onDeskCheckIn,
-  onRecordMemberDeparture,
-  onVerifyOrder,
-  onOpenReceptionQrDestination,
-  onOpenMemberProfile,
-  onNavigateSection,
-}) => {
+export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps> = (props) => {
+  const {
+    staffPermissions,
+    members,
+    orders,
+    enquiries,
+    attendanceRecords,
+    expectedPlans = [],
+    scheduleSessions,
+    staffDutyRecords,
+    announcements = [],
+    announcementAcknowledgements = [],
+    staffTasks = [],
+    currentStaffUid,
+    crowdConfig,
+    paymentTransactions = [],
+    renewalFollowUps = [],
+    managedPlans = [],
+    onDeskCheckIn,
+    onRecordMemberDeparture,
+    onVerifyOrder,
+    onOpenReceptionQrDestination,
+    onOpenMemberProfile,
+    onNavigateSection,
+  } = props;
 
   const renewalMetrics = computeRenewalDashboardCounts(
     members,
@@ -167,6 +177,9 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
           </div>
         </div>
       </div>
+
+      {/* Secondary Staff Shift & Attendance Quick Bar */}
+      <StaffAttendanceDashboardCard {...props} />
 
       {/* Front-Desk Renewals & Balance Due Follow-Up */}
       <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-5 space-y-3">
@@ -272,10 +285,10 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
               </h3>
               <button
                 type="button"
-                onClick={() => onNavigateSection('attendance')}
+                onClick={() => onNavigateSection('staff-attendance')}
                 className="text-[11px] font-semibold uppercase text-[#EF4444] hover:underline cursor-pointer"
               >
-                Full Attendance Hub
+                Staff Attendance
               </button>
             </div>
             {onDutyStaff.length === 0 ? (
@@ -464,6 +477,25 @@ export const ReceptionistDashboardView: React.FC<ReceptionistDashboardViewProps>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Compact Announcements & Assigned Tasks */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <AnnouncementSummaryWidget
+          announcements={announcements}
+          acknowledgements={announcementAcknowledgements}
+          currentUid={currentStaffUid}
+          staffRole="receptionist"
+          viewerType="staff"
+          onOpenAnnouncements={() => onNavigateSection('announcements')}
+        />
+        <TasksOverviewWidget
+          staffTasks={staffTasks}
+          staffRole="receptionist"
+          staffPermissions={staffPermissions}
+          currentStaffUid={currentStaffUid}
+          onNavigateSection={onNavigateSection}
+        />
       </div>
     </div>
   );

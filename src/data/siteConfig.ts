@@ -11,7 +11,7 @@ export const SITE_CONFIG: SiteConfig = {
     addressLabel: 'Ahmedabad Main Facility',
     addressValue: 'Ahmedabad, Gujarat, India',
     phoneValue: '+91 97272 52239',
-    emailValue: 'inquiries@gymrevolution.in',
+    emailValue: 'info@gymrevolution.com',
     hoursSummary: [
       {
         dayGroup: 'Monday – Saturday',
@@ -28,8 +28,7 @@ export const SITE_CONFIG: SiteConfig = {
       'Google Maps linked to GYM REVOLUTION’s verified Ahmedabad location.',
   },
   socialLinks: [
-    { platform: 'Instagram', href: 'https://www.instagram.com/', handlePlaceholder: '@gymrevolution' },
-    { platform: 'Facebook', href: 'https://www.facebook.com/', handlePlaceholder: 'Gym Revolution' },
+    { platform: 'Instagram', href: 'https://instagram.com/gymrevolution23', handlePlaceholder: '@gymrevolution23' },
   ],
   footerTagline:
     'A strength, conditioning, and fitness training club in Ahmedabad built around purposeful work, structured space, and consistent progression.',

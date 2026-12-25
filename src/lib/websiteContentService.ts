@@ -62,25 +62,148 @@ export function normalizeWebsiteBundle(raw?: Partial<WebsiteContentBundle> | nul
       ? raw.sections
       : ({} as Partial<WebsiteContentBundle['sections']>);
 
+  const asArray = <T,>(value: unknown, fallback: T[]): T[] =>
+    Array.isArray(value) ? (value as T[]) : fallback;
+
   const mergedSections = {
-    hero: { ...base.sections.hero, ...(s.hero || {}) },
-    about: { ...base.sections.about, ...(s.about || {}) },
-    facilities: { ...base.sections.facilities, ...(s.facilities || {}) },
-    training: { ...base.sections.training, ...(s.training || {}) },
-    trainers: { ...base.sections.trainers, ...(s.trainers || {}) },
-    classes: { ...base.sections.classes, ...(s.classes || {}) },
+    hero: {
+      ...base.sections.hero,
+      ...(s.hero || {}),
+      standards: asArray(s.hero?.standards, base.sections.hero.standards),
+    },
+    about: {
+      ...base.sections.about,
+      ...(s.about || {}),
+      images:
+        Array.isArray(s.about?.images) && s.about.images.length > 0
+          ? s.about.images.map((img) => {
+              if (
+                img?.id === 'abt_img_2' &&
+                img.imageUrl === '/src/assets/images/program_strength_1795614767588.jpg'
+              ) {
+                return {
+                  ...img,
+                  imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.15 AM (2).jpeg',
+                  imageAlt: 'Strength athlete holding heavy dumbbells at GYM REVOLUTION',
+                };
+              }
+              if (
+                img?.id === 'abt_img_3' &&
+                img.imageUrl === '/src/assets/images/facility_personal_training.jpg'
+              ) {
+                return {
+                  ...img,
+                  imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.16 AM (1).jpeg',
+                  imageAlt: 'Be Strong and Train Hard at GYM REVOLUTION Nana Chiloda Ahmedabad',
+                };
+              }
+              if (
+                img?.id === 'abt_img_4' &&
+                img.imageUrl === '/src/assets/images/muscle_building_floor_1795623790016.jpg'
+              ) {
+                return {
+                  ...img,
+                  imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.16 AM.jpeg',
+                  imageAlt: 'Dedicated physique and strength workout inside GYM REVOLUTION',
+                };
+              }
+              return img;
+            })
+          : base.sections.about.images,
+      pillars: asArray(s.about?.pillars, base.sections.about.pillars),
+    },
+    facilities: {
+      ...base.sections.facilities,
+      ...(s.facilities || {}),
+      items: asArray(s.facilities?.items, base.sections.facilities.items).map((fac) => {
+        if (
+          fac?.id === 'fac-6' &&
+          fac.imageUrl === '/src/assets/images/facility_personal_training.jpg'
+        ) {
+          return {
+            ...fac,
+            imageUrl: '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.15 AM (1).jpeg',
+            imageAlt: 'Personal training and floor coaching at GYM REVOLUTION',
+          };
+        }
+        return fac;
+      }),
+    },
+    training: {
+      ...base.sections.training,
+      ...(s.training || {}),
+      highlights: asArray(s.training?.highlights, base.sections.training.highlights),
+    },
+    trainers: {
+      ...base.sections.trainers,
+      ...(s.trainers || {}),
+      items: asArray(s.trainers?.items, base.sections.trainers.items).map((trainer) => {
+        if (
+          (trainer?.id === 'trn-1' &&
+            trainer.imageUrl === '/src/assets/images/trainer_portrait_1795614768836.jpg') ||
+          (trainer?.id === 'trn-2' &&
+            trainer.imageUrl === '/src/assets/images/program_conditioning_1795614768488.jpg') ||
+          (trainer?.id === 'trn-3' &&
+            trainer.imageUrl === '/src/assets/images/program_boxing_1795614768341.jpg') ||
+          trainer?.imageUrl === '/src/assets/images/download.png'
+        ) {
+          return {
+            ...trainer,
+            imageUrl: '/assets/aistudio/download_066d851c.png',
+          };
+        }
+        return trainer;
+      }),
+    },
+    classes: {
+      ...base.sections.classes,
+      ...(s.classes || {}),
+      items: asArray(s.classes?.items, base.sections.classes.items).map((cls) => {
+        if (
+          cls?.id === 'cls-home-1' &&
+          typeof cls.imageUrl === 'string' &&
+          (cls.imageUrl.includes('AB6AXuDDi1xWUypu59PcVJ2UR0S-ZSeU2E2hE5fBLFZ-fCIFR4q3v9odg') ||
+            cls.imageUrl === '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.15 AM.jpeg')
+        ) {
+          return {
+            ...cls,
+            imageUrl: '/assets/aistudio/WhatsApp_Image_2026-12-25_at_8.17.15_AM_22a77231.jpeg',
+            imageAlt: 'Zumba group class in studio at GYM REVOLUTION',
+          };
+        }
+        return cls;
+      }),
+    },
     membership: { ...base.sections.membership, ...(s.membership || {}) },
-    benefits: { ...base.sections.benefits, ...(s.benefits || {}) },
-    offers: { ...base.sections.offers, ...(s.offers || {}) },
+    benefits: {
+      ...base.sections.benefits,
+      ...(s.benefits || {}),
+      items: asArray(s.benefits?.items, base.sections.benefits.items),
+    },
+    offers: {
+      ...base.sections.offers,
+      ...(s.offers || {}),
+      items: asArray(s.offers?.items, base.sections.offers.items).map((offer) => ({
+        ...offer,
+        features: Array.isArray(offer?.features) ? offer.features : [],
+      })),
+    },
     testimonials: { ...base.sections.testimonials, ...(s.testimonials || {}) },
     gallery: { ...base.sections.gallery, ...(s.gallery || {}) },
     enquiryBanner: { ...base.sections.enquiryBanner, ...(s.enquiryBanner || {}) },
-    faq: { ...base.sections.faq, ...(s.faq || {}) },
+    faq: {
+      ...base.sections.faq,
+      ...(s.faq || {}),
+      items: asArray(s.faq?.items, base.sections.faq.items),
+    },
     contact: { ...base.sections.contact, ...(s.contact || {}) },
     location: { ...base.sections.location, ...(s.location || {}) },
     hours: { ...base.sections.hours, ...(s.hours || {}) },
     finalCta: { ...base.sections.finalCta, ...(s.finalCta || {}) },
   };
+
+  const rawAboutPage: Partial<WebsiteContentBundle['aboutPage']> =
+    raw.aboutPage && typeof raw.aboutPage === 'object' ? raw.aboutPage : {};
 
   return {
     schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : base.schemaVersion,
@@ -91,7 +214,12 @@ export function normalizeWebsiteBundle(raw?: Partial<WebsiteContentBundle> | nul
     testimonials: Array.isArray(raw.testimonials) ? raw.testimonials : base.testimonials,
     aboutPage: {
       ...base.aboutPage,
-      ...(raw.aboutPage && typeof raw.aboutPage === 'object' ? raw.aboutPage : {}),
+      ...rawAboutPage,
+      storyParagraphs: asArray(rawAboutPage.storyParagraphs, base.aboutPage.storyParagraphs),
+      philosophyPoints: asArray(rawAboutPage.philosophyPoints, base.aboutPage.philosophyPoints),
+      facilityZones: asArray(rawAboutPage.facilityZones, base.aboutPage.facilityZones),
+      whyChoosePillars: asArray(rawAboutPage.whyChoosePillars, base.aboutPage.whyChoosePillars),
+      equipmentOverview: asArray(rawAboutPage.equipmentOverview, base.aboutPage.equipmentOverview),
     },
     globalSettings: normalizeGlobalSettings(raw.globalSettings),
   };

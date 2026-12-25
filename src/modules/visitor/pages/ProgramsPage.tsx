@@ -312,7 +312,11 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({
                       <SafeImage
                         src={resolveWebsiteAssetUrl(trainer.imageUrl)}
                         alt={trainer.imageAlt || trainer.name}
-                        className="h-full w-full object-cover object-top"
+                        className={`h-full w-full object-cover ${
+                          /download(_066d851c)?\.png$/i.test(trainer.imageUrl || '')
+                            ? 'object-center brightness-[0.46] contrast-[1.18]'
+                            : 'object-top'
+                        }`}
                       />
                     </div>
                     <div className="p-6">

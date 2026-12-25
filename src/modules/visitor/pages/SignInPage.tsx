@@ -22,12 +22,11 @@ import { ActivateMembershipPanel } from '../../../components/auth/ActivateMember
 import { OtpVerificationPanel } from '../../../components/auth/OtpVerificationPanel';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { LiveGymLogo } from '../../../components/ui/LiveGymLogo';
-import facilityStrengthImg from '../../../assets/images/facility_strength_machines.jpg';
-import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
-import muscleFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { db } from '../../../lib/firebase';
 import { getStaffRoleLabel, mapRawRoleToStaffPortalRole } from '../../../lib/permissions';
 import { normalizePhoneE164Client } from '../../../lib/memberActivationService';
@@ -92,7 +91,7 @@ interface BrandPanelContent {
 
 const BRAND_PANEL_MAP: Record<Exclude<AuthTab, 'activate'>, BrandPanelContent> = {
   signin: {
-    image: muscleFloorImg,
+    image: '/src/assets/images/muscle_building_floor_1795623790016.jpg',
     imageAlt: 'Gym Revolution athlete training on the gym floor',
     eyebrow: 'MEMBER ACCESS',
     line1: 'TRAIN HARD.',
@@ -105,7 +104,7 @@ const BRAND_PANEL_MAP: Record<Exclude<AuthTab, 'activate'>, BrandPanelContent> =
     ctaTarget: 'signup',
   },
   signup: {
-    image: heroGymFloorImg,
+    image: '/src/assets/images/hero_gym_floor_1795614767619.jpg',
     imageAlt: 'Gym Revolution strength floor and squat racks',
     eyebrow: 'NEW MEMBERSHIP',
     line1: 'BUILT FOR',
@@ -118,7 +117,7 @@ const BRAND_PANEL_MAP: Record<Exclude<AuthTab, 'activate'>, BrandPanelContent> =
     ctaTarget: 'signin',
   },
   claim: {
-    image: facilityStrengthImg,
+    image: '/src/assets/images/facility_strength_machines.jpg',
     imageAlt: 'Gym Revolution commercial strength machines',
     eyebrow: 'PASS ACTIVATION',
     line1: 'LINK YOUR',
@@ -135,6 +134,8 @@ const BRAND_PANEL_MAP: Record<Exclude<AuthTab, 'activate'>, BrandPanelContent> =
 export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' }) => {
   const { navigate, currentPath, currentSearch, selectedPlan } = useRouter();
   const { businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const showDemoPortalSwitcher = activeContent.globalSettings.behaviour.showDemoPortalSwitcher;
   const {
     user,
     profile,
@@ -760,10 +761,17 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
               >
                 {BRAND_SLIDES.map((slideKey) => {
                   const slide = BRAND_PANEL_MAP[slideKey];
+                  const dynamicImg =
+                    slideKey === 'signin'
+                      ? activeContent.sections.about.images?.[0]?.imageUrl ||
+                        activeContent.sections.about.imageUrl
+                      : slideKey === 'signup'
+                      ? activeContent.sections.hero.backgroundImageUrl
+                      : activeContent.sections.facilities.items?.[0]?.imageUrl;
                   return (
                     <div key={slideKey} className="relative h-full w-1/3 shrink-0 overflow-hidden">
                       <img
-                        src={slide.image}
+                        src={resolveWebsiteAssetUrl(dynamicImg) || resolveWebsiteAssetUrl(slide.image)}
                         alt={slide.imageAlt}
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover object-center grayscale contrast-115 brightness-[0.42]"
@@ -1470,50 +1478,52 @@ export const SignInPage: React.FC<SignInPageProps> = ({ initialTab = 'signin' })
                       </button>
 
                       {/* Instant Demo Sign-In Box */}
-                      <div className="mt-2.5 rounded-lg border border-white/[0.08] bg-[#111111] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E33232]">
-                          Demo
-                        </span>
-                        <div className="flex items-center gap-1.5 flex-1 justify-end">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const redirectTarget = getSafeRedirectPath(currentSearch);
-                              setDemoRole('member', 'receptionist');
-                              navigate(
-                                selectedPlan ||
-                                  redirectTarget === '/checkout' ||
-                                  redirectTarget === '/membership'
-                                  ? '/membership'
-                                  : redirectTarget || '/member'
-                              );
-                            }}
-                            className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
-                          >
-                            Member
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDemoRole('staff', 'receptionist');
-                              navigate('/staff');
-                            }}
-                            className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
-                          >
-                            Reception
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDemoRole('admin', 'owner');
-                              navigate('/staff');
-                            }}
-                            className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
-                          >
-                            Owner
-                          </button>
+                      {showDemoPortalSwitcher && (
+                        <div className="mt-2.5 rounded-lg border border-white/[0.08] bg-[#111111] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E33232]">
+                            Demo
+                          </span>
+                          <div className="flex items-center gap-1.5 flex-1 justify-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const redirectTarget = getSafeRedirectPath(currentSearch);
+                                setDemoRole('member', 'receptionist');
+                                navigate(
+                                  selectedPlan ||
+                                    redirectTarget === '/checkout' ||
+                                    redirectTarget === '/membership'
+                                    ? '/membership'
+                                    : redirectTarget || '/member'
+                                );
+                              }}
+                              className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                            >
+                              Member
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDemoRole('staff', 'receptionist');
+                                navigate('/staff');
+                              }}
+                              className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                            >
+                              Reception
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDemoRole('admin', 'owner');
+                                navigate('/staff');
+                              }}
+                              className="rounded-md border border-white/[0.1] bg-[#1C1C1C] hover:border-[#E33232] px-2.5 py-1 text-center text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                            >
+                              Owner
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       {renderContextualLinks('signin')}
                     </div>

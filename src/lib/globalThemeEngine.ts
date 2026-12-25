@@ -207,16 +207,37 @@ export function applyGlobalSettingsToDom(
     if (descEl) descEl.setAttribute('content', metaDescription);
     const ogDescEl = document.querySelector('meta[property="og:description"]');
     if (ogDescEl) ogDescEl.setAttribute('content', metaDescription);
+    const twDescEl = document.querySelector('meta[name="twitter:description"]');
+    if (twDescEl) twDescEl.setAttribute('content', metaDescription);
   }
   const ogTitleEl = document.querySelector('meta[property="og:title"]');
   if (ogTitleEl && resolvedTitle) {
     ogTitleEl.setAttribute('content', resolvedTitle);
   }
+  const twTitleEl = document.querySelector('meta[name="twitter:title"]');
+  if (twTitleEl && resolvedTitle) {
+    twTitleEl.setAttribute('content', resolvedTitle);
+  }
 
-  // Dynamic favicon when Owner changes logoUrl
+  if (typeof window !== 'undefined' && window.location) {
+    const canonicalHref = `${window.location.origin}${window.location.pathname || '/'}`;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) canonicalEl.setAttribute('href', canonicalHref);
+    const ogUrlEl = document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl) ogUrlEl.setAttribute('content', canonicalHref);
+  }
+
+  // Dynamic favicon & social image when Owner changes logoUrl
   const logoUrl = businessProfile.logoUrl?.trim();
   if (logoUrl && (logoUrl.startsWith('/') || /^https?:\/\//i.test(logoUrl))) {
     const iconEl = document.querySelector('link[rel="icon"]');
     if (iconEl) iconEl.setAttribute('href', logoUrl);
+    if (typeof window !== 'undefined' && window.location) {
+      const absLogo = logoUrl.startsWith('/') ? `${window.location.origin}${logoUrl}` : logoUrl;
+      const ogImgEl = document.querySelector('meta[property="og:image"]');
+      if (ogImgEl) ogImgEl.setAttribute('content', absLogo);
+      const twImgEl = document.querySelector('meta[name="twitter:image"]');
+      if (twImgEl) twImgEl.setAttribute('content', absLogo);
+    }
   }
 }

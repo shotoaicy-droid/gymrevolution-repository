@@ -15,12 +15,14 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
   Clock,
   CreditCard,
   Dumbbell,
   ExternalLink,
   Globe,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Megaphone,
   Menu,
@@ -31,12 +33,13 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  UserCheck,
   UserCog,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import muscleBuildingFloorImg from '../../../assets/images/muscle_building_floor_1795623790016.jpg';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
@@ -68,12 +71,15 @@ export interface NavSectionDef {
 
 const SECTION_ICON_MAP: Record<StaffPortalSection, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
+  'staff-attendance': UserCheck,
   members: Users,
   'front-desk': ClipboardCheck,
   finance: Wallet,
   training: Dumbbell,
   team: UserCog,
-  communication: Megaphone,
+  announcements: Megaphone,
+  tasks: ClipboardList,
+  'support-requests': LifeBuoy,
   inventory: Package,
   reports: BarChart3,
   settings: Settings,
@@ -91,12 +97,21 @@ const SECTION_ICON_MAP: Record<StaffPortalSection, React.ComponentType<{ classNa
 
 export const STAFF_NAV_SECTIONS: NavSectionDef[] = [
   { id: 'dashboard', label: 'Overview', shortTitle: 'Overview', route: '/staff', icon: LayoutDashboard },
+  {
+    id: 'staff-attendance',
+    label: 'Staff Attendance',
+    shortTitle: 'Staff Check-In & Attendance',
+    route: '/staff/staff-attendance',
+    icon: UserCheck,
+  },
   { id: 'members', label: 'Members', shortTitle: 'Members & Plans', route: '/staff/members', icon: Users },
   { id: 'front-desk', label: 'Front Desk', shortTitle: 'Front Desk Operations', route: '/staff/front-desk', icon: ClipboardCheck },
   { id: 'finance', label: 'Finance', shortTitle: 'Payments & Expenses', route: '/staff/finance', icon: Wallet },
   { id: 'training', label: 'Training', shortTitle: 'Classes & Coaches', route: '/staff/training', icon: Dumbbell },
   { id: 'team', label: 'Team', shortTitle: 'Staff & Schedules', route: '/staff/team', icon: UserCog },
-  { id: 'communication', label: 'Communication', shortTitle: 'Announcements & Support', route: '/staff/communication', icon: Megaphone },
+  { id: 'announcements', label: 'Announcements', shortTitle: 'Announcements', route: '/staff/announcements', icon: Megaphone },
+  { id: 'tasks', label: 'Tasks and Instructions', shortTitle: 'Tasks & Instructions', route: '/staff/tasks', icon: ClipboardList },
+  { id: 'support-requests', label: 'Support and Requests', shortTitle: 'Support & Requests', route: '/staff/support-requests', icon: LifeBuoy },
   { id: 'inventory', label: 'Inventory', shortTitle: 'Equipment & Stock', route: '/staff/inventory', icon: Package },
   { id: 'reports', label: 'Reports', shortTitle: 'Analytics & Reports', route: '/staff/reports', icon: BarChart3 },
   { id: 'settings', label: 'Settings', shortTitle: 'Club Settings & Plans', route: '/staff/settings', icon: Settings },
@@ -110,7 +125,7 @@ type NavGroupDef = {
 };
 
 const NAV_GROUPS: NavGroupDef[] = [
-  { id: 'overview', label: 'Core', sectionIds: ['dashboard'] },
+  { id: 'overview', label: 'Core', sectionIds: ['dashboard', 'staff-attendance'] },
   {
     id: 'operations',
     label: 'Operations',
@@ -119,7 +134,7 @@ const NAV_GROUPS: NavGroupDef[] = [
   {
     id: 'organization',
     label: 'Organization',
-    sectionIds: ['team', 'communication', 'inventory'],
+    sectionIds: ['team', 'announcements', 'tasks', 'support-requests', 'inventory'],
   },
   {
     id: 'admin',
@@ -139,6 +154,7 @@ interface StaffPortalLayoutProps {
   globalSearch: string;
   onGlobalSearchChange: (val: string) => void;
   notifications: StaffNotificationItem[];
+  onMarkOperationalNotificationsRead?: (notificationIds: string[]) => void;
   isDemoPreview: boolean;
   onSwitchPreviewRole: (targetRole: StaffPortalRole) => void;
   onSignOut: () => void;
@@ -147,6 +163,10 @@ interface StaffPortalLayoutProps {
     isOnDuty: boolean;
     busy: boolean;
     onToggle: () => void;
+  };
+  staffAttendanceNavBadge?: {
+    isOnDuty: boolean;
+    attentionCount: number;
   };
   children: React.ReactNode;
 }
@@ -162,11 +182,13 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
   globalSearch,
   onGlobalSearchChange,
   notifications,
+  onMarkOperationalNotificationsRead,
   isDemoPreview,
   onSwitchPreviewRole,
   onSignOut,
   authBusy,
   personalShiftAction,
+  staffAttendanceNavBadge,
   children,
 }) => {
   const { navigate } = useRouter();
@@ -178,6 +200,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifCategoryFilter, setNotifCategoryFilter] = useState<'all' | 'unread' | 'announcement' | 'task' | 'support'>('all');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
@@ -236,16 +259,24 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
     };
   }, [notificationsOpen, profileMenuOpen]);
 
-  const { visibleNotifications, unreadCount, readVisibleIds } = useMemo(() => {
+  const { visibleNotifications, unreadCount, readVisibleIds, filteredNotifications } = useMemo(() => {
     const visible = notifications.filter((n) => !notifState.dismissedIds.includes(n.id));
-    const unread = visible.filter((n) => !notifState.readIds.includes(n.id)).length;
-    const readIds = visible.filter((n) => notifState.readIds.includes(n.id)).map((n) => n.id);
+    const isRead = (n: StaffNotificationItem) =>
+      Boolean(n.read) || notifState.readIds.includes(n.id);
+    const unread = visible.filter((n) => !isRead(n)).length;
+    const readIds = visible.filter((n) => isRead(n)).map((n) => n.id);
+    const filtered = visible.filter((n) => {
+      if (notifCategoryFilter === 'unread') return !isRead(n);
+      if (notifCategoryFilter === 'all') return true;
+      return n.category === notifCategoryFilter;
+    });
     return {
       visibleNotifications: visible,
       unreadCount: unread,
       readVisibleIds: readIds,
+      filteredNotifications: filtered,
     };
-  }, [notifications, notifState]);
+  }, [notifications, notifState, notifCategoryFilter]);
 
   const visibleSections: NavSectionDef[] = useMemo(
     () =>
@@ -389,6 +420,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = activeSection === item.id;
+                const isAttendanceItem = item.id === 'staff-attendance';
                 return (
                   <button
                     key={item.id}
@@ -397,7 +429,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                     aria-label={sidebarCollapsed ? item.label : undefined}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => handleSelectNav(item)}
-                    className={`w-full flex items-center gap-3 rounded-lg px-3 ${
+                    className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 ${
                       staffPortalConfig.compactNavigation ? 'py-1.5' : 'py-2'
                     } text-xs font-semibold tracking-wide transition-colors cursor-pointer ${
                       active
@@ -405,8 +437,38 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                         : 'text-[#A3A3A3] hover:bg-[#181818] hover:text-white'
                     } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
                   >
-                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-[#A3A3A3]'}`} />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-[#A3A3A3]'}`} />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {!sidebarCollapsed && isAttendanceItem && staffAttendanceNavBadge && (
+                      <span className="flex items-center gap-1 shrink-0">
+                        {staffAttendanceNavBadge.attentionCount > 0 && (
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                              active
+                                ? 'border-white/40 bg-white/15 text-white'
+                                : 'border-[#DC2626]/40 bg-[#DC2626]/15 text-[#FCA5A5]'
+                            }`}
+                          >
+                            {staffAttendanceNavBadge.attentionCount}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                            staffAttendanceNavBadge.isOnDuty
+                              ? active
+                                ? 'border-white/40 bg-white/20 text-white'
+                                : 'border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                              : active
+                              ? 'border-white/30 bg-white/10 text-white'
+                              : 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
+                          }`}
+                        >
+                          {staffAttendanceNavBadge.isOnDuty ? 'IN' : 'OUT'}
+                        </span>
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -431,7 +493,6 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (isDemoPreview) clearDemoRole();
               navigate('/');
             }}
             title={sidebarCollapsed ? 'Public Website' : undefined}
@@ -499,19 +560,40 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                   {group.items.map((item) => {
                     const Icon = item.icon;
                     const active = activeSection === item.id;
+                    const isAttendanceItem = item.id === 'staff-attendance';
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => handleSelectNav(item)}
-                        className={`w-full min-h-[44px] flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#DC2626] text-white'
                             : 'text-[#A3A3A3] hover:bg-[#181818] hover:text-white'
                         }`}
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{item.label}</span>
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {isAttendanceItem && staffAttendanceNavBadge && (
+                          <span className="flex items-center gap-1 shrink-0">
+                            {staffAttendanceNavBadge.attentionCount > 0 && (
+                              <span className="rounded border border-[#DC2626]/40 bg-[#DC2626]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5] tabular-nums">
+                                {staffAttendanceNavBadge.attentionCount}
+                              </span>
+                            )}
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                                staffAttendanceNavBadge.isOnDuty
+                                  ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                                  : 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
+                              }`}
+                            >
+                              {staffAttendanceNavBadge.isOnDuty ? 'IN' : 'OUT'}
+                            </span>
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -575,7 +657,6 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                 type="button"
                 onClick={() => {
                   setMobileDrawerOpen(false);
-                  if (isDemoPreview) clearDemoRole();
                   navigate('/');
                 }}
                 className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-lg border border-[#303030] bg-[#181818] py-2.5 text-xs font-semibold text-white hover:bg-[#222222] cursor-pointer"
@@ -597,7 +678,13 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
             {!heroImgFailed && (
               <img
-                src={muscleBuildingFloorImg}
+                src={
+                  resolveWebsiteAssetUrl(
+                    activeContent.sections.finalCta.backgroundImageUrl ||
+                      activeContent.sections.hero.backgroundImageUrl
+                  ) ||
+                  resolveWebsiteAssetUrl('/src/assets/images/muscle_building_floor_1795623790016.jpg')
+                }
                 alt=""
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
@@ -773,14 +860,20 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                           {unreadCount > 0 && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setNotifState(
                                   markAllNotificationIdsRead(
                                     notifScopeKey,
                                     visibleNotifications.map((n) => n.id)
                                   )
-                                )
-                              }
+                                );
+                                const serverIds = visibleNotifications
+                                  .map((n) => n.notificationId)
+                                  .filter((id): id is string => Boolean(id));
+                                if (serverIds.length > 0 && onMarkOperationalNotificationsRead) {
+                                  onMarkOperationalNotificationsRead(serverIds);
+                                }
+                              }}
                               className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#EF4444] hover:text-white cursor-pointer whitespace-nowrap"
                             >
                               <CheckCheck className="h-3 w-3" />
@@ -808,14 +901,36 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                           </button>
                         </div>
                       </div>
+                      <div className="px-3 py-2 border-b border-[#303030] bg-[#141414] flex flex-wrap gap-1.5">
+                        {([
+                          { id: 'all', label: 'All' },
+                          { id: 'unread', label: 'Unread' },
+                          { id: 'announcement', label: 'Notices' },
+                          { id: 'task', label: 'Tasks' },
+                          { id: 'support', label: 'Requests' },
+                        ] as const).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setNotifCategoryFilter(tab.id)}
+                            className={`rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                              notifCategoryFilter === tab.id
+                                ? 'bg-[#DC2626] text-white'
+                                : 'bg-[#1D1D1D] text-[#A3A3A3] hover:text-white'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
                       <div className="max-h-96 overflow-y-auto divide-y divide-[#303030]/60">
-                        {visibleNotifications.length === 0 ? (
+                        {filteredNotifications.length === 0 ? (
                           <p className="p-6 text-xs text-[#A3A3A3] text-center">
-                            You&apos;re all caught up. No active alerts for your role right now.
+                            You&apos;re all caught up. No matching alerts right now.
                           </p>
                         ) : (
-                          visibleNotifications.map((note) => {
-                            const isUnread = !notifState.readIds.includes(note.id);
+                          filteredNotifications.map((note) => {
+                            const isUnread = !note.read && !notifState.readIds.includes(note.id);
                             return (
                               <div
                                 key={note.id}
@@ -829,6 +944,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                                   type="button"
                                   onClick={() => {
                                     setNotifState(markNotificationIdRead(notifScopeKey, note.id));
+                                    if (note.notificationId && onMarkOperationalNotificationsRead) {
+                                      onMarkOperationalNotificationsRead([note.notificationId]);
+                                    }
                                     setNotificationsOpen(false);
                                     onSelectSection(note.targetSection);
                                   }}
@@ -875,6 +993,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setNotifState(dismissNotificationId(notifScopeKey, note.id));
+                                    if (note.notificationId && onMarkOperationalNotificationsRead) {
+                                      onMarkOperationalNotificationsRead([note.notificationId]);
+                                    }
                                   }}
                                   aria-label="Dismiss notification"
                                   title="Dismiss"
@@ -1047,7 +1168,6 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (isDemoPreview) clearDemoRole();
                     navigate('/');
                   }}
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] hover:bg-[#181818] transition-colors cursor-pointer whitespace-nowrap"

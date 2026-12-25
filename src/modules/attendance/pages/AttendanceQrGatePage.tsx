@@ -95,13 +95,13 @@ export const AttendanceQrGatePage: React.FC = () => {
 
     if (roleLoading) return;
 
-    // Staff / Management / Trainer accounts route directly to their staff shift check-in screen
+    // Staff / Management / Trainer accounts route directly to the primary Staff Attendance QR Check-In workspace
     if (role === 'admin' || role === 'staff') {
       const forwardParams = new URLSearchParams();
       forwardParams.set('source', sourceParam);
       if (qrToken) forwardParams.set('token', qrToken);
-      forwardParams.set('tab', 'staff_shift');
-      navigate(`/staff/front-desk?${forwardParams.toString()}`);
+      forwardParams.set('qr_scan', '1');
+      navigate(`/staff/staff-attendance?${forwardParams.toString()}`);
       return;
     }
 

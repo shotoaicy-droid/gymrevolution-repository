@@ -39,7 +39,7 @@ function resolveFacilityFallbackImage(title: string): string {
     return '/src/assets/images/facility_wellness_sauna.jpg';
   }
   if (/training|service|personal/i.test(title)) {
-    return '/src/assets/images/facility_personal_training.jpg';
+    return '/src/assets/images/WhatsApp Image 2026-12-25 at 8.17.15 AM (1).jpeg';
   }
   return '';
 }
@@ -77,6 +77,8 @@ const FacilityCardSurface: React.FC<CardVisualProps> = React.memo(({
     resolveWebsiteAssetUrl(item.imageUrl) ||
     resolveWebsiteAssetUrl(resolveFacilityFallbackImage(item.title));
   const iconName = resolveFacilityIcon(item.title);
+  const isDarkGradedCard =
+    item.id === 'fac-6' || /training\s*&\s*services/i.test(item.title || '');
 
   return (
     <div className="group relative flex h-full w-full flex-col overflow-hidden rounded-[24px] border border-white/[0.12] bg-[#161515] p-4 sm:p-6 shadow-[0_18px_36px_-18px_rgba(0,0,0,0.85)] transition-colors duration-300 hover:border-[#DC2626]/50">
@@ -133,11 +135,19 @@ const FacilityCardSurface: React.FC<CardVisualProps> = React.memo(({
                 alt={item.imageAlt || item.title}
                 draggable={false}
                 decoding="async"
-                className="h-full w-full object-cover object-center grayscale scale-100 transition-[filter,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:grayscale-0 group-hover:scale-[1.05]"
+                className={`h-full w-full object-cover scale-100 transition-[filter,transform] duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05] ${
+                  isDarkGradedCard
+                    ? 'object-[50%_20%] grayscale brightness-[0.52] contrast-[1.24] group-hover:grayscale-[15%] group-hover:brightness-[0.65] group-hover:contrast-[1.18]'
+                    : 'object-center grayscale group-hover:grayscale-0'
+                }`}
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0A0A0A]/75 via-[#0A0A0A]/15 to-transparent opacity-80 transition-opacity duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-25"
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-600 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isDarkGradedCard
+                    ? 'bg-gradient-to-t from-[#070707]/95 via-[#090909]/45 to-[#090909]/70 opacity-95 group-hover:opacity-80'
+                    : 'bg-gradient-to-t from-[#0A0A0A]/75 via-[#0A0A0A]/15 to-transparent opacity-80 group-hover:opacity-25'
+                }`}
               />
             </>
           ) : (
@@ -281,7 +291,18 @@ const AnimatedDeckCard: React.FC<AnimatedDeckCardProps> = React.memo(({
   );
 });
 
-export const FacilitiesCardDeck: React.FC<FacilitiesCardDeckProps> = ({
+interface ScrollDrivenFacilitiesDeckProps {
+  items: WebsiteFacilityCard[];
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  disclaimerText: string;
+  ctaLabel: string;
+  onCtaClick?: () => void;
+  shouldReduceMotion: boolean | null;
+}
+
+const ScrollDrivenFacilitiesDeck: React.FC<ScrollDrivenFacilitiesDeckProps> = ({
   items,
   eyebrow,
   title,
@@ -289,9 +310,8 @@ export const FacilitiesCardDeck: React.FC<FacilitiesCardDeckProps> = ({
   disclaimerText,
   ctaLabel,
   onCtaClick,
-  editorMode = false,
+  shouldReduceMotion,
 }) => {
-  const shouldReduceMotion = useReducedMotion();
   const runwayRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -337,65 +357,6 @@ export const FacilitiesCardDeck: React.FC<FacilitiesCardDeckProps> = ({
     if (count <= 1) return 100;
     return 100 + (count - 1) * 68;
   }, [count]);
-
-  if (count === 0) return null;
-
-  // Static clean grid fallback for CMS Editor Mode or users preferring reduced motion
-  if (editorMode || shouldReduceMotion || count === 1) {
-    return (
-      <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin py-20 lg:py-24">
-        <div className="mb-12">
-          <div className="flex items-center gap-space-sm mb-3">
-            <span className="w-2 h-2 bg-[#DC2626]" />
-            <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
-              {eyebrow}
-            </span>
-          </div>
-          <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
-            {title}
-          </h2>
-          <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-xl">
-            {subtitle}
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {items.map((item, idx) => (
-            <FacilityCardSurface
-              key={item.id}
-              item={item}
-              index={idx}
-              total={count}
-              isStatic
-            />
-          ))}
-        </div>
-
-        <div className="mt-14 rounded-xl bg-[#151414] border border-white/[0.1] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6 shadow-lg">
-          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DC2626]/12 border border-[#DC2626]/30 text-[#EF4444]">
-              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
-                info
-              </span>
-            </span>
-            <p className="font-body-md text-[13px] sm:text-sm font-medium text-white/90 leading-relaxed">
-              {disclaimerText}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onCtaClick}
-            className="shrink-0 font-label-md text-xs uppercase tracking-wider text-white hover:text-[#EF4444] transition-colors inline-flex items-center gap-1 cursor-pointer"
-          >
-            <span>{ctaLabel}</span>
-            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-              chevron_right
-            </span>
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="relative">
@@ -555,5 +516,90 @@ export const FacilitiesCardDeck: React.FC<FacilitiesCardDeckProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+
+export const FacilitiesCardDeck: React.FC<FacilitiesCardDeckProps> = ({
+  items,
+  eyebrow,
+  title,
+  subtitle,
+  disclaimerText,
+  ctaLabel,
+  onCtaClick,
+  editorMode = false,
+}) => {
+  const shouldReduceMotion = useReducedMotion();
+  if (!items || items.length === 0) return null;
+  const count = items.length;
+
+  // Static clean grid fallback for CMS Editor Mode or users preferring reduced motion
+  if (editorMode || shouldReduceMotion || count === 1) {
+    return (
+      <div className="max-w-[1440px] mx-auto px-gutter-mobile lg:px-margin py-20 lg:py-24">
+        <div className="mb-12">
+          <div className="flex items-center gap-space-sm mb-3">
+            <span className="w-2 h-2 bg-[#DC2626]" />
+            <span className="font-label-sm text-label-sm uppercase tracking-[0.2em] text-[#DC2626]">
+              {eyebrow}
+            </span>
+          </div>
+          <h2 className="font-headline-xl text-headline-xl-mobile md:text-headline-xl uppercase text-white tracking-tight">
+            {title}
+          </h2>
+          <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant mt-2 max-w-xl">
+            {subtitle}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {items.map((item, idx) => (
+            <FacilityCardSurface
+              key={item.id}
+              item={item}
+              index={idx}
+              total={count}
+              isStatic
+            />
+          ))}
+        </div>
+
+        <div className="mt-14 rounded-xl bg-[#151414] border border-white/[0.1] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6 shadow-lg">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#DC2626]/12 border border-[#DC2626]/30 text-[#EF4444]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
+                info
+              </span>
+            </span>
+            <p className="font-body-md text-[13px] sm:text-sm font-medium text-white/90 leading-relaxed">
+              {disclaimerText}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCtaClick}
+            className="shrink-0 font-label-md text-xs uppercase tracking-wider text-white hover:text-[#EF4444] transition-colors inline-flex items-center gap-1 cursor-pointer"
+          >
+            <span>{ctaLabel}</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+              chevron_right
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ScrollDrivenFacilitiesDeck
+      items={items}
+      eyebrow={eyebrow}
+      title={title}
+      subtitle={subtitle}
+      disclaimerText={disclaimerText}
+      ctaLabel={ctaLabel}
+      onCtaClick={onCtaClick}
+      shouldReduceMotion={shouldReduceMotion}
+    />
   );
 };

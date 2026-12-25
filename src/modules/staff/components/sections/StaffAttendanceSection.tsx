@@ -2005,7 +2005,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                                   setEditingStaffRecord(rec);
                                   setEditClockIn(toLocalDatetimeInput(rec.clockInIso));
                                   setEditClockOut(toLocalDatetimeInput(rec.clockOutIso));
-                                  setEditStatus(rec.status);
+                                  setEditStatus(rec.status === 'on_duty' ? 'on_duty' : 'completed');
                                   setEditStaffNotes(rec.notes || '');
                                 }}
                                 className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#DC2626] cursor-pointer"

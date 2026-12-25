@@ -32,9 +32,15 @@ import {
 } from 'lucide-react';
 import { downloadOrderReceipt } from '../../../../lib/receiptGenerator';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
+import { PaymentReceivingQrDisplay } from '../../../../components/shared/PaymentReceivingQrDisplay';
 import { WhatsAppMessageModal } from '../../../../components/ui/WhatsAppMessageModal';
 import { generateVerifiedReceiptWhatsAppMessage } from '../../../../lib/whatsappService';
-import { formatOrderStatusLabel, isOpenOrderStatus } from '../../../../lib/paymentService';
+import {
+  formatOrderStatusLabel,
+  isOpenOrderStatus,
+  isUpiCheckoutEnabled,
+  resolveEffectivePaymentQrMode,
+} from '../../../../lib/paymentService';
 import {
   MembershipOrder,
   PaymentAdjustmentType,
@@ -225,7 +231,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   const [verifyUtrInput, setVerifyUtrInput] = useState('');
   const [rejectModalOrder, setRejectModalOrder] = useState<MembershipOrder | null>(null);
   const [rejectReasonInput, setRejectReasonInput] = useState('');
-  const { businessProfile } = useGymPolicies();
+  const { businessProfile, upiConfig, isUpiLiveFromFirestore } = useGymPolicies();
+  const effectiveQrMode = resolveEffectivePaymentQrMode(upiConfig);
 
   // WhatsApp Verified Receipt Modal State
   const [waModalOpen, setWaModalOpen] = useState(false);
@@ -982,6 +989,69 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
             {kpis.refundCount} refund/debit entries
           </p>
         </div>
+      </div>
+
+      {/* Live Payment Receiving QR Card (updates in real time when Owner edits it) */}
+      <div className="rounded-xl border border-[#303030] bg-[#141414] p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5">
+        <PaymentReceivingQrDisplay
+          upiConfig={upiConfig}
+          size="sm"
+          showCaption={false}
+          onEditClick={staffRole === 'owner' && onOpenUpiSettings ? onOpenUpiSettings : undefined}
+          editLabel="Update QR"
+          className="shrink-0"
+        />
+
+        <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <h2 className="font-display text-base font-bold uppercase tracking-wide text-white">
+              Payment Receiving QR (Live)
+            </h2>
+            <span
+              className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                effectiveQrMode === 'blank'
+                  ? 'border-[#3F3F46] bg-[#1A1A1E] text-[#D4D4D8]'
+                  : 'border-[#065F46] bg-[#062E22] text-[#34D399]'
+              }`}
+            >
+              {effectiveQrMode === 'uploaded'
+                ? 'Uploaded QR'
+                : effectiveQrMode === 'dynamic'
+                ? 'Dynamic UPI QR'
+                : 'Blank Space'}
+            </span>
+            {isUpiLiveFromFirestore && (
+              <span className="rounded-md border border-[#1E3A5F] bg-[#0B1929] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#60A5FA]">
+                Synced Live
+              </span>
+            )}
+          </div>
+
+          <p className="text-xs text-[#A3A3A3] leading-relaxed">
+            {effectiveQrMode === 'blank'
+              ? 'Reserved blank slot for the gym payment receiving QR. Once the Owner uploads a QR image or configures a UPI ID, it updates immediately here, on Checkout, and on the Pending Payment screen.'
+              : `Active payee: ${upiConfig.beneficiaryName || businessProfile?.gymName || 'GYM REVOLUTION'}${
+                  upiConfig.upiId ? ` · UPI ID: ${upiConfig.upiId}` : ''
+                }. Online checkout is currently ${isUpiCheckoutEnabled(upiConfig) ? 'enabled' : 'disabled'}.`}
+          </p>
+
+          {upiConfig.paymentQrLabel?.trim() && (
+            <p className="text-[11px] font-medium text-[#D4D4D8]">
+              Caption: {upiConfig.paymentQrLabel.trim()}
+            </p>
+          )}
+        </div>
+
+        {staffRole === 'owner' && onOpenUpiSettings && (
+          <button
+            type="button"
+            onClick={onOpenUpiSettings}
+            className="shrink-0 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-4 text-xs font-bold uppercase tracking-wider text-white cursor-pointer"
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            <span>{effectiveQrMode === 'blank' ? 'Add Payment QR' : 'Update Payment QR'}</span>
+          </button>
+        )}
       </div>
 
       {/* Main Navigation Tabs */}

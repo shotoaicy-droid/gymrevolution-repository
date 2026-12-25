@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
-import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
@@ -156,8 +156,11 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       <section className="relative overflow-hidden border-b border-[#1E1E1E] bg-[#0A0A0A]">
         <div className="absolute inset-0 z-0">
           <img
-            src={heroGymFloorImg}
-            alt="Gym Revolution training floor"
+            src={
+              resolveWebsiteAssetUrl(activeContent.sections.hero.backgroundImageUrl) ||
+              resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg')
+            }
+            alt={activeContent.sections.hero.backgroundImageAlt || 'Gym Revolution training floor'}
             className="h-full w-full object-cover object-center grayscale contrast-125 brightness-[0.26]"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#090909]/85 via-[#090909]/70 to-[#090909]" />

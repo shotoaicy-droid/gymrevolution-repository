@@ -3,6 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { RouteLink } from '../../context/RouterContext';
+import { useWebsiteContent } from '../../context/WebsiteContentContext';
+import { resolveWebsiteAssetUrl } from '../../lib/websiteAssets';
 import { SafeImage } from '../ui/SafeImage';
 import { HERO_MEDIA } from '../../data/siteConfig';
 
@@ -19,14 +21,19 @@ export const PageHero: React.FC<PageHeroProps> = ({
 }) => {
   const { user, role } = useAuth();
   const { businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
   const isMemberUser = Boolean(user && role === 'member');
+  const heroImageUrl =
+    resolveWebsiteAssetUrl(activeContent.sections.hero.backgroundImageUrl) ||
+    resolveWebsiteAssetUrl(HERO_MEDIA.image);
+  const heroImageAlt = activeContent.sections.hero.backgroundImageAlt || HERO_MEDIA.imageAlt;
 
   return (
     <section className="relative overflow-hidden border-b border-[var(--gr-color-border,#303030)] bg-[var(--gr-color-bg,#090909)]">
       <div className="absolute inset-0 opacity-25">
         <SafeImage
-          src={HERO_MEDIA.image}
-          alt={HERO_MEDIA.imageAlt}
+          src={heroImageUrl}
+          alt={heroImageAlt}
           priority
           className="h-full w-full object-cover"
         />

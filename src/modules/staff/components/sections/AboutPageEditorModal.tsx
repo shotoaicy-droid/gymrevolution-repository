@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useAuth } from '../../../../context/AuthContext';
 import { uploadWebsiteImageToCloud } from '../../../../lib/videoMedia';
 import { resolveWebsiteAssetUrl } from '../../../../lib/websiteAssets';
+import {
+  eraseUnreferencedWebsiteMedia,
+  extractManagedMediaRef,
+} from '../../../../lib/websiteMediaCleanup';
 import { WebsiteAboutPageContent } from '../../../../types/website';
 
 export type AboutPageEditFocus =
@@ -35,6 +40,7 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
   onClose,
   onApply,
 }) => {
+  const { user, isVerifiedUser, isDemoOverride } = useAuth();
   const [draft, setDraft] = useState<WebsiteAboutPageContent>(() =>
     JSON.parse(JSON.stringify(aboutPage)) as WebsiteAboutPageContent
   );
@@ -45,15 +51,29 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sessionUploadedRefs = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      sessionUploadedRefs.current.clear();
+      return;
+    }
+    sessionUploadedRefs.current.clear();
     setDraft(JSON.parse(JSON.stringify(aboutPage)) as WebsiteAboutPageContent);
     setActiveSubTab(focusSection === 'all' ? 'story' : focusSection);
     setUploadError('');
   }, [open, focusSection, aboutPage]);
 
   if (!open) return null;
+
+  const getOriginalAboutRefs = () => {
+    const keep = new Set<string>();
+    const p1 = extractManagedMediaRef(aboutPage.environmentStoragePath);
+    const p2 = extractManagedMediaRef(aboutPage.environmentImageUrl);
+    if (p1) keep.add(p1);
+    if (p2) keep.add(p2);
+    return keep;
+  };
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -63,9 +83,25 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
     setUploading(true);
     setUploadProgress(5);
     try {
+      const prevDraftRef =
+        extractManagedMediaRef(draft.environmentStoragePath) ||
+        extractManagedMediaRef(draft.environmentImageUrl);
+      const localPreviewOnly = isDemoOverride || !user || !isVerifiedUser;
       const res = await uploadWebsiteImageToCloud(file, {
         onProgress: (pct) => setUploadProgress(pct),
+        localPreviewOnly,
       });
+      if (res.storagePath) {
+        sessionUploadedRefs.current.add(res.storagePath);
+      }
+      if (
+        prevDraftRef &&
+        prevDraftRef !== res.storagePath &&
+        sessionUploadedRefs.current.has(prevDraftRef)
+      ) {
+        void eraseUnreferencedWebsiteMedia([prevDraftRef], getOriginalAboutRefs());
+        sessionUploadedRefs.current.delete(prevDraftRef);
+      }
       setDraft((prev) => ({
         ...prev,
         environmentImageUrl: res.mediaUrl,
@@ -78,8 +114,25 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
     }
   };
 
+  const handleCancel = () => {
+    if (sessionUploadedRefs.current.size > 0) {
+      void eraseUnreferencedWebsiteMedia(sessionUploadedRefs.current, getOriginalAboutRefs());
+      sessionUploadedRefs.current.clear();
+    }
+    onClose();
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (sessionUploadedRefs.current.size > 0) {
+      const keep = getOriginalAboutRefs();
+      const nextP1 = extractManagedMediaRef(draft.environmentStoragePath);
+      const nextP2 = extractManagedMediaRef(draft.environmentImageUrl);
+      if (nextP1) keep.add(nextP1);
+      if (nextP2) keep.add(nextP2);
+      void eraseUnreferencedWebsiteMedia(sessionUploadedRefs.current, keep);
+      sessionUploadedRefs.current.clear();
+    }
     onApply(draft);
     onClose();
   };
@@ -101,7 +154,7 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCancel}
             className="text-[#A3A3A3] hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -233,7 +286,11 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
                       type="text"
                       value={draft.environmentImageUrl}
                       onChange={(e) =>
-                        setDraft({ ...draft, environmentImageUrl: e.target.value })
+                        setDraft({
+                          ...draft,
+                          environmentImageUrl: e.target.value,
+                          environmentStoragePath: undefined,
+                        })
                       }
                       placeholder="Image URL or uploaded cloud URL"
                       className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white"

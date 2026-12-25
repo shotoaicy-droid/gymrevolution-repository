@@ -38,6 +38,11 @@ import {
   membershipLifecycleEngine,
 } from './server/membershipLifecycleEngine.ts';
 import {
+  staffAttendanceEngine,
+  type StaffAttendanceCorrectionType,
+  type StaffAttendanceMethod,
+} from './server/staffAttendanceEngine.ts';
+import {
   canActorAccessBranch,
   hasActorStaffPermission,
   isStaffRole,
@@ -68,6 +73,21 @@ import {
   updatePhysicalMemberProfile,
   verifyActivationInvite,
 } from './server/memberActivationService.ts';
+import {
+  acknowledgeAnnouncementServer,
+  archiveOrDeleteAnnouncementServer,
+  createStaffTaskServer,
+  getOperationalAttachmentPayload,
+  markOperationalNotificationsReadServer,
+  OperationsHubError,
+  saveAnnouncementServer,
+  scanTaskDeadlineNotificationsServer,
+  submitOperationalRequestServer,
+  updateOperationalRequestServer,
+  updateStaffTaskManagementServer,
+  updateStaffTaskProgressServer,
+  uploadOperationalAttachment,
+} from './server/operationsHubEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,31 +98,128 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
+app.disable('x-powered-by');
+app.use((_req: Request, res: Response, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+  next();
+});
+
 app.use(express.json({ limit: '500kb' }));
 app.use(express.urlencoded({ extended: true }));
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    service: 'gym-revolution',
+    environment: isProd ? 'production' : 'development',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+/**
+ * 0b. WEBSITE MEDIA SERVING ENDPOINT (Serves Owner-uploaded compressed images stored in Firestore websiteMedia)
+ */
+const ALLOWED_MEDIA_CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const websiteMediaCache = new Map<string, { contentType: string; buffer: Buffer }>();
+const MAX_MEDIA_CACHE_ENTRIES = 60;
+
+app.get('/api/media/:mediaId', async (req: Request, res: Response) => {
+  try {
+    const mediaId = String(req.params.mediaId || '').trim();
+    if (!/^[a-zA-Z0-9_\-]{1,128}$/.test(mediaId)) {
+      res.status(400).json({ error: 'Invalid media ID.' });
+      return;
+    }
+
+    const cached = websiteMediaCache.get(mediaId);
+    if (cached) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(cached.buffer);
+      return;
+    }
+
+    const docSnap = await fsGetDoc<{
+      contentType?: unknown;
+      dataBase64?: unknown;
+    }>('websiteMedia', mediaId);
+
+    if (!docSnap || !docSnap.data) {
+      res.status(404).end();
+      return;
+    }
+
+    const contentType = String(docSnap.data.contentType || '');
+    const dataBase64 = typeof docSnap.data.dataBase64 === 'string' ? docSnap.data.dataBase64 : '';
+    if (!ALLOWED_MEDIA_CONTENT_TYPES.has(contentType) || !dataBase64) {
+      res.status(404).end();
+      return;
+    }
+
+    const buffer = Buffer.from(dataBase64, 'base64');
+    if (buffer.length === 0 || buffer.length > 700_000) {
+      res.status(404).end();
+      return;
+    }
+
+    if (websiteMediaCache.size >= MAX_MEDIA_CACHE_ENTRIES) {
+      const oldestKey = websiteMediaCache.keys().next().value;
+      if (oldestKey) websiteMediaCache.delete(oldestKey);
+    }
+    websiteMediaCache.set(mediaId, { contentType, buffer });
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(buffer);
+  } catch {
+    res.status(502).json({ error: 'Unable to load media asset right now.' });
+  }
+});
+
+app.post('/api/media/evict', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ error: actorRes.error });
+    }
+    if (actorRes.actor.role !== 'owner') {
+      return res.status(403).json({ error: 'Only Owner accounts can evict media cache entries.' });
+    }
+    const rawIds = Array.isArray(req.body?.mediaIds) ? req.body.mediaIds : [];
+    const evicted: string[] = [];
+    for (const raw of rawIds.slice(0, 50)) {
+      const id = String(raw || '').trim();
+      if (/^[a-zA-Z0-9_\-]{1,128}$/.test(id)) {
+        websiteMediaCache.delete(id);
+        evicted.push(id);
+      }
+    }
+    return res.json({ success: true, evicted });
+  } catch {
+    return res.status(500).json({ error: 'Unable to evict media cache.' });
+  }
+});
 
 /**
  * 1. OWNER DIRECT UPI CONFIGURATION STATUS
  */
 app.get('/api/upi/config', async (req: Request, res: Response) => {
   try {
+    let idToken: string | undefined;
     if (req.headers.authorization) {
       const actorRes = await resolveRequestActor(req);
       if (actorRes.ok && actorRes.actor.idToken) {
-        const upiConfig = await getUpiConfigPersistent(actorRes.actor.idToken);
-        return res.json({
-          success: true,
-          ...upiConfig,
-          frontDeskSupported: true,
-        });
+        idToken = actorRes.actor.idToken;
       }
     }
+    const upiConfig = await getUpiConfigPersistent(idToken);
     return res.json({
       success: true,
-      enabled: false,
-      upiId: '',
-      beneficiaryName: '',
-      description: 'GYM REVOLUTION Membership',
+      ...upiConfig,
       frontDeskSupported: true,
     });
   } catch (err: any) {
@@ -255,10 +372,14 @@ app.get('/api/classes/state', async (req: Request, res: Response) => {
         return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
       }
       const actor = actorRes.actor;
+      const canListClassBookings =
+        actor.role === 'owner' ||
+        actor.role === 'receptionist' ||
+        (actor.role === 'manager' && hasActorStaffPermission(actor, 'viewClasses'));
       const state = await classWaitlistEngine.getState({
         uid: actor.uid || queryUid,
         idToken: actor.idToken,
-        isStaff: isStaffRole(actor.role, ['owner', 'manager', 'receptionist', 'trainer']),
+        isStaff: canListClassBookings,
       });
       return res.json(state);
     }
@@ -284,18 +405,23 @@ app.post('/api/classes/sync', async (req: Request, res: Response) => {
       }
       const actor = actorRes.actor;
       const canManageSchedule = hasActorStaffPermission(actor, 'manageClasses');
+      const canListClassBookings =
+        actor.role === 'owner' ||
+        actor.role === 'receptionist' ||
+        (actor.role === 'manager' && hasActorStaffPermission(actor, 'viewClasses'));
       if (canManageSchedule && Array.isArray(sessions) && actor.idToken) {
         await classWaitlistEngine.syncSchedule({
           sessions,
           idToken: actor.idToken,
           actorUid: actor.uid,
           isStaff: true,
+          canReconcileBookings: canListClassBookings,
         });
       }
       const state = await classWaitlistEngine.getState({
         uid: actor.uid || (typeof uid === 'string' ? uid : undefined),
         idToken: actor.idToken,
-        isStaff: hasActorStaffPermission(actor, 'viewClasses'),
+        isStaff: canListClassBookings,
       });
       return res.json({ success: true, ...state });
     }
@@ -1790,7 +1916,8 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
     const requestedStaffUid =
       typeof staffUid === 'string' && staffUid.trim() ? staffUid.trim() : actorRes.actor.uid;
     const canManageOthers =
-      isStaffRole(actorRes.actor.role, ['owner']) ||
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'manageStaffAttendance') ||
       hasActorStaffPermission(actorRes.actor, 'manageStaff');
     if (requestedStaffUid !== actorRes.actor.uid && !canManageOthers) {
       return res.status(403).json({
@@ -1810,11 +1937,10 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
     const safeStaffName =
       typeof staffName === 'string' && staffName.trim() ? staffName.trim() : 'Staff Member';
 
-    // QR scan is optional for fast staff shift check-in/out.
-    // When a QR token is supplied, validate it (and the optional 6-digit presence code if owner enabled it).
-    let effectiveMethod: 'staff_qr_scan' | 'manual_terminal' = 'manual_terminal';
+    let effectiveMethod: StaffAttendanceMethod = isSelfToggle ? 'self_portal' : 'desk_manual';
     const suppliedStaffQrToken = typeof qrToken === 'string' ? qrToken.trim() : '';
-    if (verifiedMethod === 'staff_qr_scan' && suppliedStaffQrToken) {
+    const isQrRequested = verifiedMethod === 'staff_qr_scan' || verifiedMethod === 'qr_common';
+    if (isQrRequested && suppliedStaffQrToken) {
       const qrCheck = await verifyEntranceQrAndPresence({
         idToken: actorRes.actor.idToken!,
         qrToken: suppliedStaffQrToken,
@@ -1822,42 +1948,39 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
         nowMs: canManageOthers && typeof nowMs === 'number' ? nowMs : undefined,
       });
       if (!qrCheck.ok) {
-        await logAttendanceAttemptAuditBestEffort({
-          idToken: actorRes.actor.idToken,
-          uid: resolvedStaffUid,
-          memberName: safeStaffName,
-          action: 'invalid_qr_attempt',
-          performedByUid: actorRes.actor.uid,
-          performedByName:
-            typeof actorName === 'string' && actorName.trim() ? actorName.trim() : safeStaffName,
-          performedByRole: actorRes.actor.role,
-          reason: qrCheck.error || 'Invalid entrance QR or presence verification code.',
-          notes: `Code: ${qrCheck.errorCode || 'INVALID_QR'} | Staff shift`,
-        });
         return res.status(403).json({
           success: false,
           errorCode: qrCheck.errorCode || 'INVALID_QR_TOKEN',
           error: qrCheck.error || 'Entrance QR verification failed.',
         });
       }
-      effectiveMethod = 'staff_qr_scan';
-    } else if (!isSelfToggle && verifiedMethod === 'staff_qr_scan') {
-      effectiveMethod = 'staff_qr_scan';
+      effectiveMethod = 'qr_common';
+    } else if (!isSelfToggle && isQrRequested) {
+      effectiveMethod = 'qr_common';
     }
 
-    const result = await membershipLifecycleEngine.toggleStaffDutyShift({
+    const result = await staffAttendanceEngine.toggleStaffAttendance({
       staffUid: resolvedStaffUid,
       staffName: safeStaffName,
       staffRole: safeDutyRole,
-      shiftType: typeof shiftType === 'string' && shiftType.trim() ? shiftType.trim() : 'Morning Shift (06:00 - 14:00)',
+      shiftType:
+        typeof shiftType === 'string' && shiftType.trim() ? shiftType.trim() : 'Standard Shift',
       notes: typeof notes === 'string' ? notes : undefined,
       verifiedMethod: effectiveMethod,
       terminalLocation:
-        effectiveMethod === 'staff_qr_scan' ? 'Common Entrance QR' : 'SP Ring Road Staff Portal',
+        effectiveMethod === 'qr_common'
+          ? 'Common Entrance QR'
+          : isSelfToggle
+          ? 'Staff Portal Terminal'
+          : 'Front Desk Supervisor Terminal',
       idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
       branchId: typeof branchId === 'string' ? branchId : undefined,
-      nowMs: canManageOthers && typeof nowMs === 'number' ? nowMs : undefined,
-      idToken: actorRes.actor.idToken,
+      actorUid: actorRes.actor.uid,
+      actorName:
+        typeof actorName === 'string' && actorName.trim() ? actorName.trim() : safeStaffName,
+      actorRole: actorRes.actor.role,
+      isManagementAction: !isSelfToggle && canManageOthers,
+      idToken: actorRes.actor.idToken!,
     });
 
     return res.status(result.statusCode).json(result.body);
@@ -1869,6 +1992,364 @@ app.post('/api/staff-duty/toggle', async (req: Request, res: Response) => {
       error: mapped.error,
       errorCode: mapped.errorCode,
     });
+  }
+});
+
+app.post('/api/staff-attendance/checkin', async (req: Request, res: Response) => {
+  try {
+    const {
+      staffUid,
+      staffName,
+      staffRole,
+      designation,
+      photoURL,
+      shiftType,
+      notes,
+      verifiedMethod,
+      qrToken,
+      presenceCode,
+      actorName,
+      idempotencyKey,
+      branchId,
+    } = req.body || {};
+
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer'])) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'Only authenticated gym staff can record staff check-ins.',
+      });
+    }
+    if (!canActorAccessBranch(actorRes.actor, typeof branchId === 'string' ? branchId : undefined)) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'BRANCH_ACCESS_DENIED',
+        error: 'Access denied for target branch.',
+      });
+    }
+
+    const requestedStaffUid =
+      typeof staffUid === 'string' && staffUid.trim() ? staffUid.trim() : actorRes.actor.uid;
+    const canManageOthers =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'manageStaffAttendance') ||
+      hasActorStaffPermission(actorRes.actor, 'manageStaff');
+    if (requestedStaffUid !== actorRes.actor.uid && !canManageOthers) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'You can only check in your own staff account.',
+      });
+    }
+
+    const isSelf = requestedStaffUid === actorRes.actor.uid;
+    let effectiveMethod: StaffAttendanceMethod =
+      verifiedMethod === 'qr_common' || verifiedMethod === 'staff_qr_scan'
+        ? 'qr_common'
+        : verifiedMethod === 'desk_manual' || verifiedMethod === 'manual_terminal' || !isSelf
+        ? 'desk_manual'
+        : verifiedMethod === 'owner_override' && actorRes.actor.role === 'owner'
+        ? 'owner_override'
+        : 'self_portal';
+
+    const suppliedQrToken = typeof qrToken === 'string' ? qrToken.trim() : '';
+    if (effectiveMethod === 'qr_common' && suppliedQrToken) {
+      const qrCheck = await verifyEntranceQrAndPresence({
+        idToken: actorRes.actor.idToken!,
+        qrToken: suppliedQrToken,
+        presenceCode: typeof presenceCode === 'string' ? presenceCode : undefined,
+      });
+      if (!qrCheck.ok) {
+        return res.status(403).json({
+          success: false,
+          errorCode: qrCheck.errorCode || 'INVALID_QR_TOKEN',
+          error: qrCheck.error || 'Entrance QR verification failed.',
+        });
+      }
+    }
+
+    const normalizedRole = isSelf
+      ? actorRes.actor.role
+      : normalizeRole(typeof staffRole === 'string' ? staffRole : 'receptionist');
+    const safeRole: 'owner' | 'manager' | 'receptionist' | 'trainer' =
+      normalizedRole === 'member' ? 'receptionist' : normalizedRole;
+
+    const result = await staffAttendanceEngine.checkInStaff({
+      staffUid: requestedStaffUid,
+      staffName: typeof staffName === 'string' ? staffName : 'Staff Member',
+      staffRole: safeRole,
+      designation: typeof designation === 'string' ? designation : undefined,
+      photoURL: typeof photoURL === 'string' ? photoURL : undefined,
+      shiftType: typeof shiftType === 'string' ? shiftType : undefined,
+      notes: typeof notes === 'string' ? notes : undefined,
+      verifiedMethod: effectiveMethod,
+      branchId: typeof branchId === 'string' ? branchId : undefined,
+      idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
+      actorUid: actorRes.actor.uid,
+      actorName:
+        typeof actorName === 'string' && actorName.trim()
+          ? actorName.trim()
+          : typeof staffName === 'string' && staffName.trim()
+          ? staffName.trim()
+          : actorRes.actor.role,
+      actorRole: actorRes.actor.role,
+      isManagementAction: !isSelf && canManageOthers,
+      idToken: actorRes.actor.idToken!,
+    });
+
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    console.error('[Staff Check-In Error]', err);
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.post('/api/staff-attendance/checkout', async (req: Request, res: Response) => {
+  try {
+    const { staffUid, recordId, notes, verifiedMethod, qrToken, presenceCode, actorName } = req.body || {};
+
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer'])) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'Only authenticated gym staff can record staff check-outs.',
+      });
+    }
+
+    const requestedStaffUid =
+      typeof staffUid === 'string' && staffUid.trim() ? staffUid.trim() : actorRes.actor.uid;
+    const canManageOthers =
+      actorRes.actor.role === 'owner' ||
+      hasActorStaffPermission(actorRes.actor, 'manageStaffAttendance') ||
+      hasActorStaffPermission(actorRes.actor, 'manageStaff');
+    if (requestedStaffUid !== actorRes.actor.uid && !canManageOthers) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'You can only check out your own staff session.',
+      });
+    }
+
+    const isSelf = requestedStaffUid === actorRes.actor.uid;
+    const effectiveMethod: StaffAttendanceMethod =
+      verifiedMethod === 'qr_common' || verifiedMethod === 'staff_qr_scan'
+        ? 'qr_common'
+        : !isSelf || verifiedMethod === 'desk_manual'
+        ? 'desk_manual'
+        : 'self_portal';
+
+    const suppliedQrToken = typeof qrToken === 'string' ? qrToken.trim() : '';
+    if (effectiveMethod === 'qr_common' && suppliedQrToken) {
+      const qrCheck = await verifyEntranceQrAndPresence({
+        idToken: actorRes.actor.idToken!,
+        qrToken: suppliedQrToken,
+        presenceCode: typeof presenceCode === 'string' ? presenceCode : undefined,
+      });
+      if (!qrCheck.ok) {
+        return res.status(403).json({
+          success: false,
+          errorCode: qrCheck.errorCode || 'INVALID_QR_TOKEN',
+          error: qrCheck.error || 'Entrance QR verification failed.',
+        });
+      }
+    }
+
+    const result = await staffAttendanceEngine.checkOutStaff({
+      staffUid: requestedStaffUid,
+      recordId: typeof recordId === 'string' ? recordId : undefined,
+      notes: typeof notes === 'string' ? notes : undefined,
+      verifiedMethod: effectiveMethod,
+      actorUid: actorRes.actor.uid,
+      actorName:
+        typeof actorName === 'string' && actorName.trim() ? actorName.trim() : actorRes.actor.role,
+      actorRole: actorRes.actor.role,
+      idToken: actorRes.actor.idToken!,
+    });
+
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    console.error('[Staff Check-Out Error]', err);
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.post('/api/staff-attendance/corrections', async (req: Request, res: Response) => {
+  try {
+    const {
+      staffName,
+      recordId,
+      attendanceDateIso,
+      requestType,
+      requestedClockInIso,
+      requestedClockOutIso,
+      reason,
+      branchId,
+    } = req.body || {};
+
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (!isStaffRole(actorRes.actor.role, ['owner', 'manager', 'receptionist', 'trainer'])) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_STAFF',
+        error: 'Only authenticated gym staff can submit attendance correction requests.',
+      });
+    }
+
+    const allowedTypes: StaffAttendanceCorrectionType[] = [
+      'missed_checkin',
+      'missed_checkout',
+      'time_adjustment',
+      'late_excuse',
+      'status_correction',
+    ];
+    const safeType: StaffAttendanceCorrectionType = allowedTypes.includes(requestType)
+      ? requestType
+      : 'time_adjustment';
+    const actorRoleSafe: 'owner' | 'manager' | 'receptionist' | 'trainer' =
+      actorRes.actor.role === 'member' ? 'receptionist' : actorRes.actor.role;
+
+    const result = await staffAttendanceEngine.submitCorrectionRequest({
+      staffUid: actorRes.actor.uid,
+      staffName:
+        typeof staffName === 'string' && staffName.trim() ? staffName.trim() : actorRes.actor.role,
+      staffRole: actorRoleSafe,
+      recordId: typeof recordId === 'string' ? recordId : undefined,
+      attendanceDateIso: typeof attendanceDateIso === 'string' ? attendanceDateIso : '',
+      requestType: safeType,
+      requestedClockInIso:
+        typeof requestedClockInIso === 'string' ? requestedClockInIso : undefined,
+      requestedClockOutIso:
+        typeof requestedClockOutIso === 'string' ? requestedClockOutIso : undefined,
+      reason: typeof reason === 'string' ? reason : '',
+      branchId: typeof branchId === 'string' ? branchId : undefined,
+      idToken: actorRes.actor.idToken!,
+    });
+
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    console.error('[Staff Attendance Correction Submit Error]', err);
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.post('/api/staff-attendance/corrections/:correctionId/review', async (req: Request, res: Response) => {
+  try {
+    const correctionId = String(req.params.correctionId || '').trim();
+    const { decision, reviewNote, overrideClockInIso, overrideClockOutIso, actorName } = req.body || {};
+
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (
+      actorRes.actor.role !== 'owner' &&
+      !hasActorStaffPermission(actorRes.actor, 'approveStaffAttendanceCorrections')
+    ) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_CORRECTION_REVIEW',
+        error: 'Only Owners or Managers granted attendance correction approval permission can review requests.',
+      });
+    }
+
+    const result = await staffAttendanceEngine.reviewCorrectionRequest({
+      correctionId,
+      decision: decision === 'rejected' ? 'rejected' : 'approved',
+      reviewNote: typeof reviewNote === 'string' ? reviewNote : undefined,
+      overrideClockInIso:
+        typeof overrideClockInIso === 'string' ? overrideClockInIso : undefined,
+      overrideClockOutIso:
+        typeof overrideClockOutIso === 'string' ? overrideClockOutIso : undefined,
+      actorUid: actorRes.actor.uid,
+      actorName:
+        typeof actorName === 'string' && actorName.trim() ? actorName.trim() : actorRes.actor.role,
+      actorRole: actorRes.actor.role,
+      idToken: actorRes.actor.idToken!,
+    });
+
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    console.error('[Staff Attendance Correction Review Error]', err);
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
+  }
+});
+
+app.post('/api/staff-attendance/manual-adjust', async (req: Request, res: Response) => {
+  try {
+    const { recordId, status, clockInIso, clockOutIso, notes, reason, actorName } = req.body || {};
+
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({
+        success: false,
+        errorCode: actorRes.errorCode,
+        error: actorRes.error,
+      });
+    }
+    if (
+      actorRes.actor.role !== 'owner' &&
+      !hasActorStaffPermission(actorRes.actor, 'manageStaffAttendance')
+    ) {
+      return res.status(403).json({
+        success: false,
+        errorCode: 'UNAUTHORIZED_ATTENDANCE_ADJUSTMENT',
+        error: 'Only Owners or Managers granted manageStaffAttendance permission can adjust staff records.',
+      });
+    }
+
+    const result = await staffAttendanceEngine.manualAdjustAttendance({
+      recordId: String(recordId || ''),
+      status:
+        status === 'missed_checkout' || status === 'completed' || status === 'on_duty'
+          ? status
+          : undefined,
+      clockInIso: typeof clockInIso === 'string' ? clockInIso : undefined,
+      clockOutIso: typeof clockOutIso === 'string' ? clockOutIso : undefined,
+      notes: typeof notes === 'string' ? notes : undefined,
+      reason: typeof reason === 'string' ? reason : '',
+      actorUid: actorRes.actor.uid,
+      actorName:
+        typeof actorName === 'string' && actorName.trim() ? actorName.trim() : actorRes.actor.role,
+      actorRole: actorRes.actor.role,
+      idToken: actorRes.actor.idToken!,
+    });
+
+    return res.status(result.statusCode).json(result.body);
+  } catch (err: any) {
+    console.error('[Staff Attendance Manual Adjust Error]', err);
+    const mapped = fsErrorToHttp(err);
+    return res.status(mapped.statusCode).json({ success: false, error: mapped.error, errorCode: mapped.errorCode });
   }
 });
 
@@ -2174,12 +2655,13 @@ app.post('/api/members/physical', async (req: Request, res: Response) => {
     }
     const canCreate =
       actorRes.actor.role === 'owner' ||
+      actorRes.actor.role === 'receptionist' ||
       hasActorStaffPermission(actorRes.actor, 'preRegisterMembers');
     if (!canCreate) {
       return res.status(403).json({
         success: false,
         errorCode: 'UNAUTHORIZED',
-        error: 'Only the Owner or an authorized Manager can pre-register new gym members.',
+        error: 'Only the Owner, Manager, Receptionist, or authorized staff can create member profiles.',
       });
     }
     const body = req.body || {};
@@ -2493,6 +2975,289 @@ app.post('/api/members/activation/sync-claim', async (req: Request, res: Respons
     return res.json({ success: true });
   } catch (err) {
     return handleActivationError(res, err);
+  }
+});
+
+function handleOpsHubError(res: Response, err: unknown) {
+  if (err instanceof OperationsHubError) {
+    return res.status(err.statusCode).json({
+      success: false,
+      errorCode: err.errorCode,
+      error: err.message,
+    });
+  }
+  const mapped = fsErrorToHttp(err);
+  return res.status(mapped.statusCode).json({
+    success: false,
+    errorCode: mapped.errorCode,
+    error: mapped.error,
+  });
+}
+
+app.post('/api/operational/attachments', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const attachment = await uploadOperationalAttachment({
+      actor: actorRes.actor,
+      fileName: String(body.fileName || ''),
+      mimeType: String(body.mimeType || ''),
+      dataBase64: String(body.dataBase64 || ''),
+    });
+    return res.status(201).json({ success: true, attachment });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.get('/api/operational/attachments/:attachmentId', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const payload = await getOperationalAttachmentPayload({
+      actor: actorRes.actor,
+      attachmentId: String(req.params.attachmentId || ''),
+    });
+    res.setHeader('Content-Type', payload.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    const isSafeInline = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(payload.contentType);
+    res.setHeader(
+      'Content-Disposition',
+      `${isSafeInline ? 'inline' : 'attachment'}; filename="${payload.fileName.replace(/["\r\n]/g, '')}"`
+    );
+    return res.send(payload.buffer);
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/announcements/save', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const announcement = await saveAnnouncementServer({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      announcementId: typeof body.announcementId === 'string' ? body.announcementId : undefined,
+      title: String(body.title || ''),
+      message: String(body.message || ''),
+      audience: String(body.audience || 'all_staff'),
+      targetRoles: Array.isArray(body.targetRoles) ? body.targetRoles : undefined,
+      targetUserIds: Array.isArray(body.targetUserIds) ? body.targetUserIds : undefined,
+      targetPlanIds: Array.isArray(body.targetPlanIds) ? body.targetPlanIds : undefined,
+      priority: body.priority,
+      pinned: Boolean(body.pinned),
+      requiresAcknowledgement: Boolean(body.requiresAcknowledgement),
+      attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
+      publishDateIso: String(body.publishDateIso || ''),
+      expiryDateIso: typeof body.expiryDateIso === 'string' ? body.expiryDateIso : undefined,
+      status: body.status,
+    });
+    return res.json({ success: true, announcement });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/announcements/status', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    await archiveOrDeleteAnnouncementServer({
+      actor: actorRes.actor,
+      announcementId: String(body.announcementId || ''),
+      mode: body.mode === 'delete' || body.mode === 'unarchive' ? body.mode : 'archive',
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/announcements/acknowledge', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const acknowledgement = await acknowledgeAnnouncementServer({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.email || 'User',
+      announcementId: String(body.announcementId || ''),
+    });
+    return res.json({ success: true, acknowledgement });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/tasks/create', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const result = await createStaffTaskServer({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      title: String(body.title || ''),
+      instructions: String(body.instructions || ''),
+      category: String(body.category || 'Operations'),
+      priority: body.priority,
+      dueDateIso: String(body.dueDateIso || ''),
+      dueTime: typeof body.dueTime === 'string' ? body.dueTime : undefined,
+      assigneeUids: Array.isArray(body.assigneeUids) ? body.assigneeUids : [],
+      assigneeNames: Array.isArray(body.assigneeNames) ? body.assigneeNames : undefined,
+      attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
+      branchId: typeof body.branchId === 'string' ? body.branchId : undefined,
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/tasks/manage', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const result = await updateStaffTaskManagementServer({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      taskId: String(body.taskId || ''),
+      title: typeof body.title === 'string' ? body.title : undefined,
+      instructions: typeof body.instructions === 'string' ? body.instructions : undefined,
+      category: typeof body.category === 'string' ? body.category : undefined,
+      priority: body.priority,
+      dueDateIso: typeof body.dueDateIso === 'string' ? body.dueDateIso : undefined,
+      dueTime: typeof body.dueTime === 'string' ? body.dueTime : undefined,
+      assigneeUids: Array.isArray(body.assigneeUids) ? body.assigneeUids : undefined,
+      assigneeNames: Array.isArray(body.assigneeNames) ? body.assigneeNames : undefined,
+      attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
+      cancelTask: Boolean(body.cancelTask),
+      cancelledReason: typeof body.cancelledReason === 'string' ? body.cancelledReason : undefined,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/tasks/progress', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const result = await updateStaffTaskProgressServer({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      taskId: String(body.taskId || ''),
+      status: body.status,
+      completionNotes: typeof body.completionNotes === 'string' ? body.completionNotes : undefined,
+      proofAttachments: Array.isArray(body.proofAttachments) ? body.proofAttachments : undefined,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/tasks/check-deadlines', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    if (!isStaffRole(actorRes.actor.role)) {
+      return res.status(403).json({ success: false, errorCode: 'UNAUTHORIZED_STAFF', error: 'Staff access required.' });
+    }
+    const result = await scanTaskDeadlineNotificationsServer({ actor: actorRes.actor });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/requests/submit', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const result = await submitOperationalRequestServer({
+      actor: actorRes.actor,
+      requesterName: sanitizeShortText(body.requesterName, 80) || actorRes.actor.email || 'User',
+      subject: String(body.subject || ''),
+      category: String(body.category || 'General enquiry'),
+      description: String(body.description || ''),
+      attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/requests/update', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const result = await updateOperationalRequestServer({
+      actor: actorRes.actor,
+      actorName: sanitizeShortText(body.actorName, 80) || actorRes.actor.role,
+      ticketId: String(body.ticketId || ''),
+      status: typeof body.status === 'string' ? body.status : undefined,
+      staffResponse: typeof body.staffResponse === 'string' ? body.staffResponse : undefined,
+      internalNotes: typeof body.internalNotes === 'string' ? body.internalNotes : undefined,
+      decisionReason: typeof body.decisionReason === 'string' ? body.decisionReason : undefined,
+      assignedToUid: typeof body.assignedToUid === 'string' ? body.assignedToUid : undefined,
+      assignedToName: typeof body.assignedToName === 'string' ? body.assignedToName : undefined,
+      additionalNote: typeof body.additionalNote === 'string' ? body.additionalNote : undefined,
+      attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
+  }
+});
+
+app.post('/api/operational/notifications/read', async (req: Request, res: Response) => {
+  try {
+    const actorRes = await resolveRequestActor(req);
+    if (!actorRes.ok) {
+      return res.status(actorRes.statusCode).json({ success: false, errorCode: actorRes.errorCode, error: actorRes.error });
+    }
+    const body = req.body || {};
+    const result = await markOperationalNotificationsReadServer({
+      actor: actorRes.actor,
+      notificationIds: Array.isArray(body.notificationIds) ? body.notificationIds : [],
+    });
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return handleOpsHubError(res, err);
   }
 });
 

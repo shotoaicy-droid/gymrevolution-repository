@@ -51,7 +51,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { GymRulesSection } from '../../../components/gym/GymRulesSection';
 import { ConfirmActionModal } from '../../../components/attendance/ConfirmActionModal';
 import { MemberAttendanceCalendar } from '../../../components/member/MemberAttendanceCalendar';
@@ -754,22 +754,44 @@ export const MemberAccountPage: React.FC = () => {
       )
     );
 
+    const mergedGymContent = new Map<string, GymContentRecord>();
+    const flushGymContent = () => {
+      const rows = Array.from(mergedGymContent.values()).filter(
+        (item) => item.type === 'exercise' || item.type === 'video' || item.type === 'guide'
+      );
+      if (rows.length > 0) setGymContentItems(rows);
+    };
+
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'gymContent'), where('status', '==', 'published')),
+        query(
+          collection(db, 'gymContent'),
+          where('status', '==', 'published'),
+          where('visibility', '==', 'all')
+        ),
         (snap) => {
-          if (snap.empty) return;
-          const rows: GymContentRecord[] = snap.docs
-            .map((docSnap) => docSnap.data() as GymContentRecord)
-            .filter(
-              (item) =>
-                (item.type === 'exercise' || item.type === 'video' || item.type === 'guide') &&
-                (item.visibility === 'all' ||
-                  item.visibility === 'group' ||
-                  (item.visibility === 'specific' &&
-                    (!user?.uid || item.assignedMemberIds?.includes(user.uid))))
-            );
-          if (rows.length > 0) setGymContentItems(rows);
+          snap.docs.forEach((docSnap) => {
+            mergedGymContent.set(docSnap.id, docSnap.data() as GymContentRecord);
+          });
+          flushGymContent();
+        },
+        () => {}
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'gymContent'),
+          where('status', '==', 'published'),
+          where('visibility', '==', 'specific'),
+          where('assignedMemberIds', 'array-contains', user.uid)
+        ),
+        (snap) => {
+          snap.docs.forEach((docSnap) => {
+            mergedGymContent.set(docSnap.id, docSnap.data() as GymContentRecord);
+          });
+          flushGymContent();
         },
         () => {}
       )
@@ -2637,7 +2659,10 @@ export const MemberAccountPage: React.FC = () => {
           {/* Clipped background photograph & lighting scrims (keeps dropdowns unclipped!) */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
             <img
-              src={heroGymFloorImg}
+              src={
+                resolveWebsiteAssetUrl(activeContent.sections.hero.backgroundImageUrl) ||
+                resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg')
+              }
               alt=""
               className="h-full w-full object-cover object-center opacity-45 sm:opacity-55 scale-[1.01]"
             />
@@ -4299,13 +4324,20 @@ export const MemberAccountPage: React.FC = () => {
                         </h2>
                       </div>
                     </div>
-                    <span
-                      className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
-                        effectiveMembershipStatus
-                      )}`}
-                    >
-                      {membershipStatusLabel}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {profile?.memberId && (
+                        <span className="rounded-lg border border-[#4A2020] bg-[#1A1010] px-2.5 py-1 text-[11px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5]">
+                          ID: {profile.memberId}
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider shrink-0 ${getMembershipStatusBadgeClass(
+                          effectiveMembershipStatus
+                        )}`}
+                      >
+                        {membershipStatusLabel}
+                      </span>
+                    </div>
                   </div>
 
                   {!membershipAccessAllowed ? (

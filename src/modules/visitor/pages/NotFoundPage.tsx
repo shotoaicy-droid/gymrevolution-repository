@@ -15,7 +15,7 @@ export const NotFoundPage: React.FC = () => {
           Page Not Found
         </h1>
         <p className="mt-4 text-sm text-[#B8B8B8] leading-relaxed">
-          The page you requested does not exist on this GYM REVOLUTION website preview.
+          The page you requested does not exist on the GYM REVOLUTION website.
         </p>
         <div className="mt-8">
           <RouteLink

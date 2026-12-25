@@ -12,6 +12,9 @@ const VALID_ROUTES: VisitorRoute[] = [
   '/schedule',
   '/gallery',
   '/contact',
+  '/privacy',
+  '/terms',
+  '/refund-policy',
   '/signin',
   '/signup',
   '/activate',
@@ -33,12 +36,15 @@ const VALID_ROUTES: VisitorRoute[] = [
   '/member/security',
   '/trainer',
   '/staff',
+  '/staff/staff-attendance',
   '/staff/members',
   '/staff/front-desk',
   '/staff/finance',
   '/staff/training',
   '/staff/team',
-  '/staff/communication',
+  '/staff/announcements',
+  '/staff/tasks',
+  '/staff/support-requests',
   '/staff/inventory',
   '/staff/reports',
   '/staff/settings',
@@ -140,7 +146,8 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.dataset.grReducedMotion === 'true');
 
     const isSamePortalSubNav =
       (currentBasePath.startsWith('/staff') && targetPath.startsWith('/staff')) ||

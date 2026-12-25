@@ -23,6 +23,10 @@ export type StaffPermissionKey =
   | 'inviteMembers'
   | 'viewAttendance'
   | 'manualAttendanceCorrection'
+  | 'viewStaffAttendance'
+  | 'manageStaffAttendance'
+  | 'approveStaffAttendanceCorrections'
+  | 'exportStaffAttendanceReports'
   | 'viewMemberships'
   | 'manageMemberships'
   | 'viewPayments'
@@ -37,6 +41,8 @@ export type StaffPermissionKey =
   | 'manageEnquiries'
   | 'viewCommunication'
   | 'sendAnnouncements'
+  | 'manageTasks'
+  | 'manageSupportRequests'
   | 'viewReports'
   | 'viewFinancialReports'
   | 'viewStaff'
@@ -55,6 +61,10 @@ export const DEFAULT_SERVER_MANAGER_PERMISSIONS: Record<StaffPermissionKey, bool
   inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: true,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: true,
   viewMemberships: true,
   manageMemberships: true,
   viewPayments: true,
@@ -69,6 +79,8 @@ export const DEFAULT_SERVER_MANAGER_PERMISSIONS: Record<StaffPermissionKey, bool
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: true,
+  manageTasks: true,
+  manageSupportRequests: true,
   viewReports: true,
   viewFinancialReports: false,
   viewStaff: true,
@@ -84,10 +96,14 @@ const RECEPTIONIST_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: true,
-  preRegisterMembers: false,
+  preRegisterMembers: true,
   inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: false,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: false,
   viewMemberships: true,
   manageMemberships: false,
   viewPayments: true,
@@ -102,6 +118,8 @@ const RECEPTIONIST_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: false,
+  manageTasks: false,
+  manageSupportRequests: false,
   viewReports: false,
   viewFinancialReports: false,
   viewStaff: false,
@@ -121,6 +139,10 @@ const TRAINER_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   inviteMembers: false,
   viewAttendance: false,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: false,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: false,
   viewMemberships: false,
   manageMemberships: false,
   viewPayments: false,
@@ -135,6 +157,8 @@ const TRAINER_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   manageEnquiries: false,
   viewCommunication: true,
   sendAnnouncements: false,
+  manageTasks: false,
+  manageSupportRequests: false,
   viewReports: false,
   viewFinancialReports: false,
   viewStaff: false,

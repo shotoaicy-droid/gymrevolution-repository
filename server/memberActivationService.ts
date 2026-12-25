@@ -199,7 +199,7 @@ export function hashInviteToken(rawToken: string): string {
 
 export function formatSequentialMemberId(seq: number): string {
   const safeSeq = Math.max(1, Math.floor(seq));
-  return `GR-${String(safeSeq).padStart(6, '0')}`;
+  return `GR-${String(safeSeq).padStart(5, '0')}`;
 }
 
 export function generateUniqueMemberIdCandidate(): string {
@@ -454,7 +454,7 @@ export async function createPhysicalMemberWithAutoId(params: {
 
   let maxExistingSeq = 0;
   for (const doc of existingDocs) {
-    const match = /^GR-(\d{6,})$/.exec(String(doc.id || doc.data?.memberId || ''));
+    const match = /^GR-(\d+)$/.exec(String(doc.id || doc.data?.memberId || ''));
     if (match) {
       const parsed = Number(match[1]);
       if (Number.isFinite(parsed) && parsed > maxExistingSeq) {

@@ -255,7 +255,19 @@ export const Footer: React.FC = () => {
       <div className="border-t border-[var(--gr-color-border,#303030)] py-6">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--gr-color-muted,#B8B8B8)]">
           <p>&copy; {new Date().getFullYear()} {businessProfile.gymName}. All rights reserved.</p>
-          <p>{businessProfile.tagline || SITE_CONFIG.proposalSubtitle}</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <RouteLink to="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </RouteLink>
+            <span aria-hidden="true" className="text-[var(--gr-color-border,#303030)]">·</span>
+            <RouteLink to="/terms" className="hover:text-white transition-colors">
+              Terms
+            </RouteLink>
+            <span aria-hidden="true" className="text-[var(--gr-color-border,#303030)]">·</span>
+            <RouteLink to="/refund-policy" className="hover:text-white transition-colors">
+              Refund Policy
+            </RouteLink>
+          </div>
         </div>
       </div>
     </footer>

@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AnnouncementRecord } from '../types/platform';
+import {
+  AnnouncementRecord,
+  OperationalAttachmentRef,
+  SupportRequestStatus,
+  UnifiedSupportRequestCategory,
+} from '../types/platform';
 
 export const ANNOUNCEMENTS_STORAGE_KEY = 'gymrev_announcements';
 export const ANNOUNCEMENTS_CHANGE_EVENT = 'gymrev_announcements_changed';
@@ -22,12 +27,22 @@ export interface SharedSupportTicketRecord {
   ticketId: string;
   uid: string;
   memberName: string;
+  requesterType?: 'member' | 'staff';
+  requesterRole?: string;
   subject: string;
-  category: 'Membership' | 'Payment' | 'Attendance' | 'Workout' | 'Account' | 'General enquiry';
+  category: UnifiedSupportRequestCategory;
   description: string;
-  status: 'Open' | 'In Progress' | 'Resolved';
+  status: SupportRequestStatus;
   staffResponse?: string;
+  internalNotes?: string;
+  decisionReason?: string;
+  additionalNote?: string;
+  assignedToUid?: string;
+  assignedToName?: string;
+  attachments?: OperationalAttachmentRef[];
   createdAtIso: string;
+  updatedAtIso?: string;
+  closedAtIso?: string;
 }
 
 export interface MemberNotificationItem {
@@ -39,6 +54,7 @@ export interface MemberNotificationItem {
   timestampLabel: string;
   sortTime: number;
   targetRoute: string;
+  unreadServerId?: string;
 }
 
 export const DEFAULT_ANNOUNCEMENT_RECORDS: AnnouncementRecord[] = [];

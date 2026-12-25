@@ -39,7 +39,9 @@ export const GymIntroPreloader: React.FC<GymIntroPreloaderProps> = ({
   const [active, setActive] = useState<boolean>(() => {
     if (disabled || hasPlayedGymIntro) return false;
     if (typeof window !== 'undefined') {
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const reduced =
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+        document.documentElement.dataset.grReducedMotion === 'true';
       if (reduced) return false;
     }
     return true;

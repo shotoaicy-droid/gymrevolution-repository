@@ -29,18 +29,19 @@ import { useRouter } from '../../../context/RouterContext';
 import { OperationType, db, handleFirestoreError } from '../../../lib/firebase';
 import {
   CheckoutPaymentMethod,
-  DEFAULT_UPI_PAYMENT_SETTINGS,
   fetchOrderStatusFromServer,
-  fetchOwnerUpiConfig,
   findExistingPendingOrder,
   formatOrderStatusLabel,
   getUpiCapabilities,
   isOpenOrderStatus,
+  isUpiCheckoutEnabled,
   isValidUpiId,
   normalizeOrderStatus,
+  resolveEffectivePaymentQrMode,
   submitMembershipOrder,
 } from '../../../lib/paymentService';
-import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
+import { PaymentReceivingQrDisplay } from '../../../components/shared/PaymentReceivingQrDisplay';
+import { MembershipOrder } from '../../../types/platform';
 
 type CheckoutPolicyModal = 'refund' | 'privacy' | null;
 
@@ -61,12 +62,11 @@ export const CheckoutPage: React.FC = () => {
     refreshVerificationStatus,
     clearDemoRole,
   } = useAuth();
-  const { policies, businessProfile } = useGymPolicies();
+  const { policies, businessProfile, upiConfig, policiesLoaded } = useGymPolicies();
   const { effectivePlans } = useManagedMembershipPlans();
 
   const upiCapabilities = useMemo(() => getUpiCapabilities(), []);
-  const [upiConfig, setUpiConfig] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
-  const [loadingUpiConfig, setLoadingUpiConfig] = useState(true);
+  const loadingUpiConfig = !policiesLoaded;
   const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>('front_desk');
   const [paymentMethodTouched, setPaymentMethodTouched] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -121,26 +121,21 @@ export const CheckoutPage: React.FC = () => {
     setContactEmail(effectiveProfile.email || '');
   }, [effectiveProfile]);
 
-  const upiEnabled = upiConfig.enabled && isValidUpiId(upiConfig.upiId);
+  const upiEnabled = isUpiCheckoutEnabled(upiConfig);
+  const effectiveQrMode = resolveEffectivePaymentQrMode(upiConfig);
 
-  // Load Owner UPI payment settings from Firestore/backend
+  // Keep default checkout method synced to live Owner UPI/QR availability until member selects
   useEffect(() => {
-    let mounted = true;
-    fetchOwnerUpiConfig()
-      .then((cfg) => {
-        if (!mounted) return;
-        setUpiConfig(cfg);
-        if (!paymentMethodTouched) {
-          setPaymentMethod(cfg.enabled && isValidUpiId(cfg.upiId) ? 'upi' : 'front_desk');
-        }
-      })
-      .finally(() => {
-        if (mounted) setLoadingUpiConfig(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [paymentMethodTouched]);
+    if (paymentMethodTouched) return;
+    setPaymentMethod(upiEnabled ? 'upi' : 'front_desk');
+  }, [upiEnabled, paymentMethodTouched]);
+
+  // If Owner disables online UPI/QR while member is on checkout, fall back safely
+  useEffect(() => {
+    if (!upiEnabled && paymentMethod === 'upi') {
+      setPaymentMethod('front_desk');
+    }
+  }, [upiEnabled, paymentMethod]);
 
   // Load owner-published gym rules from Firestore when available
   useEffect(() => {
@@ -1086,33 +1081,62 @@ export const CheckoutPage: React.FC = () => {
                       </span>
                     </button>
                     {paymentMethod === 'upi' && (
-                      <div className="border-t border-[#2C1618] px-4 pb-4 pt-3 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#27272A] bg-[#0B0B0B] px-3 py-2">
-                          <span className="text-[#8E8E93]">Business UPI ID</span>
-                          <span className="font-mono font-semibold text-[#FFFFFF]">{upiConfig.upiId}</span>
+                      <div className="border-t border-[#2C1618] px-4 pb-4 pt-3 flex flex-col sm:flex-row items-center sm:items-start gap-4 text-xs">
+                        <PaymentReceivingQrDisplay
+                          upiConfig={upiConfig}
+                          amountInr={selectedPlan?.amountInr}
+                          transactionRef={selectedPlan?.id ? `GR-${selectedPlan.id.toUpperCase()}` : 'GYMREV'}
+                          size="sm"
+                          showCaption={false}
+                        />
+                        <div className="flex-1 w-full space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#27272A] bg-[#0B0B0B] px-3 py-2">
+                            <span className="text-[#8E8E93]">Beneficiary</span>
+                            <span className="font-semibold text-[#FFFFFF]">
+                              {upiConfig.beneficiaryName || businessProfile.gymName}
+                            </span>
+                          </div>
+                          {isValidUpiId(upiConfig.upiId) && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#27272A] bg-[#0B0B0B] px-3 py-2">
+                              <span className="text-[#8E8E93]">Business UPI ID</span>
+                              <span className="font-mono font-semibold text-[#FFFFFF]">
+                                {upiConfig.upiId}
+                              </span>
+                            </div>
+                          )}
+                          <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
+                            {effectiveQrMode === 'uploaded'
+                              ? 'Scan the club payment receiving QR code on the next step and submit your 12-digit UTR for staff verification.'
+                              : effectiveQrMode === 'dynamic'
+                              ? `Supported apps: ${upiCapabilities.upiApps.join(' · ')}. Next step generates your unique QR code and lets you submit your 12-digit UTR for staff verification.`
+                              : 'Payment QR slot is currently blank. Proceed to view updates or pay at the reception desk.'}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
-                          Supported apps: {upiCapabilities.upiApps.join(' · ')}. Next step generates
-                          your unique QR code and lets you submit your 12-digit UTR for instant staff verification.
-                        </p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-[#222226] bg-[#0B0B0B] p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                        Direct Online UPI Payment
+                  <div className="rounded-lg border border-[#222226] bg-[#0B0B0B] p-4 flex flex-col sm:flex-row items-center sm:items-start gap-4">
+                    <PaymentReceivingQrDisplay
+                      upiConfig={upiConfig}
+                      size="sm"
+                      showCaption={false}
+                    />
+                    <div className="flex-1 space-y-2 text-center sm:text-left">
+                      <div className="flex flex-wrap items-center justify-center sm:justify-between gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
+                          Direct Online UPI / Payment QR
+                        </p>
+                        <span className="rounded border border-[#2E2E34] bg-[#141416] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#8E8E93]">
+                          {effectiveQrMode === 'blank' ? 'Blank Slot' : 'Disabled'}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-[#71717A]">
+                        {effectiveQrMode === 'blank'
+                          ? 'This space is reserved for the club payment receiving QR. Once updated by the Owner, it will appear live here automatically. Please choose Club Reception / Front-Desk Verification below.'
+                          : 'Online Direct UPI checkout is currently disabled by club management. Please choose Club Reception / Front-Desk Verification below to reserve your plan and pay at the gym desk.'}
                       </p>
-                      <span className="rounded border border-[#2E2E34] bg-[#141416] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                        Disabled
-                      </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-[#71717A]">
-                      Online Direct UPI checkout is currently disabled by club management. Please
-                      choose Club Reception / Front-Desk Verification below to reserve your plan and
-                      pay at the gym desk.
-                    </p>
                   </div>
                 )}
 

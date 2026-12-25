@@ -5,6 +5,7 @@
 
 import {
   AdvancedWorkoutPlan,
+  AnnouncementAcknowledgementRecord,
   AnnouncementRecord,
   AttendanceRecord,
   ClassBookingRecord,
@@ -19,17 +20,28 @@ import {
   MembershipClaimRequest,
   MembershipLifecycleStatus,
   MembershipOrder,
+  OperationalAttachmentRef,
+  OperationalNotificationRecord,
   PhysicalMemberPaymentStatus,
   PhysicalMemberRecord,
   PaymentTransactionRecord,
   RenewalFollowUpOutcome,
   RenewalFollowUpRecord,
   ScheduleSession,
+  StaffAttendanceAuditRecord,
+  StaffAttendanceCorrectionRequest,
+  StaffAttendanceCorrectionType,
+  StaffAttendanceMethod,
+  StaffAttendanceSettingsConfig,
+  StaffDutyAttendanceRecord,
   StaffInvitation,
   StaffPermissionSet,
   StaffPortalRole,
   StaffPortalSection,
   StaffRoleRecord,
+  StaffTaskHistoryRecord,
+  StaffTaskRecord,
+  SupportRequestHistoryRecord,
   SystemPreferencesConfig,
 } from '../../../types/platform';
 import { SharedSupportTicketRecord } from '../../../lib/notifications';
@@ -124,9 +136,21 @@ export interface MemberInternalNote {
 
 export interface StaffNotificationItem {
   id: string;
+  notificationId?: string;
+  sourceId?: string;
+  read?: boolean;
   title: string;
   detail: string;
-  category: 'payment' | 'enquiry' | 'attendance' | 'announcement' | 'expiry' | 'claim' | 'support' | 'crowd';
+  category:
+    | 'payment'
+    | 'enquiry'
+    | 'attendance'
+    | 'announcement'
+    | 'expiry'
+    | 'claim'
+    | 'support'
+    | 'crowd'
+    | 'task';
   priority?: 'normal' | 'important' | 'urgent';
   timestampLabel: string;
   targetSection: StaffPortalSection;
@@ -146,9 +170,66 @@ export interface StaffPortalSharedProps {
   classBookings: ClassBookingRecord[];
   scheduleSessions: ScheduleSession[];
   staffRoles: StaffRoleRecord[];
+  staffDutyRecords?: StaffDutyAttendanceRecord[];
+  staffAttendanceCorrections?: StaffAttendanceCorrectionRequest[];
+  staffAttendanceAudit?: StaffAttendanceAuditRecord[];
+  staffAttendanceConfig?: StaffAttendanceSettingsConfig;
+  staffAttendanceBusy?: boolean;
+  onStaffCheckIn?: (input: {
+    targetStaffUid?: string;
+    targetStaffName?: string;
+    targetStaffRole?: StaffPortalRole;
+    shiftType?: string;
+    notes?: string;
+    method?: StaffAttendanceMethod;
+    qrToken?: string;
+    presenceCode?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  onStaffCheckOut?: (input: {
+    targetStaffUid?: string;
+    recordId?: string;
+    notes?: string;
+    method?: StaffAttendanceMethod;
+    qrToken?: string;
+    presenceCode?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  onSubmitStaffAttendanceCorrection?: (input: {
+    recordId?: string;
+    attendanceDateIso: string;
+    requestType: StaffAttendanceCorrectionType;
+    requestedClockInIso?: string;
+    requestedClockOutIso?: string;
+    reason: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  onReviewStaffAttendanceCorrection?: (input: {
+    correctionId: string;
+    decision: 'approved' | 'rejected';
+    reviewNote?: string;
+    overrideClockInIso?: string;
+    overrideClockOutIso?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  onManualAdjustStaffAttendance?: (input: {
+    recordId: string;
+    status?: 'on_duty' | 'completed' | 'missed_checkout';
+    clockInIso?: string;
+    clockOutIso?: string;
+    notes?: string;
+    reason: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  onSaveStaffAttendanceConfig?: (
+    config: StaffAttendanceSettingsConfig
+  ) => Promise<{ success: boolean; error?: string }>;
   invitations: StaffInvitation[];
   gymContent: GymContentRecord[];
   announcements: AnnouncementRecord[];
+  announcementAcknowledgements?: AnnouncementAcknowledgementRecord[];
+  staffTasks?: StaffTaskRecord[];
+  staffTaskHistory?: StaffTaskHistoryRecord[];
+  supportRequestHistory?: SupportRequestHistoryRecord[];
+  operationalNotifications?: OperationalNotificationRecord[];
+  onUploadOperationalAttachment?: (
+    file: File
+  ) => Promise<{ success: boolean; attachment?: OperationalAttachmentRef; error?: string }>;
   managedPlans: ManagedMembershipPlan[];
   workoutPlans: AdvancedWorkoutPlan[];
   physicalMembers: PhysicalMemberRecord[];
@@ -174,6 +255,7 @@ export interface StaffPortalSharedProps {
   }) => Promise<{ success: boolean; error?: string }>;
   globalSearch: string;
   onNavigateSection: (section: StaffPortalSection) => void;
+  onOpenMemberProfile?: (memberUid: string) => void;
   onSetStatus: (message: string) => void;
   onSetError: (message: string) => void;
 }
