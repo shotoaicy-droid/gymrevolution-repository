@@ -4,12 +4,14 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BarChart3,
   Download,
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
 import {
   ExpenseCategory,
   ExpenseRecord,
@@ -51,6 +53,7 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
   initialTab,
   onOpenExpenses,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const canViewTeamReports =
     Boolean(staffPermissions.viewStaff) ||
     Boolean(staffPermissions.manageStaff) ||
@@ -72,8 +75,8 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
   if (!staffPermissions.viewReports && !staffPermissions.viewFinancialReports) {
     return (
       <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
-        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF4444]" />
-        <h2 className="font-display text-lg font-bold uppercase text-white">Reports Access Restricted</h2>
+        <ShieldAlert className="mx-auto h-7 w-7 text-[#EF4444]" strokeWidth={1.75} />
+        <h2 className="text-[15px] font-semibold tracking-tight text-white">Reports Access Restricted</h2>
         <p className="text-xs text-[#FCA5A5]">
           Your role does not currently include permission to access analytics &amp; financial reports.
         </p>
@@ -187,14 +190,14 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-[#EF4444]" />
+    <div className="space-y-5">
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Business &amp; Financial Reports</span>
           </h2>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
+          <p className="text-xs text-[#A3A3A3]">
             Verified revenue reconciliation, expense summaries, operating balances, and executive exports.
           </p>
         </div>
@@ -204,25 +207,29 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
             <button
               type="button"
               onClick={onOpenExpenses}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#101010] px-3.5 text-xs font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
+              <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
               <span>Manage Expenses in Finance</span>
             </button>
           )}
           <button
             type="button"
             onClick={exportSummaryCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3.5 text-xs font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5 text-[#EF4444]" />
+            <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Export Report CSV</span>
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label="Report categories"
+        className="inline-flex flex-wrap gap-1 rounded-xl border border-[#262626] bg-[#121212] p-1"
+      >
         {[
           { id: 'overview', label: 'Overview', show: true },
           { id: 'memberships', label: 'Members', show: true },
@@ -232,46 +239,69 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
           { id: 'enquiries', label: 'Lead Conversion', show: staffPermissions.viewEnquiries },
         ]
           .filter((t) => t.show)
-          .map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setReportTab(t.id as typeof reportTab)}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer ${
-                reportTab === t.id
-                  ? 'bg-[#DC2626] text-white'
-                  : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          .map((t) => {
+            const active = reportTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setReportTab(t.id as typeof reportTab)}
+                className={`relative rounded-lg px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                  active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="reports-subtab-pill"
+                    className="absolute inset-0 bg-[#DC2626]"
+                    style={{ borderRadius: 8 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                    }
+                  />
+                )}
+                <span className="relative z-10">{t.label}</span>
+              </button>
+            );
+          })}
       </div>
 
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={`reports-tab-${reportTab}`}
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+      >
       {reportTab === 'overview' && (
-        <div className={`grid grid-cols-1 md:grid-cols-2 ${canViewTeamReports ? 'xl:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-1">
-            <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Active Plan Ratio</p>
-            <p className="font-display text-3xl font-bold text-white tabular-nums">{retentionRate}%</p>
-            <p className="text-xs text-[#A3A3A3]">{activeCount} of {members.length} profiles active</p>
+        <div className={`grid grid-cols-1 md:grid-cols-2 ${canViewTeamReports ? 'xl:grid-cols-4' : 'lg:grid-cols-3'} gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]`}>
+          <div className="bg-[#121212] p-5 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Active Plan Ratio</p>
+            <p className="text-[32px] leading-none font-bold tracking-tight text-white tabular-nums">{retentionRate}%</p>
+            <p className="text-xs text-[#737373]">{activeCount} of {members.length} profiles active</p>
           </div>
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-1">
-            <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Check-Ins Recorded</p>
-            <p className="font-display text-3xl font-bold text-white tabular-nums">{attendanceRecords.length}</p>
-            <p className="text-xs text-[#A3A3A3]">Member self-logs + desk + coaching logs</p>
+          <div className="bg-[#121212] p-5 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Check-Ins Recorded</p>
+            <p className="text-[32px] leading-none font-bold tracking-tight text-white tabular-nums">{attendanceRecords.length}</p>
+            <p className="text-xs text-[#737373]">Member self-logs + desk + coaching logs</p>
           </div>
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-1">
-            <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Lead Conversion Rate</p>
-            <p className="font-display text-3xl font-bold text-[#EF4444] tabular-nums">{conversionRate}%</p>
-            <p className="text-xs text-[#A3A3A3]">{convertedEnquiries} converted out of {enquiries.length}</p>
+          <div className="bg-[#121212] p-5 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Lead Conversion Rate</p>
+            <p className="text-[32px] leading-none font-bold tracking-tight text-white tabular-nums">{conversionRate}%</p>
+            <p className="text-xs text-[#737373]">{convertedEnquiries} converted out of {enquiries.length}</p>
           </div>
           {canViewTeamReports && (
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-1">
-              <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Staff Shifts Logged</p>
-              <p className="font-display text-3xl font-bold text-white tabular-nums">
+            <div className="bg-[#121212] p-5 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Staff Shifts Logged</p>
+              <p className="text-[32px] leading-none font-bold tracking-tight text-white tabular-nums">
                 {staffDutyRecords.length}
               </p>
-              <p className="text-xs text-[#A3A3A3]">
+              <p className="text-xs text-[#737373]">
                 {staffDutyRecords.filter((r) => r.status === 'on_duty').length} currently on duty
               </p>
             </div>
@@ -280,111 +310,153 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
       )}
 
       {reportTab === 'financial' && staffPermissions.viewFinancialReports && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Date Filter Bar */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[#A3A3A3] font-semibold uppercase">Report Date Filter:</span>
-              {(['all', 'today', 'this_month', 'this_year', 'custom'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setDatePreset(p)}
-                  className={`rounded-md px-3 py-1.5 font-semibold uppercase tracking-wider cursor-pointer ${
-                    datePreset === p
-                      ? 'bg-[#DC2626] text-white'
-                      : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-                  }`}
-                >
-                  {p.replace('_', ' ')}
-                </button>
-              ))}
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373]">
+                Date Filter
+              </span>
+              <div
+                role="tablist"
+                aria-label="Financial report date filter"
+                className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#262626] bg-[#101010] p-1"
+              >
+                {(['all', 'today', 'this_month', 'this_year', 'custom'] as const).map((p) => {
+                  const active = datePreset === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setDatePreset(p)}
+                      className={`relative rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
+                        active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="reports-financial-date-pill"
+                          className="absolute inset-0 bg-[#DC2626]"
+                          style={{ borderRadius: 6 }}
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0 }
+                              : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                          }
+                        />
+                      )}
+                      <span className="relative z-10">{p.replace('_', ' ')}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {datePreset === 'custom' && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="date"
-                  value={customFrom}
-                  onChange={(e) => setCustomFrom(e.target.value)}
-                  className="h-8 rounded border border-[#303030] bg-[#0A0A0A] px-2 text-white"
-                />
-                <span className="text-[#A3A3A3]">to</span>
-                <input
-                  type="date"
-                  value={customTo}
-                  onChange={(e) => setCustomTo(e.target.value)}
-                  className="h-8 rounded border border-[#303030] bg-[#0A0A0A] px-2 text-white"
-                />
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {datePreset === 'custom' && (
+                <motion.div
+                  key="reports-custom-date-row"
+                  initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+                  animate={{ opacity: 1, height: 'auto', transitionEnd: { overflow: 'visible' } }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+                  transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="flex flex-wrap items-center gap-2.5 border-t border-[#262626] pt-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373]">Range</span>
+                    <div className="w-40">
+                      <CustomDatePicker
+                        value={customFrom}
+                        onChange={setCustomFrom}
+                        placeholder="From date"
+                        ariaLabel="Report start date"
+                        allowClear
+                      />
+                    </div>
+                    <span className="text-[#737373]">to</span>
+                    <div className="w-40">
+                      <CustomDatePicker
+                        value={customTo}
+                        onChange={setCustomTo}
+                        placeholder="To date"
+                        ariaLabel="Report end date"
+                        allowClear
+                      />
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
-          {/* Financial Overview KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Collected Revenue</p>
-              <p className="font-display text-2xl font-extrabold text-emerald-400 tabular-nums">
+          {/* Financial Overview KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+            <div className="bg-[#121212] p-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Collected Revenue</p>
+              <p className={`text-[20px] leading-tight font-semibold tabular-nums ${totalCollectedRevenue > 0 ? 'text-[#10B981]' : 'text-white'}`}>
                 {formatInr(totalCollectedRevenue)}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">Verified orders only</p>
+              <p className="text-xs text-[#737373]">Verified orders only</p>
             </div>
 
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Pending Payments</p>
-              <p className="font-display text-2xl font-extrabold text-amber-400 tabular-nums">
+            <div className="bg-[#121212] p-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Pending Payments</p>
+              <p className={`text-[20px] leading-tight font-semibold tabular-nums ${pendingPaymentsTotal > 0 ? 'text-[#F59E0B]' : 'text-white'}`}>
                 {formatInr(pendingPaymentsTotal)}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">{pendingOrders.length} pending orders</p>
+              <p className="text-xs text-[#737373]">{pendingOrders.length} pending orders</p>
             </div>
 
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Recorded Expenses</p>
-              <p className="font-display text-2xl font-extrabold text-[#EF4444] tabular-nums">
+            <div className="bg-[#121212] p-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Recorded Expenses</p>
+              <p className={`text-[20px] leading-tight font-semibold tabular-nums ${totalExpenses > 0 ? 'text-[#EF4444]' : 'text-white'}`}>
                 {formatInr(totalExpenses)}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">{filteredExpenses.length} expense entries</p>
+              <p className="text-xs text-[#737373]">{filteredExpenses.length} expense entries</p>
             </div>
 
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Net Operating Balance</p>
+            <div className="bg-[#121212] p-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Net Operating Balance</p>
               <p
-                className={`font-display text-2xl font-extrabold tabular-nums ${
-                  netOperatingBalance >= 0 ? 'text-emerald-400' : 'text-[#EF4444]'
+                className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                  netOperatingBalance > 0 ? 'text-[#10B981]' : netOperatingBalance < 0 ? 'text-[#EF4444]' : 'text-white'
                 }`}
               >
                 {formatInr(netOperatingBalance)}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">Revenue minus recorded expenses</p>
+              <p className="text-xs text-[#737373]">Revenue minus recorded expenses</p>
             </div>
           </div>
 
           {/* Revenue Breakdown & Payment Methods */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-              <h3 className="font-display text-base font-bold uppercase text-white">Payment Method Breakdown</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">Payment Method Breakdown</h3>
               <div className="space-y-3">
                 {Array.from(methodTotals.entries()).map(([method, amt]) => {
                   const pct = totalCollectedRevenue > 0 ? Math.round((amt / totalCollectedRevenue) * 100) : 0;
                   return (
-                    <div key={method} className="space-y-1 text-xs">
-                      <div className="flex justify-between uppercase font-semibold text-white">
-                        <span>{method.replace('_', ' ')}</span>
-                        <span className="font-mono text-emerald-400">{formatInr(amt)} ({pct}%)</span>
+                    <div key={method} className="space-y-1.5 text-xs">
+                      <div className="flex justify-between font-semibold text-white">
+                        <span className="uppercase">{method.replace('_', ' ')}</span>
+                        <span className="tabular-nums text-[#A3A3A3]">
+                          <span className="text-white">{formatInr(amt)}</span> ({pct}%)
+                        </span>
                       </div>
-                      <div className="h-2 rounded-full bg-[#222222] overflow-hidden">
-                        <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 rounded-full bg-[#262626] overflow-hidden">
+                        <div className="h-full rounded-full bg-[#10B981]" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   );
                 })}
-                {methodTotals.size === 0 && <p className="text-xs text-[#A3A3A3]">No verified transactions in date range.</p>}
+                {methodTotals.size === 0 && <p className="text-xs text-[#737373]">No verified transactions in date range.</p>}
               </div>
             </div>
 
             {/* Expense Categories Breakdown */}
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-              <h3 className="font-display text-base font-bold uppercase text-white">Expense Categories Breakdown</h3>
+            <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">Expense Categories Breakdown</h3>
               <div className="space-y-3">
                 {EXPENSE_CATEGORIES.map((cat) => {
                   const catTotal = filteredExpenses
@@ -393,24 +465,26 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
                   if (catTotal === 0) return null;
                   const pct = totalExpenses > 0 ? Math.round((catTotal / totalExpenses) * 100) : 0;
                   return (
-                    <div key={cat} className="space-y-1 text-xs">
-                      <div className="flex justify-between uppercase font-semibold text-white">
+                    <div key={cat} className="space-y-1.5 text-xs">
+                      <div className="flex justify-between font-semibold text-white">
                         <span>{cat}</span>
-                        <span className="font-mono text-[#EF4444]">{formatInr(catTotal)} ({pct}%)</span>
+                        <span className="tabular-nums text-[#A3A3A3]">
+                          <span className="text-white">{formatInr(catTotal)}</span> ({pct}%)
+                        </span>
                       </div>
-                      <div className="h-2 rounded-full bg-[#222222] overflow-hidden">
-                        <div className="h-full bg-[#EF4444]" style={{ width: `${pct}%` }} />
+                      <div className="h-1.5 rounded-full bg-[#262626] overflow-hidden">
+                        <div className="h-full rounded-full bg-[#DC2626]" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   );
                 })}
-                {totalExpenses === 0 && <p className="text-xs text-[#A3A3A3]">No expenses recorded in this period.</p>}
+                {totalExpenses === 0 && <p className="text-xs text-[#737373]">No expenses recorded in this period.</p>}
               </div>
             </div>
           </div>
 
           {/* Link to canonical Expense Management inside Finance */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
             <p className="text-[#A3A3A3]">
               Expense summaries above are read-only analytics. To add, inspect receipts, or delete expense entries, open <strong className="text-white">Finance &rarr; Expenses</strong>.
             </p>
@@ -418,9 +492,9 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
               <button
                 type="button"
                 onClick={onOpenExpenses}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#101010] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
               >
-                <ExternalLink className="h-3 w-3 text-[#EF4444]" />
+                <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                 <span>Open Finance Expenses</span>
               </button>
             )}
@@ -429,37 +503,37 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
       )}
 
       {reportTab === 'memberships' && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-          <h3 className="font-display text-lg font-bold uppercase text-white">Plan Popularity</h3>
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+          <h3 className="text-[15px] font-semibold tracking-tight text-white">Plan Popularity</h3>
           <div className="space-y-3">
             {planRows.map(([planName, count]) => {
               const pct = members.length > 0 ? Math.round((count / members.length) * 100) : 0;
               return (
-                <div key={planName} className="space-y-1 text-xs">
+                <div key={planName} className="space-y-1.5 text-xs">
                   <div className="flex justify-between">
                     <span className="text-white font-medium">{planName}</span>
-                    <span className="font-mono text-[#A3A3A3] tabular-nums">
+                    <span className="text-[#A3A3A3] tabular-nums">
                       {count} ({pct}%)
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#222222] overflow-hidden">
-                    <div className="h-full bg-[#DC2626]" style={{ width: `${pct}%` }} />
+                  <div className="h-1.5 rounded-full bg-[#262626] overflow-hidden">
+                    <div className="h-full rounded-full bg-[#DC2626]" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               );
             })}
-            {planRows.length === 0 && <p className="text-xs text-[#A3A3A3]">No member plan records yet.</p>}
+            {planRows.length === 0 && <p className="text-xs text-[#737373]">No member plan records yet.</p>}
           </div>
         </div>
       )}
 
       {reportTab === 'attendance' && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4 text-xs">
-          <h3 className="font-display text-lg font-bold uppercase text-white">Check-In Channel Split</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4">
-              <p className="text-[#A3A3A3] uppercase font-semibold">Reception Desk QR</p>
-              <p className="font-display text-2xl font-bold text-[#EF4444] tabular-nums mt-1">
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs">
+          <h3 className="text-[15px] font-semibold tracking-tight text-white">Check-In Channel Split</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Reception Desk QR</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {
                   attendanceRecords.filter(
                     (a) => a.checkInMethod === 'reception_qr' || a.checkInMethod === 'qr_scan'
@@ -467,21 +541,21 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
                 }
               </p>
             </div>
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4">
-              <p className="text-[#A3A3A3] uppercase font-semibold">Online Check-In</p>
-              <p className="font-display text-2xl font-bold text-[#10B981] tabular-nums mt-1">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Online Check-In</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {attendanceRecords.filter((a) => a.checkInMethod === 'online').length}
               </p>
             </div>
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4">
-              <p className="text-[#A3A3A3] uppercase font-semibold">Front-Desk Assists</p>
-              <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Front-Desk Assists</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {attendanceRecords.filter((a) => a.checkInMethod === 'front_desk').length}
               </p>
             </div>
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-4">
-              <p className="text-[#A3A3A3] uppercase font-semibold">Coaching Sessions</p>
-              <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Coaching Sessions</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {attendanceRecords.filter((a) => a.checkInMethod === 'trainer_session').length}
               </p>
             </div>
@@ -490,13 +564,18 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
       )}
 
       {reportTab === 'enquiries' && staffPermissions.viewEnquiries && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4 text-xs">
-          <h3 className="font-display text-lg font-bold uppercase text-white">Enquiry Pipeline Distribution</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs">
+          <h3 className="text-[15px] font-semibold tracking-tight text-white">Enquiry Pipeline Distribution</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
             {(['new', 'contacted', 'interested', 'trial_scheduled', 'converted', 'not_interested', 'closed'] as const).map((s) => (
-              <div key={s} className="rounded-lg border border-[#303030] bg-[#101010] p-3 text-center">
-                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">{s.replace('_', ' ')}</p>
-                <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+              <div
+                key={s}
+                className="bg-[#121212] px-4 py-4 flex flex-col items-center justify-between gap-2 min-h-[88px] text-center"
+              >
+                <p className="text-[11px] leading-snug font-semibold uppercase tracking-[0.06em] text-[#A3A3A3]">
+                  {s.replace('_', ' ')}
+                </p>
+                <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
                   {enquiries.filter((e) => e.status === s).length}
                 </p>
               </div>
@@ -507,43 +586,43 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
 
       {reportTab === 'team' && canViewTeamReports && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
-              <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Staff Roster</p>
-              <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626] text-xs">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Staff Roster</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {staffRoles.length}
               </p>
             </div>
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
-              <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Currently On Duty</p>
-              <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums mt-1">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Currently On Duty</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {staffDutyRecords.filter((r) => r.status === 'on_duty').length}
               </p>
             </div>
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
-              <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Completed Shifts</p>
-              <p className="font-display text-2xl font-bold text-white tabular-nums mt-1">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Completed Shifts</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {staffDutyRecords.filter((r) => r.status === 'completed').length}
               </p>
             </div>
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4">
-              <p className="text-[11px] font-semibold uppercase text-[#A3A3A3]">Total Shift Logs</p>
-              <p className="font-display text-2xl font-bold text-[#EF4444] tabular-nums mt-1">
+            <div className="bg-[#121212] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Total Shift Logs</p>
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums mt-1.5">
                 {staffDutyRecords.length}
               </p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-            <h3 className="font-display text-lg font-bold uppercase text-white">
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-3">
+            <h3 className="text-[15px] font-semibold tracking-tight text-white">
               Recent Staff Shift Attendance (Read-Only)
             </h3>
             {staffDutyRecords.length === 0 ? (
-              <p className="text-xs text-[#A3A3A3]">No staff shift records recorded yet.</p>
+              <p className="text-xs text-[#737373]">No staff shift records recorded yet.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#303030]">
+              <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left text-xs min-w-[600px]">
-                  <thead className="bg-[#101010] border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                  <thead className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     <tr>
                       <th className="px-4 py-2.5">Staff Member</th>
                       <th className="px-4 py-2.5">Role</th>
@@ -553,31 +632,31 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
                       <th className="px-4 py-2.5">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#262626]">
+                  <tbody className="divide-y divide-[#262626]/70">
                     {[...staffDutyRecords]
                       .sort((a, b) => (b.clockInIso || '').localeCompare(a.clockInIso || ''))
                       .slice(0, 25)
                       .map((rec) => (
-                        <tr key={rec.recordId} className="hover:bg-[#202020]">
+                        <tr key={rec.recordId} className="hover:bg-[#181818]">
                           <td className="px-4 py-2.5 font-medium text-white">{rec.staffName}</td>
-                          <td className="px-4 py-2.5 uppercase text-[11px] text-[#A3A3A3]">
+                          <td className="px-4 py-2.5 uppercase text-[11px] font-semibold text-[#A3A3A3]">
                             {rec.role}
                           </td>
                           <td className="px-4 py-2.5 text-[#D4D4D4]">{rec.shiftType}</td>
-                          <td className="px-4 py-2.5 font-mono text-[#A3A3A3] tabular-nums">
+                          <td className="px-4 py-2.5 text-[#A3A3A3] tabular-nums">
                             {rec.clockInIso ? new Date(rec.clockInIso).toLocaleString('en-IN') : '—'}
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-[#A3A3A3] tabular-nums">
+                          <td className="px-4 py-2.5 text-[#A3A3A3] tabular-nums">
                             {rec.clockOutIso
                               ? new Date(rec.clockOutIso).toLocaleString('en-IN')
                               : '—'}
                           </td>
                           <td className="px-4 py-2.5">
                             <span
-                              className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              className={`rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
                                 rec.status === 'on_duty'
-                                  ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
-                                  : 'border-[#303030] bg-[#101010] text-[#D4D4D4]'
+                                  ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                  : 'border-[#262626] bg-[#181818] text-[#D4D4D4]'
                               }`}
                             >
                               {rec.status === 'on_duty' ? 'On Duty' : 'Completed'}
@@ -592,6 +671,8 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
           </div>
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
 
     </div>
   );

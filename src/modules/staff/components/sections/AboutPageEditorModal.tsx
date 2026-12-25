@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { uploadWebsiteImageToCloud } from '../../../../lib/videoMedia';
 import { resolveWebsiteAssetUrl } from '../../../../lib/websiteAssets';
@@ -84,18 +85,32 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
     onClose();
   };
 
+  const shouldReduceMotion = useReducedMotion();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-      <div className="w-full max-w-3xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] bg-[#101010] px-6 py-4">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl rounded-xl border border-[#262626] bg-[#161616] my-auto"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262626] bg-[#121212] rounded-t-xl px-5 py-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-              PUBLIC PAGE EDITOR &middot; ABOUT &amp; FACILITY ZONES
-            </p>
-            <h3 className="font-display text-lg font-bold uppercase text-white">
+            <h3 className="text-[15px] font-semibold tracking-tight text-white">
               Edit About &amp; Facility Information
             </h3>
-            <p className="text-[11px] text-[#A3A3A3] mt-0.5">
+            <p className="text-xs text-[#A3A3A3] mt-0.5">
               Changes apply to your working draft on /about and /programs until you publish live.
             </p>
           </div>
@@ -646,23 +661,23 @@ export const AboutPageEditorModal: React.FC<AboutPageEditorModalProps> = ({
             </div>
           )}
 
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-[#303030]">
+          <div className="flex justify-end gap-2 pt-4 border-t border-[#262626]">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+              className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+              className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer"
             >
               Apply About Changes
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

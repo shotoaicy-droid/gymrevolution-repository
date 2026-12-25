@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
 import { CustomSelect } from '../../../../components/ui/CustomSelect';
+import { CustomTimePicker } from '../../../../components/ui/CustomTimePicker';
 import {
   computeEnquiryOverviewMetrics,
   ENQUIRY_INTERACTION_TYPES,
@@ -1059,7 +1060,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Visitor Name *
+                    Visitor Name <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -1072,7 +1073,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Phone Number *
+                    Phone Number <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -1721,7 +1722,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
                           <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
-                            Visit Date *
+                            Visit Date <span className="text-[#EF4444]">*</span>
                           </label>
                           <CustomDatePicker
                             value={trialVisitDate}
@@ -1733,11 +1734,11 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                           <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
                             Time Slot
                           </label>
-                          <input
-                            type="time"
+                          <CustomTimePicker
                             value={trialVisitTime}
-                            onChange={(e) => setTrialVisitTime(e.target.value)}
-                            className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-2.5 text-xs text-white"
+                            onChange={setTrialVisitTime}
+                            ariaLabel="Select trial visit time slot"
+                            allowClear
                           />
                         </div>
                         <div>

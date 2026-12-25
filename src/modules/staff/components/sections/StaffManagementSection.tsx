@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Award,
@@ -30,6 +31,10 @@ import {
   UserX,
   X,
 } from 'lucide-react';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
+import { CustomTimePicker } from '../../../../components/ui/CustomTimePicker';
 import { getStaffRoleLabel } from '../../../../lib/permissions';
 import {
   ALL_WEEKDAYS,
@@ -190,6 +195,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
   hideInternalSubTabBar = false,
   onTabChange,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const isOwner = staffRole === 'owner';
   const canManageStaff = isOwner || Boolean(staffPermissions.manageStaff);
   const canViewSalary = canAccessStaffSalary(staffRole, staffPermissions);
@@ -604,18 +610,15 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
   }, [selectedStaff, scheduleRequests]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* HEADER */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-            STAFF OPERATIONS &amp; HUMAN RESOURCES
-          </span>
-          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2 mt-1">
-            <UserCog className="h-5 w-5 text-[#EF4444]" />
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <UserCog className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Staff Management System</span>
           </h2>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
+          <p className="text-xs text-[#A3A3A3]">
             Centralized team profiles, roles, shift attendance, working schedules, and private compensation records.
           </p>
         </div>
@@ -624,9 +627,9 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
           <button
             type="button"
             onClick={() => setRequestModalOpen(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-4 text-xs font-semibold uppercase text-[#D4D4D4] hover:text-white hover:border-[#404040] cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
           >
-            <CalendarClock className="h-4 w-4 text-[#EF4444]" />
+            <CalendarClock className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Request Schedule Change</span>
           </button>
 
@@ -634,66 +637,70 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Add Staff Member</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* 1. STAFF OVERVIEW KPI CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+      {/* 1. STAFF OVERVIEW KPI STRIP */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             <span>Total Staff</span>
-            <Users className="h-4 w-4 text-[#EF4444]" />
+            <Users className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{overview.totalStaff}</p>
-          <p className="text-[11px] text-[#A3A3A3]">Registered accounts</p>
+          <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">{overview.totalStaff}</p>
+          <p className="text-xs text-[#737373]">Registered accounts</p>
         </div>
 
-        <div className="rounded-xl border border-[#193326] bg-[#0B1712] p-4 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#6EE7B7]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             <span>Active Staff</span>
-            <UserCheck className="h-4 w-4 text-[#34D399]" />
+            <UserCheck className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{overview.activeStaff}</p>
-          <p className="text-[11px] text-[#6EE7B7]/70">Portal access enabled</p>
+          <p className={`text-[20px] leading-tight font-semibold tabular-nums ${overview.activeStaff > 0 ? 'text-[#10B981]' : 'text-white'}`}>{overview.activeStaff}</p>
+          <p className="text-xs text-[#737373]">Portal access enabled</p>
         </div>
 
-        <div className="rounded-xl border border-[#3B191D] bg-[#170B0C] p-4 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             <span>Inactive Staff</span>
-            <UserX className="h-4 w-4 text-[#F87171]" />
+            <UserX className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{overview.inactiveStaff}</p>
-          <p className="text-[11px] text-[#FCA5A5]/70">Deactivated / history kept</p>
+          <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">{overview.inactiveStaff}</p>
+          <p className="text-xs text-[#737373]">Deactivated / history kept</p>
         </div>
 
-        <div className="rounded-xl border border-[#1B2B4B] bg-[#0B111F] p-4 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#93C5FD]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             <span>Present Today</span>
-            <CheckCircle2 className="h-4 w-4 text-[#60A5FA]" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{overview.presentTodayCount}</p>
-          <p className="text-[11px] text-[#93C5FD]/70">Checked in today</p>
+          <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">{overview.presentTodayCount}</p>
+          <p className="text-xs text-[#737373]">Checked in today</p>
         </div>
 
-        <div className="rounded-xl border border-[#3F2912] bg-[#181108] p-4 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             <span>Absent Today</span>
-            <AlertTriangle className="h-4 w-4 text-[#FBBF24]" />
+            <AlertTriangle className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{overview.absentTodayCount}</p>
-          <p className="text-[11px] text-[#FCD34D]/70">Active, not checked in</p>
+          <p className={`text-[20px] leading-tight font-semibold tabular-nums ${overview.absentTodayCount > 0 ? 'text-[#F59E0B]' : 'text-white'}`}>{overview.absentTodayCount}</p>
+          <p className="text-xs text-[#737373]">Active, not checked in</p>
         </div>
       </div>
 
       {/* SUB-TABS */}
       {!hideInternalSubTabBar && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3">
+        <div
+          role="tablist"
+          aria-label="Team management tabs"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#262626] bg-[#121212] p-1"
+        >
           {[
             { id: 'directory' as const, label: `Staff Directory (${roster.length})`, icon: Users, show: true },
             {
@@ -715,15 +722,27 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 <button
                   key={t.id}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setActiveTab(t.id)}
-                  className={`inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold uppercase tracking-wide cursor-pointer ${
-                    active
-                      ? 'bg-[#DC2626] text-white'
-                      : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
+                  className={`relative inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
+                    active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{t.label}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="team-internal-subtab-pill"
+                      className="absolute inset-0 bg-[#DC2626]"
+                      style={{ borderRadius: 8 }}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                      }
+                    />
+                  )}
+                  <Icon className="relative z-10 h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span className="relative z-10">{t.label}</span>
                 </button>
               );
             })}
@@ -732,43 +751,48 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === 'directory' && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="h-4 w-4 text-[#A3A3A3] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="h-3.5 w-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" strokeWidth={1.75} />
               <input
-                type="text"
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by staff name, phone, email, or responsibility..."
-                className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] pl-9 pr-3 text-xs text-white placeholder:text-[#606060]"
+                className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
               />
             </div>
 
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as 'all' | StaffPortalRole)}
-              aria-label="Filter by staff role"
-              className="h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-            >
-              <option value="all">All Roles</option>
-              <option value="owner">Owner</option>
-              <option value="manager">Manager</option>
-              <option value="receptionist">Receptionist</option>
-              <option value="trainer">Trainer</option>
-            </select>
+            <div className="w-40">
+              <CustomSelect
+                value={roleFilter}
+                onChange={(val) => setRoleFilter(val as 'all' | StaffPortalRole)}
+                ariaLabel="Filter by staff role"
+                options={[
+                  { value: 'all', label: 'All Roles' },
+                  { value: 'owner', label: 'Owner' },
+                  { value: 'manager', label: 'Manager' },
+                  { value: 'receptionist', label: 'Receptionist' },
+                  { value: 'trainer', label: 'Trainer' },
+                ]}
+              />
+            </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | StaffEmploymentStatus)}
-              aria-label="Filter by employment status"
-              className="h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="on_leave">On Leave</option>
-              <option value="inactive">Inactive</option>
-            </select>
+            <div className="w-40">
+              <CustomSelect
+                value={statusFilter}
+                onChange={(val) => setStatusFilter(val as 'all' | StaffEmploymentStatus)}
+                ariaLabel="Filter by employment status"
+                align="right"
+                options={[
+                  { value: 'all', label: 'All Statuses' },
+                  { value: 'active', label: 'Active' },
+                  { value: 'on_leave', label: 'On Leave' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
           </div>
 
           {filteredRoster.length === 0 ? (
@@ -926,7 +950,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
           <div className="lg:col-span-7 rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Staff Working Schedules ({roster.length})
                 </h3>
                 <p className="text-xs text-[#A3A3A3]">
@@ -979,7 +1003,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
           <div className="lg:col-span-5 rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4 h-fit">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Schedule Change Requests ({scheduleRequests.length})
                 </h3>
                 <p className="text-xs text-[#A3A3A3]">
@@ -1114,7 +1138,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
         <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 Staff Google Sign-In Invitations ({invitations.length})
               </h3>
               <p className="text-xs text-[#A3A3A3]">
@@ -1179,7 +1203,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
         <div className="space-y-5">
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-[#EF4444]" />
                 <span>Staff Salaries &amp; Payouts</span>
               </h3>
@@ -1252,7 +1276,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
           </div>
 
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-            <h4 className="font-display text-base font-bold uppercase text-white">
+            <h4 className="text-[13px] font-semibold text-white">
               Recent Salary Payouts ({staffSalaryPayments.length})
             </h4>
             {staffSalaryPayments.length === 0 ? (
@@ -1301,18 +1325,36 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
       )}
 
       {/* STAFF PROFILE MODAL (4 TABS) */}
+      <AnimatePresence>
       {selectedStaff && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 text-xs">
+        <motion.div
+          key="staff-profile-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setSelectedStaffUid(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-5 text-xs"
+          >
             {/* Profile Modal Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#262626] pb-4">
               <div className="flex items-center gap-4">
-                <div className="h-14 w-14 rounded-full bg-[#222222] border border-[#303030] flex items-center justify-center font-display text-lg font-bold text-[#EF4444]">
+                <div className="h-12 w-12 rounded-full bg-[#1E1E1E] border border-[#2E2E2E] flex items-center justify-center text-sm font-semibold text-white">
                   {selectedStaff.displayName.slice(0, 2).toUpperCase()}
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display text-xl font-bold uppercase text-white">
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white">
                       {selectedStaff.displayName}
                     </h3>
                     <span
@@ -1690,24 +1732,22 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                       <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                         Shift Start Time
                       </label>
-                      <input
-                        type="time"
+                      <CustomTimePicker
                         disabled={!canManageStaff}
                         value={schedStart}
-                        onChange={(e) => setSchedStart(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white disabled:opacity-60"
+                        onChange={setSchedStart}
+                        ariaLabel="Shift start time"
                       />
                     </div>
                     <div>
                       <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                         Shift End Time
                       </label>
-                      <input
-                        type="time"
+                      <CustomTimePicker
                         disabled={!canManageStaff}
                         value={schedEnd}
-                        onChange={(e) => setSchedEnd(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white disabled:opacity-60"
+                        onChange={setSchedEnd}
+                        ariaLabel="Shift end time"
                       />
                     </div>
                     <div>
@@ -1805,16 +1845,18 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                         <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                           Payment Frequency
                         </label>
-                        <select
+                        <CustomSelect
                           value={salFreq}
-                          onChange={(e) => setSalFreq(e.target.value as StaffSalaryFrequency)}
-                          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
-                        >
-                          <option value="monthly">Monthly</option>
-                          <option value="biweekly">Bi-Weekly</option>
-                          <option value="weekly">Weekly</option>
-                          <option value="per_session">Per Session</option>
-                        </select>
+                          onChange={(val) => setSalFreq(val as StaffSalaryFrequency)}
+                          ariaLabel="Payment frequency"
+                          align="right"
+                          options={[
+                            { value: 'monthly', label: 'Monthly' },
+                            { value: 'biweekly', label: 'Bi-Weekly' },
+                            { value: 'weekly', label: 'Weekly' },
+                            { value: 'per_session', label: 'Per Session' },
+                          ]}
+                        />
                       </div>
                     </div>
                     <div>
@@ -1863,29 +1905,30 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                         <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                           Date
                         </label>
-                        <input
-                          type="date"
-                          required
+                        <CustomDatePicker
                           value={payDate}
-                          onChange={(e) => setPayDate(e.target.value)}
-                          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white"
+                          onChange={setPayDate}
+                          placeholder="Select date"
+                          ariaLabel="Salary payment date"
                         />
                       </div>
                       <div>
                         <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                           Method
                         </label>
-                        <select
+                        <CustomSelect
                           value={payMethod}
-                          onChange={(e) => setPayMethod(e.target.value as StaffSalaryPaymentMethod)}
-                          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2 text-white"
-                        >
-                          <option value="bank_transfer">Bank Transfer</option>
-                          <option value="upi">UPI</option>
-                          <option value="cash">Cash</option>
-                          <option value="card">Card</option>
-                          <option value="cheque">Cheque</option>
-                        </select>
+                          onChange={(val) => setPayMethod(val as StaffSalaryPaymentMethod)}
+                          ariaLabel="Salary payment method"
+                          align="right"
+                          options={[
+                            { value: 'bank_transfer', label: 'Bank Transfer' },
+                            { value: 'upi', label: 'UPI' },
+                            { value: 'cash', label: 'Cash' },
+                            { value: 'card', label: 'Card' },
+                            { value: 'cheque', label: 'Cheque' },
+                          ]}
+                        />
                       </div>
                     </div>
                     <div>
@@ -1953,20 +1996,37 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 </div>
               </div>
             )}
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* ADD / EDIT STAFF MODAL */}
+      <AnimatePresence>
       {editorOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <form
+        <motion.div
+          key="staff-editor-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setEditorOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.form
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleSaveStaffForm}
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
           >
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   {editingTarget ? `Edit Staff: ${editingTarget.displayName}` : 'Add Staff Member'}
                 </h3>
                 <p className="text-[11px] text-[#A3A3A3]">
@@ -1986,7 +2046,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Full Name *</label>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Full Name <span className="text-[#EF4444]">*</span></label>
                 <input
                   type="text"
                   required
@@ -1997,7 +2057,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Email *</label>
+                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Email <span className="text-[#EF4444]">*</span></label>
                 <input
                   type="email"
                   required
@@ -2021,41 +2081,46 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Assigned Role</label>
-                <select
+                <CustomSelect
                   value={fRole}
-                  onChange={(e) =>
-                    setFRole(e.target.value as 'owner' | 'manager' | 'receptionist' | 'trainer')
+                  onChange={(val) =>
+                    setFRole(val as 'owner' | 'manager' | 'receptionist' | 'trainer')
                   }
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  {isOwner && <option value="owner">Owner (Full Access)</option>}
-                  <option value="manager">Manager</option>
-                  <option value="receptionist">Receptionist</option>
-                  <option value="trainer">Trainer</option>
-                </select>
+                  ariaLabel="Assigned role"
+                  align="right"
+                  options={[
+                    ...(isOwner ? [{ value: 'owner', label: 'Owner (Full Access)' }] : []),
+                    { value: 'manager', label: 'Manager' },
+                    { value: 'receptionist', label: 'Receptionist' },
+                    { value: 'trainer', label: 'Trainer' },
+                  ]}
+                />
               </div>
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Joining Date</label>
-                <input
-                  type="date"
+                <CustomDatePicker
                   value={fJoiningDate}
-                  onChange={(e) => setFJoiningDate(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  onChange={setFJoiningDate}
+                  placeholder="Select joining date"
+                  ariaLabel="Joining date"
+                  allowClear
                 />
               </div>
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Employment Status</label>
-                <select
+                <CustomSelect
                   value={fEmpStatus}
-                  onChange={(e) => setFEmpStatus(e.target.value as StaffEmploymentStatus)}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option value="active">Active</option>
-                  <option value="on_leave">On Leave</option>
-                  <option value="inactive">Inactive (Disable Access)</option>
-                </select>
+                  onChange={(val) => setFEmpStatus(val as StaffEmploymentStatus)}
+                  ariaLabel="Employment status"
+                  align="right"
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'on_leave', label: 'On Leave' },
+                    { value: 'inactive', label: 'Inactive (Disable Access)' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -2157,35 +2222,36 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[10px] uppercase text-[#A3A3A3] mb-1">Shift Start</label>
-                  <input
-                    type="time"
+                  <CustomTimePicker
                     value={fShiftStart}
-                    onChange={(e) => setFShiftStart(e.target.value)}
-                    className="w-full h-8 rounded border border-[#303030] bg-[#181818] px-2 text-white"
+                    onChange={setFShiftStart}
+                    ariaLabel="Shift start"
+                    placement="up"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] uppercase text-[#A3A3A3] mb-1">Shift End</label>
-                  <input
-                    type="time"
+                  <CustomTimePicker
                     value={fShiftEnd}
-                    onChange={(e) => setFShiftEnd(e.target.value)}
-                    className="w-full h-8 rounded border border-[#303030] bg-[#181818] px-2 text-white"
+                    onChange={setFShiftEnd}
+                    ariaLabel="Shift end"
+                    placement="up"
+                    align="right"
                   />
                 </div>
               </div>
             </div>
 
             {!editingTarget && fRole !== 'owner' && (
-              <label className="flex items-center gap-2 text-xs text-[#D4D4D4] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={fIssueInvite}
-                  onChange={(e) => setFIssueInvite(e.target.checked)}
-                  className="accent-[#DC2626]"
-                />
-                <span>Send Google Sign-In Invitation so staff can claim this account upon sign-in</span>
-              </label>
+              <CustomCheckbox
+                checked={fIssueInvite}
+                onChange={setFIssueInvite}
+                label={
+                  <span className="text-xs text-[#D4D4D4]">
+                    Send Google Sign-In Invitation so staff can claim this account upon sign-in
+                  </span>
+                }
+              />
             )}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#303030]">
@@ -2204,19 +2270,36 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 {formBusy ? 'Saving...' : editingTarget ? 'Save Changes' : 'Create Staff Account'}
               </button>
             </div>
-          </form>
-        </div>
+          </motion.form>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* SELF SCHEDULE CHANGE REQUEST MODAL */}
+      <AnimatePresence>
       {requestModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <form
+        <motion.div
+          key="schedule-req-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setRequestModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.form
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateScheduleRequest}
-            className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs"
+            className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
           >
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-base font-bold uppercase text-white">
+              <h3 className="text-[13px] font-semibold text-white">
                 Request Schedule Change
               </h3>
               <button
@@ -2251,26 +2334,25 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Start Time</label>
-                <input
-                  type="time"
+                <CustomTimePicker
                   value={reqStart}
-                  onChange={(e) => setReqStart(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  onChange={setReqStart}
+                  ariaLabel="Requested start time"
                 />
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">End Time</label>
-                <input
-                  type="time"
+                <CustomTimePicker
                   value={reqEnd}
-                  onChange={(e) => setReqEnd(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  onChange={setReqEnd}
+                  ariaLabel="Requested end time"
+                  align="right"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Reason *</label>
+              <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Reason <span className="text-[#EF4444]">*</span></label>
               <textarea
                 rows={3}
                 required
@@ -2297,9 +2379,10 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 {reqBusy ? 'Submitting...' : 'Submit Request'}
               </button>
             </div>
-          </form>
-        </div>
+          </motion.form>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 };

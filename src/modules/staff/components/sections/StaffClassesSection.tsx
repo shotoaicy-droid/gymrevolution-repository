@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Calendar,
@@ -22,6 +23,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import {
   SAMPLE_SCHEDULE_SESSIONS,
   SCHEDULE_CHANGE_EVENT,
@@ -553,19 +556,36 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
     return Array.from(map.values());
   })();
 
+  const shouldReduceMotion = useReducedMotion();
+  const activeClassesCount = classes.filter((c) => (c.status || 'active') !== 'cancelled').length;
+  const todaysClassesCount = classes.filter(
+    (c) =>
+      c.day ===
+        ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+          new Date().getDay()
+        ] && (c.status || 'active') !== 'cancelled'
+  ).length;
+  const totalBookingsCount = mergedBookings.filter((b) => b.status === 'booked').length;
+  const fullClassesCount = classes.filter((c) => {
+    const live = classSummaries.find((s) => s.classId === c.id);
+    const fallbackEnrolled = classBookings.filter(
+      (b) => b.status === 'booked' && (b.classId === c.id || b.classTitle === c.className)
+    ).length;
+    const maxCap = live?.maxCapacity ?? parseScheduleCapacity(c.sampleCapacityLabel, c.maxCapacity);
+    const confirmed = live ? live.confirmedCount : fallbackEnrolled;
+    return confirmed >= maxCap && (c.status || 'active') !== 'cancelled';
+  }).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header Strip */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#EF4444]">
-            <Calendar className="h-4 w-4" />
-            <span>Class Capacity, Waitlist &amp; Automated Seat Promotion</span>
-          </div>
-          <h2 className="font-display text-2xl font-bold uppercase text-white mt-1">
-            Group Classes &amp; Studio Schedule
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+            <span>Group Classes &amp; Studio Schedule</span>
           </h2>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
+          <p className="text-xs text-[#A3A3A3]">
             Enforce class capacity, inspect FIFO waitlists, configure promotion acceptance windows, and manage cancellations.
           </p>
         </div>
@@ -574,13 +594,13 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <form
               onSubmit={handleSaveGlobalPromotionWindow}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-2.5"
             >
               <label
                 htmlFor="global-promo-window"
-                className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3]"
+                className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] whitespace-nowrap"
               >
-                Default Offer Window (s)
+                Offer Window (s)
               </label>
               <input
                 id="global-promo-window"
@@ -589,12 +609,12 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                 max={86400}
                 value={globalWindowInput}
                 onChange={(e) => setGlobalWindowInput(e.target.value)}
-                className="w-16 h-7 rounded border border-[#303030] bg-[#101010] px-2 text-xs text-white font-mono"
+                className="w-16 h-6 rounded border border-[#2A2A2A] bg-[#0F0F0F] px-2 text-xs text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={globalSaving}
-                className="h-7 rounded bg-[#222222] px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#323232] cursor-pointer disabled:opacity-50"
+                className="h-6 rounded bg-[#222222] px-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] transition-colors hover:bg-[#2E2E2E] hover:text-white cursor-pointer disabled:opacity-50"
               >
                 {globalSaving ? 'Saving' : 'Save'}
               </button>
@@ -603,104 +623,123 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
               type="button"
               onClick={handleResetToDefaultSchedule}
               title="Reset to default schedule"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white hover:border-[#404040] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
               <span>Reset Defaults</span>
             </button>
             <button
               type="button"
               onClick={openCreateClassModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               <span>Add Class Slot</span>
             </button>
           </div>
         )}
       </div>
 
-      {/* Class Overview KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Active Classes</p>
-            <p className="font-display text-2xl font-extrabold text-white mt-1">
-              {classes.filter((c) => (c.status || 'active') !== 'cancelled').length}
+      {/* Class Overview KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+              Active Classes
+            </p>
+            <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
+              {activeClassesCount}
             </p>
           </div>
-          <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444]">
-            <Calendar className="h-5 w-5" />
-          </div>
+          <Calendar className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
         </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Today&apos;s Classes</p>
-            <p className="font-display text-2xl font-extrabold text-emerald-400 mt-1">
-              {classes.filter((c) => c.day === (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()]) && (c.status || 'active') !== 'cancelled').length}
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+              Today&apos;s Classes
+            </p>
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                todaysClassesCount > 0 ? 'text-[#10B981]' : 'text-white'
+              }`}
+            >
+              {todaysClassesCount}
             </p>
           </div>
-          <div className="rounded-xl bg-[#222222] p-3 text-emerald-400">
-            <Clock className="h-5 w-5" />
-          </div>
+          <Clock className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
         </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Total Bookings</p>
-            <p className="font-display text-2xl font-extrabold text-white mt-1">
-              {mergedBookings.filter((b) => b.status === 'booked').length}
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+              Total Bookings
+            </p>
+            <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
+              {totalBookingsCount}
             </p>
           </div>
-          <div className="rounded-xl bg-[#222222] p-3 text-[#EF4444]">
-            <Users className="h-5 w-5" />
-          </div>
+          <Users className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
         </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">Classes at Capacity</p>
-            <p className="font-display text-2xl font-extrabold text-amber-400 mt-1">
-              {classes.filter((c) => {
-                const live = classSummaries.find((s) => s.classId === c.id);
-                const fallbackEnrolled = classBookings.filter(
-                  (b) => b.status === 'booked' && (b.classId === c.id || b.classTitle === c.className)
-                ).length;
-                const maxCap = live?.maxCapacity ?? parseScheduleCapacity(c.sampleCapacityLabel, c.maxCapacity);
-                const confirmed = live ? live.confirmedCount : fallbackEnrolled;
-                return confirmed >= maxCap && (c.status || 'active') !== 'cancelled';
-              }).length}
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+              Classes at Capacity
+            </p>
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                fullClassesCount > 0 ? 'text-[#F59E0B]' : 'text-white'
+              }`}
+            >
+              {fullClassesCount}
             </p>
           </div>
-          <div className="rounded-xl bg-[#222222] p-3 text-amber-400">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
+          <AlertTriangle className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
         </div>
       </div>
 
       {/* Day Filter Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3">
-        {days.map((d) => (
-          <button
-            key={d}
-            type="button"
-            onClick={() => setDayFilter(d)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
-              dayFilter === d
-                ? 'bg-[#DC2626] text-white'
-                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-            }`}
-          >
-            {d}
-          </button>
-        ))}
+      <div
+        role="tablist"
+        aria-label="Filter classes by day"
+        className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#262626] bg-[#121212] p-1"
+      >
+        {days.map((d) => {
+          const active = dayFilter === d;
+          return (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setDayFilter(d)}
+              className={`relative rounded-lg px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="training-classes-day-pill"
+                  className="absolute inset-0 bg-[#DC2626]"
+                  style={{ borderRadius: 8 }}
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                  }
+                />
+              )}
+              <span className="relative z-10">{d}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Class Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredClasses.length === 0 ? (
-          <div className="col-span-full rounded-xl border border-[#303030] bg-[#181818] p-8 text-center text-[#A3A3A3] text-xs">
+          <div className="col-span-full rounded-xl border border-[#262626] bg-[#161616] p-8 text-center text-[#737373] text-xs">
             No classes scheduled for {dayFilter}. Use the &quot;Add Class Slot&quot; button above to schedule a new class.
           </div>
         ) : (
@@ -724,68 +763,72 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                 className={`rounded-xl border p-5 space-y-3 flex flex-col justify-between transition-colors ${
                   isCancelled
                     ? 'border-[#3E1A1E] bg-[#120B0C]'
-                    : 'border-[#303030] bg-[#181818] hover:border-[#383838]'
+                    : 'border-[#262626] bg-[#161616] hover:border-[#343434]'
                 }`}
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                       {cls.day} &middot; {cls.category}
                     </span>
                     {isCancelled ? (
-                      <span className="rounded border border-[#5C1A20] bg-[#1C0A0C] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCA5A5]">
+                      <span className="rounded border border-[#5C1A20] bg-[#1C0A0C] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FCA5A5]">
                         Cancelled
                       </span>
                     ) : confirmedCount + reservedCount >= maxCap ? (
-                      <span className="rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FCD34D]">
+                      <span className="rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FCD34D]">
                         Full
                       </span>
                     ) : (
-                      <span className="rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[10px] font-bold uppercase text-[#6EE7B7]">
+                      <span className="rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6EE7B7]">
                         Open
                       </span>
                     )}
                   </div>
-                  <h3 className="font-display text-lg font-bold uppercase text-white">{cls.className}</h3>
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white">{cls.className}</h3>
                   <div className="flex items-center gap-2 text-xs text-[#A3A3A3]">
-                    <Clock className="h-3.5 w-3.5 text-[#EF4444]" />
-                    <span className="font-mono text-white tabular-nums">{cls.slotLabel}</span>
+                    <Clock className="h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
+                    <span className="text-[#E5E5E5] tabular-nums">{cls.slotLabel}</span>
                   </div>
-                  <p className="text-[11px] text-[#A3A3A3]">
+                  <p className="text-xs text-[#A3A3A3]">
                     Lead: {cls.trainerLabel} &middot; {cls.durationLabel}
                   </p>
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
                         cls.publicVisible === false
-                          ? 'border-[#303030] bg-[#181818] text-[#9E9E9E]'
-                          : 'border-[#1E3A5F] bg-[#0B1726] text-[#93C5FD]'
+                          ? 'border-[#262626] bg-[#121212] text-[#A3A3A3]'
+                          : 'border-[#262626] bg-[#121212] text-[#D4D4D4]'
                       }`}
                     >
-                      <Globe className="h-3 w-3" />
+                      <Globe className="h-3 w-3 text-[#737373]" strokeWidth={1.75} />
                       <span>{cls.publicVisible === false ? 'Hidden on Website' : 'On Public Schedule'}</span>
                     </span>
                   </div>
                   {activePromo && (
-                    <div className="rounded-lg border border-[#4B3714] bg-[#1A1205] px-2.5 py-1.5 text-[11px] text-[#FDE68A] flex items-center justify-between gap-2">
+                    <div className="rounded-lg border border-[#4B3714] bg-[#1A1205] px-2.5 py-1.5 text-xs text-[#FDE68A] flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 truncate">
-                        <Sparkles className="h-3 w-3 text-[#F59E0B] shrink-0" />
+                        <Sparkles className="h-3 w-3 text-[#F59E0B] shrink-0" strokeWidth={1.75} />
                         <span className="truncate">Offer: {activePromo.memberName}</span>
                       </span>
-                      <span className="font-mono font-bold text-white tabular-nums shrink-0">
+                      <span className="font-mono font-semibold text-white tabular-nums shrink-0">
                         {formatPromotionCountdown(activePromo.offerExpiresAtMs, engineNowMs + serverOffsetMs)}
                       </span>
                     </div>
                   )}
                 </div>
 
-                <div className="border-t border-[#1D1D1D] pt-3 space-y-2.5">
+                <div className="border-t border-[#262626] pt-3 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 text-[#D4D4D4] tabular-nums">
-                      <Users className="h-3.5 w-3.5 text-[#EF4444]" />
-                      <strong>{confirmedCount}</strong> / {maxCap} booked
+                      <Users className="h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
+                      <strong className="text-white">{confirmedCount}</strong> / {maxCap} booked
                     </span>
-                    <span className="text-[11px] text-[#FCD34D] font-semibold tabular-nums">
+                    <span
+                      className={`text-xs font-semibold tabular-nums ${
+                        waitlistCount > 0 ? 'text-[#F59E0B]' : 'text-[#737373]'
+                      }`}
+                    >
                       {waitlistCount} waitlisted
                     </span>
                   </div>
@@ -794,9 +837,9 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => setInspectedClassId(cls.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#E5E5E5] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
                     >
-                      <Settings className="h-3 w-3" />
+                      <Settings className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                       <span>Queue &amp; Settings</span>
                     </button>
 
@@ -805,19 +848,19 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditClassModal(cls)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#E5E5E5] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
                         >
                           <span>Edit Details</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleTogglePublicVisible(cls)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#D4D4D4] hover:border-[#93C5FD] hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
                         >
                           {cls.publicVisible === false ? (
-                            <Eye className="h-3 w-3 text-[#93C5FD]" />
+                            <Eye className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                           ) : (
-                            <EyeOff className="h-3 w-3 text-[#9E9E9E]" />
+                            <EyeOff className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                           )}
                           <span>{cls.publicVisible === false ? 'Show Live' : 'Hide Live'}</span>
                         </button>
@@ -825,27 +868,27 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleReopenClass(cls)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#113324] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#164E35] bg-[#0B2218] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6EE7B7] hover:bg-[#113324] cursor-pointer"
                           >
-                            <RotateCcw className="h-3 w-3" />
+                            <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
                             <span>Reopen</span>
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setClassToCancelSession(cls)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#4B3714] bg-[#1B1306] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FCD34D] hover:border-[#F59E0B] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#D4D4D4] transition-colors hover:border-[#F59E0B]/60 hover:text-[#FCD34D] cursor-pointer"
                           >
-                            <XCircle className="h-3 w-3" />
+                            <XCircle className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                             <span>Cancel Class</span>
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => setClassToRemove(cls)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#3E1A1E] bg-[#1C0A0D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#FCA5A5] hover:bg-[#2A0E13] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#D4D4D4] transition-colors hover:border-[#DC2626] hover:text-[#FCA5A5] cursor-pointer"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                           <span>Remove</span>
                         </button>
                       </>
@@ -860,19 +903,19 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
       {/* Live Member Class Reservations Table (Hidden from Trainers unless managing classes) */}
       {(staffRole !== 'trainer' || staffPermissions.manageClasses) && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-          <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+          <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Member Class Reservations ({mergedBookings.length})</span>
           </h3>
 
           {mergedBookings.length === 0 ? (
-            <p className="text-xs text-[#A3A3A3]">No member class reservations recorded yet.</p>
+            <p className="text-xs text-[#737373]">No member class reservations recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+            <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                  <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     <th className="py-2.5 px-4">Class</th>
                     <th className="py-2.5 px-4">Member</th>
                     <th className="py-2.5 px-4">Day &amp; Slot</th>
@@ -880,7 +923,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     <th className="py-2.5 px-4 text-right">Manage</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#303030]/70">
+                <tbody className="divide-y divide-[#262626]/70">
                   {mergedBookings.map((booking) => (
                     <tr key={booking.bookingId} className="hover:bg-[#181818]">
                       <td className="py-2.5 px-4 font-semibold text-white">{booking.classTitle}</td>
@@ -890,7 +933,7 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                       </td>
                       <td className="py-2.5 px-4">
                         <span
-                          className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
                             booking.status === 'booked'
                               ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
                               : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
@@ -907,13 +950,13 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                               await onCancelBooking(booking.bookingId, booking.classId);
                               await refreshEngineNow();
                             }}
-                            className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
                           >
-                            <XCircle className="h-3 w-3" />
+                            <XCircle className="h-3 w-3" strokeWidth={1.75} />
                             <span>Cancel</span>
                           </button>
                         ) : (
-                          <span className="text-[10px] text-[#A3A3A3]">—</span>
+                          <span className="text-xs text-[#737373]">—</span>
                         )}
                       </td>
                     </tr>
@@ -927,21 +970,21 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
       {/* Promotion & Expiry History Log */}
       {(staffRole !== 'trainer' || staffPermissions.manageClasses) && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-          <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-            <History className="h-4 w-4 text-[#F59E0B]" />
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+          <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <History className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Waitlist Promotion &amp; Expiry Audit History ({promotionHistory.length})</span>
           </h3>
 
           {promotionHistory.length === 0 ? (
-            <p className="text-xs text-[#A3A3A3]">
+            <p className="text-xs text-[#737373]">
               Automatic waitlist promotion offers, acceptances, expirations, and cancellations will be logged here.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+            <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                  <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     <th className="py-2.5 px-4">Time</th>
                     <th className="py-2.5 px-4">Class</th>
                     <th className="py-2.5 px-4">Member</th>
@@ -949,436 +992,552 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
                     <th className="py-2.5 px-4">Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#303030]/70">
+                <tbody className="divide-y divide-[#262626]/70">
                   {promotionHistory.slice(0, 25).map((item) => (
-                  <tr key={item.historyId} className="hover:bg-[#181818]">
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-[#A3A3A3] tabular-nums">
-                      {new Date(item.timestampMs).toLocaleTimeString()}
-                    </td>
-                    <td className="py-2.5 px-4 font-semibold text-white">{item.classTitle}</td>
-                    <td className="py-2.5 px-4 text-[#D4D4D4]">{item.memberName}</td>
-                    <td className="py-2.5 px-4">
-                      <span
-                        className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          item.event === 'accepted'
-                            ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                            : item.event === 'offered'
-                            ? 'border-[#4B3714] bg-[#1B1306] text-[#FCD34D]'
-                            : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                        }`}
-                      >
-                        {item.event.replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-4 text-[#9E9E9E]">{item.reason || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                    <tr key={item.historyId} className="hover:bg-[#181818]">
+                      <td className="py-2.5 px-4 text-[#A3A3A3] tabular-nums">
+                        {new Date(item.timestampMs).toLocaleTimeString()}
+                      </td>
+                      <td className="py-2.5 px-4 font-semibold text-white">{item.classTitle}</td>
+                      <td className="py-2.5 px-4 text-[#D4D4D4]">{item.memberName}</td>
+                      <td className="py-2.5 px-4">
+                        <span
+                          className={`rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
+                            item.event === 'accepted'
+                              ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                              : item.event === 'offered'
+                              ? 'border-[#4B3714] bg-[#1B1306] text-[#FCD34D]'
+                              : 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                          }`}
+                        >
+                          {item.event.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-[#A3A3A3]">{item.reason || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Queue & Settings Modal */}
-      {inspectedClassId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  Class Capacity &amp; Waitlist Queue
-                </p>
-                <h3 className="font-display text-xl font-bold uppercase text-white">
-                  {inspectedSummary?.className || inspectedSession?.className}
-                </h3>
+      <AnimatePresence>
+        {inspectedClassId && (
+          <motion.div
+            key="class-queue-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setInspectedClassId(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-5"
+            >
+              <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                    {inspectedSummary?.className || inspectedSession?.className}
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">Class capacity and FIFO waitlist queue</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedClassId(null)}
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setInspectedClassId(null)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
 
-            {staffPermissions.manageClasses && (
-              <form
-                onSubmit={handleSaveClassSettings}
-                className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3 text-xs"
-              >
-                <p className="font-semibold uppercase text-white">Capacity &amp; Promotion Window</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] uppercase text-[#A3A3A3] mb-1">
-                      Max Capacity (Seats)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={200}
-                      value={editCapacityInput}
-                      onChange={(e) => setEditCapacityInput(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] uppercase text-[#A3A3A3] mb-1">
-                      Promotion Window (Seconds)
-                    </label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={86400}
-                      value={editWindowSecondsInput}
-                      onChange={(e) => setEditWindowSecondsInput(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white font-mono"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={settingsSaving}
-                    className="h-9 rounded-lg bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
-                  >
-                    {settingsSaving ? 'Saving...' : 'Save Capacity & Window'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* Active Promotion Offer */}
-            {inspectedSummary?.activePromotion && (
-              <div className="rounded-xl border border-[#4B3714] bg-[#1B1306] p-4 flex items-center justify-between gap-3 text-xs">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
-                    Active Promotion Seat Hold
+              {staffPermissions.manageClasses && (
+                <form
+                  onSubmit={handleSaveClassSettings}
+                  className="rounded-xl border border-[#262626] bg-[#121212] p-4 space-y-3 text-xs"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+                    Capacity &amp; Promotion Window
                   </p>
-                  <p className="font-semibold text-white mt-0.5">
-                    {inspectedSummary.activePromotion.memberName}
-                  </p>
-                </div>
-                <span className="font-mono font-bold text-white tabular-nums">
-                  Expires in{' '}
-                  {formatPromotionCountdown(
-                    inspectedSummary.activePromotion.offerExpiresAtMs,
-                    engineNowMs + serverOffsetMs
-                  )}
-                </span>
-              </div>
-            )}
-
-            {/* Waitlist Queue List */}
-            <div className="space-y-2.5">
-              <h4 className="font-display text-sm font-bold uppercase text-white">
-                FIFO Waitlist Queue ({inspectedSummary?.waitlistQueue.length || 0})
-              </h4>
-              {!inspectedSummary || inspectedSummary.waitlistQueue.length === 0 ? (
-                <p className="text-xs text-[#A3A3A3]">No members currently waiting for this class.</p>
-              ) : (
-                <div className="divide-y divide-[#1D1D1D] rounded-xl border border-[#303030] bg-[#101010]">
-                  {inspectedSummary.waitlistQueue.map((entry) => (
-                    <div key={entry.entryId} className="p-3 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <span className="mr-2 rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[10px] font-bold text-[#FCD34D] tabular-nums">
-                          #{entry.waitlistPosition}
-                        </span>
-                        <span className="font-semibold text-white">{entry.memberName}</span>
-                        <span className="ml-2 text-[11px] text-[#A3A3A3]">
-                          Joined {new Date(entry.joinedAtMs).toLocaleTimeString()}
-                        </span>
-                      </div>
-                      {staffPermissions.manageClasses && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleRemoveWaitlistMember(entry.classId, entry.uid, entry.entryId)
-                          }
-                          className="rounded border border-[#303030] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                        Max Capacity (Seats)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={editCapacityInput}
+                        onChange={(e) => setEditCapacityInput(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
+                      />
                     </div>
-                  ))}
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                        Promotion Window (Seconds)
+                      </label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={86400}
+                        value={editWindowSecondsInput}
+                        onChange={(e) => setEditWindowSecondsInput(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={settingsSaving}
+                      className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                    >
+                      {settingsSaving ? 'Saving...' : 'Save Capacity & Window'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Active Promotion Offer */}
+              {inspectedSummary?.activePromotion && (
+                <div className="rounded-xl border border-[#4B3714] bg-[#1B1306] p-4 flex items-center justify-between gap-3 text-xs">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FCD34D]">
+                      Active Promotion Seat Hold
+                    </p>
+                    <p className="font-semibold text-white mt-0.5">
+                      {inspectedSummary.activePromotion.memberName}
+                    </p>
+                  </div>
+                  <span className="font-mono font-semibold text-white tabular-nums">
+                    Expires in{' '}
+                    {formatPromotionCountdown(
+                      inspectedSummary.activePromotion.offerExpiresAtMs,
+                      engineNowMs + serverOffsetMs
+                    )}
+                  </span>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+
+              {/* Waitlist Queue List */}
+              <div className="space-y-2.5">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+                  FIFO Waitlist Queue ({inspectedSummary?.waitlistQueue.length || 0})
+                </h4>
+                {!inspectedSummary || inspectedSummary.waitlistQueue.length === 0 ? (
+                  <p className="text-xs text-[#737373]">No members currently waiting for this class.</p>
+                ) : (
+                  <div className="divide-y divide-[#262626] rounded-xl border border-[#262626] bg-[#121212]">
+                    {inspectedSummary.waitlistQueue.map((entry) => (
+                      <div key={entry.entryId} className="p-3 flex items-center justify-between gap-3 text-xs">
+                        <div>
+                          <span className="mr-2 rounded border border-[#4B3714] bg-[#1B1306] px-2 py-0.5 text-[11px] font-semibold text-[#FCD34D] tabular-nums">
+                            #{entry.waitlistPosition}
+                          </span>
+                          <span className="font-semibold text-white">{entry.memberName}</span>
+                          <span className="ml-2 text-xs text-[#737373]">
+                            Joined {new Date(entry.joinedAtMs).toLocaleTimeString()}
+                          </span>
+                        </div>
+                        {staffPermissions.manageClasses && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleRemoveWaitlistMember(entry.classId, entry.uid, entry.entryId)
+                            }
+                            className="rounded border border-[#2E2E2E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Cancel Entire Class Confirmation Dialog */}
-      {classToCancelSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#4B3714] bg-[#141008] p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#261B08] text-[#F59E0B]">
-                <AlertTriangle className="h-5 w-5" />
+      <AnimatePresence>
+        {classToCancelSession && (
+          <motion.div
+            key="cancel-class-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setClassToCancelSession(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                    Cancel Entire Class Session?
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">
+                    All confirmed &amp; waitlisted members will be notified.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClassToCancelSession(null)}
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
+
+              <p className="text-xs text-[#D4D4D4] leading-relaxed">
+                Cancelling <strong className="text-white">{classToCancelSession.className}</strong> ({classToCancelSession.day} &middot; {classToCancelSession.slotLabel}) will cancel all active bookings, clear the waitlist, and send class cancellation notifications.
+              </p>
+
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
-                  Cancel Entire Class Session?
-                </h3>
-                <p className="text-xs text-[#A3A3A3]">
-                  All confirmed &amp; waitlisted members will be notified
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-[#D4D4D4] leading-relaxed">
-              Cancelling <strong className="text-white">{classToCancelSession.className}</strong> ({classToCancelSession.day} &middot; {classToCancelSession.slotLabel}) will cancel all active bookings, clear the waitlist, and send class cancellation notifications.
-            </p>
-
-            <div>
-              <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
-                Reason (Optional)
-              </label>
-              <input
-                type="text"
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="e.g. Coach unavailable / studio maintenance"
-                className="w-full h-9 rounded-lg border border-[#322610] bg-[#0B0905] px-3 text-xs text-white"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#261B08]">
-              <button
-                type="button"
-                onClick={() => setClassToCancelSession(null)}
-                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                Keep Active
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmCancelEntireClass()}
-                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
-              >
-                Cancel Entire Class
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Remove Confirmation Dialog */}
-      {classToRemove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A0E13] text-[#EF4444]">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
-                  Remove Class from Schedule?
-                </h3>
-                <p className="text-xs text-[#A3A3A3]">
-                  Confirm slot deletion for staff &amp; members
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-[#D4D4D4] leading-relaxed">
-              Are you sure you want to remove <strong className="text-white">{classToRemove.className}</strong> scheduled on{' '}
-              <strong className="text-white">{classToRemove.day} ({classToRemove.slotLabel})</strong>?
-              This will remove the slot from the weekly schedule.
-            </p>
-
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#251014]">
-              <button
-                type="button"
-                onClick={() => setClassToRemove(null)}
-                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmRemoveClass}
-                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
-              >
-                Yes, Remove Class
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add / Edit Class Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                {editingClassSession ? (
-                  <Settings className="h-4 w-4 text-[#EF4444]" />
-                ) : (
-                  <Plus className="h-4 w-4 text-[#EF4444]" />
-                )}
-                <span>{editingClassSession ? 'Edit Studio Class Slot' : 'Add Studio Class Slot'}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setCreateOpen(false);
-                  setEditingClassSession(null);
-                }}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveClassForm} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Class Title</label>
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                  Reason <span className="normal-case tracking-normal text-[#737373] font-normal">(optional)</span>
+                </label>
                 <input
                   type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. Zumba & Dance Fitness, Power Yoga, Aerobics"
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Coach unavailable / studio maintenance"
+                  className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Category</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as ScheduleSession['category'])}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    <option value="Conditioning">Conditioning (Zumba, Aerobics)</option>
-                    <option value="Combat & Mobility">Combat &amp; Mobility (Yoga)</option>
-                    <option value="Strength">Strength (Women-Only Slot, Lifting)</option>
-                  </select>
-                </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                <button
+                  type="button"
+                  onClick={() => setClassToCancelSession(null)}
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                >
+                  Keep Active
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmCancelEntireClass()}
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+                >
+                  Cancel Entire Class
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Day of Week</label>
-                  <select
-                    value={newDay}
-                    onChange={(e) => setNewDay(e.target.value as ScheduleSession['day'])}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
+      {/* Remove Confirmation Dialog */}
+      <AnimatePresence>
+        {classToRemove && (
+          <motion.div
+            key="remove-class-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setClassToRemove(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                    Remove Class from Schedule?
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Confirm slot deletion for staff &amp; members.
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setClassToRemove(null)}
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Time Slot Label</label>
-                  <input
-                    type="text"
-                    required
-                    value={newTimeLabel}
-                    onChange={(e) => setNewTimeLabel(e.target.value)}
-                    placeholder="e.g. 6:30 PM – 7:30 PM or 7:15"
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
-                  />
-                </div>
+              <p className="text-xs text-[#D4D4D4] leading-relaxed">
+                Are you sure you want to remove <strong className="text-white">{classToRemove.className}</strong> scheduled on{' '}
+                <strong className="text-white">{classToRemove.day} ({classToRemove.slotLabel})</strong>?
+                This will remove the slot from the weekly schedule.
+              </p>
 
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Lead Instructor</label>
-                  <input
-                    type="text"
-                    value={newCoach}
-                    onChange={(e) => setNewCoach(e.target.value)}
-                    placeholder="e.g. Master Yoga Coach"
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  />
-                </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                <button
+                  type="button"
+                  onClick={() => setClassToRemove(null)}
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmRemoveClass}
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+                >
+                  Yes, Remove Class
+                </button>
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Duration</label>
-                  <input
-                    type="text"
-                    value={newDuration}
-                    onChange={(e) => setNewDuration(e.target.value)}
-                    placeholder="e.g. 60 min"
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Max Capacity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={newCapacity}
-                    onChange={(e) => setNewCapacity(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Promo Window (s)</label>
-                  <input
-                    type="number"
-                    min={10}
-                    max={86400}
-                    value={newPromoWindowSeconds}
-                    onChange={(e) => setNewPromoWindowSeconds(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Description (Optional)</label>
-                <textarea
-                  rows={2}
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Details about class pace, equipment needed or requirements..."
-                  className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
-                />
-              </div>
-
-              <label className="flex items-center gap-2.5 rounded-lg border border-[#303030] bg-[#101010] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={newPublicVisible}
-                  onChange={(e) => setNewPublicVisible(e.target.checked)}
-                  className="accent-[#DC2626]"
-                />
-                <span>Show this class slot on public website schedule (/schedule)</span>
-              </label>
-
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#303030]">
+      {/* Add / Edit Class Modal */}
+      <AnimatePresence>
+        {createOpen && (
+          <motion.div
+            key="class-form-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => {
+              setCreateOpen(false);
+              setEditingClassSession(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="studio-class-modal-title"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+                <h3
+                  id="studio-class-modal-title"
+                  className="text-[15px] font-semibold tracking-tight text-white"
+                >
+                  {editingClassSession ? 'Edit Studio Class Slot' : 'Add Studio Class Slot'}
+                </h3>
                 <button
                   type="button"
                   onClick={() => {
                     setCreateOpen(false);
                     setEditingClassSession(null);
                   }}
-                  className="h-10 rounded-xl border border-[#303030] bg-[#171717] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
-                >
-                  {editingClassSession ? 'Save Class Changes' : 'Add Class to Schedule'}
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleSaveClassForm} className="space-y-3.5 text-xs">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Class Title <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="e.g. Zumba & Dance Fitness, Power Yoga, Aerobics"
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Category <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <CustomSelect
+                      value={newCategory}
+                      onChange={(val) => setNewCategory(val as ScheduleSession['category'])}
+                      ariaLabel="Class category"
+                      options={[
+                        { value: 'Conditioning', label: 'Conditioning (Zumba, Aerobics)' },
+                        { value: 'Combat & Mobility', label: 'Combat & Mobility (Yoga)' },
+                        { value: 'Strength', label: 'Strength (Women-Only, Lifting)' },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Day of Week <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <CustomSelect
+                      value={newDay}
+                      onChange={(val) => setNewDay(val as ScheduleSession['day'])}
+                      ariaLabel="Day of week"
+                      options={[
+                        { value: 'Monday', label: 'Monday' },
+                        { value: 'Tuesday', label: 'Tuesday' },
+                        { value: 'Wednesday', label: 'Wednesday' },
+                        { value: 'Thursday', label: 'Thursday' },
+                        { value: 'Friday', label: 'Friday' },
+                        { value: 'Saturday', label: 'Saturday' },
+                        { value: 'Sunday', label: 'Sunday' },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Time Slot Label <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newTimeLabel}
+                      onChange={(e) => setNewTimeLabel(e.target.value)}
+                      placeholder="e.g. 6:30 PM – 7:30 PM"
+                      className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white tabular-nums placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Lead Instructor
+                    </label>
+                    <input
+                      type="text"
+                      value={newCoach}
+                      onChange={(e) => setNewCoach(e.target.value)}
+                      placeholder="e.g. Master Yoga Coach"
+                      className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Duration
+                    </label>
+                    <input
+                      type="text"
+                      value={newDuration}
+                      onChange={(e) => setNewDuration(e.target.value)}
+                      placeholder="60 min"
+                      className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Max Capacity
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={newCapacity}
+                      onChange={(e) => setNewCapacity(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Promo Window (s)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={86400}
+                      value={newPromoWindowSeconds}
+                      onChange={(e) => setNewPromoWindowSeconds(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Description <span className="normal-case tracking-normal text-[#737373] font-normal">(optional)</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    placeholder="Details about class pace, equipment needed or requirements..."
+                    className="w-full rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 py-2 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div className="rounded-lg border border-[#262626] bg-[#121212] px-3 py-2.5">
+                  <CustomCheckbox
+                    checked={newPublicVisible}
+                    onChange={setNewPublicVisible}
+                    label={
+                      <span className="text-xs text-[#D4D4D4]">
+                        Show this class slot on public website schedule (/schedule)
+                      </span>
+                    }
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateOpen(false);
+                      setEditingClassSession(null);
+                    }}
+                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+                  >
+                    {editingClassSession ? 'Save Class Changes' : 'Add Class to Schedule'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

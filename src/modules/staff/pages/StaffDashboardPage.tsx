@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   collection,
@@ -402,6 +402,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
     setDemoRole,
   } = useAuth();
 
+  const shouldReduceMotion = useReducedMotion();
   const [activeSection, setActiveSection] = useState<StaffPortalSection>(initialSection);
   const [membersSubTab, setMembersSubTab] = useState<'directory' | 'plans' | 'verification'>('directory');
   const [frontDeskViewTab, setFrontDeskViewTab] = useState<
@@ -7358,36 +7359,46 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               setMembersSubTab,
               staffRole === 'owner' ? 'owner-members-subtab-pill' : undefined
             )}
-            {activeMembersTab === 'plans' && canSeePlans ? (
-              renderMembershipsModule('renewals_expiries')
-            ) : activeMembersTab === 'verification' && canSeeVerification ? (
-              <StaffMemberVerificationSection
-                {...sharedProps}
-                onApproveClaim={handleApproveClaim}
-                onRejectClaim={handleRejectClaim}
-                onAddPhysicalMember={handleAddPhysicalMember}
-                onImportPhysicalMembers={handleImportPhysicalMembers}
-              />
-            ) : (
-              <StaffMembersSection
-                {...sharedProps}
-                onAssignTrainer={handleAssignTrainer}
-                onDeskCheckIn={handleDeskCheckIn}
-                onAdjustMembership={handleAdjustMembership}
-                lifecycleHistory={lifecycleState?.history || []}
-                onRecordWalkInEnquiry={
-                  staffPermissions.manageEnquiries ? handleCreateEnquiry : undefined
-                }
-                onAddMember={handleAddMember}
-                onEditMember={handleEditMember}
-                onRecordPayment={handleRecordPayment}
-                initialSelectedMemberUid={focusedMemberUid}
-                onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
-                pendingEnquiryConversion={pendingEnquiryConversion}
-                onClearPendingEnquiryConversion={() => setPendingEnquiryConversion(null)}
-                onEnquiryConverted={handleCompleteEnquiryConversion}
-              />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`members-tab-${activeMembersTab}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeMembersTab === 'plans' && canSeePlans ? (
+                  renderMembershipsModule('renewals_expiries')
+                ) : activeMembersTab === 'verification' && canSeeVerification ? (
+                  <StaffMemberVerificationSection
+                    {...sharedProps}
+                    onApproveClaim={handleApproveClaim}
+                    onRejectClaim={handleRejectClaim}
+                    onAddPhysicalMember={handleAddPhysicalMember}
+                    onImportPhysicalMembers={handleImportPhysicalMembers}
+                  />
+                ) : (
+                  <StaffMembersSection
+                    {...sharedProps}
+                    onAssignTrainer={handleAssignTrainer}
+                    onDeskCheckIn={handleDeskCheckIn}
+                    onAdjustMembership={handleAdjustMembership}
+                    lifecycleHistory={lifecycleState?.history || []}
+                    onRecordWalkInEnquiry={
+                      staffPermissions.manageEnquiries ? handleCreateEnquiry : undefined
+                    }
+                    onAddMember={handleAddMember}
+                    onEditMember={handleEditMember}
+                    onRecordPayment={handleRecordPayment}
+                    initialSelectedMemberUid={focusedMemberUid}
+                    onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
+                    pendingEnquiryConversion={pendingEnquiryConversion}
+                    onClearPendingEnquiryConversion={() => setPendingEnquiryConversion(null)}
+                    onEnquiryConverted={handleCompleteEnquiryConversion}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         );
       }
@@ -7464,49 +7475,67 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               handleSelectFrontDeskTab,
               staffRole === 'owner' ? 'owner-frontdesk-subtab-pill' : undefined
             )}
-            {activeFdTab === 'enquiries' && canSeeEnquiries ? (
-              <StaffEnquiriesSection
-                {...sharedProps}
-                onCreateEnquiry={handleCreateEnquiry}
-                onUpdateEnquiry={handleUpdateEnquiry}
-                onStartConvertEnquiry={(enq) => {
-                  if (enq.status === 'converted') {
-                    if (enq.convertedMemberUid) {
-                      setFocusedMemberUid(enq.convertedMemberUid);
+            <AnimatePresence mode="wait" initial={false}>
+              {activeFdTab === 'enquiries' && canSeeEnquiries ? (
+                <motion.div
+                  key="frontdesk-panel-enquiries"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <StaffEnquiriesSection
+                    {...sharedProps}
+                    onCreateEnquiry={handleCreateEnquiry}
+                    onUpdateEnquiry={handleUpdateEnquiry}
+                    onStartConvertEnquiry={(enq) => {
+                      if (enq.status === 'converted') {
+                        if (enq.convertedMemberUid) {
+                          setFocusedMemberUid(enq.convertedMemberUid);
+                          setMembersSubTab('directory');
+                          setActiveSection('members');
+                          navigate('/staff/members');
+                        }
+                        return;
+                      }
+                      setPendingEnquiryConversion(enq);
                       setMembersSubTab('directory');
                       setActiveSection('members');
                       navigate('/staff/members');
-                    }
-                    return;
-                  }
-                  setPendingEnquiryConversion(enq);
-                  setMembersSubTab('directory');
-                  setActiveSection('members');
-                  navigate('/staff/members');
-                }}
-                onLinkExistingMemberToEnquiry={async (enq, existingMember) => {
-                  await handleCompleteEnquiryConversion(
-                    enq.enquiryId,
-                    existingMember.uid,
-                    existingMember.displayName
-                  );
-                }}
-                onOpenMemberProfile={(memberUid) => {
-                  setFocusedMemberUid(memberUid);
-                  setMembersSubTab('directory');
-                  setActiveSection('members');
-                  navigate('/staff/members');
-                }}
-              />
-            ) : activeFdTab === 'occupancy' ? (
-              renderAttendanceSubView('occupancy')
-            ) : activeFdTab === 'reception_qr' ? (
-              renderAttendanceSubView('reception_qr')
-            ) : activeFdTab === 'audit_shift' ? (
-              renderAttendanceSubView('reports')
-            ) : (
-              renderAttendanceSubView('members')
-            )}
+                    }}
+                    onLinkExistingMemberToEnquiry={async (enq, existingMember) => {
+                      await handleCompleteEnquiryConversion(
+                        enq.enquiryId,
+                        existingMember.uid,
+                        existingMember.displayName
+                      );
+                    }}
+                    onOpenMemberProfile={(memberUid) => {
+                      setFocusedMemberUid(memberUid);
+                      setMembersSubTab('directory');
+                      setActiveSection('members');
+                      navigate('/staff/members');
+                    }}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="frontdesk-panel-attendance"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  {activeFdTab === 'occupancy'
+                    ? renderAttendanceSubView('occupancy')
+                    : activeFdTab === 'reception_qr'
+                    ? renderAttendanceSubView('reception_qr')
+                    : activeFdTab === 'audit_shift'
+                    ? renderAttendanceSubView('reports')
+                    : renderAttendanceSubView('members')}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         );
       }
@@ -7639,7 +7668,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           : allowedTrainingTabs[0] || 'workouts';
 
         return (
-          <div>
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
             {renderSubTabBar(
               [
                 { id: 'classes' as const, label: 'Classes', show: canSeeClasses },
@@ -7651,40 +7687,60 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 },
               ],
               activeTrainingTab,
-              setTrainingViewTab
+              setTrainingViewTab,
+              staffRole === 'owner' ? 'owner-training-subtab-pill' : undefined
             )}
-            {activeTrainingTab === 'trainers' && canSeeTrainerDirectory ? (
-              renderTrainersModule('directory', { hideInternalSubTabBar: true })
-            ) : activeTrainingTab === 'workouts' && canSeeWorkouts ? (
-              renderTrainersModule(
-                trainersSubTab === 'exercises' ? 'exercises' : 'workouts',
-                { hideDirectoryTab: true }
-              )
-            ) : (
-              <StaffClassesSection
-                {...sharedProps}
-                onCancelBooking={handleCancelClassBooking}
-                onAddScheduleClass={handleAddScheduleClass}
-                onRemoveScheduleClass={handleRemoveScheduleClass}
-                onResetScheduleClasses={handleResetScheduleClasses}
-                onUpdateScheduleClass={handleUpdateScheduleClass}
-                onCancelEntireClassInDb={handleCancelEntireClassInDb}
-              />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`training-tab-${activeTrainingTab}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeTrainingTab === 'trainers' && canSeeTrainerDirectory ? (
+                  renderTrainersModule('directory', { hideInternalSubTabBar: true })
+                ) : activeTrainingTab === 'workouts' && canSeeWorkouts ? (
+                  renderTrainersModule(
+                    trainersSubTab === 'exercises' ? 'exercises' : 'workouts',
+                    { hideDirectoryTab: true }
+                  )
+                ) : (
+                  <StaffClassesSection
+                    {...sharedProps}
+                    onCancelBooking={handleCancelClassBooking}
+                    onAddScheduleClass={handleAddScheduleClass}
+                    onRemoveScheduleClass={handleRemoveScheduleClass}
+                    onResetScheduleClasses={handleResetScheduleClasses}
+                    onUpdateScheduleClass={handleUpdateScheduleClass}
+                    onCancelEntireClassInDb={handleCancelEntireClassInDb}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         );
       }
 
       case 'inventory':
         return (
-          <StaffInventorySection
-            {...sharedProps}
-            inventoryItems={scopedInventoryItems}
-            inventoryMovements={inventoryMovements}
-            onSaveInventoryItem={handleSaveInventoryItem}
-            onDeleteInventoryItem={handleDeleteInventoryItem}
-            onRecordStockMovement={handleRecordStockMovement}
-          />
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
+            <StaffInventorySection
+              {...sharedProps}
+              inventoryItems={scopedInventoryItems}
+              inventoryMovements={inventoryMovements}
+              onSaveInventoryItem={handleSaveInventoryItem}
+              onDeleteInventoryItem={handleDeleteInventoryItem}
+              onRecordStockMovement={handleRecordStockMovement}
+            />
+          </div>
         );
 
       case 'team':
@@ -7709,7 +7765,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           : 'directory';
 
         return (
-          <div>
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
             {renderSubTabBar(
               [
                 { id: 'directory' as const, label: 'Staff Directory', show: true },
@@ -7727,62 +7790,82 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 { id: 'salaries' as const, label: 'Salaries', show: canSeeTeamSalaries },
               ],
               activeTeamTab,
-              setTeamViewTab
+              setTeamViewTab,
+              staffRole === 'owner' ? 'owner-team-subtab-pill' : undefined
             )}
-            {activeTeamTab === 'shifts' && canSeeTeamShifts ? (
-              <StaffAttendanceSection
-                {...sharedProps}
-                staffDutyRecords={staffDutyRecords}
-                attendanceAuditLogs={attendanceAuditLogs}
-                scheduleRequests={staffScheduleRequests}
-                controlledSubTab="staff_shift"
-                hideInternalSubTabBar
-                onManualStaffClockToggle={handleManualStaffClockToggle}
-                onStaffSelfCheckIn={handleStaffSelfCheckIn}
-                onStaffSelfCheckOut={handleStaffSelfCheckOut}
-                onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
-                onLogSessionAttendance={handleLogAttendance}
-                onRecordMemberDeparture={handleRecordMemberDeparture}
-                onCorrectAttendanceRecord={handleCorrectAttendance}
-                onSubmitScheduleRequest={handleSubmitScheduleRequest}
-                onOpenReceptionQrDestination={() =>
-                  navigate('/member/attendance?source=reception_qr')
-                }
-                onOpenMemberProfile={(memberUid) => {
-                  setFocusedMemberUid(memberUid);
-                  setMembersSubTab('directory');
-                  setActiveSection('members');
-                  navigate('/staff/members');
-                }}
-              />
-            ) : (
-              <StaffManagementSection
-                {...sharedProps}
-                controlledTab={
-                  activeTeamTab === 'schedules'
-                    ? 'schedules'
-                    : activeTeamTab === 'invitations'
-                    ? 'invitations'
-                    : activeTeamTab === 'salaries' && canSeeTeamSalaries
-                    ? 'salaries'
-                    : 'directory'
-                }
-                hideInternalSubTabBar
-                staffDutyRecords={staffDutyRecords}
-                staffSalaryProfiles={canSeeTeamSalaries ? staffSalaryProfiles : []}
-                staffSalaryPayments={canSeeTeamSalaries ? staffSalaryPayments : []}
-                scheduleRequests={staffScheduleRequests}
-                onAddStaffAccount={handleAddStaffAccount}
-                onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
-                onRevokeInvitation={handleRevokeInvitation}
-                onManualStaffClockToggle={handleManualStaffClockToggle}
-                onSaveStaffSchedule={handleSaveStaffSchedule}
-                onSubmitScheduleRequest={handleSubmitScheduleRequest}
-                onReviewScheduleRequest={handleReviewScheduleRequest}
-                onSaveSalaryProfile={handleSaveSalaryProfile}
-                onRecordSalaryPayment={handleRecordSalaryPayment}
-              />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              {activeTeamTab === 'shifts' && canSeeTeamShifts ? (
+                <motion.div
+                  key="team-panel-shifts"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <StaffAttendanceSection
+                    {...sharedProps}
+                    staffDutyRecords={staffDutyRecords}
+                    attendanceAuditLogs={attendanceAuditLogs}
+                    scheduleRequests={staffScheduleRequests}
+                    controlledSubTab="staff_shift"
+                    hideInternalSubTabBar
+                    unifiedTypography={staffRole === 'owner'}
+                    onManualStaffClockToggle={handleManualStaffClockToggle}
+                    onStaffSelfCheckIn={handleStaffSelfCheckIn}
+                    onStaffSelfCheckOut={handleStaffSelfCheckOut}
+                    onCorrectStaffAttendanceRecord={handleCorrectStaffAttendanceRecord}
+                    onLogSessionAttendance={handleLogAttendance}
+                    onRecordMemberDeparture={handleRecordMemberDeparture}
+                    onCorrectAttendanceRecord={handleCorrectAttendance}
+                    onSubmitScheduleRequest={handleSubmitScheduleRequest}
+                    onOpenReceptionQrDestination={() =>
+                      navigate('/member/attendance?source=reception_qr')
+                    }
+                    onOpenMemberProfile={(memberUid) => {
+                      setFocusedMemberUid(memberUid);
+                      setMembersSubTab('directory');
+                      setActiveSection('members');
+                      navigate('/staff/members');
+                    }}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key={`team-panel-${activeTeamTab}`}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <StaffManagementSection
+                    {...sharedProps}
+                    controlledTab={
+                      activeTeamTab === 'schedules'
+                        ? 'schedules'
+                        : activeTeamTab === 'invitations'
+                        ? 'invitations'
+                        : activeTeamTab === 'salaries' && canSeeTeamSalaries
+                        ? 'salaries'
+                        : 'directory'
+                    }
+                    hideInternalSubTabBar
+                    staffDutyRecords={staffDutyRecords}
+                    staffSalaryProfiles={canSeeTeamSalaries ? staffSalaryProfiles : []}
+                    staffSalaryPayments={canSeeTeamSalaries ? staffSalaryPayments : []}
+                    scheduleRequests={staffScheduleRequests}
+                    onAddStaffAccount={handleAddStaffAccount}
+                    onUpdateStaffRoleAccount={handleUpdateStaffRoleAccount}
+                    onRevokeInvitation={handleRevokeInvitation}
+                    onManualStaffClockToggle={handleManualStaffClockToggle}
+                    onSaveStaffSchedule={handleSaveStaffSchedule}
+                    onSubmitScheduleRequest={handleSubmitScheduleRequest}
+                    onReviewScheduleRequest={handleReviewScheduleRequest}
+                    onSaveSalaryProfile={handleSaveSalaryProfile}
+                    onRecordSalaryPayment={handleRecordSalaryPayment}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         );
       }
@@ -7806,7 +7889,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             : 'announcements';
 
         return (
-          <div>
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
             {renderSubTabBar(
               [
                 {
@@ -7824,31 +7914,53 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 },
               ],
               activeCommTab,
-              setCommunicationTab
+              setCommunicationTab,
+              staffRole === 'owner' ? 'owner-comm-subtab-pill' : undefined
             )}
-            {activeCommTab === 'support' && canSeeSupportInbox ? (
-              <StaffSupportInboxPanel
-                {...sharedProps}
-                onUpdateTicket={handleUpdateSupportTicket}
-              />
-            ) : canSeeAnnouncements ? (
-              <StaffCommunicationSection
-                {...sharedProps}
-                onCreateAnnouncement={handleCreateAnnouncement}
-                onDeleteAnnouncement={handleDeleteAnnouncement}
-              />
-            ) : (
-              <StaffSupportInboxPanel
-                {...sharedProps}
-                onUpdateTicket={handleUpdateSupportTicket}
-              />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`comm-panel-${activeCommTab}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeCommTab === 'support' && canSeeSupportInbox ? (
+                  <StaffSupportInboxPanel
+                    {...sharedProps}
+                    onUpdateTicket={handleUpdateSupportTicket}
+                  />
+                ) : canSeeAnnouncements ? (
+                  <StaffCommunicationSection
+                    {...sharedProps}
+                    onCreateAnnouncement={handleCreateAnnouncement}
+                    onDeleteAnnouncement={handleDeleteAnnouncement}
+                  />
+                ) : (
+                  <StaffSupportInboxPanel
+                    {...sharedProps}
+                    onUpdateTicket={handleUpdateSupportTicket}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         );
       }
 
       case 'reports':
-        return renderReportsModule('overview');
+        return (
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
+            {renderReportsModule('overview')}
+          </div>
+        );
 
       case 'website':
         if (
@@ -7859,13 +7971,17 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
           return <ManagerDashboardView {...sharedProps} />;
         }
         return (
+          <div
+            className="font-sans"
+            style={{ '--font-display': 'var(--font-sans)' } as React.CSSProperties}
+          >
           <StaffWebsiteManagementSection
             {...sharedProps}
             renderMembershipPlansTab={() => (
               <div className="space-y-4">
-                <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <h3 className="font-display text-lg font-bold uppercase text-white">
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white">
                       Public Membership Plans Preview (Read-Only)
                     </h3>
                     <p className="text-xs text-[#A3A3A3] max-w-2xl">
@@ -7881,14 +7997,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                       setActiveSection('settings');
                       navigate('/staff/settings');
                     }}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
                   >
                     Manage in Settings &rarr; Plans
                   </button>
                 </div>
 
                 {managedPlans.length === 0 ? (
-                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-6 text-xs text-[#A3A3A3]">
+                  <div className="rounded-xl border border-[#262626] bg-[#161616] p-6 text-xs text-[#737373]">
                     No membership plans configured yet.
                   </div>
                 ) : (
@@ -7896,20 +8012,20 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                     {managedPlans.map((plan) => (
                       <div
                         key={plan.planId}
-                        className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-2 text-xs"
+                        className="rounded-xl border border-[#262626] bg-[#161616] p-4 space-y-2 text-xs"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <p className="font-display text-base font-bold uppercase text-white">
+                            <p className="text-[15px] font-semibold tracking-tight text-white">
                               {plan.tierName}
                             </p>
-                            <p className="text-[11px] text-[#A3A3A3]">{plan.durationLabel}</p>
+                            <p className="text-xs text-[#A3A3A3]">{plan.durationLabel}</p>
                           </div>
                           <span
-                            className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            className={`rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
                               plan.active && plan.publicVisible !== false
-                                ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
-                                : 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
+                                ? 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
+                                : 'border-[#262626] bg-[#121212] text-[#A3A3A3]'
                             }`}
                           >
                             {!plan.active
@@ -7919,10 +8035,10 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                               : 'Live'}
                           </span>
                         </div>
-                        <p className="font-display text-xl font-bold text-[#EF4444] tabular-nums">
+                        <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
                           {plan.priceDisplay || `₹${plan.amountInr}`}
                         </p>
-                        <p className="text-[#B8B8B8] line-clamp-2">{plan.description}</p>
+                        <p className="text-[#A3A3A3] line-clamp-2">{plan.description}</p>
                       </div>
                     ))}
                   </div>
@@ -7931,9 +8047,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             )}
             renderScheduleTab={() => (
               <div className="space-y-4">
-                <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <h3 className="font-display text-lg font-bold uppercase text-white">
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white">
                       Public Class Schedule Preview (Read-Only)
                     </h3>
                     <p className="text-xs text-[#A3A3A3] max-w-2xl">
@@ -7948,20 +8064,20 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                       setActiveSection('training');
                       navigate('/staff/training');
                     }}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer whitespace-nowrap"
                   >
                     Open Training &rarr; Classes
                   </button>
                 </div>
 
                 {scheduleSessions.length === 0 ? (
-                  <div className="rounded-xl border border-[#303030] bg-[#181818] p-6 text-xs text-[#A3A3A3]">
+                  <div className="rounded-xl border border-[#262626] bg-[#161616] p-6 text-xs text-[#737373]">
                     No class sessions scheduled yet.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[#303030] bg-[#181818]">
+                  <div className="overflow-x-auto rounded-xl border border-[#262626] bg-[#121212]">
                     <table className="w-full text-left text-xs min-w-[600px]">
-                      <thead className="bg-[#101010] border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                      <thead className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                         <tr>
                           <th className="px-4 py-2.5">Day &amp; Time</th>
                           <th className="px-4 py-2.5">Class</th>
@@ -7970,9 +8086,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                           <th className="px-4 py-2.5">Public Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#262626]">
+                      <tbody className="divide-y divide-[#262626]/70">
                         {scheduleSessions.slice(0, 20).map((session) => (
-                          <tr key={session.id} className="hover:bg-[#202020]">
+                          <tr key={session.id} className="hover:bg-[#181818]">
                             <td className="px-4 py-2.5 text-[#D4D4D4] whitespace-nowrap">
                               {session.day} &middot; {session.slotLabel}
                             </td>
@@ -7987,12 +8103,12 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                             </td>
                             <td className="px-4 py-2.5">
                               <span
-                                className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                className={`rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
                                   session.status === 'cancelled'
-                                    ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
+                                    ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
                                     : session.publicVisible === false
-                                    ? 'border-[#303030] bg-[#101010] text-[#A3A3A3]'
-                                    : 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399]'
+                                    ? 'border-[#262626] bg-[#181818] text-[#A3A3A3]'
+                                    : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
                                 }`}
                               >
                                 {session.status === 'cancelled'
@@ -8011,6 +8127,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               </div>
             )}
           />
+          </div>
         );
 
       case 'settings': {
@@ -8028,12 +8145,23 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 'branches',
               ]
             : ['attendance_capacity', 'staff_permissions'];
-        return renderSettingsModule(
-          managerAllowedTabs,
-          settingsSubTab === 'plans'
-            ? 'plans'
-            : settingsInitialTab ||
-              (staffRole !== 'owner' ? 'attendance_capacity' : undefined)
+        return (
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
+            {renderSettingsModule(
+              managerAllowedTabs,
+              settingsSubTab === 'plans'
+                ? 'plans'
+                : settingsInitialTab ||
+                  (staffRole !== 'owner' ? 'attendance_capacity' : undefined)
+            )}
+          </div>
         );
       }
 
@@ -8136,7 +8264,17 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         </div>
       )}
 
-      {renderSection()}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeSection}
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {renderSection()}
+        </motion.div>
+      </AnimatePresence>
     </StaffPortalLayout>
   );
 };

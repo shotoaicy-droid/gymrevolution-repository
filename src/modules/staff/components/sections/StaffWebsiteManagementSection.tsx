@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Award,
@@ -32,6 +33,8 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { OPERATING_DAY_ROWS } from '../../../../data/gymPolicies';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { useRouter } from '../../../../context/RouterContext';
@@ -278,6 +281,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     );
   }
 
+  const shouldReduceMotion = useReducedMotion();
   const updateDraftBundle = (updater: (prev: WebsiteContentBundle) => WebsiteContentBundle) => {
     setWorkingDraft((prev) => updater(prev));
     setHasLocalEdits(true);
@@ -898,27 +902,23 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   return (
     <div className="space-y-6">
       {/* Persistent Website Publishing & Status Control Bar */}
-      <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
-              <Globe className="h-3.5 w-3.5" />
-              <span>Owner-Only Website &amp; Content Management</span>
-            </div>
-            <h2 className="font-display text-2xl font-bold uppercase text-white mt-1">
-              Gym Revolution Public Website
+          <div className="space-y-1.5">
+            <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <Globe className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+              <span>Gym Revolution Public Website</span>
             </h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[#9E9E9E]">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#A3A3A3]">
               <span
-                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${
                   hasLocalEdits
-                    ? 'border-[#593D10] bg-[#211808] text-[#FCD34D]'
+                    ? 'border-[#4B3714] bg-[#1B1306] text-[#FCD34D]'
                     : draftMeta.hasUnpublishedChanges
-                    ? 'border-[#5C1A20] bg-[#210B0D] text-[#FCA5A5]'
+                    ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
                     : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
                 }`}
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-current" />
                 {hasLocalEdits
                   ? 'Unsaved Working Edits'
                   : draftMeta.hasUnpublishedChanges
@@ -945,9 +945,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#303030] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-white cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
             >
-              <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
+              <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
               <span>View Live Website</span>
             </button>
 
@@ -956,9 +956,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 disabled={savingDraft || publishingLive}
                 onClick={() => setDiscardConfirmOpen(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#303030] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                 <span>Discard Draft</span>
               </button>
             )}
@@ -967,12 +967,12 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               type="button"
               disabled={savingDraft || publishingLive}
               onClick={() => void handleSaveDraftClick()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#1D1D1D] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:border-[#404040] cursor-pointer disabled:opacity-50"
             >
               {savingDraft ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EF4444]" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#A3A3A3]" strokeWidth={1.75} />
               ) : (
-                <Save className="h-3.5 w-3.5 text-[#EF4444]" />
+                <Save className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
               )}
               <span>{savingDraft ? 'Saving Draft...' : 'Save as Draft'}</span>
             </button>
@@ -981,16 +981,16 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               type="button"
               disabled={publishingLive || savingDraft}
               onClick={() => setPublishConfirmOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Publish Live</span>
             </button>
           </div>
         </div>
 
         {/* Section Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#303030] pt-3">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#262626] pt-3">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -1243,24 +1243,25 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
 
               <div className="flex flex-wrap items-center gap-2">
                 {editorPreviewPage === '/' ? (
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const key = e.target.value as WebsiteSectionKey;
-                      if (key) {
-                        setEditorPreviewSource('draft');
-                        setEditingSectionKey(key);
-                      }
-                    }}
-                    className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                  >
-                    <option value="">Quick Edit Section...</option>
-                    {WEBSITE_SECTION_META.map((m) => (
-                      <option key={m.key} value={m.key}>
-                        {m.label} ({workingDraft.sectionVisibility[m.key] === false ? 'Hidden' : 'Visible'})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-56">
+                    <CustomSelect
+                      value=""
+                      placeholder="Quick Edit Section..."
+                      ariaLabel="Quick edit section"
+                      align="right"
+                      onChange={(val) => {
+                        const key = val as WebsiteSectionKey;
+                        if (key) {
+                          setEditorPreviewSource('draft');
+                          setEditingSectionKey(key);
+                        }
+                      }}
+                      options={WEBSITE_SECTION_META.map((m) => ({
+                        value: m.key,
+                        label: `${m.label} (${workingDraft.sectionVisibility[m.key] === false ? 'Hidden' : 'Visible'})`,
+                      }))}
+                    />
+                  </div>
                 ) : editorPreviewPage === '/about' ? (
                   <button
                     type="button"
@@ -1783,7 +1784,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Title *
+                  Title <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -1797,19 +1798,14 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                   Facility Zone Category
                 </label>
-                <select
+                <CustomSelect
                   value={galleryCategory}
-                  onChange={(e) =>
-                    setGalleryCategory(e.target.value as Exclude<GalleryCategory, 'All'>)
+                  onChange={(val) =>
+                    setGalleryCategory(val as Exclude<GalleryCategory, 'All'>)
                   }
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  {GALLERY_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel="Facility zone category"
+                  options={GALLERY_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                />
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
@@ -1855,15 +1851,13 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
                 />
               </div>
-              <label className="flex items-center gap-2 h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-[#D4D4D4] cursor-pointer">
-                <input
-                  type="checkbox"
+              <div className="flex items-center h-9 rounded-lg border border-[#262626] bg-[#121212] px-3">
+                <CustomCheckbox
                   checked={galleryFeaturedWide}
-                  onChange={(e) => setGalleryFeaturedWide(e.target.checked)}
-                  className="accent-[#DC2626]"
+                  onChange={setGalleryFeaturedWide}
+                  label={<span className="text-xs text-[#D4D4D4]">Wide Feature Card on Homepage</span>}
                 />
-                <span>Wide Feature Card on Homepage</span>
-              </label>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -1922,19 +1916,21 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </div>
               {workingDraft.galleryItems.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  <select
-                    aria-label="Filter gallery by category"
-                    value={galleryCategoryFilter}
-                    onChange={(e) => setGalleryCategoryFilter(e.target.value as GalleryCategory)}
-                    className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white font-semibold uppercase"
-                  >
-                    <option value="All">All Zones ({workingDraft.galleryItems.length})</option>
-                    {GALLERY_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c} ({workingDraft.galleryItems.filter((g) => g.category === c).length})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-48">
+                    <CustomSelect
+                      ariaLabel="Filter gallery by category"
+                      value={galleryCategoryFilter}
+                      onChange={(val) => setGalleryCategoryFilter(val as GalleryCategory)}
+                      align="right"
+                      options={[
+                        { value: 'All', label: `All Zones (${workingDraft.galleryItems.length})` },
+                        ...GALLERY_CATEGORIES.map((c) => ({
+                          value: c,
+                          label: `${c} (${workingDraft.galleryItems.filter((g) => g.category === c).length})`,
+                        })),
+                      ]}
+                    />
+                  </div>
                   <div className="inline-flex rounded-lg border border-[#303030] bg-[#101010] p-0.5">
                     {(['all', 'visible', 'hidden'] as const).map((status) => (
                       <button
@@ -2432,7 +2428,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Gym Description &amp; Public Bio (Footer &amp; Contact) *
+                  Gym Description &amp; Public Bio (Footer &amp; Contact) <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   rows={3}
@@ -2448,7 +2444,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Primary Gym Address *
+                  Primary Gym Address <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   rows={3}
@@ -2653,11 +2649,29 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       />
 
       {/* Program Add/Edit Modal */}
+      <AnimatePresence>
       {programModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b border-[#303030] bg-[#101010] px-6 py-4">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+        <motion.div
+          key="program-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setProgramModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl rounded-xl border border-[#262626] bg-[#161616] my-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[#262626] bg-[#121212] rounded-t-xl px-5 py-4">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 {editingProgram ? 'Edit Training Program' : 'Add Training Program'}
               </h3>
               <button
@@ -2672,7 +2686,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Program Title *
+                    Program Title <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -2686,25 +2700,21 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                     Category
                   </label>
-                  <select
+                  <CustomSelect
                     value={progCategory}
-                    onChange={(e) =>
-                      setProgCategory(e.target.value as WebsiteProgramItem['category'])
+                    onChange={(val) =>
+                      setProgCategory(val as WebsiteProgramItem['category'])
                     }
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    {PROGRAM_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    ariaLabel="Program category"
+                    align="right"
+                    options={PROGRAM_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                  />
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Summary *
+                  Summary <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   rows={3}
@@ -2777,52 +2787,67 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
-                  <input
-                    type="checkbox"
+                <div className="rounded-lg border border-[#262626] bg-[#121212] px-3 py-2.5">
+                  <CustomCheckbox
                     checked={progVisible}
-                    onChange={(e) => setProgVisible(e.target.checked)}
-                    className="accent-[#DC2626]"
+                    onChange={setProgVisible}
+                    label={<span className="text-xs text-[#D4D4D4]">Visible on public website (/programs)</span>}
                   />
-                  <span>Visible on public website (/programs)</span>
-                </label>
-                <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] px-3 py-2.5 text-[#D4D4D4] cursor-pointer">
-                  <input
-                    type="checkbox"
+                </div>
+                <div className="rounded-lg border border-[#262626] bg-[#121212] px-3 py-2.5">
+                  <CustomCheckbox
                     checked={progFeaturedOnHome}
-                    onChange={(e) => setProgFeaturedOnHome(e.target.checked)}
-                    className="accent-[#DC2626]"
+                    onChange={setProgFeaturedOnHome}
+                    label={<span className="text-xs text-[#D4D4D4]">Featured on Homepage</span>}
                   />
-                  <span>Featured on Homepage</span>
-                </label>
+                </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
                   onClick={() => setProgramModalOpen(false)}
-                  className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-10 rounded-xl bg-[#DC2626] px-5 font-display font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer"
                 >
                   Save Program
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Gallery Item Edit Modal */}
+      <AnimatePresence>
       {editingGalleryItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+        <motion.div
+          key="gallery-edit-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setEditingGalleryItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 Edit Gallery Item
               </h3>
               <button
@@ -2852,22 +2877,17 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                   Category
                 </label>
-                <select
+                <CustomSelect
                   value={editingGalleryItem.category}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setEditingGalleryItem({
                       ...editingGalleryItem,
-                      category: e.target.value as Exclude<GalleryCategory, 'All'>,
+                      category: val as Exclude<GalleryCategory, 'All'>,
                     })
                   }
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  {GALLERY_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel="Gallery item category"
+                  options={GALLERY_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                />
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
@@ -2882,56 +2902,71 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   className="w-full rounded-lg border border-[#303030] bg-[#101010] p-3 text-white"
                 />
               </div>
-              <label className="flex items-center gap-2 text-[#D4D4D4] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingGalleryItem.featuredWide)}
-                  onChange={(e) =>
-                    setEditingGalleryItem({
-                      ...editingGalleryItem,
-                      featuredWide: e.target.checked,
-                    })
-                  }
-                  className="accent-[#DC2626]"
-                />
-                <span>Wide Feature Card on Homepage</span>
-              </label>
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
+              <CustomCheckbox
+                checked={Boolean(editingGalleryItem.featuredWide)}
+                onChange={(checked) =>
+                  setEditingGalleryItem({
+                    ...editingGalleryItem,
+                    featuredWide: checked,
+                  })
+                }
+                label={<span className="text-xs text-[#D4D4D4]">Wide Feature Card on Homepage</span>}
+              />
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
                   onClick={() => setEditingGalleryItem(null)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer"
                 >
                   Save Details
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Gallery Permanent Delete Confirmation */}
+      <AnimatePresence>
       {galleryItemToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
-            <h3 className="font-display text-lg font-bold uppercase text-white">
+        <motion.div
+          key="gallery-delete-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setGalleryItemToDelete(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+          >
+            <h3 className="text-[15px] font-semibold tracking-tight text-white">
               Delete Gallery Item?
             </h3>
             <p className="text-xs text-[#D4D4D4] leading-relaxed">
               Permanently remove <strong className="text-white">{galleryItemToDelete.title}</strong> from your gallery draft and Firebase cloud storage?
             </p>
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#251014]">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
               <button
                 type="button"
                 onClick={() => setGalleryItemToDelete(null)}
                 disabled={galleryDeleteBusy}
-                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
               >
                 Cancel
               </button>
@@ -2939,21 +2974,40 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 disabled={galleryDeleteBusy}
                 onClick={() => void handleConfirmDeleteGalleryItem()}
-                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {galleryDeleteBusy ? 'Deleting...' : 'Delete Permanently'}
               </button>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Testimonial Add/Edit Modal */}
+      <AnimatePresence>
       {testimonialModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+        <motion.div
+          key="testimonial-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setTestimonialModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 {editingTestimonial ? 'Edit Testimonial' : 'Add Real Member Testimonial'}
               </h3>
               <button
@@ -2969,7 +3023,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Member Name *
+                    Member Name <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -2996,7 +3050,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Member Feedback Quote *
+                  Member Feedback Quote <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   rows={3}
@@ -3012,30 +3066,30 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                     Star Rating
                   </label>
-                  <select
-                    value={testRating}
-                    onChange={(e) => setTestRating(Number(e.target.value))}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    {[5, 4, 3, 2, 1].map((n) => (
-                      <option key={n} value={n}>
-                        {n} Star{n > 1 ? 's' : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <CustomSelect
+                    value={String(testRating)}
+                    onChange={(val) => setTestRating(Number(val))}
+                    ariaLabel="Star rating"
+                    options={[5, 4, 3, 2, 1].map((n) => ({
+                      value: String(n),
+                      label: `${n} Star${n > 1 ? 's' : ''}`,
+                    }))}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
                     Review Status
                   </label>
-                  <select
+                  <CustomSelect
                     value={testStatus}
-                    onChange={(e) => setTestStatus(e.target.value as 'draft' | 'published')}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    <option value="draft">Draft (Hold before live)</option>
-                    <option value="published">Published (Eligible for Live Website)</option>
-                  </select>
+                    onChange={(val) => setTestStatus(val as 'draft' | 'published')}
+                    ariaLabel="Review status"
+                    align="right"
+                    options={[
+                      { value: 'draft', label: 'Draft (Hold before live)' },
+                      { value: 'published', label: 'Published (Eligible for Live Website)' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -3061,52 +3115,67 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </div>
               {testUploadError && <p className="text-[11px] text-[#FCA5A5]">{testUploadError}</p>}
 
-              <label className="flex items-center gap-2 text-[#D4D4D4] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={testVisible}
-                  onChange={(e) => setTestVisible(e.target.checked)}
-                  className="accent-[#DC2626]"
-                />
-                <span>Visible when published</span>
-              </label>
+              <CustomCheckbox
+                checked={testVisible}
+                onChange={setTestVisible}
+                label={<span className="text-xs text-[#D4D4D4]">Visible when published</span>}
+              />
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
                   onClick={() => setTestimonialModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer"
                 >
                   Save Testimonial
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Publish Confirmation Dialog */}
+      <AnimatePresence>
       {publishConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 shadow-2xl">
-            <h3 className="font-display text-lg font-bold uppercase text-white">
+        <motion.div
+          key="publish-confirm-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setPublishConfirmOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+          >
+            <h3 className="text-[15px] font-semibold tracking-tight text-white">
               Publish Website Changes Live?
             </h3>
             <p className="text-xs text-[#D4D4D4] leading-relaxed">
               This will push your current website draft (sections, programs, gallery items, published testimonials, and About page updates) to the live public Gym Revolution website immediately. If publishing fails, the previous live version remains untouched.
             </p>
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#303030]">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
               <button
                 type="button"
                 onClick={() => setPublishConfirmOpen(false)}
                 disabled={publishingLive}
-                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
               >
                 Cancel
               </button>
@@ -3114,44 +3183,64 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                 type="button"
                 disabled={publishingLive}
                 onClick={() => void handleConfirmPublish()}
-                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {publishingLive ? 'Publishing Live...' : 'Confirm & Publish Live'}
               </button>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Discard Draft Confirmation Dialog */}
+      <AnimatePresence>
       {discardConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#3E1A1E] bg-[#120A0B] p-6 space-y-4 shadow-2xl">
-            <h3 className="font-display text-lg font-bold uppercase text-white">
+        <motion.div
+          key="discard-confirm-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setDiscardConfirmOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4"
+          >
+            <h3 className="text-[15px] font-semibold tracking-tight text-white">
               Discard Unpublished Draft?
             </h3>
             <p className="text-xs text-[#D4D4D4] leading-relaxed">
               Revert your working website draft back to the currently published live site? Unsaved edits will be lost.
             </p>
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#251014]">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
               <button
                 type="button"
                 onClick={() => setDiscardConfirmOpen(false)}
-                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase text-[#A3A3A3] cursor-pointer"
+                className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
               >
                 Keep Draft
               </button>
               <button
                 type="button"
                 onClick={() => void handleConfirmDiscard()}
-                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
+                className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 Discard Changes
               </button>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 };

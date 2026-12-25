@@ -2629,7 +2629,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Plan Name *
+                    Plan Name <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -2677,7 +2677,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Duration Label *
+                    Duration Label <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -2691,7 +2691,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Validity (Days) *
+                    Validity (Days) <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="number"
@@ -2709,7 +2709,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Price (INR) *
+                    Price (INR) <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="number"
@@ -2730,7 +2730,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Display Price Label *
+                    Display Price Label <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -3250,7 +3250,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Mandatory Audit Reason *
+                  Mandatory Audit Reason <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   rows={3}
@@ -3348,7 +3348,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 </div>
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Expiry Date *
+                    Expiry Date <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="date"
@@ -3362,7 +3362,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Mandatory Audit Reason *
+                  Mandatory Audit Reason <span className="text-[#EF4444]">*</span>
                 </label>
                 <textarea
                   rows={3}
@@ -3481,7 +3481,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Call / Contact Outcome *
+                  Call / Contact Outcome <span className="text-[#EF4444]">*</span>
                 </label>
                 <select
                   value={followUpOutcome}
@@ -3503,7 +3503,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               {followUpOutcome === 'promised_to_renew' && (
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Promised Renewal Date *
+                    Promised Renewal Date <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="date"
@@ -3678,7 +3678,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Collection Amount (INR) *
+                  Collection Amount (INR) <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="number"
@@ -3692,7 +3692,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Payment Method *
+                  Payment Method <span className="text-[#EF4444]">*</span>
                 </label>
                 <select
                   value={balancePaymentMethod}

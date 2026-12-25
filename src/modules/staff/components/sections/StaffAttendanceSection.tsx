@@ -27,6 +27,7 @@ import {
 import { PermanentReceptionQrCard } from '../../../../components/attendance/PermanentReceptionQrCard';
 import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
 import { CustomSelect } from '../../../../components/ui/CustomSelect';
+import { CustomTimePicker } from '../../../../components/ui/CustomTimePicker';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import {
   computeMemberVisitSummaries,
@@ -656,6 +657,15 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
         </div>
       )}
 
+      {/* Active Sub-Tab Content Transition */}
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={subTab}
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+      >
       {/* TAB 1: MEMBER ATTENDANCE LEDGER & ASSISTED CHECK-IN */}
       {subTab === 'members' && (
         <div className="space-y-6">
@@ -1677,9 +1687,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     type="button"
                     disabled={selfBusy}
                     onClick={() => void handleSelfCheckIn()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-5 py-2.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
                   >
-                    <UserCheck className="h-4 w-4" />
+                    <UserCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>{selfBusy ? 'Processing...' : 'Check In Now'}</span>
                   </button>
                 )}
@@ -1689,9 +1699,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                     type="button"
                     disabled={selfBusy}
                     onClick={() => void handleSelfCheckOut()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#DC2626] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#303030] bg-[#181818] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:border-[#EF4444] hover:text-[#EF4444] cursor-pointer disabled:opacity-50"
                   >
-                    <Clock className="h-4 w-4" />
+                    <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>{selfBusy ? 'Processing...' : 'Check Out Now'}</span>
                   </button>
                 )}
@@ -1726,95 +1736,118 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   </div>
                   <button
                     type="button"
+                    aria-expanded={schedReqOpen}
                     onClick={() => setSchedReqOpen((v) => !v)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 text-xs font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:border-[#444444] cursor-pointer"
                   >
-                    <CalendarClock className="h-4 w-4 text-[#EF4444]" />
+                    <CalendarClock className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                     <span>{schedReqOpen ? 'Close Request Form' : 'Request Schedule Change'}</span>
                   </button>
                 </div>
 
-                {schedReqOpen && (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!schedReqReason.trim()) return;
-                      setSchedReqBusy(true);
-                      try {
-                        await onSubmitScheduleRequest({
-                          requestedDays: schedReqDays.length > 0 ? schedReqDays : ['Monday'],
-                          requestedStartTime: schedReqStart,
-                          requestedEndTime: schedReqEnd,
-                          reason: schedReqReason.trim(),
-                        });
-                        setSchedReqReason('');
-                        setSchedReqOpen(false);
-                      } finally {
-                        setSchedReqBusy(false);
+                <AnimatePresence initial={false}>
+                  {schedReqOpen && (
+                    <motion.div
+                      key="schedule-request-panel"
+                      initial={
+                        shouldReduceMotion
+                          ? { opacity: 1 }
+                          : { opacity: 0, height: 0, overflow: 'hidden' }
                       }
-                    }}
-                    className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3 text-xs"
-                  >
-                    <div className="flex flex-wrap gap-1.5">
-                      {ALL_WEEKDAYS.map((day) => {
-                        const active = schedReqDays.includes(day);
-                        return (
-                          <button
-                            key={day}
-                            type="button"
-                            onClick={() =>
-                              setSchedReqDays((prev) =>
-                                prev.includes(day)
-                                  ? prev.filter((d) => d !== day)
-                                  : ALL_WEEKDAYS.filter((w) => prev.includes(w) || w === day)
-                              )
-                            }
-                            className={`h-7 rounded px-2.5 text-[10px] font-bold uppercase cursor-pointer ${
-                              active
-                                ? 'bg-[#DC2626] text-white'
-                                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3]'
-                            }`}
-                          >
-                            {day.slice(0, 3)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <input
-                        type="time"
-                        value={schedReqStart}
-                        onChange={(e) => setSchedReqStart(e.target.value)}
-                        aria-label="Requested start time"
-                        className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
-                      />
-                      <input
-                        type="time"
-                        value={schedReqEnd}
-                        onChange={(e) => setSchedReqEnd(e.target.value)}
-                        aria-label="Requested end time"
-                        className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
-                      />
-                      <input
-                        type="text"
-                        required
-                        value={schedReqReason}
-                        onChange={(e) => setSchedReqReason(e.target.value)}
-                        placeholder="Reason for schedule change..."
-                        className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
-                      />
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={schedReqBusy}
-                        className="h-8 rounded-lg bg-[#DC2626] px-4 text-[11px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                      animate={{
+                        opacity: 1,
+                        height: 'auto',
+                        transitionEnd: { overflow: 'visible' },
+                      }}
+                      exit={
+                        shouldReduceMotion
+                          ? { opacity: 0 }
+                          : { opacity: 0, height: 0, overflow: 'hidden' }
+                      }
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+                      }
+                    >
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!schedReqReason.trim()) return;
+                          setSchedReqBusy(true);
+                          try {
+                            await onSubmitScheduleRequest({
+                              requestedDays: schedReqDays.length > 0 ? schedReqDays : ['Monday'],
+                              requestedStartTime: schedReqStart,
+                              requestedEndTime: schedReqEnd,
+                              reason: schedReqReason.trim(),
+                            });
+                            setSchedReqReason('');
+                            setSchedReqOpen(false);
+                          } finally {
+                            setSchedReqBusy(false);
+                          }
+                        }}
+                        className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3 text-xs"
                       >
-                        {schedReqBusy ? 'Submitting...' : 'Submit Request'}
-                      </button>
-                    </div>
-                  </form>
-                )}
+                        <div className="flex flex-wrap gap-1.5">
+                          {ALL_WEEKDAYS.map((day) => {
+                            const active = schedReqDays.includes(day);
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() =>
+                                  setSchedReqDays((prev) =>
+                                    prev.includes(day)
+                                      ? prev.filter((d) => d !== day)
+                                      : ALL_WEEKDAYS.filter((w) => prev.includes(w) || w === day)
+                                  )
+                                }
+                                className={`h-7 rounded px-2.5 text-[10px] font-semibold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[#DC2626] text-white'
+                                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
+                                }`}
+                              >
+                                {day.slice(0, 3)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <CustomTimePicker
+                            value={schedReqStart}
+                            onChange={setSchedReqStart}
+                            ariaLabel="Requested start time"
+                          />
+                          <CustomTimePicker
+                            value={schedReqEnd}
+                            onChange={setSchedReqEnd}
+                            ariaLabel="Requested end time"
+                          />
+                          <input
+                            type="text"
+                            required
+                            value={schedReqReason}
+                            onChange={(e) => setSchedReqReason(e.target.value)}
+                            placeholder="Reason for schedule change..."
+                            className="h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
+                          />
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={schedReqBusy}
+                            className="h-8 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                          >
+                            {schedReqBusy ? 'Submitting...' : 'Submit Request'}
+                          </button>
+                        </div>
+                      </form>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 {myRequests.length > 0 && (
                   <div className="space-y-1.5 text-xs">
@@ -1945,6 +1978,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           </div>
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
 
       {/* MEMBER ATTENDANCE HISTORY DRAWER / MODAL */}
       {historyModalUid && (

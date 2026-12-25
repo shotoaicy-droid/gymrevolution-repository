@@ -1383,7 +1383,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Full Name *
+                      Full Name <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="text"
@@ -1396,7 +1396,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
                   <div>
                     <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Phone Number *
+                      Phone Number <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="tel"

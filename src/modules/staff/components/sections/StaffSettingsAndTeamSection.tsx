@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import QRCode from 'qrcode';
 import {
   Activity,
@@ -30,6 +31,8 @@ import {
   Smartphone,
   Users,
 } from 'lucide-react';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { GymPoliciesEditor } from '../../../../components/admin/GymPoliciesEditor';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { DEFAULT_GYM_LEGAL_CONTENT } from '../../../../data/legalDocuments';
@@ -207,6 +210,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   allowedTabs,
   renderMembershipPlansTab,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const isOwner = staffRole === 'owner';
   const { policies, businessProfile, isProfileLiveFromFirestore, saveBusinessProfile } =
     useGymPolicies();
@@ -714,23 +718,23 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-            <Settings className="h-5 w-5 text-[#EF4444]" />
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <Settings className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Business Settings Hub</span>
           </h2>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
+          <p className="text-xs text-[#A3A3A3]">
             One organized home for Business Profile, Opening Hours, Membership Plans, Gym Policies, Attendance &amp; Capacity, and Staff Permissions.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span
-            className={`rounded-lg border px-3 py-1 font-bold uppercase tracking-wider ${
+            className={`rounded-lg border px-3 py-1 font-semibold uppercase tracking-[0.08em] ${
               systemConfigData.multiBranchEnabled
-                ? 'border-[#DC2626]/60 bg-[#1B0A0C] text-[#FCA5A5]'
-                : 'border-[#065F46] bg-[#062E22] text-[#34D399]'
+                ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
+                : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
             }`}
           >
             {systemConfigData.multiBranchEnabled
@@ -829,22 +833,35 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <span className="min-w-[138px] text-[10px] font-bold uppercase tracking-wider text-[#737373]">
                 {g.group}
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {g.items.map((t) => {
                   const Icon = t.icon;
+                  const active = tab === t.id;
                   return (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => setTab(t.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
-                        tab === t.id
-                          ? 'bg-[#DC2626] text-white'
-                          : 'border border-[#303030] bg-[#101010] text-[#A3A3A3] hover:text-white'
+                      className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors ${
+                        active
+                          ? 'text-white'
+                          : 'border border-[#262626] bg-[#121212] text-[#A3A3A3] hover:text-white'
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{t.label}</span>
+                      {active && (
+                        <motion.span
+                          layoutId="settings-subtab-pill"
+                          className="absolute inset-0 bg-[#DC2626]"
+                          style={{ borderRadius: 8 }}
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0 }
+                              : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                          }
+                        />
+                      )}
+                      <Icon className="relative z-10 h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span className="relative z-10">{t.label}</span>
                     </button>
                   );
                 })}
@@ -861,7 +878,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
         >
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
             <div>
-              <h3 className="font-display text-xl font-bold uppercase text-white">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 Gym Business Profile
               </h3>
               <p className="text-xs text-[#A3A3A3] mt-1">
@@ -944,7 +961,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Gym Business Name *
+                  Gym Business Name <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -969,7 +986,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Business Contact Number *
+                  Business Contact Number <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -998,7 +1015,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Business Email Address *
+                  Business Email Address <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="email"
@@ -1027,7 +1044,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs border-t border-[#303030] pt-5">
             <div>
               <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                Primary Gym Address *
+                Primary Gym Address <span className="text-[#EF4444]">*</span>
               </label>
               <textarea
                 rows={3}
@@ -1040,7 +1057,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             </div>
             <div>
               <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                Business Description *
+                Business Description <span className="text-[#EF4444]">*</span>
               </label>
               <textarea
                 rows={3}
@@ -1185,25 +1202,25 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-7 space-y-4 text-xs">
-              <label className="flex items-center justify-between gap-3 rounded-xl border border-[#303030] bg-[#101010] p-4 cursor-pointer">
-                <div>
-                  <p className="font-semibold text-white">Enable Online Direct UPI Payments</p>
-                  <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                    Allows members to pay via Dynamic QR Code or UPI apps during checkout before staff confirmation.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
+              <div className="rounded-xl border border-[#262626] bg-[#121212] p-4">
+                <CustomCheckbox
                   checked={upiDraft.enabled}
-                  onChange={(e) => setUpiDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
-                  className="h-4 w-4 accent-[#DC2626] shrink-0"
+                  onChange={(checked) => setUpiDraft((prev) => ({ ...prev, enabled: checked }))}
+                  label={
+                    <span>
+                      <span className="font-semibold text-white block">Enable Online Direct UPI Payments</span>
+                      <span className="text-xs text-[#A3A3A3] mt-0.5 block">
+                        Allows members to pay via Dynamic QR Code or UPI apps during checkout before staff confirmation.
+                      </span>
+                    </span>
+                  }
                 />
-              </label>
+              </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold uppercase text-[#B8B8B8]">
-                    Business UPI ID (VPA) *
+                    Business UPI ID (VPA) <span className="text-[#EF4444]">*</span>
                   </label>
                   {upiDraft.upiId.trim() && (
                     <span
@@ -1227,7 +1244,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Registered Beneficiary Name *
+                  Registered Beneficiary Name <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -1336,7 +1353,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs"
             >
               <div className="border-b border-[#303030] pb-4">
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                   <FileText className="h-4 w-4 text-[#EF4444]" />
                   <span>Digital Waiver &amp; Legal Acceptance Documents (Owner Only)</span>
                 </h3>
@@ -1458,7 +1475,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Attendance Rules */}
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
-                  <p className="font-display text-sm font-bold uppercase text-[#EF4444]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     Attendance Rules
                   </p>
                   {[
@@ -1479,26 +1496,24 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                       label: 'Track departure checkout timestamps for occupancy',
                     },
                   ].map((item) => (
-                    <label
+                    <div
                       key={item.key}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#181818] px-3 py-2 cursor-pointer"
+                      className="rounded-lg border border-[#262626] bg-[#161616] px-3 py-2"
                     >
-                      <span className="text-white">{item.label}</span>
-                      <input
-                        type="checkbox"
+                      <CustomCheckbox
                         checked={sysDraft.attendanceRules[item.key]}
-                        onChange={(e) =>
+                        onChange={(checked) =>
                           setSysDraft((prev) => ({
                             ...prev,
                             attendanceRules: {
                               ...prev.attendanceRules,
-                              [item.key]: e.target.checked,
+                              [item.key]: checked,
                             },
                           }))
                         }
-                        className="h-4 w-4 accent-[#DC2626]"
+                        label={<span className="text-xs text-white">{item.label}</span>}
                       />
-                    </label>
+                    </div>
                   ))}
                   <div>
                     <label className="block text-[10px] font-semibold uppercase text-[#A3A3A3] mb-1">
@@ -1525,7 +1540,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
                 {/* QR Check-In Preferences */}
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
-                  <p className="font-display text-sm font-bold uppercase text-[#EF4444]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     QR Check-In Settings
                   </p>
                   {[
@@ -1546,53 +1561,51 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                       label: 'Allow members to mark departure from their dashboard',
                     },
                   ].map((item) => (
-                    <label
+                    <div
                       key={item.key}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#181818] px-3 py-2 cursor-pointer"
+                      className="rounded-lg border border-[#262626] bg-[#161616] px-3 py-2"
                     >
-                      <span className="text-white">{item.label}</span>
-                      <input
-                        type="checkbox"
+                      <CustomCheckbox
                         checked={sysDraft.qrCheckIn[item.key]}
-                        onChange={(e) =>
+                        onChange={(checked) =>
                           setSysDraft((prev) => ({
                             ...prev,
                             qrCheckIn: {
                               ...prev.qrCheckIn,
-                              [item.key]: e.target.checked,
+                              [item.key]: checked,
                             },
                           }))
                         }
-                        className="h-4 w-4 accent-[#DC2626]"
+                        label={<span className="text-xs text-white">{item.label}</span>}
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
 
                 {/* Expiry Reminder Settings */}
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
-                  <p className="font-display text-sm font-bold uppercase text-[#EF4444]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     Membership Expiry &amp; Reminder Rules
                   </p>
-                  <label className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#181818] px-3 py-2 cursor-pointer">
-                    <span className="text-white">
-                      Automatically emit renewal reminders &amp; expiring-soon flags
-                    </span>
-                    <input
-                      type="checkbox"
+                  <div className="rounded-lg border border-[#262626] bg-[#161616] px-3 py-2">
+                    <CustomCheckbox
                       checked={sysDraft.expiryReminders.enabled}
-                      onChange={(e) =>
+                      onChange={(checked) =>
                         setSysDraft((prev) => ({
                           ...prev,
                           expiryReminders: {
                             ...prev.expiryReminders,
-                            enabled: e.target.checked,
+                            enabled: checked,
                           },
                         }))
                       }
-                      className="h-4 w-4 accent-[#DC2626]"
+                      label={
+                        <span className="text-xs text-white">
+                          Automatically emit renewal reminders &amp; expiring-soon flags
+                        </span>
+                      }
                     />
-                  </label>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-semibold uppercase text-[#A3A3A3] mb-1">
@@ -1651,7 +1664,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
                 {/* Notifications & Staff Access Preferences */}
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
-                  <p className="font-display text-sm font-bold uppercase text-[#EF4444]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     Alerts &amp; Staff Access Preferences
                   </p>
                   {[
@@ -1676,26 +1689,24 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                       label: 'Show busy/critical gym crowd occupancy warnings',
                     },
                   ].map((item) => (
-                    <label
+                    <div
                       key={item.key}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#181818] px-3 py-2 cursor-pointer"
+                      className="rounded-lg border border-[#262626] bg-[#161616] px-3 py-2"
                     >
-                      <span className="text-white">{item.label}</span>
-                      <input
-                        type="checkbox"
+                      <CustomCheckbox
                         checked={sysDraft.notifications[item.key]}
-                        onChange={(e) =>
+                        onChange={(checked) =>
                           setSysDraft((prev) => ({
                             ...prev,
                             notifications: {
                               ...prev.notifications,
-                              [item.key]: e.target.checked,
+                              [item.key]: checked,
                             },
                           }))
                         }
-                        className="h-4 w-4 accent-[#DC2626]"
+                        label={<span className="text-xs text-white">{item.label}</span>}
                       />
-                    </label>
+                    </div>
                   ))}
                   {[
                     {
@@ -1707,26 +1718,24 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                       label: 'Allow staff self duty clock-in via portal QR terminal',
                     },
                   ].map((item) => (
-                    <label
+                    <div
                       key={item.key}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#1B1B1B] bg-[#181818] px-3 py-2 cursor-pointer"
+                      className="rounded-lg border border-[#262626] bg-[#161616] px-3 py-2"
                     >
-                      <span className="text-white">{item.label}</span>
-                      <input
-                        type="checkbox"
+                      <CustomCheckbox
                         checked={sysDraft.staffAccess[item.key]}
-                        onChange={(e) =>
+                        onChange={(checked) =>
                           setSysDraft((prev) => ({
                             ...prev,
                             staffAccess: {
                               ...prev.staffAccess,
-                              [item.key]: e.target.checked,
+                              [item.key]: checked,
                             },
                           }))
                         }
-                        className="h-4 w-4 accent-[#DC2626]"
+                        label={<span className="text-xs text-white">{item.label}</span>}
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1758,7 +1767,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs"
             >
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                   <Activity className="h-4 w-4 text-[#EF4444]" />
                   <span>Facility Capacity &amp; Crowd Alert Thresholds</span>
                 </h3>
@@ -1830,7 +1839,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#303030] pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                       <Shield className="h-4 w-4 text-[#EF4444]" />
                       <span>Manager Role Permission Controls (Owner Exclusive)</span>
                     </h3>
@@ -1901,33 +1910,33 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                       key={group}
                       className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2.5"
                     >
-                      <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#EF4444]">
+                      <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                         {group}
                       </h4>
                       {items.map((item) => {
                         const enabled = Boolean(draftManagerPerms[item.key]);
                         return (
-                          <label
+                          <div
                             key={item.key}
-                            className="flex items-start justify-between gap-3 rounded-lg border border-[#1D1D1D] bg-[#181818] p-2.5 cursor-pointer hover:border-[#333]"
+                            className="rounded-lg border border-[#262626] bg-[#161616] p-2.5"
                           >
-                            <div>
-                              <p className="text-xs font-semibold text-white">{item.label}</p>
-                              <p className="text-[11px] text-[#A3A3A3] mt-0.5">{item.description}</p>
-                            </div>
-                            <input
-                              type="checkbox"
+                            <CustomCheckbox
                               checked={enabled}
-                              onChange={(e) => {
+                              onChange={(checked) => {
                                 setPermSaved('');
                                 setDraftManagerPerms((prev) => ({
                                   ...prev,
-                                  [item.key]: e.target.checked,
+                                  [item.key]: checked,
                                 }));
                               }}
-                              className="mt-1 h-4 w-4 accent-[#DC2626] shrink-0"
+                              label={
+                                <span>
+                                  <span className="text-xs font-semibold text-white block">{item.label}</span>
+                                  <span className="text-xs text-[#A3A3A3] mt-0.5 block">{item.description}</span>
+                                </span>
+                              }
                             />
-                          </label>
+                          </div>
                         );
                       })}
                     </div>
@@ -1944,7 +1953,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 onSubmit={handleSendInvite}
                 className="lg:col-span-5 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4 h-fit text-xs"
               >
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                   <Plus className="h-4 w-4 text-[#EF4444]" />
                   <span>Invite Staff Account</span>
                 </h3>
@@ -1978,17 +1987,18 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                     Assigned Staff Role
                   </label>
-                  <select
+                  <CustomSelect
                     value={inviteRole}
-                    onChange={(e) =>
-                      setInviteRole(e.target.value as 'manager' | 'receptionist' | 'trainer')
+                    onChange={(val) =>
+                      setInviteRole(val as 'manager' | 'receptionist' | 'trainer')
                     }
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    <option value="trainer">Trainer (Fitness &amp; Workouts Only)</option>
-                    <option value="receptionist">Receptionist (Check-Ins &amp; Enquiries)</option>
-                    <option value="manager">Manager (Owner Configurable)</option>
-                  </select>
+                    ariaLabel="Assigned staff role"
+                    options={[
+                      { value: 'trainer', label: 'Trainer (Fitness & Workouts Only)' },
+                      { value: 'receptionist', label: 'Receptionist (Check-Ins & Enquiries)' },
+                      { value: 'manager', label: 'Manager (Owner Configurable)' },
+                    ]}
+                  />
                 </div>
                 <button
                   type="submit"
@@ -2033,7 +2043,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
               <div className="lg:col-span-7 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                     <Users className="h-4 w-4 text-[#EF4444]" />
                     <span>Staff Role Assignments ({staffRoles.length})</span>
                   </h3>
@@ -2059,20 +2069,24 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                         </div>
                         <div className="flex items-center gap-2">
                           {!isTargetOwner || isOwner ? (
-                            <select
-                              value={st.role}
-                              onChange={(e) =>
-                                void onUpdateStaffRoleAccount(st, {
-                                  role: e.target.value as StaffRoleRecord['role'],
-                                })
-                              }
-                              className="h-8 rounded border border-[#303030] bg-[#181818] px-2 text-[11px] font-semibold uppercase text-white"
-                            >
-                              {isOwner && <option value="owner">Owner</option>}
-                              <option value="manager">Manager</option>
-                              <option value="receptionist">Receptionist</option>
-                              <option value="trainer">Trainer</option>
-                            </select>
+                            <div className="w-36">
+                              <CustomSelect
+                                value={st.role}
+                                onChange={(val) =>
+                                  void onUpdateStaffRoleAccount(st, {
+                                    role: val as StaffRoleRecord['role'],
+                                  })
+                                }
+                                ariaLabel={`Role for ${st.displayName}`}
+                                align="right"
+                                options={[
+                                  ...(isOwner ? [{ value: 'owner', label: 'Owner' }] : []),
+                                  { value: 'manager', label: 'Manager' },
+                                  { value: 'receptionist', label: 'Receptionist' },
+                                  { value: 'trainer', label: 'Trainer' },
+                                ]}
+                              />
+                            </div>
                           ) : (
                             <span className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-bold uppercase text-[#EF4444]">
                               Owner
@@ -2105,7 +2119,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
           {/* Settings Audit Log */}
           <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-            <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
+            <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
               <History className="h-4 w-4 text-[#EF4444]" />
               <span>Important Settings Audit History</span>
             </h3>
@@ -2202,20 +2216,12 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
             {/* Multi-Branch Toggle & Default Branch */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <label className="flex items-center justify-between gap-3 rounded-xl border border-[#303030] bg-[#101010] p-4 cursor-pointer">
-                <div>
-                  <p className="font-semibold text-white">Enable Multi-Branch Isolation Mode</p>
-                  <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                    When OFF, all records run seamlessly as a unified single club. When ON, non-owner staff only see their assigned branch records.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
+              <div className="rounded-xl border border-[#262626] bg-[#121212] p-4">
+                <CustomCheckbox
                   disabled={!isOwner}
                   checked={systemConfigData.multiBranchEnabled}
-                  onChange={(e) => {
+                  onChange={(nextVal) => {
                     if (!isOwner) return;
-                    const nextVal = e.target.checked;
                     void onSaveSystemConfig(
                       {
                         ...systemConfigData,
@@ -2225,36 +2231,41 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                       'branches'
                     );
                   }}
-                  className="h-4 w-4 accent-[#DC2626] shrink-0"
+                  label={
+                    <span>
+                      <span className="font-semibold text-white block">Enable Multi-Branch Isolation Mode</span>
+                      <span className="text-xs text-[#A3A3A3] mt-0.5 block">
+                        When OFF, all records run seamlessly as a unified single club. When ON, non-owner staff only see their assigned branch records.
+                      </span>
+                    </span>
+                  }
                 />
-              </label>
+              </div>
 
-              <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-col justify-center">
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3] mb-1.5">
+              <div className="rounded-xl border border-[#262626] bg-[#121212] p-4 flex flex-col justify-center">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
                   Default / Primary Branch (For Unassigned Walk-Ins &amp; Single-Club Compatibility)
                 </label>
-                <select
+                <CustomSelect
                   disabled={!isOwner}
                   value={systemConfigData.defaultBranchId || 'branch_main'}
-                  onChange={(e) => {
+                  onChange={(val) => {
                     if (!isOwner) return;
                     void onSaveSystemConfig(
                       {
                         ...systemConfigData,
-                        defaultBranchId: e.target.value,
+                        defaultBranchId: val,
                       },
-                      `Changed default branch to ${e.target.value}`,
+                      `Changed default branch to ${val}`,
                       'branches'
                     );
                   }}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white text-xs"
-                >
-                  {effectiveBranches.map((b) => (
-                    <option key={b.branchId} value={b.branchId}>
-                      {b.name} ({b.status})
-                    </option>
-                  ))}
-                </select>
+                  ariaLabel="Default branch"
+                  options={effectiveBranches.map((b) => ({
+                    value: b.branchId,
+                    label: `${b.name} (${b.status})`,
+                  }))}
+                />
               </div>
             </div>
           </div>
@@ -2281,7 +2292,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#303030] pb-3.5">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="font-display text-lg font-bold uppercase text-white">
+                        <h4 className="text-[15px] font-semibold tracking-tight text-white">
                           {branch.name}
                         </h4>
                         {branch.code && (
@@ -2354,21 +2365,23 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
                   {isOwner && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <select
-                        value={branch.managerUid || ''}
-                        onChange={(e) =>
-                          void onAssignBranchManager(branch.branchId, e.target.value)
-                        }
-                        aria-label={`Assign manager for ${branch.name}`}
-                        className="h-9 flex-1 min-w-[170px] rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-white"
-                      >
-                        <option value="">Assign Branch Manager...</option>
-                        {eligibleBranchManagers.map((mgr) => (
-                          <option key={mgr.uid} value={mgr.uid}>
-                            {mgr.displayName} ({mgr.role})
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex-1 min-w-[170px]">
+                        <CustomSelect
+                          value={branch.managerUid || ''}
+                          onChange={(val) =>
+                            void onAssignBranchManager(branch.branchId, val)
+                          }
+                          placeholder="Assign Branch Manager..."
+                          ariaLabel={`Assign manager for ${branch.name}`}
+                          options={[
+                            { value: '', label: 'Assign Branch Manager...' },
+                            ...eligibleBranchManagers.map((mgr) => ({
+                              value: mgr.uid,
+                              label: `${mgr.displayName} (${mgr.role})`,
+                            })),
+                          ]}
+                        />
+                      </div>
 
                       <div className="flex items-center gap-2">
                         <button
@@ -2405,7 +2418,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-[#FACC15]" />
-                  <h4 className="font-display text-base font-bold uppercase text-white">
+                  <h4 className="text-[15px] font-semibold tracking-tight text-white">
                     Single-Gym Compatibility &amp; Legacy Record Diagnostics
                   </h4>
                 </div>
@@ -2457,19 +2470,31 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
       )}
 
       {/* Add / Edit Branch Modal */}
+      <AnimatePresence>
       {branchModalOpen && isOwner && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+        <motion.div
+          key="branch-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          onClick={() => setBranchModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
           aria-label={editingBranch ? 'Edit Branch' : 'Add New Branch'}
         >
-          <form
+          <motion.form
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleSaveBranchForm}
-            className="w-full max-w-xl rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+            className="w-full max-w-xl rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
           >
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 {editingBranch ? `Edit Branch: ${editingBranch.name}` : 'Create New Gym Branch'}
               </h3>
               <button
@@ -2484,7 +2509,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Branch Name *
+                  Branch Name <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -2511,7 +2536,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               </div>
               <div>
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Contact Number *
+                  Contact Number <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
@@ -2538,7 +2563,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
             <div>
               <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                Branch Address *
+                Branch Address <span className="text-[#EF4444]">*</span>
               </label>
               <textarea
                 rows={2}
@@ -2567,50 +2592,49 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                   Assigned Manager
                 </label>
-                <select
+                <CustomSelect
                   value={branchManagerUid}
-                  onChange={(e) => setBranchManagerUid(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option value="">No Manager Assigned Yet</option>
-                  {eligibleBranchManagers.map((mgr) => (
-                    <option key={mgr.uid} value={mgr.uid}>
-                      {mgr.displayName} ({mgr.role})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBranchManagerUid}
+                  placeholder="No Manager Assigned Yet"
+                  ariaLabel="Assigned manager"
+                  align="right"
+                  options={[
+                    { value: '', label: 'No Manager Assigned Yet' },
+                    ...eligibleBranchManagers.map((mgr) => ({
+                      value: mgr.uid,
+                      label: `${mgr.displayName} (${mgr.role})`,
+                    })),
+                  ]}
+                />
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-white cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={branchIsPrimary}
-                onChange={(e) => setBranchIsPrimary(e.target.checked)}
-                className="h-4 w-4 accent-[#DC2626]"
-              />
-              <span>Mark as Primary Headquarters Branch</span>
-            </label>
+            <CustomCheckbox
+              checked={branchIsPrimary}
+              onChange={setBranchIsPrimary}
+              label={<span className="text-xs text-white">Mark as Primary Headquarters Branch</span>}
+            />
 
-            <div className="flex justify-end gap-2 border-t border-[#303030] pt-4">
+            <div className="flex justify-end gap-2 border-t border-[#262626] pt-4">
               <button
                 type="button"
                 onClick={() => setBranchModalOpen(false)}
-                className="h-10 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold uppercase text-white cursor-pointer"
+                className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={branchBusy}
-                className="h-10 rounded-lg bg-[#DC2626] px-5 font-display font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {branchBusy ? 'Saving...' : editingBranch ? 'Save Branch Changes' : 'Create Branch'}
               </button>
             </div>
-          </form>
-        </div>
+          </motion.form>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 };

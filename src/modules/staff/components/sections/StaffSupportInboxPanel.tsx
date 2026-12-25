@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { SharedSupportTicketRecord } from '../../../../lib/notifications';
 import { StaffPortalSharedProps } from '../../types/staffPortal';
 
@@ -67,6 +69,7 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
     staffRole !== 'trainer' &&
     (staffRole === 'owner' || staffPermissions.editMembers || staffRole === 'receptionist');
 
+  const shouldReduceMotion = useReducedMotion();
   const [statusFilter, setStatusFilter] = useState<'all' | SharedSupportTicketRecord['status']>(
     'all'
   );
@@ -123,8 +126,8 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
   if (!canReadTickets) {
     return (
       <div className="rounded-xl border border-[#451417] bg-[#19090A] p-8 text-center space-y-2">
-        <ShieldAlert className="h-8 w-8 text-[#EF4444] mx-auto" />
-        <h3 className="font-display text-lg font-bold uppercase text-white">
+        <ShieldAlert className="h-7 w-7 text-[#EF4444] mx-auto" strokeWidth={1.75} />
+        <h3 className="text-[15px] font-semibold tracking-tight text-white">
           Support Inbox Restricted
         </h3>
         <p className="text-xs text-[#FCA5A5] max-w-md mx-auto">
@@ -161,26 +164,30 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
   return (
     <div className="space-y-5">
       {/* Section Header */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-            <LifeBuoy className="h-5 w-5 text-[#EF4444]" />
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <LifeBuoy className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Support Inbox</span>
           </h2>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
+          <p className="text-xs text-[#A3A3A3]">
             Review member support tickets, update ticket status, and send a direct staff response.
           </p>
         </div>
         {!canUpdateTickets && (
-          <span className="inline-flex items-center rounded-lg border border-[#303030] bg-[#101010] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#A3A3A3]">
+          <span className="inline-flex items-center rounded-lg border border-[#262626] bg-[#121212] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             Read-Only Access
           </span>
         )}
       </div>
 
       {/* Filters & Search */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="rounded-xl border border-[#262626] bg-[#161616] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Ticket status filter"
+          className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#262626] bg-[#101010] p-1"
+        >
           {(['all', ...TICKET_STATUS_OPTIONS] as const).map((status) => {
             const active = statusFilter === status;
             const label = status === 'all' ? 'All' : status;
@@ -188,27 +195,41 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
               <button
                 key={status}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setStatusFilter(status)}
-                className={`min-h-[34px] rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#DC2626] text-white'
-                    : 'border border-[#303030] bg-[#101010] text-[#A3A3A3] hover:text-white'
+                className={`relative rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                  active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
                 }`}
               >
-                {label} ({counts[status]})
+                {active && (
+                  <motion.span
+                    layoutId="support-inbox-status-pill"
+                    className="absolute inset-0 bg-[#DC2626]"
+                    style={{ borderRadius: 6 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                    }
+                  />
+                )}
+                <span className="relative z-10">
+                  {label} ({counts[status]})
+                </span>
               </button>
             );
           })}
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#A3A3A3]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search subject or member..."
-            className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-9 pr-3 text-xs text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
+            className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
           />
         </div>
       </div>
@@ -314,7 +335,7 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
                     <span className="inline-block rounded border border-[#303030] bg-[#101010] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#D4D4D4]">
                       {selectedTicket.category}
                     </span>
-                    <h3 className="font-display text-xl font-bold uppercase text-white">
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white">
                       {selectedTicket.subject}
                     </h3>
                   </div>
@@ -371,20 +392,18 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
                       >
                         Ticket Status
                       </label>
-                      <select
+                      <CustomSelect
                         id="support-ticket-status"
                         value={draftStatus}
-                        onChange={(e) =>
-                          setDraftStatus(e.target.value as SharedSupportTicketRecord['status'])
+                        onChange={(val) =>
+                          setDraftStatus(val as SharedSupportTicketRecord['status'])
                         }
-                        className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white focus:border-[#DC2626] focus:outline-none"
-                      >
-                        {TICKET_STATUS_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        ariaLabel="Ticket status"
+                        options={TICKET_STATUS_OPTIONS.map((opt) => ({
+                          value: opt,
+                          label: opt,
+                        }))}
+                      />
                     </div>
                   </div>
 
@@ -418,7 +437,7 @@ export const StaffSupportInboxPanel: React.FC<StaffSupportInboxPanelProps> = ({
                     <button
                       type="submit"
                       disabled={saving || !hasChanges}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
+                      className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                     >
                       <Save className="h-3.5 w-3.5" />
                       <span>{saving ? 'Saving...' : 'Save Response'}</span>
