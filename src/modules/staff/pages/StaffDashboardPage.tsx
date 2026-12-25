@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   collection,
@@ -7423,6 +7423,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               scheduleRequests={staffScheduleRequests}
               controlledSubTab={subTab}
               hideInternalSubTabBar
+              unifiedTypography={staffRole === 'owner'}
               onManualStaffClockToggle={handleManualStaffClockToggle}
               onStaffSelfCheckIn={handleStaffSelfCheckIn}
               onStaffSelfCheckOut={handleStaffSelfCheckOut}
@@ -7443,7 +7444,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         };
 
         return (
-          <div>
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
             {renderSubTabBar(
               [
                 { id: 'attendance' as const, label: 'Attendance', show: canSeeAttendance },
@@ -7453,7 +7461,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 { id: 'audit_shift' as const, label: 'Attendance Audit', show: canSeeAttendance },
               ],
               activeFdTab,
-              handleSelectFrontDeskTab
+              handleSelectFrontDeskTab,
+              staffRole === 'owner' ? 'owner-frontdesk-subtab-pill' : undefined
             )}
             {activeFdTab === 'enquiries' && canSeeEnquiries ? (
               <StaffEnquiriesSection
@@ -7519,7 +7528,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         };
 
         return (
-          <div>
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
             {renderSubTabBar(
               [
                 { id: 'transactions' as const, label: 'Transactions', show: true },
@@ -7537,51 +7553,70 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 { id: 'audit' as const, label: 'Audit Log', show: true },
               ],
               activeFinanceTab,
-              handleSelectFinanceTab
+              handleSelectFinanceTab,
+              staffRole === 'owner' ? 'owner-finance-subtab-pill' : undefined
             )}
-            {activeFinanceTab === 'expenses' && canSeeFinancialExtras ? (
-              <StaffExpensesPanel
-                {...sharedProps}
-                expenses={expenses}
-                onSaveExpense={handleSaveExpense}
-                onDeleteExpense={handleDeleteExpense}
-              />
-            ) : (
-              <StaffPaymentsSection
-                {...sharedProps}
-                paymentTransactions={paymentTransactions}
-                paymentAuditLogs={paymentAuditLogs}
-                controlledTab={
-                  activeFinanceTab === 'reports'
-                    ? 'reports'
-                    : activeFinanceTab === 'audit'
-                    ? 'audit'
-                    : 'transactions'
-                }
-                controlledStatusFilter={
-                  activeFinanceTab === 'upi' ? 'pending_verification' : 'all'
-                }
-                hideInternalTabBar
-                sectionHint={
-                  activeFinanceTab === 'upi'
-                    ? 'Showing member UPI submissions awaiting verification. Confirm UTR details and approve or reject directly below.'
-                    : activeFinanceTab === 'offline'
-                    ? 'Record cash, card, bank transfer, or offline UPI payments and issue member receipts immediately.'
-                    : undefined
-                }
-                onVerifyOrder={handleOrderDecision}
-                onRecordOfflinePayment={handleRecordOfflinePayment}
-                onRecordRefundOrAdjustment={handleRecordRefundOrAdjustment}
-                onSyncGatewayLedger={handleSyncPaymentsLedger}
-                onOpenUpiSettings={staffRole === 'owner' ? openOwnerUpiSettings : undefined}
-                onOpenMemberProfile={(memberUid) => {
-                  setFocusedMemberUid(memberUid);
-                  setMembersSubTab('directory');
-                  setActiveSection('members');
-                  navigate('/staff/members');
-                }}
-              />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              {activeFinanceTab === 'expenses' && canSeeFinancialExtras ? (
+                <motion.div
+                  key="finance-panel-expenses"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <StaffExpensesPanel
+                    {...sharedProps}
+                    expenses={expenses}
+                    onSaveExpense={handleSaveExpense}
+                    onDeleteExpense={handleDeleteExpense}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="finance-panel-payments"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <StaffPaymentsSection
+                    {...sharedProps}
+                    paymentTransactions={paymentTransactions}
+                    paymentAuditLogs={paymentAuditLogs}
+                    controlledTab={
+                      activeFinanceTab === 'reports'
+                        ? 'reports'
+                        : activeFinanceTab === 'audit'
+                        ? 'audit'
+                        : 'transactions'
+                    }
+                    controlledStatusFilter={
+                      activeFinanceTab === 'upi' ? 'pending_verification' : 'all'
+                    }
+                    hideInternalTabBar
+                    sectionHint={
+                      activeFinanceTab === 'upi'
+                        ? 'Showing member UPI submissions awaiting verification. Confirm UTR details and approve or reject directly below.'
+                        : activeFinanceTab === 'offline'
+                        ? 'Record cash, card, bank transfer, or offline UPI payments and issue member receipts immediately.'
+                        : undefined
+                    }
+                    onVerifyOrder={handleOrderDecision}
+                    onRecordOfflinePayment={handleRecordOfflinePayment}
+                    onRecordRefundOrAdjustment={handleRecordRefundOrAdjustment}
+                    onSyncGatewayLedger={handleSyncPaymentsLedger}
+                    onOpenUpiSettings={staffRole === 'owner' ? openOwnerUpiSettings : undefined}
+                    onOpenMemberProfile={(memberUid) => {
+                      setFocusedMemberUid(memberUid);
+                      setMembersSubTab('directory');
+                      setActiveSection('members');
+                      navigate('/staff/members');
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         );
       }

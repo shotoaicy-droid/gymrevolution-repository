@@ -191,7 +191,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
         <div className="space-y-2 border-b border-[#303030] pb-4">
           <div className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
               Occupancy &amp; Floor Capacity Monitor
             </span>
           </div>

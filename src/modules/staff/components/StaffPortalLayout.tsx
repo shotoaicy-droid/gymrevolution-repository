@@ -976,8 +976,29 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
               </div>
             </div>
 
+            {/* Demo Preview Banner (above page heading) */}
+            {isDemoPreview && (
+              <div className="mt-4 rounded-lg border border-[#DC2626]/35 bg-[#1B0D0D]/90 backdrop-blur-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[#FCA5A5]">
+                  Preview Mode Active ({getStaffRoleLabel(staffRole)} view). Changes made while signed out stay local to your browser preview.
+                </span>
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearDemoRole();
+                      navigate('/signin');
+                    }}
+                    className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white underline hover:text-[#EF4444] cursor-pointer whitespace-nowrap"
+                  >
+                    Sign In to Persist Live
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Editorial Brand Banner Row */}
-            <div className="py-5 sm:py-7 lg:py-8 flex items-end justify-between gap-6">
+            <div className="py-4 sm:py-5 flex items-end justify-between gap-6">
               <div className="min-w-0 max-w-2xl space-y-1.5">
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-tight text-white leading-[1.08] text-balance break-words">
                   {activeSection === 'dashboard'
@@ -1006,29 +1027,6 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
           </div>
         </header>
 
-        {/* Demo Preview Banner */}
-        {isDemoPreview && (
-          <div className="border-b border-[#DC2626]/30 bg-[#1B0D0D] py-2.5 text-xs">
-            <div className="gr-portal-container gr-portal-header-bar flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[#FCA5A5]">
-                Preview Mode Active ({getStaffRoleLabel(staffRole)} view). Changes made while signed out stay local to your browser preview.
-              </span>
-              {!user && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearDemoRole();
-                    navigate('/signin');
-                  }}
-                  className="text-[11px] font-bold uppercase tracking-wider text-white underline hover:text-[#EF4444] cursor-pointer whitespace-nowrap"
-                >
-                  Sign In to Persist Live
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* Viewport Body */}
         <main className="flex-1 min-w-0 gr-portal-main">
           {/* Mobile-accessible search input */}
@@ -1045,7 +1043,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
             </div>
           </form>
 
-          <div className="min-w-0">{children}</div>
+          <div className="min-w-0 md:!mt-0">{children}</div>
         </main>
       </div>
     </div>

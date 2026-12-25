@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   CheckCircle2,
   Clock,
@@ -16,6 +16,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { MembershipClaimRequest, PhysicalMemberRecord } from '../../../../types/platform';
 import { StaffPortalSharedProps } from '../../types/staffPortal';
 
@@ -37,6 +39,7 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
   onSetStatus,
   onSetError,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<'claims' | 'physical_members'>('claims');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -149,7 +152,7 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
       <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444]">
-            <ShieldCheck className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+            <ShieldCheck className="h-4 w-4 text-[#EF4444] shrink-0" strokeWidth={1.75} />
             <span>Staff Verification Portal</span>
           </div>
           <h2 className="text-[15px] font-semibold tracking-tight text-white mt-1">
@@ -233,18 +236,23 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
         </div>
 
         {activeTab === 'claims' && (
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-[11px] font-semibold text-[#8A8A8A] uppercase tracking-[0.08em]">Status:</span>
-            <select
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            <span className="text-[11px] font-semibold text-[#8A8A8A] uppercase tracking-[0.08em]">
+              Status:
+            </span>
+            <CustomSelect
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626] cursor-pointer"
-            >
-              <option value="all">All Claims</option>
-              <option value="pending">Pending Verification</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-            </select>
+              onChange={setStatusFilter}
+              ariaLabel="Filter claims by status"
+              align="right"
+              className="min-w-[176px]"
+              options={[
+                { value: 'all', label: 'All Claims' },
+                { value: 'pending', label: 'Pending Verification' },
+                { value: 'approved', label: 'Approved' },
+                { value: 'rejected', label: 'Rejected' },
+              ]}
+            />
           </div>
         )}
       </div>
@@ -348,56 +356,56 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] overflow-hidden">
+        <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#303030] bg-[#181818] font-display uppercase tracking-wider text-[#9E9E9E]">
+              <thead className="border-b border-[#262626] bg-[#121212] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
                 <tr>
-                  <th className="px-5 py-3.5">Member ID</th>
-                  <th className="px-5 py-3.5">Full Name</th>
-                  <th className="px-5 py-3.5">Mobile</th>
-                  <th className="px-5 py-3.5">Membership Plan</th>
-                  <th className="px-5 py-3.5">Expiry Date</th>
-                  <th className="px-5 py-3.5 text-right">Online Account Link</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Member ID</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Full Name</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Mobile</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Membership Plan</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Expiry Date</th>
+                  <th className="px-4 py-3.5 text-right whitespace-nowrap">Online Account Link</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1D1D1D] text-[#D4D4D4]">
+              <tbody className="divide-y divide-[#222222] text-[#D4D4D4]">
                 {filteredPhysicalMembers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-[#A3A3A3]">
+                    <td colSpan={6} className="px-5 py-8 text-center text-[#8A8A8A]">
                       No physical member records found.
                     </td>
                   </tr>
                 ) : (
                   filteredPhysicalMembers.map((pm) => (
                     <tr key={pm.memberId} className="hover:bg-[#1C1C1C] transition-colors">
-                      <td className="px-5 py-4 font-mono font-bold text-white">
+                      <td className="px-4 py-3.5 font-semibold text-white tabular-nums whitespace-nowrap">
                         {pm.memberId}
                       </td>
-                      <td className="px-5 py-4 font-medium text-white">
-                        <p>{pm.fullName}</p>
-                        <p className="text-xs text-[#8A8A8A]">{pm.email || 'No email on file'}</p>
+                      <td className="px-4 py-3.5 min-w-[160px]">
+                        <p className="font-medium text-white truncate">{pm.fullName}</p>
+                        <p className="text-xs text-[#8A8A8A] truncate">{pm.email || 'No email on file'}</p>
                       </td>
-                      <td className="px-5 py-4 font-mono text-[#D4D4D4] tabular-nums">
+                      <td className="px-4 py-3.5 text-[#D4D4D4] tabular-nums whitespace-nowrap">
                         {pm.phone}
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <span className="font-semibold text-white">{pm.planName}</span>
                         <p className="text-xs text-[#8A8A8A]">{pm.durationLabel}</p>
                       </td>
-                      <td className="px-5 py-4 font-mono text-[#D4D4D4] tabular-nums">
+                      <td className="px-4 py-3.5 text-[#D4D4D4] tabular-nums whitespace-nowrap">
                         {pm.expiryDateIso}
                       </td>
-                      <td className="px-5 py-4 text-right">
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         {pm.linkedUid ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#143820] bg-[#0A1F11] px-2.5 py-1 text-[11px] font-semibold text-[#4ADE80]">
-                            <UserCheck className="h-3 w-3" strokeWidth={1.75} />
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#143820] bg-[#0A1F11] px-2.5 py-1 text-[11px] font-semibold text-[#4ADE80] whitespace-nowrap">
+                            <UserCheck className="h-3 w-3 shrink-0" strokeWidth={1.75} />
                             <span>Linked Online</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2E2E2E] bg-[#1C1C1C] px-2.5 py-1 text-[11px] font-semibold text-[#A3A3A3]">
-                            <UserX className="h-3 w-3" strokeWidth={1.75} />
-                            <span>Unlinked (Offline Only)</span>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2E2E2E] bg-[#1C1C1C] px-2.5 py-1 text-[11px] font-semibold text-[#A3A3A3] whitespace-nowrap">
+                            <UserX className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                            <span>Unlinked · Offline</span>
                           </span>
                         )}
                       </td>
@@ -411,130 +419,155 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
       )}
 
       {/* Add Physical Member Modal */}
-      {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-          <div className="w-full max-w-lg rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 sm:p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold tracking-tight text-white">
-                Add Physical Gym Member Record
-              </h3>
-              <button
-                type="button"
-                onClick={() => setAddModalOpen(false)}
-                aria-label="Close"
-                className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" strokeWidth={1.75} />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddPhysicalMember} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
-                    Physical Member ID
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newMemberId}
-                    onChange={(e) => setNewMemberId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 font-mono text-xs text-white focus:outline-none focus:border-[#DC2626]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newFullName}
-                    onChange={(e) => setNewFullName(e.target.value)}
-                    placeholder="e.g. Rahul Sharma"
-                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
-                    Mobile Number
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                    placeholder="+91 98250 00000"
-                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
-                    Email (Optional)
-                  </label>
-                  <input
-                    type="email"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="rahul@example.com"
-                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
-                    Membership Plan
-                  </label>
-                  <select
-                    value={newPlanName}
-                    onChange={(e) => setNewPlanName(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626]"
-                  >
-                    <option value="Annual Membership">Annual Membership</option>
-                    <option value="Female Annual Offer">Female Annual Offer</option>
-                    <option value="Monthly Membership">Monthly Membership</option>
-                    <option value="Quarterly Accelerator">Quarterly Accelerator</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
-                    Expiry Date
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={newExpiry}
-                    onChange={(e) => setNewExpiry(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-4 border-t border-[#262626]">
+      <AnimatePresence>
+        {addModalOpen && (
+          <motion.div
+            key="add-physical-backdrop"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setAddModalOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto"
+          >
+            <motion.div
+              key="add-physical-dialog"
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+              transition={
+                shouldReduceMotion
+                  ? { duration: 0 }
+                  : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+              }
+              className="w-full max-w-lg rounded-2xl border border-[#2A2A2A] bg-[#161616] shadow-2xl shadow-black/75 my-auto font-sans"
+            >
+              <div className="flex items-center justify-between rounded-t-2xl border-b border-[#262626] bg-[#121212] px-5 py-3.5">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                  Add Physical Gym Member Record
+                </h3>
                 <button
                   type="button"
                   onClick={() => setAddModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:text-white cursor-pointer"
+                  aria-label="Close"
+                  className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingMember}
-                  className="px-4 py-2 rounded-lg bg-[#DC2626] text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
-                >
-                  {savingMember ? 'Saving...' : 'Save Physical Member'}
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleAddPhysicalMember} className="p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Physical Member ID <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newMemberId}
+                      onChange={(e) => setNewMemberId(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs font-medium text-white tabular-nums focus:outline-none focus:border-[#DC2626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Full Name <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newFullName}
+                      onChange={(e) => setNewFullName(e.target.value)}
+                      placeholder="e.g. Rahul Sharma"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Mobile Number <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="+91 98250 00000"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Email (Optional)
+                    </label>
+                    <input
+                      type="email"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="rahul@example.com"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Membership Plan
+                    </label>
+                    <CustomSelect
+                      value={newPlanName}
+                      onChange={setNewPlanName}
+                      ariaLabel="Select membership plan"
+                      className="w-full"
+                      options={[
+                        { value: 'Annual Membership', label: 'Annual Membership' },
+                        { value: 'Female Annual Offer', label: 'Female Annual Offer' },
+                        { value: 'Monthly Membership', label: 'Monthly Membership' },
+                        { value: 'Quarterly Accelerator', label: 'Quarterly Accelerator' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Expiry Date <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <CustomDatePicker
+                      value={newExpiry}
+                      onChange={setNewExpiry}
+                      ariaLabel="Select expiry date"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-3 border-t border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => setAddModalOpen(false)}
+                    className="h-9 px-4 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#444444] hover:text-white transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingMember}
+                    className="h-9 px-4 rounded-lg bg-[#DC2626] text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingMember ? 'Saving...' : 'Save Physical Member'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

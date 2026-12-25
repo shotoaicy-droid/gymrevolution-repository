@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   Calendar,
@@ -18,12 +19,14 @@ import {
   MapPin,
   QrCode,
   Search,
-   ShieldCheck,
+  ShieldCheck,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { PermanentReceptionQrCard } from '../../../../components/attendance/PermanentReceptionQrCard';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import {
   computeMemberVisitSummaries,
@@ -109,6 +112,7 @@ interface StaffAttendanceSectionProps extends StaffPortalSharedProps {
   hideInternalSubTabBar?: boolean;
   onSubTabChange?: (tab: AttendanceSubTab) => void;
   visibleSubTabs?: AttendanceSubTab[];
+  unifiedTypography?: boolean;
 }
 
 export type AttendanceSubTab = 'members' | 'occupancy' | 'reception_qr' | 'reports' | 'staff_shift';
@@ -154,7 +158,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
   hideInternalSubTabBar = false,
   onSubTabChange,
   visibleSubTabs,
+  unifiedTypography = false,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const { policies, businessProfile } = useGymPolicies();
   const [internalSubTab, setInternalSubTab] = useState<AttendanceSubTab>(
     controlledSubTab || 'members'
@@ -247,10 +253,22 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
     () => countUniqueMembers(scopedAttendanceRecords),
     [scopedAttendanceRecords]
   );
-  const receptionQrTodayCount = todayMemberRecords.filter(
+  const receptionQrScopedCount = scopedAttendanceRecords.filter(
     (r) => r.checkInMethod === 'reception_qr' || r.checkInMethod === 'qr_scan'
   ).length;
-  const onlineTodayCount = todayMemberRecords.filter((r) => r.checkInMethod === 'online').length;
+  const onlineScopedCount = scopedAttendanceRecords.filter(
+    (r) => r.checkInMethod === 'online'
+  ).length;
+  const scopeLabel = (
+    {
+      all: 'all dates',
+      today: 'today',
+      yesterday: 'yesterday',
+      this_week: 'this week',
+      this_month: 'this month',
+      custom: 'in range',
+    } as Record<AttendanceDatePreset, string>
+  )[datePreset];
   const activeExpectedToday = useMemo(
     () => expectedPlans.filter((p) => p.dateIso === todayDateStr && p.status !== 'cancelled'),
     [expectedPlans, todayDateStr]
@@ -542,51 +560,99 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
       {/* Global Date Presets Bar for Ledger & Reports */}
       {(subTab === 'members' || subTab === 'reports') && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[#A3A3A3] uppercase font-bold tracking-wider">Date Scope:</span>
-            {[
-              { id: 'all' as const, label: 'All Dates' },
-              { id: 'today' as const, label: 'Today' },
-              { id: 'yesterday' as const, label: 'Yesterday' },
-              { id: 'this_week' as const, label: 'This Week' },
-              { id: 'this_month' as const, label: 'This Month' },
-              { id: 'custom' as const, label: 'Custom Range' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setDatePreset(p.id)}
-                className={`rounded-lg px-2.5 py-1 font-semibold uppercase transition-colors cursor-pointer ${
-                  datePreset === p.id
-                    ? 'border border-[#EF4444] bg-[#1C0A0C] text-white'
-                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+        <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+              Date Scope
+            </span>
+            <div
+              role="tablist"
+              aria-label="Attendance date range"
+              className="flex flex-nowrap items-center gap-1 rounded-xl border border-[#262626] bg-[#121212] p-1 max-w-full overflow-x-auto"
+            >
+              {[
+                { id: 'all' as const, label: 'All Dates' },
+                { id: 'today' as const, label: 'Today' },
+                { id: 'yesterday' as const, label: 'Yesterday' },
+                { id: 'this_week' as const, label: 'This Week' },
+                { id: 'this_month' as const, label: 'This Month' },
+                { id: 'custom' as const, label: 'Custom' },
+              ].map((p) => {
+                const active = datePreset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setDatePreset(p.id)}
+                    className={`relative shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                      active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="frontdesk-date-preset-pill"
+                        aria-hidden="true"
+                        style={{ borderRadius: 8 }}
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                        }
+                        className="pointer-events-none absolute inset-0 bg-[#DC2626]"
+                      />
+                    )}
+                    <span className="relative z-10">{p.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {datePreset === 'custom' && (
-            <div className="flex items-center gap-2 font-mono">
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                aria-label="Start date filter"
-                className="h-8 rounded border border-[#303030] bg-[#101010] px-2 text-white text-xs"
-              />
-              <span className="text-[#A3A3A3]">→</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                aria-label="End date filter"
-                className="h-8 rounded border border-[#303030] bg-[#101010] px-2 text-white text-xs"
-              />
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {datePreset === 'custom' && (
+              <motion.div
+                key="frontdesk-custom-range"
+                initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0 }
+                    : {
+                        height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+                        opacity: { duration: 0.18 },
+                      }
+                }
+                className="overflow-visible"
+              >
+                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[#242424]">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+                    Range:
+                  </span>
+                  <div className="w-[156px]">
+                    <CustomDatePicker
+                      value={customFrom}
+                      onChange={setCustomFrom}
+                      ariaLabel="Start date filter"
+                      allowClear
+                    />
+                  </div>
+                  <span className="text-xs text-[#737373]">to</span>
+                  <div className="w-[156px]">
+                    <CustomDatePicker
+                      value={customTo}
+                      onChange={setCustomTo}
+                      ariaLabel="End date filter"
+                      allowClear
+                      align="right"
+                    />
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
@@ -643,116 +709,134 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             );
           })()}
 
-          {/* KPI Summary */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                Currently Inside Gym
+          {/* KPI Summary — Calm Read-Only Hairline Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px rounded-xl border border-[#2A2A2A] bg-[#222222] overflow-hidden">
+            <div className="bg-[#121212] px-5 py-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+                Currently Inside
               </p>
-              <p className="font-display text-3xl font-bold text-[#34D399] tabular-nums">
+              <p
+                className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                  currentlyInsideRecords.length > 0 ? 'text-emerald-400' : 'text-white'
+                }`}
+              >
                 {currentlyInsideRecords.length}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">
+              <p className="text-xs text-[#7A7A7A]">
                 of {crowdConfig.safeCapacity || 80} safe floor capacity
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                Unique Visitors Today
+            <div className="bg-[#121212] px-5 py-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+                Check-Ins
               </p>
-              <p className="font-display text-3xl font-bold text-white tabular-nums">
-                {uniqueVisitorsTodayCount}
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
+                {scopedAttendanceRecords.length}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">
-                {todayMemberRecords.length} total check-in events
+              <p className="text-xs text-[#7A7A7A]">
+                {datePreset === 'today'
+                  ? 'events recorded today'
+                  : `${todayMemberRecords.length} today · ${scopeLabel}`}
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                Unique Visitors (Scoped)
+            <div className="bg-[#121212] px-5 py-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+                Unique Visitors
               </p>
-              <p className="font-display text-3xl font-bold text-white tabular-nums">
+              <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
                 {uniqueVisitorsScopedCount}
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">{scopedAttendanceRecords.length} total records in scope</p>
+              <p className="text-xs text-[#7A7A7A]">
+                {datePreset === 'today'
+                  ? 'members visited today'
+                  : `${uniqueVisitorsTodayCount} today · ${scopeLabel}`}
+              </p>
             </div>
 
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                Reception QR / Online Today
+            <div className="bg-[#121212] px-5 py-4 space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
+                QR / Online
               </p>
-              <p className="font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
-                {receptionQrTodayCount}{' '}
-                <span className="text-sm font-normal text-[#A3A3A3]">/ {onlineTodayCount}</span>
+              <p
+                className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                  receptionQrScopedCount > 0 || onlineScopedCount > 0 ? 'text-[#FBBF24]' : 'text-white'
+                }`}
+              >
+                {receptionQrScopedCount}{' '}
+                <span className="text-xs font-normal text-[#8A8A8A]">/ {onlineScopedCount}</span>
               </p>
-              <p className="text-[11px] text-[#A3A3A3]">Desk QR scans vs online self-check-ins</p>
+              <p className="text-xs text-[#7A7A7A]">
+                Desk QR vs online · {scopeLabel}
+              </p>
             </div>
           </div>
 
           {/* Assisted Check-In Bar & Membership Validity Preview Card */}
           <form
             onSubmit={handleAssistedCheckInSubmit}
-            className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4"
+            className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Front-Desk &amp; Coach Assisted Check-In
                 </h3>
-                <p className="text-xs text-[#A3A3A3]">
-                  Select a member to instantly inspect membership validity, active status, and enforce the 12-hour duplicate check-in lock.
+                <p className="text-xs text-[#8A8A8A] mt-0.5">
+                  Select a member to inspect validity, active status, and enforce the 12-hour duplicate check-in lock.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSubTab('reception_qr')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                className="group inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:border-[#4A4A4A] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <QrCode className="h-3.5 w-3.5 text-[#EF4444]" />
+                <QrCode className="h-3.5 w-3.5 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
                 <span>View Desk QR Poster</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
               <div className="md:col-span-5">
-                <select
-                  required
+                <CustomSelect
                   value={selectedMemberUid}
-                  onChange={(e) => setSelectedMemberUid(e.target.value)}
-                  aria-label="Select member to check in"
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option value="">Select member...</option>
-                  {members.map((m) => {
-                    const alreadyIn = currentlyInsideRecords.some((r) => r.uid === m.uid);
-                    const eligible = isMembershipAccessAllowed({
-                      status: m.membershipStatus,
-                      expiryDateIso: m.expiryDateIso,
-                      expiryAtMs: m.expiryAtMs,
-                      timezone: m.timezone,
-                    });
-                    return (
-                      <option key={m.uid} value={m.uid}>
-                        {m.displayName} ({m.phone || m.email || m.uid.slice(0, 6)}) —{' '}
-                        {alreadyIn ? 'Already Inside' : eligible ? m.membershipStatus : `Blocked: ${m.membershipStatus}`}
-                      </option>
-                    );
-                  })}
-                </select>
+                  onChange={setSelectedMemberUid}
+                  ariaLabel="Select member to check in"
+                  placeholder={members.length === 0 ? 'No members available' : 'Select member...'}
+                  className="w-full"
+                  options={[
+                    { value: '', label: 'Select member...' },
+                    ...members.map((m) => {
+                      const alreadyIn = currentlyInsideRecords.some((r) => r.uid === m.uid);
+                      const eligible = isMembershipAccessAllowed({
+                        status: m.membershipStatus,
+                        expiryDateIso: m.expiryDateIso,
+                        expiryAtMs: m.expiryAtMs,
+                        timezone: m.timezone,
+                      });
+                      return {
+                        value: m.uid,
+                        label: `${m.displayName} (${m.phone || m.email || m.uid.slice(0, 6)}) — ${
+                          alreadyIn ? 'Already Inside' : eligible ? m.membershipStatus : `Blocked: ${m.membershipStatus}`
+                        }`,
+                      };
+                    }),
+                  ]}
+                />
               </div>
 
               <div className="md:col-span-3">
-                <select
+                <CustomSelect
                   value={assistedMethod}
-                  onChange={(e) => setAssistedMethod(e.target.value as AttendanceCheckInMethod)}
-                  aria-label="Check-in method"
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option value="front_desk">Front Desk Check-In</option>
-                  <option value="trainer_session">Trainer Coaching Session</option>
-                </select>
+                  onChange={(val) => setAssistedMethod(val as AttendanceCheckInMethod)}
+                  ariaLabel="Check-in method"
+                  className="w-full"
+                  options={[
+                    { value: 'front_desk', label: 'Front Desk Check-In' },
+                    { value: 'trainer_session', label: 'Trainer Coaching Session' },
+                  ]}
+                />
               </div>
 
               <div className="md:col-span-2">
@@ -761,7 +845,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                   value={assistedNote}
                   onChange={(e) => setAssistedNote(e.target.value)}
                   placeholder="Optional note..."
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                  className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6E6E6E] focus:outline-none focus:border-[#DC2626]"
                 />
               </div>
 
@@ -769,7 +853,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 <button
                   type="submit"
                   disabled={assistedBusy || !selectedMemberUid || !selectedMemberEligible}
-                  className="w-full h-10 rounded-lg bg-[#DC2626] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                  className="w-full h-9 rounded-lg bg-[#DC2626] text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {assistedBusy ? 'Saving...' : 'Check In'}
                 </button>
@@ -812,59 +896,60 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           </form>
 
           {/* Full Member Attendance Ledger */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+          <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Member Attendance Ledger ({filteredMemberRecords.length})
                 </h3>
-                <p className="text-xs text-[#A3A3A3]">
+                <p className="text-xs text-[#8A8A8A] mt-0.5">
                   Filter non-departed check-ins, inspect visit durations, record manual departures, or correct entries.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
                   <input
                     type="search"
                     value={ledgerSearch}
                     onChange={(e) => setLedgerSearch(e.target.value)}
                     placeholder="Search member or note..."
-                    className="h-9 w-48 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373]"
+                    className="h-9 w-48 rounded-lg border border-[#2E2E2E] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#6E6E6E] focus:outline-none focus:border-[#DC2626]"
                   />
                 </div>
 
-                <select
+                <CustomSelect
                   value={membershipStatusFilter}
-                  onChange={(e) => setMembershipStatusFilter(e.target.value)}
-                  aria-label="Filter by membership status"
-                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                >
-                  <option value="all">All Membership Statuses</option>
-                  <option value="active">Active</option>
-                  <option value="expiring_soon">Expiring Soon</option>
-                  <option value="expired">Expired</option>
-                  <option value="suspended">Suspended</option>
-                  <option value="pending_verification">Pending Verification</option>
-                </select>
+                  onChange={setMembershipStatusFilter}
+                  ariaLabel="Filter by membership status"
+                  className="min-w-[186px]"
+                  options={[
+                    { value: 'all', label: 'All Membership Statuses' },
+                    { value: 'active', label: 'Active' },
+                    { value: 'expiring_soon', label: 'Expiring Soon' },
+                    { value: 'expired', label: 'Expired' },
+                    { value: 'suspended', label: 'Suspended' },
+                    { value: 'pending_verification', label: 'Pending Verification' },
+                  ]}
+                />
 
-                <select
+                <CustomSelect
                   value={memberFilter}
-                  onChange={(e) => setMemberFilter(e.target.value as typeof memberFilter)}
-                  aria-label="Filter attendance check-in records"
-                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                >
-                  <option value="all">All Check-Ins ({scopedAttendanceRecords.length})</option>
-                  <option value="checked_in">
-                    Inside Gym — Not Departed ({currentlyInsideRecords.length})
-                  </option>
-                  <option value="checked_out">Departed Sessions</option>
-                  <option value="reception_qr">Reception Desk QR</option>
-                  <option value="online">Online Check-In</option>
-                  <option value="front_desk">Front Desk</option>
-                  <option value="trainer_session">Trainer Session</option>
-                </select>
+                  onChange={(val) => setMemberFilter(val as typeof memberFilter)}
+                  ariaLabel="Filter attendance check-in records"
+                  align="right"
+                  className="min-w-[172px]"
+                  options={[
+                    { value: 'all', label: `All Check-Ins (${scopedAttendanceRecords.length})` },
+                    { value: 'checked_in', label: `Inside Gym (${currentlyInsideRecords.length})` },
+                    { value: 'checked_out', label: 'Departed Sessions' },
+                    { value: 'reception_qr', label: 'Reception Desk QR' },
+                    { value: 'online', label: 'Online Check-In' },
+                    { value: 'front_desk', label: 'Front Desk' },
+                    { value: 'trainer_session', label: 'Trainer Session' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -1035,17 +1120,17 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <CalendarClock className="h-4 w-4 text-[#F59E0B]" />
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                  <CalendarClock className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                   <span>
                     Expected vs Actual Visits Today ({expectedComparisonRows.length})
                   </span>
                 </h3>
-                <p className="text-xs text-[#A3A3A3]">
+                <p className="text-xs text-[#8A8A8A] mt-0.5">
                   Member-submitted expected arrival/departure windows compared against actual check-in and departure timestamps.
                 </p>
               </div>
-              <span className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#FBBF24]">
+              <span className="rounded-md border border-[#2E2E2E] bg-[#1C1C1C] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] whitespace-nowrap">
                 Forecast vs Reality
               </span>
             </div>
@@ -1121,6 +1206,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           expectedPlans={expectedPlans}
           crowdConfig={crowdConfig}
           canManageCrowd={staffPermissions.manageCrowdSettings}
+          unifiedTypography={unifiedTypography}
           onOpenSettings={
             staffPermissions.manageCrowdSettings ? () => onNavigateSection('settings') : undefined
           }
@@ -1142,9 +1228,9 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             {/* Daily Summary Table */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#EF4444]" />
-                  <span>Daily Attendance Summary</span>
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2 whitespace-nowrap">
+                  <Calendar className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+                  <span>Daily Summary</span>
                 </h3>
                 <button
                   type="button"
@@ -1199,8 +1285,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             {/* Weekly Summary Table */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#F59E0B]" />
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2 whitespace-nowrap">
+                  <Calendar className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                   <span>Weekly Summary</span>
                 </h3>
                 <button
@@ -1254,8 +1340,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
             {/* Monthly Summary Table */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-[#10B981]" />
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2 whitespace-nowrap">
+                  <Calendar className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                   <span>Monthly Summary</span>
                 </h3>
                 <button
@@ -1310,8 +1396,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Frequent Visitors */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-              <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#34D399]" />
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <Users className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                 <span>Frequent Visitors (Top Ranked)</span>
               </h3>
 
@@ -1367,8 +1453,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
             {/* Low Attendance Active Members */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-              <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                <Activity className="h-4 w-4 text-[#FBBF24]" />
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <Activity className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                 <span>Low Attendance Active Members (&le; 1 visit)</span>
               </h3>
 
@@ -1437,8 +1523,8 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-base font-bold uppercase text-white flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#EF4444]" />
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                   <span>Attendance Correction Audit Log ({attendanceAuditLogs.length})</span>
                 </h3>
                 <p className="text-xs text-[#A3A3A3]">
@@ -1763,16 +1849,18 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
                 </p>
               </div>
 
-              <select
+              <CustomSelect
                 value={staffDutyFilter}
-                onChange={(e) => setStaffDutyFilter(e.target.value as typeof staffDutyFilter)}
-                aria-label="Filter staff attendance status"
-                className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-              >
-                <option value="all">All Records ({staffDutyRecords.length})</option>
-                <option value="on_duty">Present (On Duty)</option>
-                <option value="completed">Checked Out</option>
-              </select>
+                onChange={(val) => setStaffDutyFilter(val as typeof staffDutyFilter)}
+                ariaLabel="Filter staff attendance status"
+                align="right"
+                className="min-w-[168px]"
+                options={[
+                  { value: 'all', label: `All Records (${staffDutyRecords.length})` },
+                  { value: 'on_duty', label: 'Present (On Duty)' },
+                  { value: 'completed', label: 'Checked Out' },
+                ]}
+              />
             </div>
 
             {filteredStaffDuty.length === 0 ? (
@@ -1985,35 +2073,38 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Status
                   </label>
-                  <select
+                  <CustomSelect
                     value={editMemberStatus}
-                    onChange={(e) => setEditMemberStatus(e.target.value as AttendanceStatus)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    <option value="checked_in">Inside Gym (Checked In)</option>
-                    <option value="checked_out">Departed (Checked Out)</option>
-                  </select>
+                    onChange={(val) => setEditMemberStatus(val as AttendanceStatus)}
+                    ariaLabel="Attendance status"
+                    className="w-full"
+                    options={[
+                      { value: 'checked_in', label: 'Inside Gym (Checked In)' },
+                      { value: 'checked_out', label: 'Departed (Checked Out)' },
+                    ]}
+                  />
                 </div>
 
                 <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Check-In Method
                   </label>
-                  <select
+                  <CustomSelect
                     value={editMemberMethod}
-                    onChange={(e) =>
-                      setEditMemberMethod(e.target.value as AttendanceCheckInMethod)
-                    }
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    <option value="reception_qr">Reception Desk QR</option>
-                    <option value="online">Online Check-In</option>
-                    <option value="front_desk">Front Desk</option>
-                    <option value="trainer_session">Trainer Session</option>
-                  </select>
+                    onChange={(val) => setEditMemberMethod(val as AttendanceCheckInMethod)}
+                    ariaLabel="Check-in method"
+                    align="right"
+                    className="w-full"
+                    options={[
+                      { value: 'reception_qr', label: 'Reception Desk QR' },
+                      { value: 'online', label: 'Online Check-In' },
+                      { value: 'front_desk', label: 'Front Desk' },
+                      { value: 'trainer_session', label: 'Trainer Session' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -2138,15 +2229,19 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">Status</label>
-                <select
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                  Status
+                </label>
+                <CustomSelect
                   value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as 'on_duty' | 'completed')}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option value="on_duty">Present (On Duty)</option>
-                  <option value="completed">Checked Out</option>
-                </select>
+                  onChange={(val) => setEditStatus(val as 'on_duty' | 'completed')}
+                  ariaLabel="Staff shift status"
+                  className="w-full"
+                  options={[
+                    { value: 'on_duty', label: 'Present (On Duty)' },
+                    { value: 'completed', label: 'Checked Out' },
+                  ]}
+                />
               </div>
 
               <div>

@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -29,6 +30,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import {
   findDuplicateMemberForEnquiry,
   matchPlanIdFromEnquiry,
@@ -111,6 +115,7 @@ const DEFAULT_PLANS = [
 ];
 
 export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) => {
+  const shouldReduceMotion = useReducedMotion();
   const {
     staffRole,
     staffPermissions,
@@ -893,31 +898,54 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       {/* =========================================================================
           ADD NEW MEMBER MODAL
       ========================================================================== */}
+      <AnimatePresence>
       {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto animate-in fade-in-50">
-            <div className="px-6 py-4 border-b border-[#303030] flex items-center justify-between bg-[#101010]">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  MEMBERSHIP REGISTRATION DESK
-                </p>
-                <h3 className="text-[15px] font-semibold tracking-tight text-white">
-                  Add New Member Record
-                </h3>
-              </div>
+        <motion.div
+          key="add-member-backdrop"
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setAddModalOpen(false);
+              setConvertingEnquiry(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto"
+        >
+          <motion.div
+            key="add-member-dialog"
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="w-full max-w-2xl rounded-2xl border border-[#2A2A2A] bg-[#161616] shadow-2xl shadow-black/75 my-auto font-sans"
+          >
+            <div className="px-5 py-3.5 rounded-t-2xl border-b border-[#262626] flex items-center justify-between bg-[#121212]">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                Add New Member Record
+              </h3>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => {
                   setAddModalOpen(false);
                   setConvertingEnquiry(null);
                 }}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <form onSubmit={handleAddSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+            <form onSubmit={handleAddSubmit} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
               {convertingEnquiry && (
                 <div className="rounded-lg border border-[#164E35] bg-[#0B2218] p-3.5 space-y-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#6EE7B7]">
@@ -1014,8 +1042,8 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Full Name *
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Full Name <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="text"
@@ -1023,13 +1051,13 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addName}
                       onChange={(e) => setAddName(e.target.value)}
                       placeholder="e.g. Vikram Sharma"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Phone Number *
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Phone Number <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="tel"
@@ -1037,14 +1065,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addPhone}
                       onChange={(e) => setAddPhone(e.target.value)}
                       placeholder="+91 98250 00000"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Email Address
                     </label>
                     <input
@@ -1052,41 +1080,44 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmail}
                       onChange={(e) => setAddEmail(e.target.value)}
                       placeholder="member@example.com"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Gender
                     </label>
-                    <select
+                    <CustomSelect
                       value={addGender}
-                      onChange={(e) => setAddGender(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </select>
+                      onChange={setAddGender}
+                      ariaLabel="Select gender"
+                      className="w-full"
+                      options={[
+                        { value: 'male', label: 'Male' },
+                        { value: 'female', label: 'Female' },
+                        { value: 'other', label: 'Other' },
+                        { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+                      ]}
+                    />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <div className="sm:col-span-4">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Date of Birth
                     </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={addDob}
-                      onChange={(e) => setAddDob(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                      onChange={setAddDob}
+                      ariaLabel="Select date of birth"
+                      align="right"
+                      allowClear
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Residential Address
                   </label>
                   <input
@@ -1094,19 +1125,19 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     value={addAddress}
                     onChange={(e) => setAddAddress(e.target.value)}
                     placeholder="House/Flat, Street, Locality, Ahmedabad"
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                   />
                 </div>
               </div>
 
               {/* Emergency Contact */}
-              <div className="space-y-3 pt-2">
+              <div className="space-y-3 pt-1">
                 <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   2. Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Emergency Contact Name
                     </label>
                     <input
@@ -1114,11 +1145,11 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmergName}
                       onChange={(e) => setAddEmergName(e.target.value)}
                       placeholder="e.g. Ramesh Patel (Father)"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Emergency Contact Phone
                     </label>
                     <input
@@ -1126,109 +1157,108 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmergPhone}
                       onChange={(e) => setAddEmergPhone(e.target.value)}
                       placeholder="+91 98250 99999"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Fitness Goal */}
-              <div className="space-y-3 pt-2">
+              <div className="space-y-3 pt-1">
                 <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   3. Fitness Profile
                 </h4>
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Primary Fitness Goal
                   </label>
-                  <select
+                  <CustomSelect
                     value={addGoal}
-                    onChange={(e) => setAddGoal(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                  >
-                    <option>General Fitness</option>
-                    <option>Hypertrophy &amp; Strength</option>
-                    <option>Fat Loss &amp; Conditioning</option>
-                    <option>Strength &amp; Power</option>
-                    <option>Zumba &amp; Toning</option>
-                    <option>Athletic Conditioning</option>
-                  </select>
+                    onChange={setAddGoal}
+                    ariaLabel="Select primary fitness goal"
+                    className="w-full"
+                    options={[
+                      { value: 'General Fitness', label: 'General Fitness' },
+                      { value: 'Hypertrophy & Strength', label: 'Hypertrophy & Strength' },
+                      { value: 'Fat Loss & Conditioning', label: 'Fat Loss & Conditioning' },
+                      { value: 'Strength & Power', label: 'Strength & Power' },
+                      { value: 'Zumba & Toning', label: 'Zumba & Toning' },
+                      { value: 'Athletic Conditioning', label: 'Athletic Conditioning' },
+                    ]}
+                  />
                 </div>
               </div>
 
               {/* Membership Plan & Initial Validity */}
-              <div className="space-y-3 pt-2">
+              <div className="space-y-3 pt-1">
                 <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   4. Membership Plan &amp; Billing
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Select Membership Plan
                     </label>
-                    <select
+                    <CustomSelect
                       value={addPlanId}
-                      onChange={(e) => setAddPlanId(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      {availablePlans.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.duration} · {p.priceDisplay})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setAddPlanId}
+                      ariaLabel="Select membership plan"
+                      className="w-full"
+                      options={availablePlans.map((p) => ({
+                        value: p.id,
+                        label: `${p.name} (${p.duration} · ${p.priceDisplay})`,
+                      }))}
+                    />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Joining / Start Date
                     </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={addJoiningDate}
-                      onChange={(e) => setAddJoiningDate(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                      onChange={setAddJoiningDate}
+                      ariaLabel="Select joining date"
+                      align="right"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Initial Membership Status
                     </label>
-                    <select
+                    <CustomSelect
                       value={addStatus}
-                      onChange={(e) => setAddStatus(e.target.value as typeof addStatus)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      <option value="active">Active (Access Allowed)</option>
-                      <option value="pending_verification">Pending Verification</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
+                      onChange={(val) => setAddStatus(val as typeof addStatus)}
+                      ariaLabel="Select initial membership status"
+                      className="w-full"
+                      options={[
+                        { value: 'active', label: 'Active (Access Allowed)' },
+                        { value: 'pending_verification', label: 'Pending Verification' },
+                        { value: 'inactive', label: 'Inactive' },
+                      ]}
+                    />
                   </div>
 
-                  <div className="flex flex-col justify-end">
-                    <label className="flex items-center gap-2 cursor-pointer pb-2">
-                      <input
-                        type="checkbox"
-                        checked={addCollectPayment}
-                        onChange={(e) => setAddCollectPayment(e.target.checked)}
-                        className="rounded border-[#303030] text-[#EF4444] focus:ring-0"
-                      />
-                      <span className="font-semibold text-white">Record front desk payment collected</span>
-                    </label>
+                  <div className="h-9 flex items-center">
+                    <CustomCheckbox
+                      checked={addCollectPayment}
+                      onChange={setAddCollectPayment}
+                      label="Record front desk payment collected"
+                    />
                   </div>
                 </div>
 
                 {addCollectPayment && (
-                  <div className="rounded-lg border border-[#303030] bg-[#101010] p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="rounded-lg border border-[#262626] bg-[#121212] p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <span className="text-[10px] uppercase font-bold text-[#A3A3A3] block">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] block">
                         Payment Method
                       </span>
-                      <div className="flex gap-2 mt-1">
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
                         {[
                           { id: 'upi', label: 'UPI / QR' },
                           { id: 'front_desk', label: 'Cash Desk' },
@@ -1238,10 +1268,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                             key={pm.id}
                             type="button"
                             onClick={() => setAddPaymentMethod(pm.id as typeof addPaymentMethod)}
-                            className={`rounded px-2.5 py-1 text-[11px] font-semibold uppercase ${
+                            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
                               addPaymentMethod === pm.id
-                                ? 'bg-[#10B981] text-black font-bold'
-                                : 'border border-[#303030] text-[#A3A3A3]'
+                                ? 'bg-[#DC2626] text-white'
+                                : 'border border-[#2E2E2E] bg-[#181818] text-[#A3A3A3] hover:text-white'
                             }`}
                           >
                             {pm.label}
@@ -1251,10 +1281,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     </div>
 
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-[#A3A3A3] block">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] block">
                         Amount to Collect
                       </span>
-                      <span className="text-sm font-mono font-bold text-white">
+                      <span className="text-[15px] font-semibold text-white tabular-nums">
                         {availablePlans.find((p) => p.id === addPlanId)?.priceDisplay || '₹5,999'}
                       </span>
                     </div>
@@ -1263,21 +1293,21 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               </div>
 
               {/* Form Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#303030]">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
                   onClick={() => {
                     setAddModalOpen(false);
                     setConvertingEnquiry(null);
                   }}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#444444] hover:text-white transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addBusy || Boolean(duplicatePhoneMatch)}
-                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer shadow-md shadow-[#DC2626]/20"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {addBusy
                     ? 'Registering Member...'
@@ -1287,35 +1317,56 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* =========================================================================
           EDIT MEMBER MODAL
       ========================================================================== */}
+      <AnimatePresence>
       {editModalOpen && memberToEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto animate-in fade-in-50">
-            <div className="px-6 py-4 border-b border-[#303030] flex items-center justify-between bg-[#101010]">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  EDIT MEMBER RECORD
-                </p>
-                <h3 className="text-[15px] font-semibold tracking-tight text-white">
-                  Update {memberToEdit.displayName}
-                </h3>
-              </div>
+        <motion.div
+          key="edit-member-backdrop"
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEditModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto"
+        >
+          <motion.div
+            key="edit-member-dialog"
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="w-full max-w-2xl rounded-2xl border border-[#2A2A2A] bg-[#161616] shadow-2xl shadow-black/75 my-auto font-sans"
+          >
+            <div className="px-5 py-3.5 rounded-t-2xl border-b border-[#262626] flex items-center justify-between bg-[#121212]">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                Update {memberToEdit.displayName}
+              </h3>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => setEditModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <form onSubmit={handleEditSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+            <form onSubmit={handleEditSubmit} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
               {editError && (
                 <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-xs text-[#FCA5A5] flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
@@ -1371,30 +1422,33 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Gender
                     </label>
-                    <select
+                    <CustomSelect
                       value={editGender}
-                      onChange={(e) => setEditGender(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </select>
+                      onChange={setEditGender}
+                      ariaLabel="Select gender"
+                      className="w-full"
+                      options={[
+                        { value: 'male', label: 'Male' },
+                        { value: 'female', label: 'Female' },
+                        { value: 'other', label: 'Other' },
+                        { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+                      ]}
+                    />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Date of Birth
                     </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={editDob}
-                      onChange={(e) => setEditDob(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                      onChange={setEditDob}
+                      ariaLabel="Select date of birth"
+                      align="right"
+                      allowClear
                     />
                   </div>
                 </div>
@@ -1469,64 +1523,63 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Membership Plan
                       </label>
-                      <select
+                      <CustomSelect
                         value={editPlanId}
-                        onChange={(e) => setEditPlanId(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                      >
-                        {availablePlans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.duration})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setEditPlanId}
+                        ariaLabel="Select membership plan"
+                        className="w-full"
+                        options={availablePlans.map((p) => ({
+                          value: p.id,
+                          label: `${p.name} (${p.duration})`,
+                        }))}
+                      />
                     </div>
 
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Membership Status
                       </label>
-                      <select
+                      <CustomSelect
                         value={editStatus}
-                        onChange={(e) =>
-                          setEditStatus(e.target.value as typeof editStatus)
-                        }
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                      >
-                        <option value="active">Active</option>
-                        <option value="expiring_soon">Expiring Soon</option>
-                        <option value="pending_verification">Pending Verification</option>
-                        <option value="expired">Expired</option>
-                        <option value="suspended">Suspended</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
+                        onChange={(val) => setEditStatus(val as typeof editStatus)}
+                        ariaLabel="Select membership status"
+                        align="right"
+                        className="w-full"
+                        options={[
+                          { value: 'active', label: 'Active' },
+                          { value: 'expiring_soon', label: 'Expiring Soon' },
+                          { value: 'pending_verification', label: 'Pending Verification' },
+                          { value: 'expired', label: 'Expired' },
+                          { value: 'suspended', label: 'Suspended' },
+                          { value: 'cancelled', label: 'Cancelled' },
+                        ]}
+                      />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Start Date
                       </label>
-                      <input
-                        type="date"
+                      <CustomDatePicker
                         value={editStartDate}
-                        onChange={(e) => setEditStartDate(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                        onChange={setEditStartDate}
+                        ariaLabel="Select start date"
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Expiry Date
                       </label>
-                      <input
-                        type="date"
+                      <CustomDatePicker
                         value={editExpiryDate}
-                        onChange={(e) => setEditExpiryDate(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                        onChange={setEditExpiryDate}
+                        ariaLabel="Select expiry date"
+                        align="right"
                       />
                     </div>
                   </div>
@@ -1551,126 +1604,150 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* =========================================================================
           WALK-IN QUICK LEAD MODAL
       ========================================================================== */}
+      <AnimatePresence>
       {walkInModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  FRONT-DESK REGISTRATION DESK
-                </p>
-                <h3 className="text-[15px] font-semibold tracking-tight text-white">
-                  Log Walk-In Prospect
-                </h3>
-              </div>
+        <motion.div
+          key="walkin-backdrop"
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setWalkInModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+        >
+          <motion.div
+            key="walkin-dialog"
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="w-full max-w-lg rounded-2xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4 shadow-2xl shadow-black/75 font-sans"
+          >
+            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                Log Walk-In Prospect
+              </h3>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => setWalkInModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
-            <p className="text-xs text-[#A3A3A3]">
+            <p className="text-xs text-[#8A8A8A]">
               Records a verified prospect lead into Enquiries for follow-up and trial pass scheduling.
             </p>
             <form onSubmit={handleWalkInSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                  Full Name *
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                  Full Name <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={walkInName}
                   onChange={(e) => setWalkInName(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                   placeholder="Prospect Name"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                    Phone *
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                    Phone <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="tel"
                     required
                     value={walkInPhone}
                     onChange={(e) => setWalkInPhone(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
                     placeholder="+91 ..."
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Email (Optional)
                   </label>
                   <input
                     type="email"
                     value={walkInEmail}
                     onChange={(e) => setWalkInEmail(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     placeholder="prospect@example.com"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                   Plan Interest
                 </label>
-                <select
+                <CustomSelect
                   value={walkInInterest}
-                  onChange={(e) => setWalkInInterest(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option>Annual Membership (₹5,999)</option>
-                  <option>Monthly Membership (₹2,500)</option>
-                  <option>Female Annual Offer (₹4,999 · 12–3 PM)</option>
-                  <option>Couple Membership (₹10,999)</option>
-                  <option>Group of 4 Membership (₹19,999)</option>
-                  <option>Day Pass / Facility Tour</option>
-                </select>
+                  onChange={setWalkInInterest}
+                  ariaLabel="Select plan interest"
+                  className="w-full"
+                  options={[
+                    { value: 'Annual Membership (₹5,999)', label: 'Annual Membership (₹5,999)' },
+                    { value: 'Monthly Membership (₹2,500)', label: 'Monthly Membership (₹2,500)' },
+                    { value: 'Female Annual Offer (₹4,999 · 12–3 PM)', label: 'Female Annual Offer (₹4,999 · 12–3 PM)' },
+                    { value: 'Couple Membership (₹10,999)', label: 'Couple Membership (₹10,999)' },
+                    { value: 'Group of 4 Membership (₹19,999)', label: 'Group of 4 Membership (₹19,999)' },
+                    { value: 'Day Pass / Facility Tour', label: 'Day Pass / Facility Tour' },
+                  ]}
+                />
               </div>
               <div>
-                <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                   Desk Notes
                 </label>
                 <input
                   type="text"
                   value={walkInNotes}
                   onChange={(e) => setWalkInNotes(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                   placeholder="Preferred training batch timing, goals..."
                 />
               </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
                   onClick={() => setWalkInModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3]"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#444444] hover:text-white transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={walkInBusy}
-                  className="h-9 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {walkInBusy ? 'Saving...' : 'Save Walk-In Record'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 };

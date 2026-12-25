@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Archive,
@@ -37,6 +38,8 @@ import {
   IndianRupee,
   CheckSquare,
 } from 'lucide-react';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { MEMBERSHIP_PLANS } from '../../../../data/membershipData';
 import {
   calculateRenewalWindowClient,
@@ -237,6 +240,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   const [planDeleteBusy, setPlanDeleteBusy] = useState(false);
   const [planError, setPlanError] = useState('');
   const [savingPlan, setSavingPlan] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
   const [planFilter, setPlanFilter] = useState<'all' | 'active' | 'archived'>('all');
 
   // Automated expiry rules state
@@ -1294,20 +1298,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px rounded-xl border border-[#2A2A2A] bg-[#222222] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => {
-              setQueueMode('directory');
-              setMemberFilter('active');
-            }}
-            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
-              queueMode === 'directory' && memberFilter === 'active'
-                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
-                : 'bg-[#121212] hover:bg-[#191919]'
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
-              Active Memberships
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] whitespace-nowrap">
+              Active
             </p>
             <p
               className={`text-[20px] leading-tight font-semibold tabular-nums ${
@@ -1316,24 +1309,13 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             >
               {overviewStats.activeCount}
             </p>
-            <p className="text-xs text-[#7A7A7A] truncate">
-              Includes {renewalCounts.expiringSoonCount} expiring soon
+            <p className="text-xs text-[#7A7A7A] whitespace-nowrap">
+              {renewalCounts.expiringSoonCount} expiring soon
             </p>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setQueueMode('renewals');
-              setRenewalQueueFilter('expiring_soon');
-            }}
-            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
-              queueMode === 'renewals' && renewalQueueFilter === 'expiring_soon'
-                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
-                : 'bg-[#121212] hover:bg-[#191919]'
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] whitespace-nowrap">
               Expiring Soon
             </p>
             <p
@@ -1343,25 +1325,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             >
               {renewalCounts.expiringSoonCount}
             </p>
-            <p className="text-xs text-[#7A7A7A] truncate">
-              Within {lifecycleState?.config?.expiringSoonDays ?? 7}-day window
+            <p className="text-xs text-[#7A7A7A] whitespace-nowrap">
+              Next {lifecycleState?.config?.expiringSoonDays ?? 7} days
             </p>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setQueueMode('renewals');
-              setRenewalQueueFilter('expired');
-            }}
-            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
-              queueMode === 'renewals' && renewalQueueFilter === 'expired'
-                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
-                : 'bg-[#121212] hover:bg-[#191919]'
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
-              Expired Members
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] whitespace-nowrap">
+              Expired
             </p>
             <p
               className={`text-[20px] leading-tight font-semibold tabular-nums ${
@@ -1370,22 +1341,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             >
               {renewalCounts.expiredCount}
             </p>
-            <p className="text-xs text-[#7A7A7A] truncate">
-              Require renewal follow-up
+            <p className="text-xs text-[#7A7A7A] whitespace-nowrap">
+              Needs follow-up
             </p>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setQueueMode('balances')}
-            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
-              queueMode === 'balances'
-                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
-                : 'bg-[#121212] hover:bg-[#191919]'
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
-              Balance Due Queue
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] whitespace-nowrap">
+              Balance Due
             </p>
             <p
               className={`text-[20px] leading-tight font-semibold tabular-nums ${
@@ -1394,25 +1357,14 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             >
               {renewalCounts.pendingBalanceCount}
             </p>
-            <p className="text-xs text-[#7A7A7A] truncate tabular-nums">
-              {formatInr(renewalCounts.pendingBalanceTotalInr)} outstanding
+            <p className="text-xs text-[#7A7A7A] whitespace-nowrap tabular-nums">
+              {formatInr(renewalCounts.pendingBalanceTotalInr)} due
             </p>
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setQueueMode('renewals');
-              setRenewalQueueFilter('due_today');
-            }}
-            className={`col-span-2 lg:col-span-1 relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
-              queueMode === 'renewals' && renewalQueueFilter === 'due_today'
-                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
-                : 'bg-[#121212] hover:bg-[#191919]'
-            }`}
-          >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
-              Follow-Ups Due Today
+          <div className="col-span-2 lg:col-span-1 bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] whitespace-nowrap">
+              Due Today
             </p>
             <p
               className={`text-[20px] leading-tight font-semibold tabular-nums ${
@@ -1421,10 +1373,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             >
               {renewalCounts.followUpsDueTodayCount}
             </p>
-            <p className="text-xs text-[#7A7A7A] truncate">
-              Promised or scheduled calls
+            <p className="text-xs text-[#7A7A7A] whitespace-nowrap">
+              Scheduled calls
             </p>
-          </button>
+          </div>
         </div>
       </section>
       )}
@@ -1708,128 +1660,172 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
 
       {/* SECTION 3: MEMBERSHIPS, RENEWALS & BALANCES */}
       {showOverviewAndMembers && (
-      <section aria-labelledby="member-memberships-heading" className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+      <section aria-labelledby="member-memberships-heading" className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h3
               id="member-memberships-heading"
               className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2"
             >
-              <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
-              <span>Section 3 &middot; Memberships, Renewals &amp; Dues</span>
+              {queueMode === 'balances' ? (
+                <IndianRupee className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+              ) : queueMode === 'directory' ? (
+                <Award className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+              ) : (
+                <Clock className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+              )}
+              <span>
+                {queueMode === 'balances'
+                  ? 'Balance Due Queue'
+                  : queueMode === 'directory'
+                  ? `Subscriptions (${enrichedMembers.length})`
+                  : 'Renewals & Follow-Up Queue'}
+              </span>
             </h3>
-            <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-              Live expiry management, balance due collections, and follow-up tracking for gym staff.
+            <p className="text-xs text-[#8A8A8A] mt-0.5">
+              {queueMode === 'balances'
+                ? 'Members with outstanding balance dues awaiting collection.'
+                : queueMode === 'directory'
+                ? 'All active and historical member subscriptions.'
+                : 'Live expiry management, renewals, and scheduled follow-ups.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
               <input
                 type="search"
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
                 placeholder="Search member, phone, plan..."
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626]"
+                className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] pl-9 pr-3 text-xs text-white placeholder:text-[#6E6E6E] focus:outline-none focus:border-[#DC2626]"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateSection('members')}
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#303030] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
-            >
-              <span>Members Directory</span>
-            </button>
+            {queueMode === 'directory' && (
+              <CustomSelect
+                value={memberFilter}
+                onChange={(val) => setMemberFilter(val as typeof memberFilter)}
+                ariaLabel="Filter subscriptions by status"
+                align="right"
+                className="min-w-[172px]"
+                options={[
+                  { value: 'all', label: `All (${enrichedMembers.length})` },
+                  { value: 'active', label: `Active (${overviewStats.activeCount})` },
+                  { value: 'expiring_soon', label: `Expiring Soon (${overviewStats.expiringCount})` },
+                  { value: 'expired', label: `Expired (${overviewStats.expiredCount})` },
+                  { value: 'pending_verification', label: `Pending (${overviewStats.pendingMembershipCount})` },
+                  { value: 'suspended', label: `Suspended / Cancelled (${overviewStats.suspendedCount})` },
+                  { value: 'inactive', label: `No Plan (${overviewStats.inactiveCount})` },
+                ]}
+              />
+            )}
           </div>
         </div>
 
-        {/* 3 Main View Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3 pt-1">
-          <button
-            type="button"
-            onClick={() => setQueueMode('renewals')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-              queueMode === 'renewals'
-                ? 'bg-[#DC2626] text-white shadow-md shadow-[#DC2626]/20'
-                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-            }`}
-          >
-            <Clock className="h-4 w-4" />
-            <span>Expiring &amp; Renewals Queue</span>
-            <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-mono">
-              {renewalCounts.expiringSoonCount + renewalCounts.expiredCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setQueueMode('balances')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-              queueMode === 'balances'
-                ? 'bg-[#DC2626] text-white shadow-md shadow-[#DC2626]/20'
-                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-            }`}
-          >
-            <IndianRupee className="h-4 w-4" strokeWidth={1.75} />
-            <span>Balance Due Queue</span>
-            {renewalCounts.pendingBalanceCount > 0 && (
-              <span className="rounded-full bg-[#F59E0B]/30 border border-[#F59E0B] px-1.5 py-0.2 text-[10px] font-mono text-[#FCD34D]">
-                {renewalCounts.pendingBalanceCount} &middot; {formatInr(renewalCounts.pendingBalanceTotalInr)}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setQueueMode('directory')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-              queueMode === 'directory'
-                ? 'bg-[#DC2626] text-white shadow-md shadow-[#DC2626]/20'
-                : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-            }`}
-          >
-            <Award className="h-4 w-4" />
-            <span>All Subscriptions ({enrichedMembers.length})</span>
-          </button>
+        {/* Single Unified View Filter Bar (includes Balance Due & All Subscriptions) */}
+        <div
+          role="tablist"
+          aria-label="Membership queue views"
+          className="flex flex-nowrap items-center gap-1 rounded-xl border border-[#262626] bg-[#121212] p-1 w-fit max-w-full overflow-x-auto"
+        >
+          {(
+            [
+              {
+                id: 'expiring_soon',
+                label: `Expiring (${renewalCounts.expiringSoonCount})`,
+                active: queueMode === 'renewals' && renewalQueueFilter === 'expiring_soon',
+                onClick: () => {
+                  setQueueMode('renewals');
+                  setRenewalQueueFilter('expiring_soon');
+                },
+              },
+              {
+                id: 'expired',
+                label: `Expired (${renewalCounts.expiredCount})`,
+                active: queueMode === 'renewals' && renewalQueueFilter === 'expired',
+                onClick: () => {
+                  setQueueMode('renewals');
+                  setRenewalQueueFilter('expired');
+                },
+              },
+              {
+                id: 'balances',
+                label: `Balance Due (${renewalCounts.pendingBalanceCount})`,
+                active: queueMode === 'balances',
+                onClick: () => setQueueMode('balances'),
+              },
+              {
+                id: 'due_today',
+                label: `Due Today (${renewalCounts.followUpsDueTodayCount})`,
+                active: queueMode === 'renewals' && renewalQueueFilter === 'due_today',
+                onClick: () => {
+                  setQueueMode('renewals');
+                  setRenewalQueueFilter('due_today');
+                },
+              },
+              {
+                id: 'followup_pending',
+                label: `Follow-Up (${followUpPendingCount})`,
+                active: queueMode === 'renewals' && renewalQueueFilter === 'followup_pending',
+                onClick: () => {
+                  setQueueMode('renewals');
+                  setRenewalQueueFilter('followup_pending');
+                },
+              },
+              {
+                id: 'already_renewed',
+                label: 'Renewed',
+                active: queueMode === 'renewals' && renewalQueueFilter === 'already_renewed',
+                onClick: () => {
+                  setQueueMode('renewals');
+                  setRenewalQueueFilter('already_renewed');
+                },
+              },
+              {
+                id: 'all_subscriptions',
+                label: `All (${enrichedMembers.length})`,
+                active: queueMode === 'directory',
+                onClick: () => setQueueMode('directory'),
+              },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={tab.active}
+              onClick={tab.onClick}
+              className={`relative shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                tab.active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+              }`}
+            >
+              {tab.active && (
+                <motion.span
+                  layoutId="owner-memberships-unified-pill"
+                  aria-hidden="true"
+                  style={{ borderRadius: 8 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }}
+                  className="pointer-events-none absolute inset-0 bg-[#DC2626]"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+            </button>
+          ))}
         </div>
 
         {/* Tab 1: Expiring & Renewals Queue */}
         {queueMode === 'renewals' && (
           <div className="space-y-3">
-            <div className="flex flex-wrap gap-2 pt-1">
-              {[
-                { id: 'expiring_soon', label: `Expiring Soon (${renewalCounts.expiringSoonCount})` },
-                { id: 'expired', label: `Expired (${renewalCounts.expiredCount})` },
-                { id: 'followup_pending', label: `Follow-Up Pending (${followUpPendingCount})` },
-                { id: 'due_today', label: `Due Today (${renewalCounts.followUpsDueTodayCount})` },
-                { id: 'already_renewed', label: 'Already Renewed' },
-                { id: 'all', label: `All In Queue (${renewalEntries.length})` },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setRenewalQueueFilter(tab.id as RenewalFilterTab)}
-                  className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
-                    renewalQueueFilter === tab.id
-                      ? 'bg-[#DC2626] text-white shadow-sm'
-                      : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
             {filteredRenewalEntries.length === 0 ? (
-              <div className="rounded-lg border border-[#303030] bg-[#101010] p-8 text-center text-xs text-[#A3A3A3]">
+              <div className="rounded-lg border border-dashed border-[#2A2A2A] bg-[#121212] p-8 text-center text-xs text-[#8A8A8A]">
                 No members found in the current renewals filter.
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+              <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                    <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
                       <th className="py-3 px-4">Member</th>
                       <th className="py-3 px-4">Current Plan</th>
                       <th className="py-3 px-4">Expiry Date</th>
@@ -2010,31 +2006,51 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         {/* Tab 2: Balance Due Queue */}
         {queueMode === 'balances' && (
           <div className="space-y-3">
-            <div className="rounded-xl border border-[#3B2908] bg-[#1F1708] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div
+              className={`rounded-lg border p-4 flex flex-wrap items-center justify-between gap-3 text-xs ${
+                renewalCounts.pendingBalanceTotalInr > 0
+                  ? 'border-[#3B2908] bg-[#1F1708]'
+                  : 'border-[#262626] bg-[#121212]'
+              }`}
+            >
               <div>
-                <p className="font-semibold text-[#FCD34D] flex items-center gap-2">
-                  <IndianRupee className="h-4 w-4" strokeWidth={1.75} />
+                <p
+                  className={`font-semibold flex items-center gap-2 ${
+                    renewalCounts.pendingBalanceTotalInr > 0 ? 'text-[#FCD34D]' : 'text-white'
+                  }`}
+                >
+                  <IndianRupee className="h-4 w-4 shrink-0" strokeWidth={1.75} />
                   <span>Pending Balance Follow-Up Queue</span>
                 </p>
-                <p className="text-[11px] text-[#D4AF37]/80 mt-0.5">
+                <p
+                  className={`text-xs mt-0.5 ${
+                    renewalCounts.pendingBalanceTotalInr > 0 ? 'text-[#D4AF37]/80' : 'text-[#8A8A8A]'
+                  }`}
+                >
                   Showing {filteredBalanceEntries.length} member(s) with pending dues.
                   Collect balance payments or send polite WhatsApp reminders.
                 </p>
               </div>
-              <div className="rounded-lg border border-[#593D10] bg-[#2E2007] px-3.5 py-1.5 font-mono text-sm font-bold text-[#FDE68A]">
+              <div
+                className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold tabular-nums ${
+                  renewalCounts.pendingBalanceTotalInr > 0
+                    ? 'border-[#593D10] bg-[#2E2007] text-[#FDE68A]'
+                    : 'border-[#2A2A2A] bg-[#1A1A1A] text-[#E5E5E5]'
+                }`}
+              >
                 Total Outstanding: {formatInr(renewalCounts.pendingBalanceTotalInr)}
               </div>
             </div>
 
             {filteredBalanceEntries.length === 0 ? (
-              <div className="rounded-lg border border-[#303030] bg-[#101010] p-8 text-center text-xs text-[#A3A3A3]">
+              <div className="rounded-lg border border-dashed border-[#2A2A2A] bg-[#121212] p-8 text-center text-xs text-[#8A8A8A]">
                 No pending membership balances due. All accounts are settled!
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+              <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                    <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
                       <th className="py-3 px-4">Member Name</th>
                       <th className="py-3 px-4">Plan</th>
                       <th className="py-3 px-4">Total Fee</th>
@@ -2163,43 +2179,15 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         {/* Tab 3: All Subscriptions Directory */}
         {queueMode === 'directory' && (
           <div className="space-y-3">
-            {/* Filter Chips */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              {(
-                [
-                  { id: 'all', label: `All (${enrichedMembers.length})` },
-                  { id: 'active', label: `Active (${overviewStats.activeCount})` },
-                  { id: 'expiring_soon', label: `Expiring Soon (${overviewStats.expiringCount})` },
-                  { id: 'expired', label: `Expired (${overviewStats.expiredCount})` },
-                  { id: 'pending_verification', label: `Pending (${overviewStats.pendingMembershipCount})` },
-                  { id: 'suspended', label: `Suspended / Cancelled (${overviewStats.suspendedCount})` },
-                  { id: 'inactive', label: `No Plan (${overviewStats.inactiveCount})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setMemberFilter(tab.id)}
-                  className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
-                    memberFilter === tab.id
-                      ? 'bg-[#DC2626] text-white'
-                      : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
         {filteredMemberRows.length === 0 ? (
-          <div className="rounded-lg border border-[#303030] bg-[#101010] p-8 text-center text-xs text-[#A3A3A3]">
+          <div className="rounded-lg border border-dashed border-[#2A2A2A] bg-[#121212] p-8 text-center text-xs text-[#8A8A8A]">
             No member subscriptions match your current search or filter.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+          <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
                   <th className="py-3 px-4">Member Name</th>
                   <th className="py-3 px-4">Plan</th>
                   <th className="py-3 px-4">Start Date</th>
@@ -2953,177 +2941,218 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
       {/* =========================================================================
           MODAL 2: ASSIGN / RENEW MEMBERSHIP (STRICTLY PAYMENT-CONNECTED)
       ========================================================================== */}
-      {assignRenewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between border-b border-[#303030] bg-[#101010] px-6 py-4">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  PAYMENT-VERIFIED MEMBERSHIP OPERATION
-                </p>
-                <h3 className="text-[15px] font-semibold tracking-tight text-white">
-                  {assignRenewMode === 'renew' ? 'Renew Member Membership' : 'Assign Membership Plan'}
-                </h3>
-              </div>
+      <AnimatePresence>
+        {assignRenewModalOpen && (
+          <motion.div
+            key="assign-renew-backdrop"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0 }}
+            transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setAssignRenewModalOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto"
+          >
+            <motion.div
+              key="assign-renew-dialog"
+              role="dialog"
+              aria-modal="true"
+              initial={
+                shouldReduceMotion
+                  ? { opacity: 1 }
+                  : { opacity: 0, scale: 0.96, y: 12 }
+              }
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: 0.97, y: 8 }
+              }
+              transition={
+                shouldReduceMotion
+                  ? { duration: 0 }
+                  : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+              }
+              className="w-full max-w-lg rounded-2xl border border-[#2A2A2A] bg-[#161616] shadow-2xl shadow-black/70 my-auto font-sans"
+            >
+            <div className="flex items-center justify-between rounded-t-2xl border-b border-[#262626] bg-[#121212] px-5 py-3.5">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                {assignRenewMode === 'renew' ? 'Renew Member Membership' : 'Assign Membership Plan'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setAssignRenewModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer shrink-0"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <form onSubmit={handleAssignRenewSubmit} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleAssignRenewSubmit} className="p-5 space-y-3.5 text-xs">
               {opError && (
-                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] p-3 text-[#FCA5A5] flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" />
+                <div className="rounded-lg border border-[#7F1D1D] bg-[#2B0E11] px-3 py-2 text-[#FCA5A5] flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#EF4444]" strokeWidth={1.75} />
                   <span>{opError}</span>
                 </div>
               )}
 
               <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Select Member *
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                  Select Member <span className="text-[#EF4444]">*</span>
                 </label>
-                <select
+                <CustomSelect
                   value={opMemberUid}
-                  onChange={(e) => setOpMemberUid(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  {enrichedMembers.map((r) => (
-                    <option key={r.member.uid} value={r.member.uid}>
-                      {r.member.displayName} ({formatMembershipStatusLabel(r.authoritativeStatus)}
-                      {r.member.expiryDateIso ? ` · Exp ${r.member.expiryDateIso}` : ''})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setOpMemberUid}
+                  size="sm"
+                  className="w-full"
+                  placeholder={enrichedMembers.length === 0 ? 'No members available' : 'Select a member...'}
+                  ariaLabel="Select member"
+                  options={enrichedMembers.map((r) => ({
+                    value: r.member.uid,
+                    label: `${r.member.displayName} (${formatMembershipStatusLabel(r.authoritativeStatus)}${
+                      r.member.expiryDateIso ? ` · Exp ${r.member.expiryDateIso}` : ''
+                    })`,
+                  }))}
+                />
               </div>
 
-              <div>
-                <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                  Select Active Plan *
+              <div className="min-w-0">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                  Select Active Plan <span className="text-[#EF4444]">*</span>
                 </label>
-                <select
+                <CustomSelect
                   value={opPlanId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
+                  onChange={(nextId) => {
                     setOpPlanId(nextId);
                     const nextPlan = combinedPlans.find((p) => p.planId === nextId);
                     if (nextPlan) setOpAmountOverride(String(nextPlan.amountInr));
                   }}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  {activeCatalogPlans.map((p) => (
-                    <option key={p.planId} value={p.planId}>
-                      {p.tierName} — {p.durationLabel} ({p.priceDisplay})
-                    </option>
-                  ))}
-                </select>
+                  size="sm"
+                  className="w-full"
+                  placeholder="Select an active plan..."
+                  ariaLabel="Select active plan"
+                  options={activeCatalogPlans.map((p) => ({
+                    value: p.planId,
+                    label: `${p.tierName} — ${p.durationLabel} (${p.priceDisplay})`,
+                  }))}
+                />
               </div>
 
-              {previewWindow && (
-                <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-[#EF4444]" />
-                    <span>Calculated Validity Window</span>
-                  </p>
-                  <p className="font-mono text-white">
-                    {previewWindow.startDateIso} &rarr; {previewWindow.expiryDateIso}
-                  </p>
-                  {previewWindow.preservedRemainingDays && (
-                    <p className="text-[11px] text-[#6EE7B7]">
-                      Existing active days preserved and extended cleanly from current expiry date.
-                    </p>
+              {(assignRenewMode === 'assign' || previewWindow) && (
+                <div className={`grid grid-cols-1 gap-3 ${assignRenewMode === 'assign' && previewWindow ? 'sm:grid-cols-2' : ''}`}>
+                  {assignRenewMode === 'assign' && (
+                    <div className="min-w-0">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                        Start Date
+                      </label>
+                      <CustomDatePicker
+                        value={opStartDate}
+                        onChange={setOpStartDate}
+                        ariaLabel="Select start date"
+                      />
+                    </div>
+                  )}
+
+                  {previewWindow && (
+                    <div className="min-w-0">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                        Validity Window
+                      </label>
+                      <div className="h-9 rounded-lg border border-[#262626] bg-[#121212] px-3 flex items-center gap-2 text-xs font-medium text-white tabular-nums">
+                        <Calendar className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+                        <span className="truncate">
+                          {previewWindow.startDateIso} &rarr; {previewWindow.expiryDateIso}
+                        </span>
+                      </div>
+                      {previewWindow.preservedRemainingDays && (
+                        <p className="mt-1 text-[11px] text-[#6EE7B7]">
+                          Existing active days preserved and extended cleanly.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
 
-              {assignRenewMode === 'assign' && (
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Start Date
-                  </label>
-                  <input
-                    type="date"
-                    value={opStartDate}
-                    onChange={(e) => setOpStartDate(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  />
-                </div>
-              )}
-
-              <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+              <div className="rounded-xl border border-[#262626] bg-[#121212] p-3.5 space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444]">
                   Payment Verification Requirement
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label
-                    className={`rounded-lg border p-3 cursor-pointer flex items-start gap-2 ${
-                      opPaymentMode === 'verified'
-                        ? 'border-[#10B981] bg-[#0B2218]/60 text-white'
-                        : 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="opPaymentMode"
-                      checked={opPaymentMode === 'verified'}
-                      onChange={() => setOpPaymentMode('verified')}
-                      className="mt-0.5 accent-[#10B981]"
-                    />
-                    <span>
-                      <strong className="block">Payment Verified Now</strong>
-                      <span className="text-[10px] text-[#A3A3A3]">
-                        Activates membership &amp; marks paid order verified.
-                      </span>
-                    </span>
-                  </label>
-
-                  <label
-                    className={`rounded-lg border p-3 cursor-pointer flex items-start gap-2 ${
-                      opPaymentMode === 'pending_verification'
-                        ? 'border-[#FBBF24] bg-[#211808]/60 text-white'
-                        : 'border-[#303030] bg-[#181818] text-[#A3A3A3]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="opPaymentMode"
-                      checked={opPaymentMode === 'pending_verification'}
-                      onChange={() => setOpPaymentMode('pending_verification')}
-                      className="mt-0.5 accent-[#FBBF24]"
-                    />
-                    <span>
-                      <strong className="block">Pending Payment Order</strong>
-                      <span className="text-[10px] text-[#A3A3A3]">
-                        Awaiting dues — does NOT activate until payment confirmed.
-                      </span>
-                    </span>
-                  </label>
+                  {(
+                    [
+                      {
+                        value: 'verified' as const,
+                        title: 'Payment Verified Now',
+                        desc: 'Activates membership & marks paid.',
+                      },
+                      {
+                        value: 'pending_verification' as const,
+                        title: 'Pending Payment Order',
+                        desc: 'Awaiting dues until confirmed.',
+                      },
+                    ]
+                  ).map((mode) => {
+                    const selected = opPaymentMode === mode.value;
+                    return (
+                      <button
+                        key={mode.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setOpPaymentMode(mode.value)}
+                        className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer flex items-start gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/50 ${
+                          selected
+                            ? 'border-[#DC2626] bg-[#DC2626]/10 text-white'
+                            : 'border-[#2A2A2A] bg-[#161616] text-[#A3A3A3] hover:border-[#3A3A3A] hover:text-white'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 h-3.5 w-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                            selected ? 'border-[#EF4444]' : 'border-[#4A4A4A]'
+                          }`}
+                        >
+                          {selected && <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />}
+                        </span>
+                        <span className="min-w-0">
+                          <span className={`block text-xs font-semibold ${selected ? 'text-white' : 'text-[#D4D4D4]'}`}>
+                            {mode.title}
+                          </span>
+                          <span className="block text-[11px] text-[#8A8A8A] mt-0.5 leading-snug">
+                            {mode.desc}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
                   <div>
-                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Payment Method
                     </label>
-                    <select
+                    <CustomSelect
                       value={opPaymentMethod}
-                      onChange={(e) =>
-                        setOpPaymentMethod(e.target.value as 'upi' | 'front_desk' | 'card')
+                      onChange={(val) =>
+                        setOpPaymentMethod(val as 'upi' | 'front_desk' | 'card')
                       }
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white"
-                    >
-                      <option value="upi">UPI / QR</option>
-                      <option value="front_desk">Front Desk Cash / POS</option>
-                      <option value="card">POS Card Terminal</option>
-                    </select>
+                      ariaLabel="Select payment method"
+                      className="w-full"
+                      options={[
+                        { value: 'upi', label: 'UPI / QR' },
+                        { value: 'front_desk', label: 'Front Desk Cash / POS' },
+                        { value: 'card', label: 'POS Card Terminal' },
+                      ]}
+                    />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Collected Amount (INR)
                     </label>
                     <input
@@ -3131,24 +3160,24 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                       min={0}
                       value={opAmountOverride}
                       onChange={(e) => setOpAmountOverride(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-white tabular-nums"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white focus:outline-none focus:border-[#DC2626] tabular-nums"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
                   onClick={() => setAssignRenewModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] hover:border-[#444444] hover:text-white px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={opBusy}
-                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
+                  className="h-9 rounded-lg bg-[#DC2626] px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {opBusy
                     ? 'Processing...'
@@ -3158,9 +3187,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* =========================================================================
           MODAL 3: SUSPEND / REACTIVATE MEMBERSHIP (AUDIT REASON REQUIRED)
