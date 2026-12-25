@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import {
   collection,
@@ -7220,10 +7221,46 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   const renderSubTabBar = <T extends string>(
     tabs: { id: T; label: string; show: boolean }[],
     current: T,
-    onSelect: (id: T) => void
+    onSelect: (id: T) => void,
+    ownerSlidingId?: string
   ) => {
     const visibleTabs = tabs.filter((t) => t.show);
     if (visibleTabs.length <= 1) return null;
+    if (ownerSlidingId) {
+      return (
+        <div
+          role="tablist"
+          className="mb-5 flex flex-nowrap items-center gap-1 rounded-xl border border-[#2A2A2A] bg-[#161616] p-1 self-start w-fit max-w-full overflow-x-auto"
+        >
+          {visibleTabs.map((t) => {
+            const isActive = current === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onSelect(t.id)}
+                className={`relative shrink-0 min-h-[34px] rounded-lg px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                  isActive ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId={ownerSlidingId}
+                    aria-hidden="true"
+                    style={{ borderRadius: 8 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }}
+                    className="pointer-events-none absolute inset-0 bg-[#DC2626]"
+                  />
+                )}
+                <span className="relative z-10">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
     return (
       <div className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-[#303030] bg-[#181818] p-2">
         {visibleTabs.map((t) => (
@@ -7303,7 +7340,14 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             : membersSubTab;
 
         return (
-          <div>
+          <div
+            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            style={
+              staffRole === 'owner'
+                ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
+                : undefined
+            }
+          >
             {renderSubTabBar(
               [
                 { id: 'directory' as const, label: 'Directory', show: staffPermissions.viewMembers },
@@ -7311,7 +7355,8 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                 { id: 'verification' as const, label: 'Verification', show: canSeeVerification },
               ],
               activeMembersTab,
-              setMembersSubTab
+              setMembersSubTab,
+              staffRole === 'owner' ? 'owner-members-subtab-pill' : undefined
             )}
             {activeMembersTab === 'plans' && canSeePlans ? (
               renderMembershipsModule('renewals_expiries')

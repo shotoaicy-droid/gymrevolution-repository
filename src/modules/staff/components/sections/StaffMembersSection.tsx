@@ -607,30 +607,30 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
   return (
     <div className="space-y-5">
       {/* Top Toolbar */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#EF4444]" />
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <Users className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Member Management Directory</span>
-              <span className="text-xs font-normal normal-case text-[#A3A3A3] bg-[#222222] px-2.5 py-0.5 rounded-full border border-[#303030]">
+              <span className="text-[11px] font-medium text-[#A3A3A3] bg-[#202020] px-2 py-0.5 rounded-full border border-[#2E2E2E] tabular-nums">
                 {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}
               </span>
             </h2>
-            <p className="text-xs text-[#A3A3A3] mt-0.5">
+            <p className="text-xs text-[#8A8A8A] mt-0.5">
               Comprehensive member database, lifecycle controls, attendance, and protected contact profiles.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by Name, Phone, Member ID..."
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626]"
+                className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] pl-9 pr-3 text-xs text-white placeholder:text-[#6E6E6E] focus:outline-none focus:border-[#DC2626]"
               />
             </div>
 
@@ -641,9 +641,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   setAddError('');
                   setAddModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer shadow-md shadow-[#DC2626]/20"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <UserPlus className="h-3.5 w-3.5" />
+                <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 <span>Add Member</span>
               </button>
             )}
@@ -652,9 +652,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               <button
                 type="button"
                 onClick={() => setWalkInModalOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] px-3 text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white hover:border-[#4B4B4B] cursor-pointer"
+                className="group inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:text-white hover:border-[#454545] hover:bg-[#262626] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <ClipboardCheck className="h-3.5 w-3.5 text-[#EF4444]" />
+                <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
                 <span>Log Walk-In</span>
               </button>
             )}
@@ -662,7 +662,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
+        <div className="flex flex-wrap gap-1.5 border-t border-[#242424] pt-3.5">
           {[
             { id: 'all', label: 'All Members', count: tabCounts.all },
             { id: 'active', label: 'Active', count: tabCounts.active },
@@ -677,18 +677,18 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id as typeof statusFilter)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors whitespace-nowrap ${
                 statusFilter === tab.id
                   ? 'bg-[#DC2626] text-white'
-                  : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white hover:border-[#383838]'
+                  : 'border border-[#2A2A2A] bg-[#121212] text-[#A3A3A3] hover:text-white hover:border-[#3A3A3A]'
               }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${
                   statusFilter === tab.id
                     ? 'bg-black/30 text-white'
-                    : 'bg-[#222222] text-[#A3A3A3]'
+                    : 'bg-[#202020] text-[#8A8A8A]'
                 }`}
               >
                 {tab.count}
@@ -699,21 +699,21 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       </div>
 
       {/* Main Members Table */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] overflow-hidden shadow-lg">
+      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] overflow-hidden">
         {filteredMembers.length === 0 ? (
           <div className="p-12 text-center space-y-3">
-            <Users className="h-10 w-10 text-[#444444] mx-auto" />
-            <p className="text-sm font-semibold text-white">No members match your search criteria</p>
-            <p className="text-xs text-[#A3A3A3] max-w-sm mx-auto">
+            <Users className="h-9 w-9 text-[#4A4A4A] mx-auto" strokeWidth={1.5} />
+            <p className="text-[15px] font-semibold tracking-tight text-white">No members match your search criteria</p>
+            <p className="text-xs text-[#8A8A8A] max-w-sm mx-auto">
               Try adjusting your search terms or filters, or use the &quot;Add Member&quot; button above to register a new member.
             </p>
             {canAddMembers && (
               <button
                 type="button"
                 onClick={() => setAddModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-[#EF4444]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer"
               >
-                <UserPlus className="h-3.5 w-3.5" />
+                <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 <span>Register First Member</span>
               </button>
             )}
@@ -722,7 +722,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#303030] bg-[#101010] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                <tr className="border-b border-[#262626] bg-[#121212] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
                   <th className="py-3 px-4">Member Name</th>
                   <th className="py-3 px-4">Member ID &amp; Contact</th>
                   <th className="py-3 px-4">Plan &amp; Status</th>
@@ -741,18 +741,18 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     : `MEM-${member.uid.slice(0, 8).toUpperCase()}`;
 
                   return (
-                    <tr key={member.uid} className="hover:bg-[#181818] transition-colors group">
+                    <tr key={member.uid} className="hover:bg-[#1C1C1C] transition-colors group">
                       {/* Name & Photo */}
-                      <td className="py-3 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 rounded-full bg-[#222222] border border-[#303030] flex items-center justify-center overflow-hidden shrink-0 font-bold text-white text-xs">
+                          <div className="h-9 w-9 rounded-full bg-[#202020] border border-[#2E2E2E] flex items-center justify-center overflow-hidden shrink-0 font-semibold text-white text-xs">
                             {member.displayName.slice(0, 2).toUpperCase()}
                           </div>
                           <div>
                             <p className="font-semibold text-white group-hover:text-[#EF4444] transition-colors">
                               {member.displayName}
                             </p>
-                            <p className="text-[11px] text-[#A3A3A3]">
+                            <p className="text-xs text-[#8A8A8A]">
                               {member.preferredGoal || 'General Fitness'}
                             </p>
                           </div>
@@ -760,45 +760,45 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       </td>
 
                       {/* ID & Phone */}
-                      <td className="py-3 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[10px] bg-[#181818] px-1.5 py-0.5 rounded border border-[#303030] text-[#D4D4D4]">
+                            <span className="font-mono text-[11px] bg-[#121212] px-1.5 py-0.5 rounded border border-[#2A2A2A] text-[#D4D4D4]">
                               {shortId}
                             </span>
                             <button
                               type="button"
                               onClick={() => copyToClipboard(member.uid)}
                               title="Copy UID"
-                              className="text-[#A3A3A3] hover:text-white transition-colors"
+                              className="text-[#8A8A8A] hover:text-white transition-colors cursor-pointer"
                             >
                               {copiedId === member.uid ? (
-                                <Check className="h-3 w-3 text-[#10B981]" />
+                                <Check className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={1.75} />
                               ) : (
-                                <Copy className="h-3 w-3" />
+                                <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
                               )}
                             </button>
                           </div>
-                          <div className="flex items-center gap-1 text-[11px] text-[#A3A3A3]">
-                            <Phone className="h-3 w-3 text-[#737373] shrink-0" />
+                          <div className="flex items-center gap-1.5 text-xs text-[#8A8A8A]">
+                            <Phone className="h-3 w-3 text-[#666666] shrink-0" strokeWidth={1.75} />
                             <span>{member.phone || 'No phone'}</span>
                           </div>
                         </div>
                       </td>
 
                       {/* Plan & Status */}
-                      <td className="py-3 px-4">
+                      <td className="py-3.5 px-4">
                         <p className="font-medium text-[#E5E5E5]">{member.planName}</p>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${getMembershipStatusBadgeClass(
+                            className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] ${getMembershipStatusBadgeClass(
                               member.membershipStatus
                             )}`}
                           >
                             {formatMembershipStatusLabel(member.membershipStatus)}
                           </span>
                           {member.durationLabel && (
-                            <span className="text-[10px] text-[#737373] hidden sm:inline">
+                            <span className="text-[11px] text-[#7A7A7A] hidden sm:inline">
                               · {member.durationLabel}
                             </span>
                           )}
@@ -806,16 +806,16 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       </td>
 
                       {/* Validity & Joined */}
-                      <td className="py-3 px-4 hidden md:table-cell text-[11px]">
-                        <div className="space-y-0.5 text-[#A3A3A3]">
+                      <td className="py-3.5 px-4 hidden md:table-cell text-xs">
+                        <div className="space-y-0.5 text-[#8A8A8A]">
                           {member.expiryDateIso ? (
-                            <p className="font-mono text-[11px] text-[#E5E5E5]">
+                            <p className="font-mono text-xs text-[#E5E5E5] tabular-nums">
                               Exp: <span className="font-semibold">{member.expiryDateIso}</span>
                             </p>
                           ) : (
-                            <p className="text-[11px] text-[#737373]">No expiry set</p>
+                            <p className="text-xs text-[#7A7A7A]">No expiry set</p>
                           )}
-                          <p className="text-[10px] text-[#737373]">
+                          <p className="text-[11px] text-[#7A7A7A] tabular-nums">
                             Joined: {member.joinedAtIso ? member.joinedAtIso.slice(0, 10) : '—'}
                           </p>
                         </div>
@@ -823,28 +823,28 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
                       {/* Payment Status */}
                       {staffPermissions.viewPayments && (
-                        <td className="py-3 px-4 hidden lg:table-cell">
+                        <td className="py-3.5 px-4 hidden lg:table-cell">
                           <div className="space-y-0.5">
                             <span
-                              className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${paymentSummary.badgeColor}`}
+                              className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] ${paymentSummary.badgeColor}`}
                             >
                               {paymentSummary.label}
                             </span>
-                            <p className="text-[10px] text-[#737373]">{paymentSummary.detail}</p>
+                            <p className="text-[11px] text-[#7A7A7A]">{paymentSummary.detail}</p>
                           </div>
                         </td>
                       )}
 
                       {/* Action buttons */}
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setSelectedMember(member)}
-                            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#303030] bg-[#171717] px-2.5 text-[11px] font-semibold uppercase text-white hover:border-[#EF4444] hover:text-[#EF4444] cursor-pointer transition-colors"
+                            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1A1A1A] px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#4A4A4A] hover:bg-[#242424] cursor-pointer transition-colors"
                             title="View complete member profile"
                           >
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
                             <span className="hidden sm:inline">Details</span>
                           </button>
 
@@ -852,10 +852,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                             <button
                               type="button"
                               onClick={() => openEditModal(member)}
-                              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#303030] bg-[#171717] px-2 text-[11px] font-semibold uppercase text-[#A3A3A3] hover:text-white hover:border-[#444444] cursor-pointer"
+                              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#2E2E2E] bg-[#1A1A1A] px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3] hover:text-white hover:border-[#4A4A4A] cursor-pointer transition-colors"
                               title="Edit Member Information"
                             >
-                              <Pencil className="h-3 w-3" />
+                              <Pencil className="h-3 w-3" strokeWidth={1.75} />
                               <span className="hidden xl:inline">Edit</span>
                             </button>
                           )}
@@ -901,7 +901,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   MEMBERSHIP REGISTRATION DESK
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Add New Member Record
                 </h3>
               </div>
@@ -1008,7 +1008,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Personal Information */}
               <div className="space-y-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   1. Personal &amp; Contact Details
                 </h4>
 
@@ -1101,7 +1101,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Emergency Contact */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   2. Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1134,7 +1134,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Fitness Goal */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   3. Fitness Profile
                 </h4>
                 <div>
@@ -1158,7 +1158,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Membership Plan & Initial Validity */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   4. Membership Plan &amp; Billing
                 </h4>
 
@@ -1302,7 +1302,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   EDIT MEMBER RECORD
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Update {memberToEdit.displayName}
                 </h3>
               </div>
@@ -1325,7 +1325,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Personal Information */}
               <div className="space-y-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   Contact &amp; Identification
                 </h4>
 
@@ -1414,7 +1414,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Emergency Contact */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1445,7 +1445,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Fitness Goal */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   Fitness Goal
                 </h4>
                 <div>
@@ -1464,7 +1464,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               {/* Membership Plan & Lifecycle (Authorized Staff only) */}
               {canManageMembershipLifecycle && (
                 <div className="space-y-3 pt-2">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                     Membership Plan &amp; Status (Authorized Only)
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1566,7 +1566,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   FRONT-DESK REGISTRATION DESK
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Log Walk-In Prospect
                 </h3>
               </div>

@@ -979,13 +979,6 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
             {/* Editorial Brand Banner Row */}
             <div className="py-5 sm:py-7 lg:py-8 flex items-end justify-between gap-6">
               <div className="min-w-0 max-w-2xl space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A3A3A3]">
-                  <span className="font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
-                    {getStaffRoleLabel(staffRole)}
-                  </span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span className="truncate">{businessProfile.gymName} Operations</span>
-                </div>
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold uppercase tracking-tight text-white leading-[1.08] text-balance break-words">
                   {activeSection === 'dashboard'
                     ? `Welcome back, ${firstStaffName}`
@@ -1008,11 +1001,6 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                   <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
                   <span>Public Site</span>
                 </button>
-                <img
-                  src={businessProfile.logoUrl}
-                  alt={`${businessProfile.gymName} Emblem`}
-                  className="h-14 w-14 lg:h-16 lg:w-16 object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.85)]"
-                />
               </div>
             </div>
           </div>

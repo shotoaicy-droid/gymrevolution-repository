@@ -11,17 +11,19 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
-  Calendar,
+  CalendarX,
   CheckCircle2,
   ChevronRight,
   ClipboardCheck,
   Clock,
-  CreditCard,
   Filter,
+  IndianRupee,
   Layers,
   Megaphone,
   MessageSquare,
   Phone,
+  PhoneCall,
+  QrCode,
   RefreshCw,
   Shield,
   ShieldAlert,
@@ -29,8 +31,8 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Wallet,
   X,
-  DollarSign,
 } from 'lucide-react';
 import { formatAttendanceMethodLabel } from '../../../../lib/membershipLifecycleService';
 import { isOpenOrderStatus } from '../../../../lib/paymentService';
@@ -117,6 +119,8 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
   // Activity & Alert Tabs
   const [activityTab, setActivityTab] = useState<ActivityTab>('all');
   const [alertsTab, setAlertsTab] = useState<AlertsTab>('expiring_soon');
+  const [hoveredRevMonthIdx, setHoveredRevMonthIdx] = useState<number | null>(null);
+  const [hoveredCheckInDayIdx, setHoveredCheckInDayIdx] = useState<number | null>(null);
 
   // Filter evaluation helper (local-timezone safe)
   const isInFilterRange = (isoString?: string): boolean => {
@@ -411,14 +415,17 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
   }, [activityItems, activityTab]);
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6 font-sans"
+      style={{ '--font-display': 'var(--font-sans)' } as React.CSSProperties}
+    >
       {/* 1. Executive Controls & Quick Actions Bar (main banner provided by StaffPortalLayout) */}
       <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
-              EXECUTIVE ANALYTICS &amp; COLLECTIONS
-            </p>
+            <h2 className="text-[15px] font-semibold tracking-tight text-white">
+              Executive Analytics &amp; Collections
+            </h2>
             <p className="text-xs text-[#A3A3A3] mt-0.5">
               Filter live collections, dues, attendance, and membership alerts by period.
             </p>
@@ -439,7 +446,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setTimeFilter(value)}
-                  className={`relative rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`relative rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'text-white'
                       : 'text-[#A3A3A3] hover:text-white hover:bg-[#222222]'
@@ -494,7 +501,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 }
                 className="flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-[#303030] text-xs"
               >
-                <span className="text-[#A3A3A3] font-semibold uppercase text-[10px]">Date Range:</span>
+                <span className="text-[#A3A3A3] font-semibold uppercase tracking-[0.08em] text-[11px]">Date Range:</span>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="date"
@@ -517,56 +524,56 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
 
         {/* Quick Actions Bar */}
         <div className="mt-4 pt-3.5 border-t border-[#303030] flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mr-1 hidden sm:inline">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mr-1 hidden sm:inline">
             Quick Actions:
           </span>
           <button
             type="button"
             onClick={() => onNavigateSection('members')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white cursor-pointer transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer transition-colors whitespace-nowrap"
           >
-            <UserPlus className="h-3.5 w-3.5" />
+            <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             <span>Add Member</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateSection('payments')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white cursor-pointer transition-colors whitespace-nowrap"
+            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#4A4A4A] hover:bg-[#262626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer transition-colors whitespace-nowrap"
           >
-            <CreditCard className="h-3.5 w-3.5 text-[#EF4444]" />
+            <IndianRupee className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
             <span>Record Payment</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateSection('attendance')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white cursor-pointer transition-colors whitespace-nowrap"
+            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#4A4A4A] hover:bg-[#262626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer transition-colors whitespace-nowrap"
           >
-            <ClipboardCheck className="h-3.5 w-3.5 text-[#EF4444]" />
+            <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
             <span>Check Attendance</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateSection('memberships')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white cursor-pointer transition-colors whitespace-nowrap"
+            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#4A4A4A] hover:bg-[#262626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer transition-colors whitespace-nowrap"
           >
-            <Layers className="h-3.5 w-3.5 text-[#EF4444]" />
+            <Layers className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
             <span>Plans</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateSection('enquiries')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white cursor-pointer transition-colors whitespace-nowrap"
+            className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#4A4A4A] hover:bg-[#262626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer transition-colors whitespace-nowrap"
           >
-            <MessageSquare className="h-3.5 w-3.5 text-[#EF4444]" />
+            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
             <span>Enquiries ({enquiries.length})</span>
           </button>
           {onOpenUpiSettings && (
             <button
               type="button"
               onClick={onOpenUpiSettings}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white cursor-pointer transition-colors whitespace-nowrap"
+              className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] hover:border-[#4A4A4A] hover:bg-[#262626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white cursor-pointer transition-colors whitespace-nowrap"
             >
-              <CreditCard className="h-3.5 w-3.5 text-emerald-400" />
+              <QrCode className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
               <span>UPI Settings</span>
             </button>
           )}
@@ -580,35 +587,35 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
           {/* Primary Focus: Period Revenue */}
           <div className="px-6 py-6">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                 {periodLabels.revenue}
               </span>
-              <BarChart3 className="h-4 w-4 text-[#525252] shrink-0" />
+              <TrendingUp className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
             </div>
-            <p className="mt-2.5 font-display text-4xl font-bold tracking-tight text-white tabular-nums">
+            <p className="mt-3 text-[32px] leading-none font-bold tracking-tight text-white tabular-nums">
               {formatInr(periodRevenueInr)}
             </p>
-            <p className="mt-1.5 text-xs text-[#737373] truncate">
-              Lifetime: <span className="text-[#A3A3A3] tabular-nums">{formatInr(totalLifetimeRevenueInr)}</span>
+            <p className="mt-2 text-xs text-[#8A8A8A] truncate">
+              Lifetime: <span className="text-[#B8B8B8] tabular-nums">{formatInr(totalLifetimeRevenueInr)}</span>
             </p>
           </div>
 
           {/* Primary 2: Period Collections */}
           <div className="px-6 py-6">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                 {periodLabels.collections}
               </span>
-              <CreditCard className="h-4 w-4 text-[#525252] shrink-0" />
+              <Wallet className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
             </div>
             <p
-              className={`mt-2.5 font-display text-4xl font-bold tracking-tight tabular-nums ${
+              className={`mt-3 text-[32px] leading-none font-bold tracking-tight tabular-nums ${
                 periodCollectionsInr > 0 ? 'text-emerald-400' : 'text-white'
               }`}
             >
               {formatInr(periodCollectionsInr)}
             </p>
-            <p className="mt-1.5 text-xs text-[#737373] truncate">
+            <p className="mt-2 text-xs text-[#8A8A8A] truncate">
               {periodVerifiedOrders.length} verified {periodLabels.short}
             </p>
           </div>
@@ -616,15 +623,15 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
           {/* Primary 3: Active Members */}
           <div className="px-6 py-6">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A3A3A3]">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                 Active Members
               </span>
-              <Users className="h-4 w-4 text-[#525252] shrink-0" />
+              <Users className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
             </div>
-            <p className="mt-2.5 font-display text-4xl font-bold tracking-tight text-white tabular-nums">
+            <p className="mt-3 text-[32px] leading-none font-bold tracking-tight text-white tabular-nums">
               {activeMembersCount}
             </p>
-            <p className="mt-1.5 text-xs text-[#737373] truncate">
+            <p className="mt-2 text-xs text-[#8A8A8A] truncate">
               {totalMembers} total · {expiredOrInactiveCount} inactive
             </p>
           </div>
@@ -632,70 +639,70 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
 
         {/* Tier 2: Secondary Operational Strip (quiet by default; color only when action needed) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px border-t border-[#262626] bg-[#222222]">
-          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A8A] truncate">
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               {periodLabels.newMembers}
             </span>
-            <p className="font-display text-2xl font-bold text-[#F5F5F5] tabular-nums">
+            <p className="text-[20px] leading-tight font-semibold text-[#F5F5F5] tabular-nums">
               {newMembersInPeriod.length}
             </p>
-            <p className="text-[11px] text-[#7A7A7A] truncate">
+            <p className="text-xs text-[#7A7A7A] truncate">
               {timeFilter === 'today' ? `${totalMembers} total members` : `${newMembersToday.length} joined today`}
             </p>
           </div>
 
-          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A8A] truncate">
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Attendance
             </span>
-            <p className="font-display text-2xl font-bold text-[#F5F5F5] tabular-nums">
+            <p className="text-[20px] leading-tight font-semibold text-[#F5F5F5] tabular-nums">
               {periodAttendanceCount}
             </p>
-            <p className="text-[11px] text-[#7A7A7A] truncate">
+            <p className="text-xs text-[#7A7A7A] truncate">
               {timeFilter === 'today' ? 'check-ins today' : `${todayAttendanceCount} today`}
             </p>
           </div>
 
-          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A8A] truncate">
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Pending Dues
             </span>
             <p
-              className={`font-display text-2xl font-bold tabular-nums ${
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
                 periodPendingOrders.length > 0 ? 'text-[#FCD34D]' : 'text-[#F5F5F5]'
               }`}
             >
               {formatInr(periodPendingRevenueInr)}
             </p>
-            <p className="text-[11px] text-[#7A7A7A] truncate">
+            <p className="text-xs text-[#7A7A7A] truncate">
               {periodPendingOrders.length} unverified {periodLabels.short}
             </p>
           </div>
 
-          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A8A] truncate">
+          <div className="bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Expiring Soon
             </span>
             <p
-              className={`font-display text-2xl font-bold tabular-nums ${
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
                 expiringSoonCount > 0 ? 'text-[#FCA5A5]' : 'text-[#F5F5F5]'
               }`}
             >
               {expiringSoonCount}
             </p>
-            <p className="text-[11px] text-[#7A7A7A] truncate">
+            <p className="text-xs text-[#7A7A7A] truncate">
               Due in 7–15 days
             </p>
           </div>
 
-          <div className="col-span-2 lg:col-span-1 bg-[#121212] px-4 xl:px-5 py-4 space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A8A8A] truncate">
+          <div className="col-span-2 lg:col-span-1 bg-[#121212] px-4 xl:px-5 py-4 space-y-1.5">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Enquiries
             </span>
-            <p className="font-display text-2xl font-bold text-[#F5F5F5] tabular-nums">
+            <p className="text-[20px] leading-tight font-semibold text-[#F5F5F5] tabular-nums">
               {periodEnquiriesCount}
             </p>
-            <p className="text-[11px] text-[#7A7A7A] truncate">
+            <p className="text-xs text-[#7A7A7A] truncate">
               {periodNewEnquiriesCount} new · {periodConvertedEnquiriesCount} converted
             </p>
           </div>
@@ -706,18 +713,18 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
       <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] px-5 py-4 sm:px-6 sm:py-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#262626]">
           <div className="min-w-0">
-            <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
-              <Clock className="h-4 w-4 text-[#A3A3A3] shrink-0" />
+            <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Membership Renewals &amp; Balance Due Follow-Up</span>
             </h3>
-            <p className="text-[11px] text-[#8A8A8A] mt-0.5">
+            <p className="text-xs text-[#8A8A8A] mt-0.5">
               Real-time indicators across expiring passes, overdue accounts, and scheduled staff calls.
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigateSection('memberships')}
-            className="group inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] hover:border-[#454545] hover:bg-[#262626] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#E5E5E5] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="group inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] hover:border-[#454545] hover:bg-[#262626] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Open Follow-Up Queue</span>
             <ChevronRight className="h-3.5 w-3.5 text-[#8A8A8A] group-hover:text-white transition-colors" />
@@ -744,7 +751,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 meta: 'Overdue for reactivation',
                 count: renewalMetrics.expiredCount,
                 active: renewalMetrics.expiredCount > 0,
-                Icon: AlertTriangle,
+                Icon: CalendarX,
                 iconTileActive: 'bg-rose-950/50 border-rose-800/60 text-[#EF4444]',
                 countClass: 'text-[#FCA5A5]',
                 metaActiveClass: 'text-[#A3A3A3]',
@@ -757,7 +764,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 active:
                   renewalMetrics.pendingBalanceCount > 0 ||
                   renewalMetrics.pendingBalanceTotalInr > 0,
-                Icon: DollarSign,
+                Icon: IndianRupee,
                 iconTileActive: 'bg-amber-950/50 border-amber-800/60 text-[#FCD34D]',
                 countClass: 'text-[#FCD34D]',
                 metaActiveClass: 'text-[#FCD34D]/80 font-mono',
@@ -768,7 +775,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 meta: 'Scheduled or promised calls',
                 count: renewalMetrics.followUpsDueTodayCount,
                 active: renewalMetrics.followUpsDueTodayCount > 0,
-                Icon: Calendar,
+                Icon: PhoneCall,
                 iconTileActive: 'bg-blue-950/50 border-blue-800/60 text-[#60A5FA]',
                 countClass: 'text-[#93C5FD]',
                 metaActiveClass: 'text-[#A3A3A3]',
@@ -789,14 +796,14 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                       : 'border-[#2A2A2A] bg-[#1A1A1A] text-[#A3A3A3] group-hover:text-white group-hover:border-[#3A3A3A]'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4" strokeWidth={1.75} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold tracking-wide text-white truncate">
+                  <p className="text-xs font-semibold text-white truncate">
                     {label}
                   </p>
                   <p
-                    className={`text-[11px] truncate tabular-nums ${
+                    className={`text-xs truncate tabular-nums ${
                       active ? metaActiveClass : 'text-[#8A8A8A]'
                     }`}
                   >
@@ -807,7 +814,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
 
               <div className="flex items-center gap-2.5 shrink-0">
                 <span
-                  className={`font-display text-xl font-bold tabular-nums ${
+                  className={`text-[20px] leading-tight font-semibold tabular-nums ${
                     active ? countClass : 'text-white'
                   }`}
                 >
@@ -828,6 +835,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         expectedPlans={expectedPlans}
         crowdConfig={crowdConfig}
         canManageCrowd
+        unifiedTypography
         onOpenSettings={() => onNavigateSection('settings')}
         onOpenAttendanceLedger={() => onNavigateSection('attendance')}
       />
@@ -838,8 +846,8 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         <div className="lg:col-span-7 rounded-2xl border border-[#303030] bg-[#181818] p-6 space-y-4 shadow-xl">
           <div className="flex flex-col gap-3">
             <div className="min-w-0">
-              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-[#EF4444] shrink-0" />
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                 <span>Membership Lifecycle Alerts</span>
               </h3>
               <p className="text-xs text-[#A3A3A3]">
@@ -867,7 +875,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setAlertsTab(value)}
-                    className={`relative shrink-0 rounded-md px-2.5 py-1 text-[11px] font-bold uppercase transition-colors cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                    className={`relative shrink-0 rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
                       isActive ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
                     }`}
                   >
@@ -921,7 +929,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onNavigateSection('payments')}
-                          className="rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white"
+                          className="rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white cursor-pointer"
                         >
                           Renew
                         </button>
@@ -953,7 +961,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateSection('payments')}
-                        className="rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0 self-start sm:self-auto"
+                        className="rounded-lg border border-[#303030] bg-[#222222] hover:border-[#DC2626] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0 self-start sm:self-auto cursor-pointer"
                       >
                         Re-Engage
                       </button>
@@ -984,7 +992,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateSection('payments')}
-                        className="rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0"
+                        className="rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0 cursor-pointer"
                       >
                         Verify Payment
                       </button>
@@ -999,14 +1007,14 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         {/* Revenue Breakdown by Payment Method & 6-Month Trajectory */}
         <div className="lg:col-span-5 rounded-2xl border border-[#303030] bg-[#181818] p-6 space-y-5 shadow-xl">
           <div className="flex items-center justify-between">
-            <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-[#10B981]" />
+            <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Revenue Overview</span>
             </h3>
             <button
               type="button"
               onClick={() => onNavigateSection('reports')}
-              className="text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:underline"
+              className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444] hover:underline cursor-pointer"
             >
               Reports
             </button>
@@ -1014,14 +1022,14 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
 
           {/* Payment Method Distribution */}
           <div className="space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
               Payment Method Share <span className="text-[#666666]">· {periodLabels.badge}</span>
             </p>
             <div className="space-y-2 text-xs">
               <div>
-                <div className="flex justify-between text-[11px] mb-1">
+                <div className="flex justify-between text-xs mb-1">
                   <span className="text-white">UPI (GPay / PhonePe / QR)</span>
-                  <span className="font-bold text-white">{formatInr(revenueByMethod.upi)} ({revenueByMethod.upiPct}%)</span>
+                  <span className="font-semibold text-white tabular-nums">{formatInr(revenueByMethod.upi)} ({revenueByMethod.upiPct}%)</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#202020] overflow-hidden">
                   <div className="h-full bg-emerald-500" style={{ width: `${revenueByMethod.upiPct}%` }} />
@@ -1029,9 +1037,9 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
               </div>
 
               <div>
-                <div className="flex justify-between text-[11px] mb-1">
+                <div className="flex justify-between text-xs mb-1">
                   <span className="text-white">Front Desk (Cash / POS)</span>
-                  <span className="font-bold text-white">{formatInr(revenueByMethod.frontDesk)} ({revenueByMethod.frontDeskPct}%)</span>
+                  <span className="font-semibold text-white tabular-nums">{formatInr(revenueByMethod.frontDesk)} ({revenueByMethod.frontDeskPct}%)</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#202020] overflow-hidden">
                   <div className="h-full bg-[#DC2626]" style={{ width: `${revenueByMethod.frontDeskPct}%` }} />
@@ -1039,9 +1047,9 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
               </div>
 
               <div>
-                <div className="flex justify-between text-[11px] mb-1">
+                <div className="flex justify-between text-xs mb-1">
                   <span className="text-white">POS Card / Bank Transfer</span>
-                  <span className="font-bold text-white">{formatInr(revenueByMethod.card)} ({revenueByMethod.cardPct}%)</span>
+                  <span className="font-semibold text-white tabular-nums">{formatInr(revenueByMethod.card)} ({revenueByMethod.cardPct}%)</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#202020] overflow-hidden">
                   <div className="h-full bg-amber-500" style={{ width: `${revenueByMethod.cardPct}%` }} />
@@ -1050,27 +1058,74 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
             </div>
           </div>
 
-          {/* 6-Month Revenue Bars */}
-          <div className="pt-3 border-t border-[#303030] space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A3A3A3]">6-Month Revenue Trend</p>
-            <div className="h-28 flex items-end gap-2 pt-2">
-              {last6MonthsRevenue.map((m) => {
-                const hPct = Math.max(10, Math.round((m.rev / maxMonthRev) * 100));
-                return (
-                  <div key={m.label} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                    <span className="text-[9px] font-mono text-[#A3A3A3] tabular-nums">
-                      {m.rev > 0 ? `₹${Math.round(m.rev / 1000)}k` : '₹0'}
-                    </span>
-                    <div className="w-full flex-1 flex items-end">
-                      <div
-                        className="w-full rounded-t bg-[#DC2626] hover:bg-[#EF4444] transition-colors"
-                        style={{ height: `${hPct}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-semibold uppercase text-[#A3A3A3]">{m.label}</span>
-                  </div>
-                );
-              })}
+          {/* 6-Month Revenue Bars — Open-canvas with floating hover tooltip */}
+          <div className="pt-3 border-t border-[#262626] space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+              6-Month Revenue Trend
+            </p>
+            <div className="relative pt-8">
+              <div
+                className="pointer-events-none absolute inset-x-0 top-8 bottom-6 flex flex-col justify-between"
+                aria-hidden="true"
+              >
+                <div className="border-t border-[#1F1F1F]" />
+                <div className="border-t border-[#1F1F1F]" />
+                <div className="border-t border-[#2E2E2E]" />
+              </div>
+              <div className="relative z-10 grid grid-cols-6 h-24 items-end">
+                {last6MonthsRevenue.map((m, idx) => {
+                  const isCurrentMonth = idx === last6MonthsRevenue.length - 1;
+                  const isHovered = hoveredRevMonthIdx === idx;
+                  const hPct =
+                    m.rev > 0 ? Math.max(8, Math.round((m.rev / maxMonthRev) * 100)) : 0;
+                  const tooltipAlign =
+                    idx === 0
+                      ? 'left-0'
+                      : idx === last6MonthsRevenue.length - 1
+                      ? 'right-0'
+                      : 'left-1/2 -translate-x-1/2';
+
+                  return (
+                    <button
+                      key={m.label}
+                      type="button"
+                      onMouseEnter={() => setHoveredRevMonthIdx(idx)}
+                      onMouseLeave={() => setHoveredRevMonthIdx(null)}
+                      onFocus={() => setHoveredRevMonthIdx(idx)}
+                      onBlur={() => setHoveredRevMonthIdx(null)}
+                      aria-label={`${m.label}: ${formatInr(m.rev)}`}
+                      className="group relative flex flex-col items-center h-full justify-end cursor-default focus:outline-none"
+                    >
+                      {isHovered && (
+                        <div
+                          className={`pointer-events-none absolute -top-7 z-20 ${tooltipAlign} whitespace-nowrap rounded-md border border-[#323232] bg-[#1B1B1B]/95 backdrop-blur px-2 py-1 text-[11px] font-medium text-white shadow-xl shadow-black/50 tabular-nums`}
+                        >
+                          {formatInr(m.rev)}
+                        </div>
+                      )}
+                      <div className="w-full flex-1 flex items-end justify-center rounded-t-md transition-colors group-hover:bg-white/[0.04]">
+                        <div
+                          className={`w-4 rounded-t-full transition-all duration-300 ease-out ${
+                            hPct > 0
+                              ? isCurrentMonth
+                                ? 'bg-gradient-to-t from-[#B91C1C] to-[#EF4444]'
+                                : 'bg-gradient-to-t from-[#991B1B] to-[#DC2626]'
+                              : 'h-[2px] rounded-full bg-[#2F2F2F] group-hover:bg-[#5A5A5A]'
+                          }`}
+                          style={hPct > 0 ? { height: `${hPct}%` } : undefined}
+                        />
+                      </div>
+                      <span
+                        className={`mt-2 h-4 text-[11px] font-medium uppercase tracking-[0.04em] tabular-nums transition-colors ${
+                          isCurrentMonth || isHovered ? 'text-white font-semibold' : 'text-[#6E6E6E]'
+                        }`}
+                      >
+                        {m.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -1082,16 +1137,16 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         <div className="rounded-2xl border border-[#303030] bg-[#181818] p-6 space-y-4 shadow-xl">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                <Layers className="h-4 w-4 text-[#EF4444]" />
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <Layers className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                 <span>Membership Plan Distribution</span>
               </h3>
-              <p className="text-xs text-[#A3A3A3]">Active enrolled athletes across membership tiers</p>
+              <p className="text-xs text-[#A3A3A3] mt-0.5">Active enrolled athletes across membership tiers</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigateSection('memberships')}
-              className="text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:underline"
+              className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444] hover:underline cursor-pointer"
             >
               Plans
             </button>
@@ -1123,37 +1178,83 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         <div className="rounded-2xl border border-[#303030] bg-[#181818] p-6 space-y-4 shadow-xl">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-[#EF4444]" />
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                 <span>7-Day Check-In Volume</span>
               </h3>
-              <p className="text-xs text-[#A3A3A3]">Daily floor attendance across morning &amp; evening slots</p>
+              <p className="text-xs text-[#A3A3A3] mt-0.5">Daily floor attendance across morning &amp; evening slots</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigateSection('attendance')}
-              className="text-xs font-semibold uppercase tracking-wider text-[#EF4444] hover:underline"
+              className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444] hover:underline cursor-pointer"
             >
               Log
             </button>
           </div>
 
-          <div className="h-40 flex items-end gap-3 pt-4">
-            {last7DaysTrend.map((d, i) => {
-              const hPct = Math.max(10, Math.round((d.count / maxDayAtt) * 100));
-              return (
-                <div key={`${d.dayStr}_${i}`} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                  <span className="text-[10px] font-mono text-[#A3A3A3] tabular-nums">{d.count}</span>
-                  <div className="w-full flex-1 flex items-end">
-                    <div
-                      className="w-full rounded-t bg-white opacity-85 hover:opacity-100 transition-opacity"
-                      style={{ height: `${hPct}%` }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-semibold uppercase text-[#A3A3A3]">{d.dayStr}</span>
-                </div>
-              );
-            })}
+          <div className="relative pt-8">
+            <div
+              className="pointer-events-none absolute inset-x-0 top-8 bottom-6 flex flex-col justify-between"
+              aria-hidden="true"
+            >
+              <div className="border-t border-[#1F1F1F]" />
+              <div className="border-t border-[#1F1F1F]" />
+              <div className="border-t border-[#2E2E2E]" />
+            </div>
+            <div className="relative z-10 grid grid-cols-7 h-32 items-end">
+              {last7DaysTrend.map((d, i) => {
+                const isTodayBar = i === last7DaysTrend.length - 1;
+                const isHovered = hoveredCheckInDayIdx === i;
+                const hPct = d.count > 0 ? Math.max(8, Math.round((d.count / maxDayAtt) * 100)) : 0;
+                const tooltipAlign =
+                  i === 0
+                    ? 'left-0'
+                    : i === last7DaysTrend.length - 1
+                    ? 'right-0'
+                    : 'left-1/2 -translate-x-1/2';
+
+                return (
+                  <button
+                    key={`${d.dayStr}_${i}`}
+                    type="button"
+                    onMouseEnter={() => setHoveredCheckInDayIdx(i)}
+                    onMouseLeave={() => setHoveredCheckInDayIdx(null)}
+                    onFocus={() => setHoveredCheckInDayIdx(i)}
+                    onBlur={() => setHoveredCheckInDayIdx(null)}
+                    aria-label={`${d.dayStr}: ${d.count} check-ins`}
+                    className="group relative flex flex-col items-center h-full justify-end cursor-default focus:outline-none"
+                  >
+                    {isHovered && (
+                      <div
+                        className={`pointer-events-none absolute -top-7 z-20 ${tooltipAlign} whitespace-nowrap rounded-md border border-[#323232] bg-[#1B1B1B]/95 backdrop-blur px-2 py-1 text-[11px] font-medium text-white shadow-xl shadow-black/50 tabular-nums`}
+                      >
+                        {d.count} check-in{d.count === 1 ? '' : 's'}
+                      </div>
+                    )}
+                    <div className="w-full flex-1 flex items-end justify-center rounded-t-md transition-colors group-hover:bg-white/[0.04]">
+                      <div
+                        className={`w-4 rounded-t-full transition-all duration-300 ease-out ${
+                          hPct > 0
+                            ? isTodayBar
+                              ? 'bg-gradient-to-t from-[#B91C1C] to-[#EF4444]'
+                              : 'bg-gradient-to-t from-[#737373] to-[#F5F5F5]'
+                            : 'h-[2px] rounded-full bg-[#2F2F2F] group-hover:bg-[#5A5A5A]'
+                        }`}
+                        style={hPct > 0 ? { height: `${hPct}%` } : undefined}
+                      />
+                    </div>
+                    <span
+                      className={`mt-2 h-4 text-[11px] font-medium uppercase tracking-[0.04em] tabular-nums transition-colors ${
+                        isTodayBar || isHovered ? 'text-white font-semibold' : 'text-[#6E6E6E]'
+                      }`}
+                    >
+                      {d.dayStr}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -1162,11 +1263,11 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
       <div className="rounded-2xl border border-[#303030] bg-[#181818] p-6 space-y-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-              <Activity className="h-4 w-4 text-[#EF4444]" />
+            <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <Activity className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Operations &amp; Activity Stream</span>
             </h3>
-            <p className="text-xs text-[#A3A3A3]">
+            <p className="text-xs text-[#A3A3A3] mt-0.5">
               Activity across check-ins, orders, and enquiries · {periodLabels.badge}.
             </p>
           </div>
@@ -1186,7 +1287,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActivityTab(value)}
-                  className={`relative rounded-lg px-3 py-1 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                  className={`relative rounded-lg px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
                     isActive ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
                   }`}
                 >
@@ -1226,7 +1327,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                     <p className="text-xs font-bold text-white truncate">{act.title}</p>
                     {act.badgeText && (
                       <span
-                        className={`rounded px-2 py-0.5 text-[9px] font-bold uppercase shrink-0 ${
+                        className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] shrink-0 ${
                           act.badgeType === 'green'
                             ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800'
                             : act.badgeType === 'amber'

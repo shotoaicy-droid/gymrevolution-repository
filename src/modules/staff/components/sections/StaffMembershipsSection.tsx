@@ -34,7 +34,7 @@ import {
   X,
   Phone,
   MessageSquare,
-  DollarSign,
+  IndianRupee,
   CheckSquare,
 } from 'lucide-react';
 import { MEMBERSHIP_PLANS } from '../../../../data/membershipData';
@@ -1203,10 +1203,10 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
   return (
     <div className="space-y-6">
       {/* Header + Quick Primary Operations */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-            <Award className="h-5 w-5 text-[#EF4444]" />
+      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+            <Award className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
             <span>
               {viewMode === 'catalog_rules'
                 ? 'Membership Plan Catalog & Lifecycle Rules'
@@ -1215,7 +1215,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 : 'Membership Management'}
             </span>
           </h2>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
+          <p className="text-xs text-[#8A8A8A] mt-0.5">
             {viewMode === 'catalog_rules'
               ? 'Configure public plan tiers, Ladies-Only afternoon window rules, and automated expiry checks.'
               : 'Monitor active, expiring, and expired member passes and process payment-verified renewals.'}
@@ -1228,17 +1228,17 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               <button
                 type="button"
                 onClick={() => openAssignRenewModal('assign')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer"
+                className="group inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:border-[#4A4A4A] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <UserPlus className="h-3.5 w-3.5 text-[#EF4444]" />
+                <UserPlus className="h-3.5 w-3.5 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
                 <span>Assign Plan</span>
               </button>
               <button
                 type="button"
                 onClick={() => openAssignRenewModal('renew')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#6EE7B7] hover:bg-[#103223] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#164E35] bg-[#0B2218] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6EE7B7] hover:bg-[#103223] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Renew Membership</span>
               </button>
             </>
@@ -1256,9 +1256,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                   setSweepBusy(false);
                 }
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#DC2626] cursor-pointer disabled:opacity-50"
+              className="group inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:border-[#4A4A4A] hover:text-white transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#EF4444] ${sweepBusy ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 text-[#A3A3A3] group-hover:text-white transition-colors ${sweepBusy ? 'animate-spin' : ''}`} strokeWidth={1.75} />
               <span>{sweepBusy ? 'Checking...' : 'Run Expiry Check'}</span>
             </button>
           )}
@@ -1267,9 +1267,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             <button
               type="button"
               onClick={openCreatePlanModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Create Plan</span>
             </button>
           )}
@@ -1282,37 +1282,41 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3
             id="membership-overview-heading"
-            className="text-xs font-bold uppercase tracking-widest text-[#A3A3A3]"
+            className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]"
           >
-            Section 1 &middot; Membership Overview
+            Membership Overview
           </h3>
           {lifecycleState?.lastSweepAtIso && (
-            <span className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 font-mono text-[10px] text-[#9E9E9E]">
-              Backend Sync: {new Date(lifecycleState.lastSweepAtIso).toLocaleTimeString()} ({timezoneInput})
+            <span className="rounded-md border border-[#2A2A2A] bg-[#161616] px-2.5 py-1 font-mono text-[11px] text-[#8A8A8A] tabular-nums">
+              Synced: {new Date(lifecycleState.lastSweepAtIso).toLocaleTimeString()} ({timezoneInput})
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px rounded-xl border border-[#2A2A2A] bg-[#222222] overflow-hidden">
           <button
             type="button"
             onClick={() => {
               setQueueMode('directory');
               setMemberFilter('active');
             }}
-            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
               queueMode === 'directory' && memberFilter === 'active'
-                ? 'border-[#10B981] bg-[#0B2218]/60'
-                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
+                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
+                : 'bg-[#121212] hover:bg-[#191919]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Active Memberships
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-[#10B981] tabular-nums">
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                overviewStats.activeCount > 0 ? 'text-emerald-400' : 'text-white'
+              }`}
+            >
               {overviewStats.activeCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#A3A3A3]">
+            <p className="text-xs text-[#7A7A7A] truncate">
               Includes {renewalCounts.expiringSoonCount} expiring soon
             </p>
           </button>
@@ -1323,19 +1327,23 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               setQueueMode('renewals');
               setRenewalQueueFilter('expiring_soon');
             }}
-            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
               queueMode === 'renewals' && renewalQueueFilter === 'expiring_soon'
-                ? 'border-[#F59E0B] bg-[#2D1A06]/60'
-                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
+                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
+                : 'bg-[#121212] hover:bg-[#191919]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Expiring Soon
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-[#FBBF24] tabular-nums">
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                renewalCounts.expiringSoonCount > 0 ? 'text-[#FBBF24]' : 'text-white'
+              }`}
+            >
               {renewalCounts.expiringSoonCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#A3A3A3]">
+            <p className="text-xs text-[#7A7A7A] truncate">
               Within {lifecycleState?.config?.expiringSoonDays ?? 7}-day window
             </p>
           </button>
@@ -1346,19 +1354,23 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               setQueueMode('renewals');
               setRenewalQueueFilter('expired');
             }}
-            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
               queueMode === 'renewals' && renewalQueueFilter === 'expired'
-                ? 'border-[#EF4444] bg-[#1C0A0C]/70'
-                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
+                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
+                : 'bg-[#121212] hover:bg-[#191919]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Expired Members
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-[#FCA5A5] tabular-nums">
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                renewalCounts.expiredCount > 0 ? 'text-[#FCA5A5]' : 'text-white'
+              }`}
+            >
               {renewalCounts.expiredCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#A3A3A3]">
+            <p className="text-xs text-[#7A7A7A] truncate">
               Require renewal follow-up
             </p>
           </button>
@@ -1366,19 +1378,23 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           <button
             type="button"
             onClick={() => setQueueMode('balances')}
-            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+            className={`relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
               queueMode === 'balances'
-                ? 'border-[#FCD34D] bg-[#211808]/70'
-                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
+                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
+                : 'bg-[#121212] hover:bg-[#191919]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Balance Due Queue
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-[#FCD34D] tabular-nums">
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                renewalCounts.pendingBalanceCount > 0 ? 'text-[#FCD34D]' : 'text-white'
+              }`}
+            >
               {renewalCounts.pendingBalanceCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#FCD34D]/80 truncate">
+            <p className="text-xs text-[#7A7A7A] truncate tabular-nums">
               {formatInr(renewalCounts.pendingBalanceTotalInr)} outstanding
             </p>
           </button>
@@ -1389,19 +1405,23 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
               setQueueMode('renewals');
               setRenewalQueueFilter('due_today');
             }}
-            className={`text-left rounded-xl border p-4 transition-colors cursor-pointer ${
+            className={`col-span-2 lg:col-span-1 relative text-left px-4 xl:px-5 py-4 space-y-1.5 transition-colors cursor-pointer ${
               queueMode === 'renewals' && renewalQueueFilter === 'due_today'
-                ? 'border-[#3B82F6] bg-[#0E1D38]/70'
-                : 'border-[#303030] bg-[#181818] hover:border-[#343434]'
+                ? 'bg-[#1C1C1C] shadow-[inset_0_2px_0_0_#DC2626]'
+                : 'bg-[#121212] hover:bg-[#191919]'
             }`}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A3A3A3]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] truncate">
               Follow-Ups Due Today
             </p>
-            <p className="mt-1 font-display text-3xl font-bold text-[#93C5FD] tabular-nums">
+            <p
+              className={`text-[20px] leading-tight font-semibold tabular-nums ${
+                renewalCounts.followUpsDueTodayCount > 0 ? 'text-[#93C5FD]' : 'text-white'
+              }`}
+            >
               {renewalCounts.followUpsDueTodayCount}
             </p>
-            <p className="mt-1 text-[11px] text-[#A3A3A3]">
+            <p className="text-xs text-[#7A7A7A] truncate">
               Promised or scheduled calls
             </p>
           </button>
@@ -1416,9 +1436,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           <div>
             <h3
               id="membership-plans-heading"
-              className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
+              className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2"
             >
-              <Award className="h-4 w-4 text-[#EF4444]" />
+              <Award className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Section 2 &middot; Membership Plans Catalog</span>
             </h3>
             <p className="text-[11px] text-[#A3A3A3] mt-0.5">
@@ -1693,7 +1713,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           <div>
             <h3
               id="member-memberships-heading"
-              className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
+              className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2"
             >
               <CheckCircle2 className="h-4 w-4 text-[#10B981]" />
               <span>Section 3 &middot; Memberships, Renewals &amp; Dues</span>
@@ -1751,7 +1771,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
             }`}
           >
-            <DollarSign className="h-4 w-4" />
+            <IndianRupee className="h-4 w-4" strokeWidth={1.75} />
             <span>Balance Due Queue</span>
             {renewalCounts.pendingBalanceCount > 0 && (
               <span className="rounded-full bg-[#F59E0B]/30 border border-[#F59E0B] px-1.5 py-0.2 text-[10px] font-mono text-[#FCD34D]">
@@ -1993,7 +2013,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
             <div className="rounded-xl border border-[#3B2908] bg-[#1F1708] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <p className="font-semibold text-[#FCD34D] flex items-center gap-2">
-                  <DollarSign className="h-4 w-4" />
+                  <IndianRupee className="h-4 w-4" strokeWidth={1.75} />
                   <span>Pending Balance Follow-Up Queue</span>
                 </p>
                 <p className="text-[11px] text-[#D4AF37]/80 mt-0.5">
@@ -2091,7 +2111,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                                   className="inline-flex h-7 items-center gap-1 rounded bg-[#DC2626] px-2.5 text-[10px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
                                   title="Collect remaining balance without changing membership dates"
                                 >
-                                  <DollarSign className="h-3 w-3" />
+                                  <IndianRupee className="h-3 w-3" strokeWidth={1.75} />
                                   <span>Collect Balance</span>
                                 </button>
                               )}
@@ -2380,9 +2400,9 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
           <div>
             <h3
               id="membership-operations-heading"
-              className="font-display text-lg font-bold uppercase text-white flex items-center gap-2"
+              className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2"
             >
-              <BellRing className="h-4 w-4 text-[#EF4444]" />
+              <BellRing className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Section 4 &middot; Membership Operations &amp; Expiry Automation</span>
             </h3>
             <p className="text-[11px] text-[#A3A3A3] mt-0.5">
@@ -2597,7 +2617,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   MEMBERSHIP PLAN CATALOG
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   {editingExistingPlan ? 'Edit Membership Plan' : 'Create Membership Plan'}
                 </h3>
               </div>
@@ -2897,7 +2917,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Delete Membership Plan?
                 </h3>
                 <p className="text-xs text-[#A3A3A3]">
@@ -2913,7 +2933,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 type="button"
                 onClick={() => setPlanToDelete(null)}
                 disabled={planDeleteBusy}
-                className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+                className="h-10 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -2921,7 +2941,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 type="button"
                 onClick={() => void handleConfirmDeletePlan()}
                 disabled={planDeleteBusy}
-                className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                className="h-10 rounded-lg bg-[#DC2626] px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
               >
                 {planDeleteBusy ? 'Deleting...' : 'Delete Plan'}
               </button>
@@ -2941,7 +2961,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   PAYMENT-VERIFIED MEMBERSHIP OPERATION
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   {assignRenewMode === 'renew' ? 'Renew Member Membership' : 'Assign Membership Plan'}
                 </h3>
               </div>
@@ -3153,7 +3173,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   MEMBERSHIP STATUS CONTROL
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   {statusModalAction === 'reinstate'
                     ? 'Reactivate Membership'
                     : statusModalAction === 'cancel'
@@ -3244,7 +3264,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   AUDITED LIFECYCLE OVERRIDE
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Correct Membership Details
                 </h3>
               </div>
@@ -3356,7 +3376,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
                   RENEWAL &amp; RETENTION WORKFLOW
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Log Renewal Follow-Up
                 </h3>
               </div>
@@ -3576,7 +3596,7 @@ export const StaffMembershipsSection: React.FC<StaffMembershipsSectionProps> = (
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#FCD34D]">
                   UNIFIED PAYMENT SERVICE
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Collect Pending Balance
                 </h3>
               </div>
