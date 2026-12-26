@@ -15,6 +15,7 @@ import {
   Video,
   Youtube,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import {
   formatFileSize,
   getLocalUploadedVideosIndex,
@@ -322,6 +323,7 @@ export const ImageSourceInput: React.FC<ImageSourceInputProps> = ({
   onChange,
   label = 'Cover / Gallery Image',
 }) => {
+  const { user, isVerifiedUser, isDemoOverride } = useAuth();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -331,7 +333,8 @@ export const ImageSourceInput: React.FC<ImageSourceInputProps> = ({
     setError('');
     setUploading(true);
     try {
-      const res = await uploadImageFromDevice(file);
+      const localPreviewOnly = isDemoOverride || !user || !isVerifiedUser;
+      const res = await uploadImageFromDevice(file, { localPreviewOnly });
       onChange(res.mediaUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to upload image.');

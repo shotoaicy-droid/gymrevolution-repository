@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Eye,
@@ -10,9 +9,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { CustomSelect } from '../../../../components/ui/CustomSelect';
+import { useAuth } from '../../../../context/AuthContext';
 import { uploadWebsiteImageToCloud } from '../../../../lib/videoMedia';
 import { resolveWebsiteAssetUrl } from '../../../../lib/websiteAssets';
+import {
+  collectBundleMediaRefs,
+  eraseUnreferencedWebsiteMedia,
+} from '../../../../lib/websiteMediaCleanup';
 import {
   WEBSITE_SECTION_META,
   WebsiteContentBundle,
@@ -55,6 +58,8 @@ interface CloudImagePickerProps {
   onChangeAlt?: (alt: string) => void;
 }
 
+const SectionUploadTrackerContext = createContext<((ref: string) => void) | null>(null);
+
 const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
   label,
   imageUrl,
@@ -62,7 +67,9 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
   onChangeUrl,
   onChangeAlt,
 }) => {
+  const { user, isVerifiedUser, isDemoOverride } = useAuth();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const trackUploadedRef = useContext(SectionUploadTrackerContext);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
@@ -75,9 +82,14 @@ const CloudImagePicker: React.FC<CloudImagePickerProps> = ({
     setUploading(true);
     setProgress(5);
     try {
+      const localPreviewOnly = isDemoOverride || !user || !isVerifiedUser;
       const res = await uploadWebsiteImageToCloud(file, {
         onProgress: (pct) => setProgress(pct),
+        localPreviewOnly,
       });
+      if (res.storagePath) {
+        trackUploadedRef?.(res.storagePath);
+      }
       onChangeUrl(res.mediaUrl, res.storagePath);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Image upload failed.');
@@ -199,25 +211,25 @@ const CtaFieldGroup: React.FC<CtaFieldProps> = ({
         <label className="block text-[11px] font-semibold uppercase text-[#B8B8B8] mb-1">
           {labelPrefix} Button Destination
         </label>
-        <CustomSelect
+        <select
           value={isCustom ? '__custom__' : ctaLink}
-          onChange={(val) => {
-            if (val === '__custom__') {
+          onChange={(e) => {
+            if (e.target.value === '__custom__') {
               setForceCustom(true);
             } else {
               setForceCustom(false);
-              onLinkChange(val);
+              onLinkChange(e.target.value);
             }
           }}
-          ariaLabel={`${labelPrefix} button destination`}
-          options={[
-            ...CTA_LINK_PRESETS.map((preset) => ({
-              value: preset.value,
-              label: preset.label,
-            })),
-            { value: '__custom__', label: 'Custom destination / URL...' },
-          ]}
-        />
+          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-xs text-white"
+        >
+          {CTA_LINK_PRESETS.map((preset) => (
+            <option key={preset.value} value={preset.value}>
+              {preset.label}
+            </option>
+          ))}
+          <option value="__custom__">Custom destination / URL...</option>
+        </select>
         {isCustom && (
           <input
             type="text"
@@ -241,12 +253,19 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
 }) => {
   const [draftSection, setDraftSection] = useState<WebsiteSectionsData[WebsiteSectionKey] | null>(null);
   const [visible, setVisible] = useState(true);
+  const sessionUploadedRefs = useRef<Set<string>>(new Set());
+
+  const trackUploadedRef = (ref: string) => {
+    if (ref) sessionUploadedRefs.current.add(ref);
+  };
 
   useEffect(() => {
     if (!sectionKey) {
       setDraftSection(null);
+      sessionUploadedRefs.current.clear();
       return;
     }
+    sessionUploadedRefs.current.clear();
     setDraftSection(
       JSON.parse(JSON.stringify(bundle.sections[sectionKey])) as WebsiteSectionsData[WebsiteSectionKey]
     );
@@ -257,8 +276,32 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
 
   const meta = WEBSITE_SECTION_META.find((m) => m.key === sectionKey);
 
+  const handleCancel = () => {
+    if (sessionUploadedRefs.current.size > 0) {
+      const keepRefs = collectBundleMediaRefs(bundle);
+      void eraseUnreferencedWebsiteMedia(sessionUploadedRefs.current, keepRefs);
+      sessionUploadedRefs.current.clear();
+    }
+    onClose();
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (sessionUploadedRefs.current.size > 0) {
+      const nextBundle: WebsiteContentBundle = {
+        ...bundle,
+        sections: {
+          ...bundle.sections,
+          [sectionKey]: draftSection,
+        },
+      };
+      const keepRefs = new Set<string>([
+        ...collectBundleMediaRefs(bundle),
+        ...collectBundleMediaRefs(nextBundle),
+      ]);
+      void eraseUnreferencedWebsiteMedia(sessionUploadedRefs.current, keepRefs);
+      sessionUploadedRefs.current.clear();
+    }
     onApplySectionChange(sectionKey, draftSection as never, visible);
     onClose();
   };
@@ -291,33 +334,20 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
     </div>
   );
 
-  const shouldReduceMotion = useReducedMotion();
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
-    >
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
-        transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl rounded-xl border border-[#262626] bg-[#161616] my-auto"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262626] bg-[#121212] rounded-t-xl px-5 py-4">
+    <SectionUploadTrackerContext.Provider value={trackUploadedRef}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
+      <div className="w-full max-w-3xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] bg-[#101010] px-6 py-4">
           <div>
-            <h3 className="text-[15px] font-semibold tracking-tight text-white">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
+              VISUAL SECTION EDITOR
+            </p>
+            <h3 className="font-display text-lg font-bold uppercase text-white">
               {meta?.label || sectionKey}
             </h3>
             {meta?.description && (
-              <p className="text-xs text-[#A3A3A3] mt-0.5">{meta.description}</p>
+              <p className="text-[11px] text-[#A3A3A3] mt-0.5">{meta.description}</p>
             )}
           </div>
 
@@ -480,7 +510,7 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   )}
                 </div>
                 <CloudImagePicker
-                  label="About Feature Image"
+                  label="About Feature Primary Image"
                   imageUrl={s.imageUrl}
                   imageAlt={s.imageAlt}
                   onChangeUrl={(url, storagePath) =>
@@ -488,6 +518,71 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                   }
                   onChangeAlt={(alt) => upd({ imageAlt: alt })}
                 />
+                <div className="space-y-3 pt-3 border-t border-[#303030]">
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold uppercase text-white">
+                      About Showcase Slider Photos ({Array.isArray(s.images) ? s.images.length : 0})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        upd({
+                          images: [
+                            ...(Array.isArray(s.images) ? s.images : []),
+                            {
+                              id: `abt_img_${Date.now().toString(36)}`,
+                              imageUrl: '',
+                              imageAlt: 'Gym training showcase photo',
+                            },
+                          ],
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#EF4444] cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" /> Add Slide Photo
+                    </button>
+                  </div>
+                  {Array.isArray(s.images) && s.images.map((img, idx) => (
+                    <div
+                      key={img.id || idx}
+                      className="rounded-xl border border-[#303030] bg-[#101010] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase text-[#EF4444]">
+                          Slider Photo #{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            upd({ images: s.images.filter((_, i) => i !== idx) })
+                          }
+                          className="text-[#A3A3A3] hover:text-[#EF4444] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <CloudImagePicker
+                        label={`Slider Photo #${idx + 1}`}
+                        imageUrl={img.imageUrl}
+                        imageAlt={img.imageAlt}
+                        onChangeUrl={(url, storagePath) =>
+                          upd({
+                            images: s.images.map((x, i) =>
+                              i === idx ? { ...x, imageUrl: url, storagePath } : x
+                            ),
+                          })
+                        }
+                        onChangeAlt={(alt) =>
+                          upd({
+                            images: s.images.map((x, i) =>
+                              i === idx ? { ...x, imageAlt: alt } : x
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
                 {renderField('Paragraph 1', s.paragraph1, (v) => upd({ paragraph1: v }), true)}
                 {renderField('Paragraph 2', s.paragraph2, (v) => upd({ paragraph2: v }), true)}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1194,6 +1289,25 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
                           })
                         }
                       />
+                      <CloudImagePicker
+                        label={`Offer Photo — ${offer.title || 'Offer'}`}
+                        imageUrl={offer.imageUrl || ''}
+                        imageAlt={offer.imageAlt || offer.title}
+                        onChangeUrl={(url, storagePath) =>
+                          upd({
+                            items: s.items.map((x, i) =>
+                              i === idx ? { ...x, imageUrl: url, storagePath } : x
+                            ),
+                          })
+                        }
+                        onChangeAlt={(alt) =>
+                          upd({
+                            items: s.items.map((x, i) =>
+                              i === idx ? { ...x, imageAlt: alt } : x
+                            ),
+                          })
+                        }
+                      />
                       {renderField('Description', offer.description, (v) =>
                         upd({
                           items: s.items.map((x, i) =>
@@ -1523,23 +1637,24 @@ export const WebsiteSectionEditorModal: React.FC<WebsiteSectionEditorModalProps>
             );
           })()}
 
-          <div className="flex justify-end gap-2 pt-4 border-t border-[#262626]">
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-[#303030]">
             <button
               type="button"
-              onClick={onClose}
-              className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
+              onClick={handleCancel}
+              className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] cursor-pointer"
+              className="h-10 rounded-xl bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
             >
               Apply Section Changes
             </button>
           </div>
         </form>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
+    </SectionUploadTrackerContext.Provider>
   );
 };

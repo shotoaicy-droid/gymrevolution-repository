@@ -129,8 +129,9 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
   const [submittingSession, setSubmittingSession] = useState(false);
   const [celebrationMsg, setCelebrationMsg] = useState('');
 
-  // 1. Securely subscribe to Firestore workoutPlans matching Firestore rules (assignmentType == 'all' or memberId == effectiveUid)
+  // 1. Securely subscribe to Firestore workoutPlans matching Firestore rules (requires signed-in user)
   useEffect(() => {
+    if (!user) return undefined;
     let unsubs: (() => void)[] = [];
     try {
       const qAll = query(collection(db, 'workoutPlans'), where('assignmentType', '==', 'all'));
@@ -179,7 +180,7 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [effectiveUid]);
+  }, [user, effectiveUid]);
 
   // 2. Subscribe to Firestore memberWorkoutProgress for this user
   useEffect(() => {

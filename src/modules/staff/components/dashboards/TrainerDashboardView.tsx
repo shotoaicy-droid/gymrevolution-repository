@@ -18,17 +18,28 @@ import {
   formatMembershipStatusLabel,
   getMembershipStatusBadgeClass,
 } from '../../../../lib/membershipLifecycleService';
-import { StaffPortalSharedProps } from '../../types/staffPortal';
+import { isTodayIso, StaffPortalSharedProps } from '../../types/staffPortal';
+import { StaffAttendanceDashboardCard } from '../attendance/StaffAttendanceDashboardCard';
+import {
+  AnnouncementSummaryWidget,
+  TasksOverviewWidget,
+} from '../widgets/OperationalOverviewWidgets';
 
-export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
-  currentStaffUid,
-  currentStaffName,
-  members,
-  scheduleSessions,
-  workoutPlans,
-  gymContent,
-  onNavigateSection,
-}) => {
+export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = (props) => {
+  const {
+    currentStaffUid,
+    currentStaffName,
+    staffPermissions,
+    members,
+    scheduleSessions,
+    workoutPlans,
+    gymContent,
+    announcements = [],
+    announcementAcknowledgements = [],
+    staffTasks = [],
+    onNavigateSection,
+  } = props;
+  // Trainers see ONLY assigned athletes, workout programming, exercise assets, and assigned classes.
   const assignedMembers = members.filter((m) => m.assignedTrainerId === currentStaffUid);
   const effectiveAthletes = assignedMembers;
 
@@ -143,6 +154,9 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
           <p className="text-xs text-[#737373]">Exercises &amp; workout demos</p>
         </div>
       </div>
+
+      {/* Secondary Staff Shift & Attendance Quick Bar */}
+      <StaffAttendanceDashboardCard {...props} />
 
       {/* Main Trainer Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -273,6 +287,25 @@ export const TrainerDashboardView: React.FC<StaffPortalSharedProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Compact Announcements & Assigned Tasks */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <AnnouncementSummaryWidget
+          announcements={announcements}
+          acknowledgements={announcementAcknowledgements}
+          currentUid={currentStaffUid}
+          staffRole="trainer"
+          viewerType="staff"
+          onOpenAnnouncements={() => onNavigateSection('announcements')}
+        />
+        <TasksOverviewWidget
+          staffTasks={staffTasks}
+          staffRole="trainer"
+          staffPermissions={staffPermissions}
+          currentStaffUid={currentStaffUid}
+          onNavigateSection={onNavigateSection}
+        />
       </div>
     </div>
   );

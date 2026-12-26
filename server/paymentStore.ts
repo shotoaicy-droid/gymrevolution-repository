@@ -49,6 +49,11 @@ export interface BackendUpiConfig {
   upiId: string;
   beneficiaryName: string;
   description: string;
+  qrDisplayMode?: 'blank' | 'uploaded' | 'dynamic';
+  paymentQrImageUrl?: string;
+  paymentQrStoragePath?: string;
+  paymentQrLabel?: string;
+  updatedAtIso?: string;
 }
 
 export interface BackendOrderRecord {
@@ -649,34 +654,64 @@ async function buildMembershipActivationWrites(params: {
   };
 }
 
-export async function getUpiConfigPersistent(idToken?: string): Promise<BackendUpiConfig> {
-  if (!idToken) {
-    return {
-      enabled: false,
-      upiId: '',
-      beneficiaryName: '',
-      description: 'GYM REVOLUTION Membership',
-    };
+function sanitizeSafePaymentQrUrl(raw: unknown): string {
+  const s = sanitizeShortText(raw, 500);
+  if (!s) return '';
+  if (s.startsWith('/api/media/') || s.startsWith('https://')) {
+    return s;
   }
+  return '';
+}
+
+export async function getUpiConfigPersistent(idToken?: string): Promise<BackendUpiConfig> {
   try {
     const doc = await fsGetDoc<Record<string, any>>('gymSettings', 'upiConfig', idToken);
     const data = doc?.data;
     const upiId = sanitizeShortText(data?.upiId, 100);
-    const beneficiaryName = sanitizeShortText(data?.beneficiaryName, 100);
+    const beneficiaryName = sanitizeShortText(data?.beneficiaryName, 100) || 'GYM REVOLUTION';
     const description = sanitizeShortText(data?.description, 120) || 'GYM REVOLUTION Membership';
-    const enabled = Boolean(data?.enabled) && isValidUpiId(upiId) && beneficiaryName.length >= 2;
+    const paymentQrImageUrl = sanitizeSafePaymentQrUrl(data?.paymentQrImageUrl);
+    const paymentQrStoragePath = sanitizeShortText(data?.paymentQrStoragePath, 160);
+    const paymentQrLabel = sanitizeShortText(data?.paymentQrLabel, 120);
+    const updatedAtIso = sanitizeShortText(data?.updatedAtIso, 40) || undefined;
+    const rawMode = String(data?.qrDisplayMode || '').trim();
+    const qrDisplayMode: 'blank' | 'uploaded' | 'dynamic' =
+      rawMode === 'uploaded' && paymentQrImageUrl
+        ? 'uploaded'
+        : rawMode === 'dynamic' && isValidUpiId(upiId)
+        ? 'dynamic'
+        : rawMode === 'blank'
+        ? 'blank'
+        : paymentQrImageUrl
+        ? 'uploaded'
+        : isValidUpiId(upiId)
+        ? 'dynamic'
+        : 'blank';
+    const hasReceivableMethod =
+      (isValidUpiId(upiId) && beneficiaryName.length >= 2) ||
+      (paymentQrImageUrl.length >= 8 && beneficiaryName.length >= 2);
+    const enabled = Boolean(data?.enabled) && hasReceivableMethod;
     return {
       enabled,
       upiId,
       beneficiaryName,
       description,
+      qrDisplayMode,
+      paymentQrImageUrl,
+      paymentQrStoragePath,
+      paymentQrLabel,
+      updatedAtIso,
     };
   } catch {
     return {
       enabled: false,
       upiId: '',
-      beneficiaryName: '',
+      beneficiaryName: 'GYM REVOLUTION',
       description: 'GYM REVOLUTION Membership',
+      qrDisplayMode: 'blank',
+      paymentQrImageUrl: '',
+      paymentQrStoragePath: '',
+      paymentQrLabel: '',
     };
   }
 }
@@ -734,13 +769,17 @@ export async function createDirectUpiOrderPersistent(params: {
 
   const safeMethod: BackendPaymentMethod = paymentMethod === 'front_desk' ? 'front_desk' : 'upi';
   const upiConfig = safeMethod === 'upi' ? await getUpiConfigPersistent(actor.idToken) : null;
-  if (safeMethod === 'upi' && (!upiConfig?.enabled || !isValidUpiId(upiConfig.upiId))) {
+  const hasReceivableUpiOrQr = Boolean(
+    upiConfig?.enabled &&
+      (isValidUpiId(upiConfig.upiId) || (upiConfig.paymentQrImageUrl && upiConfig.paymentQrImageUrl.length >= 8))
+  );
+  if (safeMethod === 'upi' && !hasReceivableUpiOrQr) {
     return {
       statusCode: 400,
       body: {
         errorCode: 'UPI_NOT_CONFIGURED',
         error:
-          'Online Direct UPI payments are not currently enabled by the club owner. Please choose Front-Desk Verification or contact reception.',
+          'Online Direct UPI / QR payments are not currently enabled by the club owner. Please choose Front-Desk Verification or contact reception.',
       },
     };
   }
@@ -841,7 +880,7 @@ export async function createDirectUpiOrderPersistent(params: {
       ? sanitizeShortText(`${upiConfig.description} - ${plan.tierName}`, 80)
       : '';
   const upiUri =
-    safeMethod === 'upi' && upiConfig?.enabled
+    safeMethod === 'upi' && upiConfig?.enabled && isValidUpiId(upiConfig.upiId)
       ? buildUpiPaymentUri({
           upiId: upiConfig.upiId,
           beneficiaryName: upiConfig.beneficiaryName,

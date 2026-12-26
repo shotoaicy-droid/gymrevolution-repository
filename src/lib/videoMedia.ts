@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
-import { auth, storage } from './firebase';
+import { auth, db, storage } from './firebase';
 
 const IDB_NAME = 'gymrev_media_db';
 const IDB_STORE = 'media_blobs';
@@ -566,16 +567,27 @@ export async function uploadImageFromDevice(
   options?: {
     onProgress?: (pct: number) => void;
     visibility?: 'all' | 'specific' | 'group' | 'staff_only';
+    localPreviewOnly?: boolean;
   }
 ): Promise<MediaUploadResult> {
   if (file.size > 25 * 1024 * 1024) {
     throw new Error('Please choose an image smaller than 25 MB.');
   }
-  if (!auth.currentUser) {
-    throw new Error('Please sign in before uploading images to cloud storage.');
-  }
 
   const id = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  if (!auth.currentUser || options?.localPreviewOnly) {
+    const preview = await uploadWebsiteImageLocalPreview(file, id, {
+      onProgress: options?.onProgress,
+      maxWidth: 960,
+    });
+    return {
+      mediaUrl: preview.mediaUrl,
+      source: 'local',
+      fileName: file.name,
+      sizeBytes: preview.sizeBytes,
+    };
+  }
+
   options?.onProgress?.(20);
 
   const compressed = await compressImageBlob(file);
@@ -613,6 +625,141 @@ export interface WebsiteCloudMediaResult {
   sizeBytes: number;
 }
 
+interface StorageUploadError extends Error {
+  storageCode?: string;
+}
+
+let storageBucketUnavailable = false;
+
+function isStorageBucketUnavailableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const storageCode = String((err as StorageUploadError).storageCode || (err as { code?: string }).code || '');
+  const message = String((err as Error).message || '').toLowerCase();
+  if (
+    storageCode === 'storage/unknown' ||
+    storageCode === 'storage/bucket-not-found' ||
+    storageCode === 'storage/project-not-found' ||
+    storageCode === 'storage/object-not-found' ||
+    storageCode === 'storage/retry-limit-exceeded' ||
+    storageCode === 'storage/stalled'
+  ) {
+    return true;
+  }
+  return (
+    message.includes('storage/unknown') ||
+    message.includes('did not respond') ||
+    message.includes('not found') ||
+    message.includes('bucket')
+  );
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = res.indexOf(',');
+      if (commaIdx === -1) {
+        reject(new Error('Failed to encode compressed image.'));
+        return;
+      }
+      resolve(res.slice(commaIdx + 1));
+    };
+    reader.onerror = () => reject(new Error('Failed to read image data.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function compressImageWithQuality(file: File, maxWidth: number, quality: number): Promise<Blob> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', quality);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
+}
+
+async function compressImageForFirestoreFallback(file: File, maxWidth = 1400): Promise<Blob> {
+  const MAX_RAW_BYTES = 480_000;
+  const attempts: Array<[number, number]> = [
+    [Math.min(maxWidth, 1400), 0.78],
+    [Math.min(maxWidth, 1200), 0.7],
+    [Math.min(maxWidth, 960), 0.65],
+    [Math.min(maxWidth, 800), 0.58],
+    [Math.min(maxWidth, 640), 0.5],
+  ];
+  let lastBlob: Blob = file;
+  for (const [w, q] of attempts) {
+    lastBlob = await compressImageWithQuality(file, w, q);
+    if (lastBlob.size <= MAX_RAW_BYTES && lastBlob.type === 'image/jpeg') {
+      return lastBlob;
+    }
+  }
+  return lastBlob;
+}
+
+async function uploadWebsiteImageToFirestoreFallback(
+  file: File,
+  mediaId: string,
+  options?: {
+    onProgress?: (pct: number) => void;
+    maxWidth?: number;
+  }
+): Promise<WebsiteCloudMediaResult> {
+  if (!auth.currentUser) {
+    throw new Error('Please sign in with your Owner account before uploading images.');
+  }
+  options?.onProgress?.(45);
+  const compactBlob = await compressImageForFirestoreFallback(file, options?.maxWidth ?? 1400);
+  if (compactBlob.size > 560_000) {
+    throw new Error('This image is too complex to store compactly. Please choose a smaller JPG or PNG image.');
+  }
+
+  options?.onProgress?.(68);
+  const dataBase64 = await blobToBase64(compactBlob);
+  if (dataBase64.length > 750_000) {
+    throw new Error('Compressed image still exceeds the safe upload limit. Please try a smaller photo.');
+  }
+
+  options?.onProgress?.(85);
+  await setDoc(doc(db, 'websiteMedia', mediaId), {
+    mediaId,
+    contentType: 'image/jpeg',
+    dataBase64,
+    sizeBytes: Math.round(compactBlob.size),
+    fileName: file.name.slice(0, 160),
+    uploadedBy: auth.currentUser.uid,
+    createdAt: serverTimestamp(),
+  });
+
+  options?.onProgress?.(100);
+  return {
+    mediaUrl: `/api/media/${mediaId}`,
+    storagePath: `websiteMedia/${mediaId}`,
+    fileName: file.name,
+    sizeBytes: compactBlob.size,
+  };
+}
+
 function uploadBlobStrictToCloud(
   storagePath: string,
   blob: Blob,
@@ -637,13 +784,13 @@ function uploadBlobStrictToCloud(
         } catch {
           // Ignore cancel error
         }
-        reject(
-          new Error(
-            'Cloud storage upload did not respond. Please verify Firebase Storage is enabled and Storage rules are deployed.'
-          )
-        );
+        const timeoutErr = new Error(
+          'Cloud storage upload did not respond. Please verify Firebase Storage is enabled and Storage rules are deployed.'
+        ) as StorageUploadError;
+        timeoutErr.storageCode = 'storage/stalled';
+        reject(timeoutErr);
       }
-    }, 15000);
+    }, 6000);
 
     task.on(
       'state_changed',
@@ -660,13 +807,13 @@ function uploadBlobStrictToCloud(
           settled = true;
           window.clearTimeout(stallTimer);
           const code = (err as { code?: string })?.code || '';
-          if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
-            reject(
-              new Error('Permission denied by Firebase Storage rules. Only authorized Owner accounts can upload website media.')
-            );
-          } else {
-            reject(new Error(err?.message || 'Cloud media upload failed.'));
-          }
+          const wrapped = (
+            code === 'storage/unauthorized' || code === 'storage/unauthenticated'
+              ? new Error('Permission denied by Firebase Storage rules. Only authorized Owner accounts can upload website media.')
+              : new Error(err?.message || 'Cloud media upload failed.')
+          ) as StorageUploadError;
+          wrapped.storageCode = code;
+          reject(wrapped);
         }
       },
       async () => {
@@ -689,11 +836,52 @@ function uploadBlobStrictToCloud(
   });
 }
 
+async function compressImageForLocalPreview(file: File, maxWidth = 960): Promise<Blob> {
+  const MAX_RAW_BYTES = 120_000;
+  const attempts: Array<[number, number]> = [
+    [Math.min(maxWidth, 960), 0.68],
+    [Math.min(maxWidth, 840), 0.6],
+    [Math.min(maxWidth, 720), 0.54],
+    [Math.min(maxWidth, 600), 0.48],
+    [Math.min(maxWidth, 480), 0.42],
+  ];
+  let lastBlob: Blob = file;
+  for (const [w, q] of attempts) {
+    lastBlob = await compressImageWithQuality(file, w, q);
+    if (lastBlob.size <= MAX_RAW_BYTES && lastBlob.type === 'image/jpeg') {
+      return lastBlob;
+    }
+  }
+  return lastBlob;
+}
+
+async function uploadWebsiteImageLocalPreview(
+  file: File,
+  mediaId: string,
+  options?: {
+    onProgress?: (pct: number) => void;
+    maxWidth?: number;
+  }
+): Promise<WebsiteCloudMediaResult> {
+  options?.onProgress?.(40);
+  const compactBlob = await compressImageForLocalPreview(file, Math.min(options?.maxWidth ?? 960, 960));
+  options?.onProgress?.(75);
+  const dataBase64 = await blobToBase64(compactBlob);
+  options?.onProgress?.(100);
+  return {
+    mediaUrl: `data:${compactBlob.type || 'image/jpeg'};base64,${dataBase64}`,
+    storagePath: `local-preview/${mediaId}`,
+    fileName: file.name,
+    sizeBytes: compactBlob.size,
+  };
+}
+
 export async function uploadWebsiteImageToCloud(
   file: File,
   options?: {
     onProgress?: (pct: number) => void;
     maxWidth?: number;
+    localPreviewOnly?: boolean;
   }
 ): Promise<WebsiteCloudMediaResult> {
   if (!file.type.startsWith('image/')) {
@@ -702,26 +890,40 @@ export async function uploadWebsiteImageToCloud(
   if (file.size > 25 * 1024 * 1024) {
     throw new Error('Image file must be smaller than 25 MB.');
   }
-  if (!auth.currentUser) {
-    throw new Error('Please sign in with your Owner account before uploading images.');
-  }
 
   options?.onProgress?.(10);
-  const compressed = await compressImageBlob(file, options?.maxWidth ?? 1920);
   const id = `webimg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+  if (!auth.currentUser || options?.localPreviewOnly) {
+    return uploadWebsiteImageLocalPreview(file, id, options);
+  }
+
+  if (storageBucketUnavailable) {
+    return uploadWebsiteImageToFirestoreFallback(file, id, options);
+  }
+
+  const compressed = await compressImageBlob(file, options?.maxWidth ?? 1920);
   const storagePath = `gym-media/images/${id}.jpg`;
 
   options?.onProgress?.(25);
-  const mediaUrl = await uploadBlobStrictToCloud(storagePath, compressed, 'image/jpeg', (pct) =>
-    options?.onProgress?.(Math.max(25, pct))
-  );
+  try {
+    const mediaUrl = await uploadBlobStrictToCloud(storagePath, compressed, 'image/jpeg', (pct) =>
+      options?.onProgress?.(Math.max(25, pct))
+    );
 
-  return {
-    mediaUrl,
-    storagePath,
-    fileName: file.name,
-    sizeBytes: compressed.size,
-  };
+    return {
+      mediaUrl,
+      storagePath,
+      fileName: file.name,
+      sizeBytes: compressed.size,
+    };
+  } catch (err) {
+    if (isStorageBucketUnavailableError(err)) {
+      storageBucketUnavailable = true;
+      return uploadWebsiteImageToFirestoreFallback(file, id, options);
+    }
+    throw err;
+  }
 }
 
 export async function uploadWebsiteVideoToCloud(
@@ -782,11 +984,64 @@ export async function uploadWebsiteVideoToCloud(
 export async function deleteWebsiteCloudMedia(storagePathOrUrl?: string): Promise<void> {
   if (!storagePathOrUrl) return;
   const trimmed = storagePathOrUrl.trim();
-  if (!trimmed || trimmed.startsWith('/') || trimmed.startsWith('idb://')) return;
-  if (!auth.currentUser) {
-    throw new Error('Sign in with your Owner account to delete cloud media.');
+  if (
+    !trimmed ||
+    trimmed.startsWith('idb://') ||
+    trimmed.startsWith('/src/') ||
+    trimmed.startsWith('local-preview/') ||
+    trimmed.startsWith('data:')
+  ) {
+    return;
   }
-  const targetRef = ref(storage, trimmed);
+  if (!auth.currentUser) {
+    return;
+  }
+
+  let websiteMediaId: string | null = null;
+  if (trimmed.startsWith('websiteMedia/')) {
+    websiteMediaId = trimmed.slice('websiteMedia/'.length).split('?')[0].trim();
+  } else if (trimmed.startsWith('/api/media/')) {
+    websiteMediaId = trimmed.slice('/api/media/'.length).split('?')[0].split('#')[0].trim();
+  }
+
+  if (websiteMediaId !== null) {
+    if (websiteMediaId && /^[a-zA-Z0-9_\-]{1,128}$/.test(websiteMediaId)) {
+      await deleteDoc(doc(db, 'websiteMedia', websiteMediaId));
+      try {
+        const idToken = await auth.currentUser.getIdToken();
+        await fetch('/api/media/evict', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ mediaIds: [websiteMediaId] }),
+        });
+      } catch {
+        // Non-fatal: Firestore record is already erased
+      }
+    }
+    return;
+  }
+
+  if (trimmed.startsWith('/')) return;
+
+  let storagePath = trimmed;
+  if (trimmed.includes('/o/gym-media%2F')) {
+    try {
+      const parsed = new URL(trimmed);
+      const match = parsed.pathname.match(/\/o\/(.+)$/);
+      if (match?.[1]) {
+        storagePath = decodeURIComponent(match[1]);
+      }
+    } catch {
+      return;
+    }
+  } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return;
+  }
+
+  const targetRef = ref(storage, storagePath);
   try {
     await deleteObject(targetRef);
   } catch (err) {

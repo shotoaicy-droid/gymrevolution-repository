@@ -4,8 +4,10 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
 import { PageHero } from '../../../components/layout/PageHero';
 import { SmartMediaImage, SmartVideoPlayer } from '../../../components/ui/SmartVideoPlayer';
+import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { db } from '../../../lib/firebase';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { GalleryCategory, GymContentRecord } from '../../../types/platform';
 import { WebsiteContentBundle } from '../../../types/website';
 
@@ -42,8 +44,9 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
   onEditSection,
   onOpenContentTab,
 }) => {
-  const { publishedContent, loading: websiteLoading } = useWebsiteContent();
-  const content = overrideContent || publishedContent;
+  const { businessProfile } = useGymPolicies();
+  const { activeContent, loading: websiteLoading } = useWebsiteContent();
+  const content = overrideContent || activeContent;
   const [activeCategory, setActiveCategory] = useState<GalleryCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [studioMedia, setStudioMedia] = useState<GymContentRecord[]>([]);
@@ -92,8 +95,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         description: item.description,
         category: item.category,
         mediaType: item.mediaType,
-        mediaUrl: item.mediaUrl,
-        thumbnailUrl: item.thumbnailUrl,
+        mediaUrl: resolveWebsiteAssetUrl(item.mediaUrl),
+        thumbnailUrl: resolveWebsiteAssetUrl(item.thumbnailUrl) || undefined,
         featuredWide: item.featuredWide,
       }));
 
@@ -103,8 +106,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
       description: media.description || '',
       category: media.category || 'Training Sessions',
       mediaType: media.type === 'video' || Boolean(media.videoUrl) ? 'video' : 'image',
-      mediaUrl: media.videoUrl || media.imageUrl || media.coverImage || '',
-      thumbnailUrl: media.coverImage || media.imageUrl,
+      mediaUrl: resolveWebsiteAssetUrl(media.videoUrl || media.imageUrl || media.coverImage || ''),
+      thumbnailUrl: resolveWebsiteAssetUrl(media.coverImage || media.imageUrl) || undefined,
     }));
 
     return [...cmsItems, ...studioItems];
@@ -226,7 +229,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
               </h2>
               <p className="mx-auto max-w-md text-sm text-[#B8B8B8]">
                 {combinedItems.length === 0
-                  ? 'Photos and studio highlights will appear here as soon as they are published by GYM REVOLUTION.'
+                  ? `Photos and studio highlights will appear here as soon as they are published by ${businessProfile.gymName}.`
                   : 'Try another gallery category to view available facility photos and videos.'}
               </p>
               {activeCategory !== 'All' && (

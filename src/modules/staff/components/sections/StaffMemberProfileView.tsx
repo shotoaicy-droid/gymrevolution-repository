@@ -4,12 +4,24 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from '../../../../lib/firebase';
+import {
+  AnimatedStatNumber,
+  AnimatedStatusBadge,
+  GR_EASE,
+  GR_TIMING,
+  MotionAlertBanner,
+  MotionButton,
+  MotionModalShell,
+  MotionPageSection,
+} from '../../../../components/ui/MotionPrimitives';
 import {
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
+  Ban,
   Calendar,
   Check,
   CheckCircle2,
@@ -20,6 +32,8 @@ import {
   Dumbbell,
   FileText,
   History,
+  Link2,
+  Loader2,
   Mail,
   MapPin,
   MessageSquare,
@@ -41,9 +55,21 @@ import {
   getMembershipStatusBadgeClass,
   isMembershipAccessAllowed,
 } from '../../../../lib/membershipLifecycleService';
+import {
+  cancelMemberInvitation,
+  createOrResendMemberInvitation,
+  fetchMemberAuditLogs,
+  formatInvitationStatus,
+  formatMemberAccountStatus,
+} from '../../../../lib/memberActivationService';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { buildWhatsAppChatUrl } from '../../../../lib/whatsappService';
-import { MembershipHistoryRecord, MembershipOrder } from '../../../../types/platform';
+import {
+  MemberActivationAuditLogRecord,
+  MembershipHistoryRecord,
+  MembershipOrder,
+  PhysicalMemberRecord,
+} from '../../../../types/platform';
 import {
   formatInr,
   MemberDirectoryRow,
@@ -51,6 +77,7 @@ import {
   MemberInternalNote,
   StaffPortalSharedProps,
 } from '../../types/staffPortal';
+import { PreRegisterMemberModal } from './PreRegisterMemberModal';
 
 interface StaffMemberProfileViewProps extends StaffPortalSharedProps {
   member: MemberDirectoryRow;
@@ -92,6 +119,10 @@ interface StaffMemberProfileViewProps extends StaffPortalSharedProps {
     startDateIso?: string;
     expiryDateIso?: string;
   }) => Promise<{ success: boolean; orderId?: string; error?: string }>;
+  onPreRegisteredMemberSaved?: (
+    member: PhysicalMemberRecord,
+    mode: 'create' | 'edit'
+  ) => Promise<void> | void;
 }
 
 const DEFAULT_PLANS = [
@@ -111,6 +142,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
   staffRoles,
   workoutPlans,
   managedPlans,
+  physicalMembers,
   supportTickets = [],
   staffRole,
   staffPermissions,
@@ -124,8 +156,12 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
   onAdjustMembership,
   onEditMember,
   onRecordPayment,
+  onPreRegisteredMemberSaved,
   onNavigateSection,
+  onSetStatus,
+  onSetError,
 }) => {
+  const prefersReduced = useReducedMotion();
   const { businessProfile } = useGymPolicies();
 
   // Active Profile Tab
@@ -139,10 +175,25 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
 
   // Modals
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [preRegEditOpen, setPreRegEditOpen] = useState(false);
   const [renewalModalOpen, setRenewalModalOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<MembershipOrder | null>(null);
   const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteModal, setInviteModal] = useState<{
+    memberId: string;
+    memberName: string;
+    phoneMasked: string;
+    activationUrl: string;
+    expiresAtIso: string;
+    isResend: boolean;
+  } | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  // Audit logs for memberId
+  const [auditLogs, setAuditLogs] = useState<MemberActivationAuditLogRecord[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
 
   // Edit form state
   const [editName, setEditName] = useState(member.displayName || '');
@@ -175,6 +226,26 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
   const [overrideReason, setOverrideReason] = useState('');
   const [adjustBusy, setAdjustBusy] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadAudit = async () => {
+      if (!member.memberId || staffRole === 'trainer') {
+        setAuditLogs([]);
+        return;
+      }
+      setAuditLoading(true);
+      const res = await fetchMemberAuditLogs(member.memberId);
+      if (active) {
+        setAuditLogs(res.success && res.logs ? res.logs : []);
+        setAuditLoading(false);
+      }
+    };
+    void loadAudit();
+    return () => {
+      active = false;
+    };
+  }, [member.memberId, member.updatedAtIso, member.invitedAtIso, staffRole]);
 
   // Internal Notes state subscribed from Firestore collection memberInternalNotes
   const [internalNotes, setInternalNotes] = useState<MemberInternalNote[]>([]);
@@ -422,9 +493,11 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
     }
   };
 
-  const shortId = member.uid.startsWith('demo_')
-    ? member.uid.toUpperCase()
-    : `MEM-${member.uid.slice(0, 8).toUpperCase()}`;
+  const shortId =
+    member.memberId ||
+    (member.uid.startsWith('demo_')
+      ? member.uid.toUpperCase()
+      : `MEM-${member.uid.slice(0, 8).toUpperCase()}`);
 
   const whatsappUrl = member.phone
     ? buildWhatsAppChatUrl(
@@ -434,20 +507,147 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
     : null;
 
   const canEdit = staffPermissions.editMembers || staffRole === 'owner';
+  const canEditPreRegistered =
+    staffRole === 'owner' ||
+    Boolean(staffPermissions.preRegisterMembers) ||
+    canEdit;
+  const canInviteMembers =
+    staffRole === 'owner' || Boolean(staffPermissions.inviteMembers);
   const canManageMemberships = staffPermissions.manageMemberships || staffRole === 'owner';
 
+  const accountBadge = formatMemberAccountStatus(member.accountStatus, member.linkedUid);
+  const inviteBadge = formatInvitationStatus(member.invitationStatus, member.linkedUid);
+
+  const physicalRecordForEdit: PhysicalMemberRecord | null = useMemo(() => {
+    if (!member.memberId && !member.isPreRegistered) return null;
+    const mid = member.memberId || member.uid.replace(/^pre_/, '');
+    const found = physicalMembers.find((pm) => pm.memberId === mid);
+    if (found) return found;
+    return {
+      memberId: mid,
+      fullName: member.displayName,
+      phone: member.phone,
+      email: member.email || undefined,
+      dateOfBirth: member.dateOfBirth,
+      gender: member.gender,
+      photoURL: member.photoURL || undefined,
+      address: member.address,
+      emergencyContactName: member.emergencyContactName,
+      emergencyContactPhone: member.emergencyContactPhone,
+      preferredGoal: member.preferredGoal || undefined,
+      planId: member.planId || undefined,
+      planName: member.planName,
+      membershipType: member.membershipType,
+      durationLabel: member.durationLabel || '1 Month',
+      startDateIso: member.startDateIso || new Date().toISOString().slice(0, 10),
+      expiryDateIso: member.expiryDateIso || new Date().toISOString().slice(0, 10),
+      status:
+        member.membershipStatus === 'frozen' ||
+        member.membershipStatus === 'suspended' ||
+        member.membershipStatus === 'cancelled' ||
+        member.membershipStatus === 'expired' ||
+        member.membershipStatus === 'expiring_soon'
+          ? member.membershipStatus
+          : 'active',
+      paymentStatus: member.paymentStatus,
+      paymentReference: member.paymentReference,
+      notes: member.notes,
+      accountStatus: member.accountStatus || 'not_activated',
+      linkedUid: member.linkedUid,
+      invitationStatus: member.invitationStatus,
+      activeInvitationId: member.activeInvitationId,
+      invitedAtIso: member.invitedAtIso,
+      invitedByName: member.invitedByName,
+      createdAtIso: member.joinedAtIso,
+    };
+  }, [member, physicalMembers]);
+
+  const handleOpenEditAction = () => {
+    if (member.isPreRegistered) {
+      setPreRegEditOpen(true);
+      return;
+    }
+    setEditName(member.displayName);
+    setEditPhone(member.phone);
+    setEditEmail(member.email);
+    setEditGender(member.gender || 'male');
+    setEditDob(member.dateOfBirth || '');
+    setEditAddress(member.address || '');
+    setEditEmergName(member.emergencyContactName || '');
+    setEditEmergPhone(member.emergencyContactPhone || '');
+    setEditGoal(member.preferredGoal || 'General Fitness');
+    setEditError('');
+    setEditModalOpen(true);
+  };
+
+  const handleSendOrResendInvite = async () => {
+    if (!member.memberId || !canInviteMembers) return;
+    setInviteBusy(true);
+    try {
+      const res = await createOrResendMemberInvitation({
+        actorName: currentStaffName || staffRole,
+        memberId: member.memberId,
+      });
+      if (!res.success || !res.activationUrl) {
+        onSetError(res.error || 'Could not generate activation invitation.');
+        return;
+      }
+      setInviteModal({
+        memberId: member.memberId,
+        memberName: member.displayName,
+        phoneMasked: res.phoneMasked || member.phone,
+        activationUrl: res.activationUrl,
+        expiresAtIso: res.expiresAtIso || '',
+        isResend: Boolean(res.isResend),
+      });
+      setCopiedInvite(false);
+      onSetStatus(
+        `${res.isResend ? 'Resent' : 'Created'} activation link for ${member.displayName} (${member.memberId}).`
+      );
+      const refreshedLogs = await fetchMemberAuditLogs(member.memberId);
+      if (refreshedLogs.success && refreshedLogs.logs) {
+        setAuditLogs(refreshedLogs.logs);
+      }
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const handleCancelActiveInvite = async () => {
+    if (!member.memberId || !canInviteMembers) return;
+    setInviteBusy(true);
+    try {
+      const res = await cancelMemberInvitation({
+        actorName: currentStaffName || staffRole,
+        memberId: member.memberId,
+        inviteId: member.activeInvitationId,
+      });
+      if (!res.success) {
+        onSetError(res.error || 'Could not cancel invitation.');
+        return;
+      }
+      onSetStatus(`Cancelled pending activation invitation for ${member.displayName}.`);
+      const refreshedLogs = await fetchMemberAuditLogs(member.memberId);
+      if (refreshedLogs.success && refreshedLogs.logs) {
+        setAuditLogs(refreshedLogs.logs);
+      }
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
   return (
-    <div className="space-y-6 animate-in fade-in-50">
+    <div className="space-y-6">
       {/* Top Navigation & Member Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
-        <button
+        <MotionButton
           type="button"
           onClick={onBackToDirectory}
           className="inline-flex items-center gap-2 rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] hover:text-[#EF4444] cursor-pointer transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to Members Directory</span>
-        </button>
+        </MotionButton>
 
         {/* Quick Switcher dropdown for Receptionist/Manager */}
         <div className="flex items-center gap-2">
@@ -465,7 +665,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
             >
               {members.map((m) => (
                 <option key={m.uid} value={m.uid}>
-                  {m.displayName} ({formatMembershipStatusLabel(m.membershipStatus)})
+                  {m.displayName} {m.memberId ? `(${m.memberId})` : `(${formatMembershipStatusLabel(m.membershipStatus)})`}
                 </option>
               ))}
             </select>
@@ -474,14 +674,27 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
       </div>
 
       {/* Central Profile Header Card */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 shadow-xl relative overflow-hidden">
+      <motion.div
+        initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: GR_TIMING.base, ease: GR_EASE }}
+        className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 shadow-xl relative overflow-hidden"
+      >
         <div className="absolute top-0 right-0 h-40 w-40 bg-[#EF4444]/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
           {/* Avatar & Core Identity */}
           <div className="flex items-start sm:items-center gap-4">
-            <div className="h-20 w-20 rounded-2xl bg-[#222222] border-2 border-[#303030] flex items-center justify-center overflow-hidden shrink-0 font-bold text-white text-2xl shadow-lg">
-              {member.displayName.slice(0, 2).toUpperCase()}
+            <div className="group h-20 w-20 rounded-2xl bg-[#222222] border-2 border-[#303030] flex items-center justify-center overflow-hidden shrink-0 font-bold text-white text-2xl shadow-lg">
+              {member.photoURL ? (
+                <img
+                  src={member.photoURL}
+                  alt={member.displayName}
+                  className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
+                />
+              ) : (
+                member.displayName.slice(0, 2).toUpperCase()
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -489,24 +702,39 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase text-white tracking-wide">
                   {member.displayName}
                 </h1>
-                <span
+                <AnimatedStatusBadge
+                  statusKey={member.membershipStatus}
                   className={`inline-block rounded-md border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${getMembershipStatusBadgeClass(
                     member.membershipStatus
                   )}`}
                 >
                   {formatMembershipStatusLabel(member.membershipStatus)}
-                </span>
+                </AnimatedStatusBadge>
+                <AnimatedStatusBadge
+                  statusKey={`${member.accountStatus || 'none'}_${member.linkedUid ? 'linked' : 'unlinked'}`}
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border ${accountBadge.className}`}
+                >
+                  {accountBadge.label}
+                </AnimatedStatusBadge>
+                {member.isPreRegistered && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-amber-500/35 bg-amber-500/10 text-amber-200">
+                    Pre-Registered Profile
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-xs text-[#A3A3A3]">
                 {/* Monospace Member ID with Copy */}
-                <div className="flex items-center gap-1.5 bg-[#181818] border border-[#303030] px-2 py-0.5 rounded-md">
-                  <span className="font-mono text-[#D4D4D4]">{shortId}</span>
+                <div className="flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/35 px-2.5 py-0.5 rounded-md transition-colors">
+                  <span className="text-[10px] uppercase tracking-wider text-amber-300/80 font-semibold">
+                    ID
+                  </span>
+                  <span className="font-mono font-bold text-amber-200">{shortId}</span>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(member.uid)}
-                    title="Copy full UID"
-                    className="text-[#737373] hover:text-white transition-colors"
+                    onClick={() => copyToClipboard(member.memberId || member.uid)}
+                    title={member.memberId ? 'Copy Member ID' : 'Copy full UID'}
+                    className="text-amber-300/70 hover:text-white transition-colors cursor-pointer"
                   >
                     {copiedId ? (
                       <Check className="h-3 w-3 text-[#10B981]" />
@@ -517,10 +745,12 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 </div>
 
                 {/* Phone */}
-                <div className="flex items-center gap-1 text-[#E5E5E5]">
-                  <Phone className="h-3.5 w-3.5 text-[#10B981]" />
-                  <span>{member.phone || 'No phone registered'}</span>
-                </div>
+                {staffRole !== 'trainer' && (
+                  <div className="flex items-center gap-1 text-[#E5E5E5]">
+                    <Phone className="h-3.5 w-3.5 text-[#10B981]" />
+                    <span>{member.phone || 'No phone registered'}</span>
+                  </div>
+                )}
 
                 {/* Joined Date */}
                 <div className="flex items-center gap-1 text-[#A3A3A3]">
@@ -541,55 +771,77 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
 
           {/* Quick Actions Cluster */}
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-            {canEdit && (
-              <button
+            {(member.isPreRegistered ? canEditPreRegistered : canEdit) && (
+              <MotionButton
                 type="button"
-                onClick={() => {
-                  setEditName(member.displayName);
-                  setEditPhone(member.phone);
-                  setEditEmail(member.email);
-                  setEditGender(member.gender || 'male');
-                  setEditDob(member.dateOfBirth || '');
-                  setEditAddress(member.address || '');
-                  setEditEmergName(member.emergencyContactName || '');
-                  setEditEmergPhone(member.emergencyContactPhone || '');
-                  setEditGoal(member.preferredGoal || 'General Fitness');
-                  setEditError('');
-                  setEditModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer"
+                onClick={handleOpenEditAction}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#EF4444] cursor-pointer transition-colors"
               >
                 <Pencil className="h-3.5 w-3.5 text-[#EF4444]" />
                 <span>Edit Profile</span>
-              </button>
+              </MotionButton>
             )}
 
-            {canManageMemberships && (
-              <button
+            {!member.linkedUid && member.memberId && canInviteMembers && (
+              <>
+                <MotionButton
+                  type="button"
+                  disabled={inviteBusy}
+                  onClick={() => void handleSendOrResendInvite()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold uppercase tracking-wider text-amber-200 hover:bg-amber-500/25 cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  {inviteBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : member.invitationStatus === 'sent' ? (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {member.invitationStatus === 'sent' ? 'Resend Invite' : 'Send Invite'}
+                  </span>
+                </MotionButton>
+                {member.invitationStatus === 'sent' && (
+                  <MotionButton
+                    type="button"
+                    disabled={inviteBusy}
+                    onClick={() => void handleCancelActiveInvite()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#FCA5A5] hover:border-red-500/40 cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    <span>Cancel Invite</span>
+                  </MotionButton>
+                )}
+              </>
+            )}
+
+            {!member.isPreRegistered && canManageMemberships && (
+              <MotionButton
                 type="button"
                 onClick={() => setRenewalModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#10B981] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#10B981] cursor-pointer transition-colors"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-[#10B981]" />
                 <span>Renew Plan</span>
-              </button>
+              </MotionButton>
             )}
 
-            {staffPermissions.viewPayments && (
-              <button
+            {!member.isPreRegistered && staffPermissions.viewPayments && (
+              <MotionButton
                 type="button"
                 onClick={() => setPaymentModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#FBBF24] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-[#FBBF24] cursor-pointer transition-colors"
               >
                 <CreditCard className="h-3.5 w-3.5 text-[#FBBF24]" />
                 <span>Record Payment</span>
-              </button>
+              </MotionButton>
             )}
 
             {staffPermissions.viewAttendance && (
-              <button
+              <MotionButton
                 type="button"
                 disabled={
+                  Boolean(member.isPreRegistered) ||
                   !isMembershipAccessAllowed({
                     status: member.membershipStatus,
                     expiryDateIso: member.expiryDateIso,
@@ -598,23 +850,44 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                   })
                 }
                 onClick={() => void onDeskCheckIn(member)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+                title={
+                  member.isPreRegistered
+                    ? 'Attendance check-in unlocks after the member activates their online account'
+                    : undefined
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
                 <BadgeCheck className="h-4 w-4" />
-                <span>Check In</span>
-              </button>
+                <span>{member.isPreRegistered ? 'Account Not Activated' : 'Check In'}</span>
+              </MotionButton>
             )}
 
-            <button
+            <MotionButton
               type="button"
               onClick={() => setContactModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer transition-colors"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span>Contact</span>
-            </button>
+            </MotionButton>
           </div>
         </div>
+
+        {/* Pre-registered onboarding status callout */}
+        <MotionAlertBanner
+          visible={Boolean(member.isPreRegistered)}
+          bannerKey={`prereg-callout-${member.memberId || member.uid}`}
+          className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3 transition-colors duration-200"
+        >
+          <div className="space-y-0.5">
+            <p className="font-semibold text-amber-200">
+              Pre-Registered Member Profile &middot; Online Account: {accountBadge.label}
+            </p>
+            <p className="text-[11px] text-amber-100/80">
+              Permanent Gym Member ID <span className="font-mono font-bold">{shortId}</span> is reserved. Portal login, turnstile attendance, and payment ledger entries remain disabled until online activation completes. Invitation status: <strong className="text-white">{inviteBadge.label}</strong>.
+            </p>
+          </div>
+        </MotionAlertBanner>
 
         {/* Quick Highlights Bar */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-[#1F1F1F] text-xs">
@@ -639,7 +912,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
           <div>
             <span className="text-[10px] uppercase font-bold text-[#737373]">Total Visits</span>
             <p className="font-semibold text-white mt-0.5">
-              {memberAttendance.length} check-ins
+              <AnimatedStatNumber value={memberAttendance.length} /> check-ins
             </p>
           </div>
           <div>
@@ -649,7 +922,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
             </p>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Tabs Navigation */}
       <div className="flex flex-wrap gap-2 border-b border-[#303030] pb-3">
@@ -685,8 +958,9 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
         ]
           .filter((tab) => tab.visible)
           .map((tab) => (
-          <button
+          <MotionButton
             key={tab.id}
+            disableLift
             type="button"
             onClick={() => setActiveTab(tab.id as typeof activeTab)}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
@@ -698,22 +972,23 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
             <span>{tab.label}</span>
             {tab.count !== null && (
               <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
                   activeTab === tab.id ? 'bg-black/30 text-white' : 'bg-[#222222] text-[#A3A3A3]'
                 }`}
               >
                 {tab.count}
               </span>
             )}
-          </button>
+          </MotionButton>
         ))}
       </div>
 
       {/* =======================================================================
-          TAB 1: PERSONAL INFORMATION
+          TAB CONTENT WITH SMOOTH SUB-TRANSITION
       ======================================================================== */}
+      <AnimatePresence mode="wait" initial={false}>
       {activeTab === 'overview' && (
-        <div className="space-y-5">
+        <MotionPageSection sectionKey="profile-tab-overview" className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Identity & Contact Card */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
@@ -722,10 +997,10 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                   <UserCheck className="h-4 w-4 text-[#EF4444]" />
                   <span>Personal Identity &amp; Contact</span>
                 </h3>
-                {canEdit && (
+                {(member.isPreRegistered ? canEditPreRegistered : canEdit) && (
                   <button
                     type="button"
-                    onClick={() => setEditModalOpen(true)}
+                    onClick={handleOpenEditAction}
                     className="text-[11px] font-semibold uppercase text-[#EF4444] hover:underline cursor-pointer"
                   >
                     Edit Info
@@ -738,10 +1013,12 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                   <span className="text-[#A3A3A3]">Full Legal Name</span>
                   <span className="font-semibold text-white">{member.displayName}</span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-[#303030]">
-                  <span className="text-[#A3A3A3]">Primary Phone</span>
-                  <span className="font-mono text-white">{member.phone || '—'}</span>
-                </div>
+                {staffRole !== 'trainer' && (
+                  <div className="flex justify-between py-1 border-b border-[#303030]">
+                    <span className="text-[#A3A3A3]">Primary Phone</span>
+                    <span className="font-mono text-white">{member.phone || '—'}</span>
+                  </div>
+                )}
                 <div className="flex justify-between py-1 border-b border-[#303030]">
                   <span className="text-[#A3A3A3]">Email Address</span>
                   <span className="text-white">{member.email || '—'}</span>
@@ -819,6 +1096,63 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
             </div>
           </div>
 
+          {member.notes && (
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-2">
+              <h3 className="font-bold uppercase tracking-wider text-white flex items-center gap-2 text-xs">
+                <FileText className="h-4 w-4 text-amber-400" />
+                <span>Pre-Registration Notes</span>
+              </h3>
+              <p className="text-xs text-[#D4D4D4] whitespace-pre-wrap">{member.notes}</p>
+            </div>
+          )}
+
+          {/* Profile & Activation Audit Trail */}
+          {member.memberId && staffRole !== 'trainer' && (
+            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
+              <div className="flex items-center justify-between border-b border-[#303030] pb-2">
+                <h3 className="font-bold uppercase tracking-wider text-white flex items-center gap-2 text-xs">
+                  <History className="h-4 w-4 text-[#EF4444]" />
+                  <span>Profile &amp; Activation Audit Trail ({auditLogs.length})</span>
+                </h3>
+                {member.createdByName && (
+                  <span className="text-[10px] text-[#A3A3A3]">
+                    Created by {member.createdByName}
+                    {member.updatedByName ? ` · Updated by ${member.updatedByName}` : ''}
+                  </span>
+                )}
+              </div>
+              {auditLoading ? (
+                <p className="text-xs text-[#A3A3A3] py-2">Loading audit entries...</p>
+              ) : auditLogs.length === 0 ? (
+                <p className="text-xs text-[#A3A3A3] py-2">
+                  No activation or profile audit events recorded yet.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1 text-xs">
+                  {auditLogs.map((log) => (
+                    <div
+                      key={log.logId}
+                      className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262626] pb-2 text-[11px]"
+                    >
+                      <div className="space-y-0.5">
+                        <span className="font-semibold text-white uppercase">
+                          {log.action.replace(/_/g, ' ')}
+                        </span>
+                        {log.actorName && (
+                          <span className="text-[#A3A3A3] ml-2">by {log.actorName}</span>
+                        )}
+                        {log.details && <p className="text-[#D4D4D4] text-[11px]">{log.details}</p>}
+                      </div>
+                      <span className="font-mono text-[10px] text-[#737373]">
+                        {new Date(log.createdAtIso).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Assigned Trainer & Coaching Panel */}
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[#303030] pb-3">
@@ -839,7 +1173,11 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 </p>
               </div>
 
-              {canEdit ? (
+              {member.isPreRegistered ? (
+                <p className="text-[11px] text-[#A3A3A3]">
+                  Trainer assignment activates once the member links an online account.
+                </p>
+              ) : canEdit ? (
                 <div className="w-full sm:w-64">
                   <label className="block text-[10px] uppercase font-bold text-[#A3A3A3] mb-1">
                     Reassign Coach:
@@ -861,14 +1199,14 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               ) : null}
             </div>
           </div>
-        </div>
+        </MotionPageSection>
       )}
 
       {/* =======================================================================
           TAB 2: MEMBERSHIP & LIFECYCLE
       ======================================================================== */}
       {activeTab === 'membership' && (
-        <div className="space-y-5">
+        <MotionPageSection sectionKey="profile-tab-membership" className="space-y-5">
           {/* Membership Plan Banner */}
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#303030] pb-4">
@@ -885,23 +1223,38 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                {canManageMemberships && (
-                  <button
-                    type="button"
-                    onClick={() => setRenewalModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 py-2 text-xs font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer shadow-md shadow-[#DC2626]/20"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Renew Membership</span>
-                  </button>
+                {member.isPreRegistered ? (
+                  canEditPreRegistered && (
+                    <MotionButton
+                      type="button"
+                      onClick={() => setPreRegEditOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold uppercase text-black hover:bg-amber-300 cursor-pointer transition-colors"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>Update Membership &amp; Status</span>
+                    </MotionButton>
+                  )
+                ) : (
+                  <>
+                    {canManageMemberships && (
+                      <MotionButton
+                        type="button"
+                        onClick={() => setRenewalModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 py-2 text-xs font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer shadow-md shadow-[#DC2626]/20 transition-colors"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Renew Membership</span>
+                      </MotionButton>
+                    )}
+                    <MotionButton
+                      type="button"
+                      onClick={() => onNavigateSection('memberships')}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-xs font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer transition-colors"
+                    >
+                      <span>Open Memberships Manager</span>
+                    </MotionButton>
+                  </>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onNavigateSection('memberships')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3.5 py-2 text-xs font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
-                >
-                  <span>Open Memberships Manager</span>
-                </button>
               </div>
             </div>
 
@@ -935,7 +1288,8 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                   Turnstile Access
                 </span>
                 <p className="font-semibold text-sm">
-                  {isMembershipAccessAllowed({
+                  {!member.isPreRegistered &&
+                  isMembershipAccessAllowed({
                     status: member.membershipStatus,
                     expiryDateIso: member.expiryDateIso,
                     expiryAtMs: member.expiryAtMs,
@@ -946,7 +1300,8 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                     </span>
                   ) : (
                     <span className="text-[#EF4444] flex items-center gap-1">
-                      <ShieldAlert className="h-4 w-4" /> Restricted / Locked
+                      <ShieldAlert className="h-4 w-4" />{' '}
+                      {member.isPreRegistered ? 'Pending Activation' : 'Restricted / Locked'}
                     </span>
                   )}
                 </p>
@@ -955,7 +1310,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
           </div>
 
           {/* Authorized Lifecycle Overrides */}
-          {canManageMemberships && onAdjustMembership && (
+          {!member.isPreRegistered && canManageMemberships && onAdjustMembership && (
             <div className="rounded-xl border border-[#3B171B] bg-[#140A0B] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2C1316] pb-3">
                 <h4 className="font-bold uppercase tracking-wider text-white flex items-center gap-2 text-xs">
@@ -967,11 +1322,13 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 </span>
               </div>
 
-              {member.suspensionReason && (
-                <p className="rounded border border-[#5C1A20] bg-[#1C0A0C] px-3.5 py-2 text-xs text-[#FCA5A5]">
-                  Active Restriction Reason: {member.suspensionReason}
-                </p>
-              )}
+              <MotionAlertBanner
+                visible={Boolean(member.suspensionReason)}
+                bannerKey="suspension-reason-banner"
+                className="rounded border border-[#5C1A20] bg-[#1C0A0C] px-3.5 py-2 text-xs text-[#FCA5A5]"
+              >
+                Active Restriction Reason: {member.suspensionReason}
+              </MotionAlertBanner>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
@@ -1160,14 +1517,14 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </MotionPageSection>
       )}
 
       {/* =======================================================================
           TAB 3: PAYMENTS & FINANCIALS
       ======================================================================== */}
       {activeTab === 'payments' && (
-        <div className="space-y-5">
+        <MotionPageSection sectionKey="profile-tab-payments" className="space-y-5">
           {!staffPermissions.viewPayments ? (
             <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
               <ShieldAlert className="mx-auto h-8 w-8 text-[#EF4444]" />
@@ -1209,18 +1566,24 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 flex flex-col justify-between">
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                      Financial Management
+                      {member.isPreRegistered ? 'Pre-Registered Payment Reference' : 'Financial Management'}
                     </span>
-                    <p className="text-xs text-[#A3A3A3] mt-0.5">Record offline payment or print official receipts.</p>
+                    <p className="text-xs text-[#A3A3A3] mt-0.5">
+                      {member.isPreRegistered
+                        ? `Status: ${(member.paymentStatus || 'not_recorded').replace(/_/g, ' ')}${member.paymentReference ? ` · Ref: ${member.paymentReference}` : ''}`
+                        : 'Record offline payment or print official receipts.'}
+                    </p>
                   </div>
                   <div className="flex gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentModalOpen(true)}
-                      className="rounded bg-[#DC2626] px-3 py-1.5 text-xs font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
-                    >
-                      Record Payment
-                    </button>
+                    {!member.isPreRegistered && (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentModalOpen(true)}
+                        className="rounded bg-[#DC2626] px-3 py-1.5 text-xs font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
+                      >
+                        Record Payment
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onNavigateSection('payments')}
@@ -1303,21 +1666,21 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
             </>
           )}
-        </div>
+        </MotionPageSection>
       )}
 
       {/* =======================================================================
           TAB 4: ATTENDANCE & VISITS
       ======================================================================== */}
       {activeTab === 'attendance' && (
-        <div className="space-y-5">
+        <MotionPageSection sectionKey="profile-tab-attendance" className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
                 Total Visits
               </span>
               <p className="font-display text-2xl font-bold text-white tabular-nums">
-                {memberAttendance.length}
+                <AnimatedStatNumber value={memberAttendance.length} />
               </p>
               <p className="text-[11px] text-[#737373]">Logged turnstile &amp; desk punches</p>
             </div>
@@ -1345,13 +1708,19 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
               {staffPermissions.viewAttendance && (
                 <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => void onDeskCheckIn(member)}
-                    className="rounded bg-[#10B981] px-3 py-1.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer"
-                  >
-                    Punch Check-In Now
-                  </button>
+                  {!member.isPreRegistered ? (
+                    <button
+                      type="button"
+                      onClick={() => void onDeskCheckIn(member)}
+                      className="rounded bg-[#10B981] px-3 py-1.5 text-xs font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer"
+                    >
+                      Punch Check-In Now
+                    </button>
+                  ) : (
+                    <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+                      Unlocks after activation
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => onNavigateSection('attendance')}
@@ -1411,14 +1780,14 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </MotionPageSection>
       )}
 
       {/* =======================================================================
           TAB 5: WORKOUTS & COACHING
       ======================================================================== */}
       {activeTab === 'workouts' && (
-        <div className="space-y-5">
+        <MotionPageSection sectionKey="profile-tab-workouts" className="space-y-5">
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-3">
               <div>
@@ -1490,14 +1859,14 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </MotionPageSection>
       )}
 
       {/* =======================================================================
           TAB 6: NOTES & SUPPORT
       ======================================================================== */}
       {activeTab === 'notes' && (
-        <div className="space-y-5">
+        <MotionPageSection sectionKey="profile-tab-notes" className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Internal Staff Notes */}
             <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
@@ -1636,33 +2005,43 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </MotionPageSection>
       )}
+      </AnimatePresence>
 
       {/* =======================================================================
           MODAL: EDIT PROFILE
       ======================================================================== */}
-      {editModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
-                Edit Member Details
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <MotionModalShell
+        open={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        busy={editBusy}
+        maxWidthClass="max-w-xl"
+        scrollable
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[#303030] pb-3">
+          <h3 className="font-display text-lg font-bold uppercase text-white">
+            Edit Member Details
+          </h3>
+          <MotionButton
+            type="button"
+            disabled={editBusy}
+            onClick={() => setEditModalOpen(false)}
+            className="text-[#A3A3A3] hover:text-white cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </MotionButton>
+        </div>
 
-            {editError && (
-              <p className="rounded border border-[#7F1D1D] bg-[#2B0E11] p-2 text-[#FCA5A5]">
-                {editError}
-              </p>
-            )}
+        <MotionAlertBanner
+          visible={Boolean(editError)}
+          bannerKey="edit-member-error"
+          role="alert"
+          className="rounded border border-[#7F1D1D] bg-[#2B0E11] p-2.5 text-[#FCA5A5]"
+        >
+          {editError}
+        </MotionAlertBanner>
 
             <form onSubmit={handleEditSubmit} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1783,44 +2162,49 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-[#303030]">
-                <button
+                <MotionButton
                   type="button"
+                  disabled={editBusy}
                   onClick={() => setEditModalOpen(false)}
-                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 font-semibold uppercase text-[#A3A3A3]"
+                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
+                </MotionButton>
+                <MotionButton
                   type="submit"
                   disabled={editBusy}
-                  className="rounded-lg bg-[#DC2626] px-5 py-2 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-5 py-2 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
-                  {editBusy ? 'Saving...' : 'Save Profile'}
-                </button>
+                  {editBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{editBusy ? 'Saving...' : 'Save Profile'}</span>
+                </MotionButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionModalShell>
 
       {/* =======================================================================
           MODAL: RENEW MEMBERSHIP
       ======================================================================== */}
-      {renewalModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
-                Renew Membership
-              </h3>
-              <button
-                type="button"
-                onClick={() => setRenewalModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <MotionModalShell
+        open={renewalModalOpen}
+        onClose={() => setRenewalModalOpen(false)}
+        busy={renewalBusy}
+        maxWidthClass="max-w-md"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[#303030] pb-3">
+          <h3 className="font-display text-lg font-bold uppercase text-white">
+            Renew Membership
+          </h3>
+          <MotionButton
+            type="button"
+            disabled={renewalBusy}
+            onClick={() => setRenewalModalOpen(false)}
+            className="text-[#A3A3A3] hover:text-white cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </MotionButton>
+        </div>
 
             <form onSubmit={handleRenewalSubmit} className="space-y-3">
               <div>
@@ -1877,44 +2261,49 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
-                <button
+                <MotionButton
                   type="button"
+                  disabled={renewalBusy}
                   onClick={() => setRenewalModalOpen(false)}
-                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 font-semibold uppercase text-[#A3A3A3]"
+                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
+                </MotionButton>
+                <MotionButton
                   type="submit"
                   disabled={renewalBusy}
-                  className="rounded-lg bg-[#DC2626] px-5 py-2 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-5 py-2 font-semibold uppercase text-white hover:bg-[#EF4444] disabled:opacity-50 cursor-pointer"
                 >
-                  {renewalBusy ? 'Processing...' : 'Confirm Renewal & Payment'}
-                </button>
+                  {renewalBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{renewalBusy ? 'Processing...' : 'Confirm Renewal & Payment'}</span>
+                </MotionButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionModalShell>
 
       {/* =======================================================================
           MODAL: RECORD PAYMENT
       ======================================================================== */}
-      {paymentModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-lg font-bold uppercase text-white">
-                Record Front-Desk Payment
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPaymentModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <MotionModalShell
+        open={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+        busy={payBusy}
+        maxWidthClass="max-w-md"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[#303030] pb-3">
+          <h3 className="font-display text-lg font-bold uppercase text-white">
+            Record Front-Desk Payment
+          </h3>
+          <MotionButton
+            type="button"
+            disabled={payBusy}
+            onClick={() => setPaymentModalOpen(false)}
+            className="text-[#A3A3A3] hover:text-white cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </MotionButton>
+        </div>
 
             <form onSubmit={handlePaymentSubmit} className="space-y-3">
               <div>
@@ -1959,32 +2348,37 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
-                <button
+                <MotionButton
                   type="button"
+                  disabled={payBusy}
                   onClick={() => setPaymentModalOpen(false)}
-                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 font-semibold uppercase text-[#A3A3A3]"
+                  className="rounded-lg border border-[#303030] bg-[#181818] px-4 py-2 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
+                </MotionButton>
+                <MotionButton
                   type="submit"
                   disabled={payBusy}
-                  className="rounded-lg bg-[#10B981] px-5 py-2 font-semibold uppercase text-black hover:bg-[#34D399] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] px-5 py-2 font-semibold uppercase text-black hover:bg-[#34D399] disabled:opacity-50 cursor-pointer"
                 >
-                  {payBusy ? 'Recording...' : 'Record Payment Order'}
-                </button>
+                  {payBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{payBusy ? 'Recording...' : 'Record Payment Order'}</span>
+                </MotionButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionModalShell>
 
       {/* =======================================================================
           MODAL: OFFICIAL PRINTABLE RECEIPT
       ======================================================================== */}
-      {receiptOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs animate-in fade-in-50">
+      <MotionModalShell
+        open={Boolean(receiptOrder)}
+        onClose={() => setReceiptOrder(null)}
+        maxWidthClass="max-w-md"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        {receiptOrder && (
+          <>
             <div className="flex items-start justify-between border-b border-[#303030] pb-4">
               <div>
                 <p className="font-display text-xl font-bold uppercase text-white tracking-wider">
@@ -1994,13 +2388,13 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                   {businessProfile.address} &middot; Official Payment Receipt
                 </p>
               </div>
-              <button
+              <MotionButton
                 type="button"
                 onClick={() => setReceiptOrder(null)}
-                className="text-[#A3A3A3] hover:text-white"
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
-              </button>
+              </MotionButton>
             </div>
 
             <div className="space-y-2 rounded-lg border border-[#303030] bg-[#101010] p-4 text-xs">
@@ -2035,94 +2429,191 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button
+              <MotionButton
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5" />
                 <span>Print Receipt</span>
-              </button>
+              </MotionButton>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModalShell>
 
       {/* =======================================================================
           MODAL: CONTACT MEMBER
       ======================================================================== */}
-      {contactModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs animate-in fade-in-50">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
-              <h3 className="font-display text-base font-bold uppercase text-white">
-                Contact {member.displayName}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setContactModalOpen(false)}
-                className="text-[#A3A3A3] hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-[#A3A3A3]">
-              Initiate communication regarding membership renewal, workout schedule, or front desk inquiry:
-            </p>
-
-            <div className="space-y-2">
-              {whatsappUrl && (
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-lg border border-[#164E35] bg-[#0A261A] p-3 text-xs font-semibold text-[#34D399] hover:bg-[#0D3323]"
-                >
-                  <span className="flex items-center gap-2">
-                    <MessageSquare className="h-4 w-4" /> Message on WhatsApp
-                  </span>
-                  <span>&rarr;</span>
-                </a>
-              )}
-
-              {member.phone && (
-                <a
-                  href={`tel:${member.phone}`}
-                  className="flex items-center justify-between rounded-lg border border-[#303030] bg-[#181818] p-3 text-xs font-semibold text-white hover:border-[#444444]"
-                >
-                  <span className="flex items-center gap-2">
-                    <Phone className="h-4 w-4 text-[#10B981]" /> Call Phone Number
-                  </span>
-                  <span>{member.phone}</span>
-                </a>
-              )}
-
-              {member.email && (
-                <a
-                  href={`mailto:${member.email}?subject=GYM%20REVOLUTION%20Update`}
-                  className="flex items-center justify-between rounded-lg border border-[#303030] bg-[#181818] p-3 text-xs font-semibold text-white hover:border-[#444444]"
-                >
-                  <span className="flex items-center gap-2">
-                    <Mail className="h-4 w-4 text-[#EF4444]" /> Send Email
-                  </span>
-                  <span className="truncate max-w-[140px]">{member.email}</span>
-                </a>
-              )}
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setContactModalOpen(false)}
-                className="rounded-lg border border-[#303030] bg-[#171717] px-4 py-1.5 font-semibold uppercase text-[#A3A3A3]"
-              >
-                Close
-              </button>
-            </div>
-          </div>
+      <MotionModalShell
+        open={contactModalOpen}
+        onClose={() => setContactModalOpen(false)}
+        maxWidthClass="max-w-sm"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[#303030] pb-3">
+          <h3 className="font-display text-base font-bold uppercase text-white">
+            Contact {member.displayName}
+          </h3>
+          <MotionButton
+            type="button"
+            onClick={() => setContactModalOpen(false)}
+            className="text-[#A3A3A3] hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </MotionButton>
         </div>
-      )}
+
+        <p className="text-xs text-[#A3A3A3]">
+          Initiate communication regarding membership renewal, workout schedule, or front desk inquiry:
+        </p>
+
+        <div className="space-y-2">
+          {whatsappUrl && (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-between rounded-lg border border-[#164E35] bg-[#0A261A] p-3 text-xs font-semibold text-[#34D399] hover:bg-[#0D3323] transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4" /> Message on WhatsApp
+              </span>
+              <span>&rarr;</span>
+            </a>
+          )}
+
+          {member.phone && (
+            <a
+              href={`tel:${member.phone}`}
+              className="flex items-center justify-between rounded-lg border border-[#303030] bg-[#181818] p-3 text-xs font-semibold text-white hover:border-[#444444] transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <Phone className="h-4 w-4 text-[#10B981]" /> Call Phone Number
+              </span>
+              <span>{member.phone}</span>
+            </a>
+          )}
+
+          {member.email && (
+            <a
+              href={`mailto:${member.email}?subject=GYM%20REVOLUTION%20Update`}
+              className="flex items-center justify-between rounded-lg border border-[#303030] bg-[#181818] p-3 text-xs font-semibold text-white hover:border-[#444444] transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-[#EF4444]" /> Send Email
+              </span>
+              <span className="truncate max-w-[140px]">{member.email}</span>
+            </a>
+          )}
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <MotionButton
+            type="button"
+            onClick={() => setContactModalOpen(false)}
+            className="rounded-lg border border-[#303030] bg-[#171717] px-4 py-1.5 font-semibold uppercase text-[#A3A3A3] hover:text-white cursor-pointer"
+          >
+            Close
+          </MotionButton>
+        </div>
+      </MotionModalShell>
+
+      {/* =======================================================================
+          MODAL: PRE-REGISTERED PROFILE EDITOR
+      ======================================================================== */}
+      <PreRegisterMemberModal
+        isOpen={preRegEditOpen}
+        onClose={() => setPreRegEditOpen(false)}
+        actorName={currentStaffName || staffRole}
+        managedPlans={managedPlans}
+        canInviteMembers={canInviteMembers}
+        editingMember={physicalRecordForEdit}
+        onSuccess={(updated, mode) => {
+          void onPreRegisteredMemberSaved?.(updated, mode);
+        }}
+        onTriggerInvite={() => {
+          void handleSendOrResendInvite();
+        }}
+      />
+
+      {/* =======================================================================
+          MODAL: ACTIVATION INVITE LINK
+      ======================================================================== */}
+      <MotionModalShell
+        open={Boolean(inviteModal)}
+        onClose={() => setInviteModal(null)}
+        maxWidthClass="max-w-lg"
+        panelClassName="rounded-xl border border-[#303030] bg-[#181818] p-5 sm:p-6 space-y-4 text-xs shadow-2xl"
+      >
+        {inviteModal && (
+          <>
+            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
+              <div className="flex items-center gap-2 text-emerald-400">
+                <Link2 className="h-4 w-4" />
+                <h3 className="font-display text-lg font-bold uppercase text-white">
+                  {inviteModal.isResend ? 'New Activation Link Ready' : 'Activation Link Ready'}
+                </h3>
+              </div>
+              <MotionButton
+                type="button"
+                onClick={() => setInviteModal(null)}
+                className="text-[#A3A3A3] hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </MotionButton>
+            </div>
+            <div className="rounded-lg border border-white/10 bg-[#101010] p-3.5 space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[#A3A3A3]">Member</span>
+                <span className="font-semibold text-white">{inviteModal.memberName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#A3A3A3]">Gym Member ID</span>
+                <span className="font-mono font-bold text-amber-300">{inviteModal.memberId}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#A3A3A3]">Mobile</span>
+                <span className="font-mono text-white">{inviteModal.phoneMasked}</span>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#A3A3A3]">
+              Share this single-use link securely with the member. Mobile OTP verification is still required before linking their online account.
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={inviteModal.activationUrl}
+                className="flex-1 h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 font-mono text-[11px] text-white"
+              />
+              <MotionButton
+                type="button"
+                onClick={() => {
+                  if (navigator?.clipboard) {
+                    void navigator.clipboard.writeText(inviteModal.activationUrl);
+                    setCopiedInvite(true);
+                    window.setTimeout(() => setCopiedInvite(false), 2000);
+                  }
+                }}
+                className="h-9 px-3.5 rounded-lg bg-[#DC2626] text-white font-bold uppercase inline-flex items-center gap-1.5 hover:bg-[#EF4444] cursor-pointer"
+              >
+                {copiedInvite ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedInvite ? 'Copied' : 'Copy'}</span>
+              </MotionButton>
+            </div>
+            <div className="flex justify-end">
+              <MotionButton
+                type="button"
+                onClick={() => setInviteModal(null)}
+                className="rounded-lg border border-[#303030] bg-[#121212] px-4 py-2 font-semibold text-white hover:bg-white/5 cursor-pointer"
+              >
+                Done
+              </MotionButton>
+            </div>
+          </>
+        )}
+      </MotionModalShell>
     </div>
   );
 };

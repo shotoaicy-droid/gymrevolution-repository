@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /member
+Disallow: /staff
+Disallow: /admin
+Disallow: /trainer
+Disallow: /checkout
+Disallow: /onboarding
+Disallow: /attendance
+Disallow: /api/
+
+Sitemap: https://gymrevolution.in/sitemap.xml

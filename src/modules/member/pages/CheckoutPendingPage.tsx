@@ -4,7 +4,6 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   AlertCircle,
   ArrowLeft,
@@ -23,16 +22,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { PaymentReceivingQrDisplay } from '../../../components/shared/PaymentReceivingQrDisplay';
 import { useAuth } from '../../../context/AuthContext';
+import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
 import { db } from '../../../lib/firebase';
 import {
   buildAppSpecificUpiUri,
   buildUpiPaymentUri,
   cancelOrderOnBackend,
-  DEFAULT_UPI_PAYMENT_SETTINGS,
   fetchBackendOrderStatus,
-  fetchOwnerUpiConfig,
   formatOrderStatusLabel,
   isValidUpiId,
   isValidUpiUtr,
@@ -44,13 +43,12 @@ import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
 
 export const CheckoutPendingPage: React.FC = () => {
   const { user } = useAuth();
+  const { upiConfig } = useGymPolicies();
   const { navigate, clearSelectedPlan } = useRouter();
   const [checking, setChecking] = useState(false);
   const [submittingProof, setSubmittingProof] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [order, setOrder] = useState<MembershipOrder | null>(null);
-  const [upiConfig, setUpiConfig] = useState<UpiPaymentSettings>(DEFAULT_UPI_PAYMENT_SETTINGS);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [utrInput, setUtrInput] = useState('');
   const [proofNotes, setProofNotes] = useState('');
   
@@ -104,18 +102,6 @@ export const CheckoutPendingPage: React.FC = () => {
     },
     [user, clearSelectedPlan, navigate]
   );
-
-  useEffect(() => {
-    let mounted = true;
-    fetchOwnerUpiConfig()
-      .then((cfg) => {
-        if (mounted) setUpiConfig(cfg);
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -223,13 +209,23 @@ export const CheckoutPendingPage: React.FC = () => {
     });
   }, [user, order?.orderId, order?.paymentMethod, order?.status]);
 
+  // Always reflect live Owner UPI/QR changes, falling back to order snapshot details
   const effectiveUpiId = useMemo(() => {
-    const candidate = order?.upiId || upiConfig.upiId || '';
+    const candidate = upiConfig.upiId || order?.upiId || '';
     return isValidUpiId(candidate) ? candidate : '';
-  }, [order?.upiId, upiConfig.upiId]);
+  }, [upiConfig.upiId, order?.upiId]);
 
   const effectiveBeneficiary =
-    order?.beneficiaryName || upiConfig.beneficiaryName || 'GYM REVOLUTION';
+    upiConfig.beneficiaryName || order?.beneficiaryName || 'GYM REVOLUTION';
+
+  const effectiveUpiConfig: UpiPaymentSettings = useMemo(
+    () => ({
+      ...upiConfig,
+      upiId: effectiveUpiId,
+      beneficiaryName: effectiveBeneficiary,
+    }),
+    [upiConfig, effectiveUpiId, effectiveBeneficiary]
+  );
 
   const upiUri = useMemo(() => {
     if (!order || order.paymentMethod !== 'upi' || !effectiveUpiId) return '';
@@ -261,31 +257,6 @@ export const CheckoutPendingPage: React.FC = () => {
       generic: buildUpiPaymentUri(params),
     };
   }, [order, effectiveUpiId, effectiveBeneficiary, upiConfig.description]);
-
-  useEffect(() => {
-    let active = true;
-    if (!upiUri) {
-      setQrDataUrl('');
-      return;
-    }
-    QRCode.toDataURL(upiUri, {
-      width: 260,
-      margin: 2,
-      color: {
-        dark: '#09090B',
-        light: '#FFFFFF',
-      },
-    })
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [upiUri]);
 
   const handleCopy = (label: string, value: string) => {
     if (!value || !navigator.clipboard) return;
@@ -565,27 +536,18 @@ export const CheckoutPendingPage: React.FC = () => {
           </div>
         )}
 
-        {/* Dynamic Direct UPI QR Code & App Intent */}
-        {isDirectUpi && effectiveUpiId && !utrSubmitted && (
+        {/* Live Payment Receiving QR Code & App Intent */}
+        {isDirectUpi && !utrSubmitted && (
           <div className="rounded-2xl border border-[#27272A] bg-[#0B0B0B] p-5 sm:p-6 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
               <div className="sm:col-span-5 flex flex-col items-center justify-center">
-                {qrDataUrl ? (
-                  <div className="rounded-2xl bg-white p-3 shadow-lg">
-                    <img
-                      src={qrDataUrl}
-                      alt={`Direct UPI QR for ${effectiveBeneficiary}`}
-                      className="h-44 w-44 object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="h-48 w-48 rounded-2xl border border-[#242428] bg-[#141416] flex items-center justify-center text-xs text-[#8E8E93]">
-                    Generating UPI QR...
-                  </div>
-                )}
-                <p className="mt-2.5 text-[10px] uppercase tracking-wider text-[#8E8E93]">
-                  Scan with GPay / PhonePe / Paytm
-                </p>
+                <PaymentReceivingQrDisplay
+                  upiConfig={effectiveUpiConfig}
+                  amountInr={order?.amountInr}
+                  transactionRef={order?.transactionRef || order?.orderId || 'GYMREV'}
+                  description={`${upiConfig.description || 'GYM REVOLUTION'} - ${order?.planName || 'Membership'}`.slice(0, 80)}
+                  size="md"
+                />
               </div>
 
               <div className="sm:col-span-7 space-y-3 text-xs">
@@ -598,31 +560,37 @@ export const CheckoutPendingPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                    Configured UPI ID
-                  </p>
-                  <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2">
-                    <span className="font-mono text-white truncate flex-1">{effectiveUpiId}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy('upi', effectiveUpiId)}
-                      className="inline-flex items-center gap-1 rounded border border-[#2E2E34] bg-[#1C1C20] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#E4E4E7] hover:border-white cursor-pointer"
-                    >
-                      {copiedField === 'upi' ? (
-                        <>
-                          <Check className="h-3 w-3 text-emerald-400" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Copy UPI</span>
-                        </>
-                      )}
-                    </button>
+                {effectiveUpiId ? (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E93]">
+                      Configured UPI ID
+                    </p>
+                    <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#27272A] bg-[#121215] px-3 py-2">
+                      <span className="font-mono text-white truncate flex-1">{effectiveUpiId}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('upi', effectiveUpiId)}
+                        className="inline-flex items-center gap-1 rounded border border-[#2E2E34] bg-[#1C1C20] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#E4E4E7] hover:border-white cursor-pointer"
+                      >
+                        {copiedField === 'upi' ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>Copy UPI</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <p className="text-[11px] leading-relaxed text-[#A1A1AA]">
+                    Scan the payment receiving QR code shown here using Google Pay, PhonePe, Paytm, or BHIM, then submit your 12-digit UTR below for staff verification.
+                  </p>
+                )}
 
                 {upiUri && (
                   <div className="pt-2 space-y-2">

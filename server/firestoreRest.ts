@@ -352,31 +352,46 @@ export async function fsListCollection<T = Record<string, any>>(
 ): Promise<FirestoreDocResult<T>[]> {
   const pageSize = Math.min(Math.max(options?.pageSize ?? 250, 1), 500);
   const maxPages = Math.min(Math.max(options?.maxPages ?? 8, 1), 25);
+  const slashIdx = collection.lastIndexOf('/');
+  const parentPath =
+    slashIdx >= 0 ? `${FIRESTORE_DOCS_ROOT}/${collection.slice(0, slashIdx)}` : FIRESTORE_DOCS_ROOT;
+  const collectionId = slashIdx >= 0 ? collection.slice(slashIdx + 1) : collection;
   const results: FirestoreDocResult<T>[] = [];
-  let pageToken: string | undefined;
+  let lastDocPath: string | undefined;
 
   for (let page = 0; page < maxPages; page += 1) {
-    const qs = new URLSearchParams({ pageSize: String(pageSize) });
-    if (pageToken) qs.set('pageToken', pageToken);
-    const url = `${FIRESTORE_API_BASE}/${FIRESTORE_DOCS_ROOT}/${collection}?${qs.toString()}`;
+    const structuredQuery: Record<string, any> = {
+      from: [{ collectionId }],
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      limit: pageSize,
+    };
+    if (lastDocPath) {
+      structuredQuery.startAt = {
+        values: [{ referenceValue: lastDocPath }],
+        before: false,
+      };
+    }
+    const url = `${FIRESTORE_API_BASE}/${parentPath}:runQuery`;
     const res = await fetch(url, {
-      method: 'GET',
+      method: 'POST',
       headers: buildAuthHeaders(idToken),
+      body: JSON.stringify({ structuredQuery }),
     });
     if (!res.ok) {
       throw await parseFirestoreError(res);
     }
-    const payload = (await res.json()) as {
-      documents?: FirestoreRawDocument[];
-      nextPageToken?: string;
-    };
-    if (Array.isArray(payload.documents)) {
-      for (const d of payload.documents) {
-        results.push(fromFirestoreDoc<T>(d));
+    const rows = (await res.json()) as Array<{ document?: FirestoreRawDocument; readTime?: string }>;
+    const pageDocs: FirestoreDocResult<T>[] = [];
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (row && row.document) {
+          pageDocs.push(fromFirestoreDoc<T>(row.document));
+        }
       }
     }
-    if (!payload.nextPageToken) break;
-    pageToken = payload.nextPageToken;
+    results.push(...pageDocs);
+    if (pageDocs.length < pageSize) break;
+    lastDocPath = pageDocs[pageDocs.length - 1].path;
   }
 
   return results;

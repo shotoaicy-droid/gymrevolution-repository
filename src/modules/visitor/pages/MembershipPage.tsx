@@ -18,10 +18,11 @@ import {
 } from 'lucide-react';
 import { SelectedPlanBanner } from '../../../components/auth/SelectedPlanBanner';
 import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOverlay';
-import heroGymFloorImg from '../../../assets/images/hero_gym_floor_1795614767619.jpg';
+import { resolveWebsiteAssetUrl } from '../../../lib/websiteAssets';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
 import { useRouter } from '../../../context/RouterContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { isPlanRestrictedByLadiesBatch } from '../../../data/gymPolicies';
 import {
   ExtendedMembershipPlan,
@@ -65,6 +66,8 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
   const { openInquiryModal, selectedPlan, setSelectedPlan, navigate } = useRouter();
   const { user, profile, waiverAgreement, isDemoOverride } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const globalFeatures = activeContent.globalSettings.behaviour.features;
   const {
     effectivePlans,
     loading: plansLoading,
@@ -110,6 +113,14 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       onOpenContentTab?.('plans');
       return;
     }
+    if (!globalFeatures.onlineMembershipSignup) {
+      openInquiryModal({
+        mode: 'membership',
+        planId: plan.id,
+        subjectLabel: `${plan.tierName} (${plan.priceDisplay})`,
+      });
+      return;
+    }
     setSelectedPlan({
       id: plan.id,
       tierName: plan.tierName,
@@ -145,8 +156,11 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
       <section className="relative overflow-hidden border-b border-[#1E1E1E] bg-[#0A0A0A]">
         <div className="absolute inset-0 z-0">
           <img
-            src={heroGymFloorImg}
-            alt="Gym Revolution training floor"
+            src={
+              resolveWebsiteAssetUrl(activeContent.sections.hero.backgroundImageUrl) ||
+              resolveWebsiteAssetUrl('/src/assets/images/hero_gym_floor_1795614767619.jpg')
+            }
+            alt={activeContent.sections.hero.backgroundImageAlt || 'Gym Revolution training floor'}
             className="h-full w-full object-cover object-center grayscale contrast-125 brightness-[0.26]"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#090909]/85 via-[#090909]/70 to-[#090909]" />
@@ -316,8 +330,35 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
             </div>
           </div>
 
-          {/* Plan Cards Grid with Loading / Error / Empty States */}
-          {plansLoading && effectivePlans.length === 0 ? (
+          {/* Plan Cards Grid with Global Pricing Visibility Gate + Loading / Error / Empty States */}
+          {!globalFeatures.showPricingOnPublicSite && !editorMode ? (
+            <div className="rounded-xl border border-[#27272A] bg-[#141414] p-8 sm:p-10 text-center space-y-4">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#DC2626]">
+                IN-CLUB MEMBERSHIP DESK
+              </p>
+              <h3 className="font-display text-2xl sm:text-3xl font-bold uppercase text-[#FFFFFF]">
+                Membership Packages Available at Reception
+              </h3>
+              <p className="mx-auto max-w-xl text-xs sm:text-sm text-[#A1A1AA] leading-relaxed">
+                Public pricing tiers are currently provided directly by our membership advisors at {businessProfile.gymName}. Contact our front desk for personalized package quotes and trial access.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openInquiryModal({
+                      mode: 'membership',
+                      subjectLabel: 'Membership Pricing & Package Consultation',
+                    })
+                  }
+                  className="inline-flex items-center gap-2 rounded bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors cursor-pointer"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Request Membership Pricing</span>
+                </button>
+              </div>
+            </div>
+          ) : plansLoading && effectivePlans.length === 0 ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {[1, 2, 3].map((n) => (
                 <div
@@ -541,7 +582,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
               WHAT EVERY MEMBERSHIP INCLUDES
             </h2>
             <p className="mt-2 text-sm text-[#A1A1AA]">
-              Every athlete joining GYM REVOLUTION enjoys unrivaled access to precision equipment
+              Every athlete joining {businessProfile.gymName} enjoys unrivaled access to precision equipment
               and high-discipline facilities.
             </p>
           </div>
@@ -684,11 +725,14 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
+                    className="flex w-full items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-3.5 text-left hover:bg-[#18181C] transition-colors cursor-pointer"
                   >
-                    <span className="font-display text-sm sm:text-base font-bold uppercase tracking-wide text-[#FFFFFF]">
-                      {faq.question}
-                    </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626] shrink-0" />
+                      <span className="text-xs sm:text-sm font-semibold tracking-normal text-[#FFFFFF] leading-snug">
+                        {faq.question}
+                      </span>
+                    </div>
                     <ChevronDown
                       aria-hidden="true"
                       className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${

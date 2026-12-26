@@ -9,6 +9,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -30,6 +31,7 @@ import {
   PaymentAdjustmentType,
   PaymentAuditRecord,
   PaymentMethodType,
+  PaymentQrDisplayMode,
   PaymentTransactionRecord,
   SelectedMembershipPlan,
   StaffPortalRole,
@@ -167,7 +169,89 @@ export const DEFAULT_UPI_PAYMENT_SETTINGS: UpiPaymentSettings = {
   upiId: '',
   beneficiaryName: 'GYM REVOLUTION',
   description: 'GYM REVOLUTION Membership',
+  qrDisplayMode: 'blank',
+  paymentQrImageUrl: '',
+  paymentQrStoragePath: '',
+  paymentQrLabel: '',
 };
+
+export function sanitizePaymentQrUrl(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim().slice(0, 500) : '';
+  if (!s) return '';
+  if (s.startsWith('/api/media/') || s.startsWith('https://')) {
+    return s;
+  }
+  return '';
+}
+
+export function resolveEffectivePaymentQrMode(
+  cfg: Partial<UpiPaymentSettings> | null | undefined
+): PaymentQrDisplayMode {
+  if (!cfg) return 'blank';
+  const qrUrl = sanitizePaymentQrUrl(cfg.paymentQrImageUrl);
+  const validUpi = isValidUpiId(String(cfg.upiId || ''));
+  if (cfg.qrDisplayMode === 'blank') return 'blank';
+  if (cfg.qrDisplayMode === 'uploaded') return qrUrl ? 'uploaded' : validUpi ? 'dynamic' : 'blank';
+  if (cfg.qrDisplayMode === 'dynamic') return validUpi ? 'dynamic' : qrUrl ? 'uploaded' : 'blank';
+  if (qrUrl) return 'uploaded';
+  if (validUpi) return 'dynamic';
+  return 'blank';
+}
+
+export function isUpiCheckoutEnabled(
+  cfg: Partial<UpiPaymentSettings> | null | undefined
+): boolean {
+  if (!cfg || !cfg.enabled) return false;
+  const qrUrl = sanitizePaymentQrUrl(cfg.paymentQrImageUrl);
+  const validUpi = isValidUpiId(String(cfg.upiId || ''));
+  return validUpi || qrUrl.length >= 8;
+}
+
+export function normalizeUpiPaymentSettings(
+  data: Record<string, unknown> | null | undefined
+): UpiPaymentSettings {
+  if (!data) return { ...DEFAULT_UPI_PAYMENT_SETTINGS };
+  const upiId = typeof data.upiId === 'string' ? data.upiId.trim().slice(0, 100) : '';
+  const beneficiaryName =
+    typeof data.beneficiaryName === 'string' && data.beneficiaryName.trim()
+      ? data.beneficiaryName.trim().slice(0, 100)
+      : 'GYM REVOLUTION';
+  const description =
+    typeof data.description === 'string' && data.description.trim()
+      ? data.description.trim().slice(0, 120)
+      : 'GYM REVOLUTION Membership';
+  const paymentQrImageUrl = sanitizePaymentQrUrl(data.paymentQrImageUrl);
+  const paymentQrStoragePath =
+    typeof data.paymentQrStoragePath === 'string'
+      ? data.paymentQrStoragePath.trim().slice(0, 160)
+      : '';
+  const paymentQrLabel =
+    typeof data.paymentQrLabel === 'string' ? data.paymentQrLabel.trim().slice(0, 120) : '';
+  const rawMode = typeof data.qrDisplayMode === 'string' ? data.qrDisplayMode.trim() : '';
+  const qrDisplayMode: PaymentQrDisplayMode =
+    rawMode === 'blank' || rawMode === 'uploaded' || rawMode === 'dynamic'
+      ? rawMode
+      : paymentQrImageUrl
+      ? 'uploaded'
+      : isValidUpiId(upiId)
+      ? 'dynamic'
+      : 'blank';
+  const hasReceivableMethod = isValidUpiId(upiId) || paymentQrImageUrl.length >= 8;
+  return {
+    settingId: 'upiConfig',
+    enabled: Boolean(data.enabled) && hasReceivableMethod,
+    upiId,
+    beneficiaryName,
+    description,
+    qrDisplayMode,
+    paymentQrImageUrl,
+    paymentQrStoragePath,
+    paymentQrLabel,
+    updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
+    updatedByName: data.updatedByName ? String(data.updatedByName) : undefined,
+    updatedAtIso: data.updatedAtIso ? String(data.updatedAtIso) : undefined,
+  };
+}
 
 export interface DirectUpiOrderResponse {
   success: boolean;
@@ -209,45 +293,44 @@ export interface SubmitUpiProofResponse {
   errorCode?: string;
 }
 
+export function subscribeOwnerUpiConfig(
+  onUpdate: (settings: UpiPaymentSettings, isLive: boolean) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'gymSettings', 'upiConfig'),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate(normalizeUpiPaymentSettings(snap.data() as Record<string, unknown>), true);
+      } else {
+        onUpdate({ ...DEFAULT_UPI_PAYMENT_SETTINGS }, false);
+      }
+    },
+    () => {
+      void fetchOwnerUpiConfig().then((cfg) => onUpdate(cfg, false));
+    }
+  );
+}
+
 export async function fetchOwnerUpiConfig(): Promise<UpiPaymentSettings> {
   try {
     const snap = await getDoc(doc(db, 'gymSettings', 'upiConfig'));
     if (snap.exists()) {
-      const data = snap.data();
-      return {
-        settingId: 'upiConfig',
-        enabled: Boolean(data.enabled) && isValidUpiId(String(data.upiId || '')),
-        upiId: String(data.upiId || ''),
-        beneficiaryName: String(data.beneficiaryName || 'GYM REVOLUTION'),
-        description: String(data.description || 'GYM REVOLUTION Membership'),
-        updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
-        updatedByName: data.updatedByName ? String(data.updatedByName) : undefined,
-        updatedAtIso: data.updatedAtIso ? String(data.updatedAtIso) : undefined,
-      };
+      return normalizeUpiPaymentSettings(snap.data() as Record<string, unknown>);
     }
   } catch {
-    // Fallback to backend endpoint if Firestore client cache is cold or unauthenticated
+    // Fallback to backend endpoint if Firestore client cache is cold
   }
 
   try {
-    const res = await fetchWithTimeout<{
-      success?: boolean;
-      enabled?: boolean;
-      upiId?: string;
-      beneficiaryName?: string;
-      description?: string;
-    }>('/api/upi/config', { method: 'GET', timeoutMs: 6000 });
+    const res = await fetchWithTimeout<Record<string, unknown>>('/api/upi/config', {
+      method: 'GET',
+      timeoutMs: 6000,
+    });
     if (res.ok && res.data) {
-      return {
-        settingId: 'upiConfig',
-        enabled: Boolean(res.data.enabled) && isValidUpiId(String(res.data.upiId || '')),
-        upiId: String(res.data.upiId || ''),
-        beneficiaryName: String(res.data.beneficiaryName || 'GYM REVOLUTION'),
-        description: String(res.data.description || 'GYM REVOLUTION Membership'),
-      };
+      return normalizeUpiPaymentSettings(res.data);
     }
   } catch {
-    // Ignore transient network errors and return safe disabled defaults
+    // Ignore transient network errors and return safe blank defaults
   }
 
   return { ...DEFAULT_UPI_PAYMENT_SETTINGS };
@@ -258,19 +341,40 @@ export async function saveOwnerUpiConfig(input: {
   upiId: string;
   beneficiaryName: string;
   description: string;
+  qrDisplayMode?: PaymentQrDisplayMode;
+  paymentQrImageUrl?: string;
+  paymentQrStoragePath?: string;
+  paymentQrLabel?: string;
   updatedBy: string;
   updatedByName: string;
 }): Promise<UpiPaymentSettings> {
   const cleanUpiId = input.upiId.trim();
-  const cleanBeneficiary = input.beneficiaryName.trim();
+  const cleanBeneficiary = input.beneficiaryName.trim() || 'GYM REVOLUTION';
   const cleanDescription = input.description.trim() || 'GYM REVOLUTION Membership';
+  const cleanQrUrl = sanitizePaymentQrUrl(input.paymentQrImageUrl);
+  const cleanStoragePath = (input.paymentQrStoragePath || '').trim().slice(0, 160);
+  const cleanQrLabel = (input.paymentQrLabel || '').trim().slice(0, 120);
+  const resolvedMode: PaymentQrDisplayMode =
+    input.qrDisplayMode === 'blank' ||
+    input.qrDisplayMode === 'uploaded' ||
+    input.qrDisplayMode === 'dynamic'
+      ? input.qrDisplayMode
+      : cleanQrUrl
+      ? 'uploaded'
+      : isValidUpiId(cleanUpiId)
+      ? 'dynamic'
+      : 'blank';
 
   if (input.enabled) {
-    if (!isValidUpiId(cleanUpiId)) {
-      throw new Error('Enter a valid Business UPI ID (for example: gymrevolution@icici) before enabling online UPI payments.');
+    if (!isValidUpiId(cleanUpiId) && cleanQrUrl.length < 8) {
+      throw new Error(
+        'Upload a Payment Receiving QR image or enter a valid Business UPI ID before enabling online UPI/QR payments.'
+      );
     }
     if (cleanBeneficiary.length < 2) {
-      throw new Error('Enter the registered beneficiary name (at least 2 characters) before enabling online UPI payments.');
+      throw new Error(
+        'Enter the registered beneficiary name (at least 2 characters) before enabling online UPI/QR payments.'
+      );
     }
   }
 
@@ -281,6 +385,10 @@ export async function saveOwnerUpiConfig(input: {
     upiId: cleanUpiId.slice(0, 100),
     beneficiaryName: cleanBeneficiary.slice(0, 100),
     description: cleanDescription.slice(0, 120),
+    qrDisplayMode: resolvedMode,
+    paymentQrImageUrl: cleanQrUrl,
+    paymentQrStoragePath: cleanStoragePath,
+    paymentQrLabel: cleanQrLabel,
     updatedBy: input.updatedBy,
     updatedByName: input.updatedByName.slice(0, 80),
     updatedAtIso: nowIso,
@@ -295,6 +403,10 @@ export async function saveOwnerUpiConfig(input: {
       upiId: payload.upiId,
       beneficiaryName: payload.beneficiaryName,
       description: payload.description,
+      qrDisplayMode: payload.qrDisplayMode,
+      paymentQrImageUrl: payload.paymentQrImageUrl,
+      paymentQrStoragePath: payload.paymentQrStoragePath,
+      paymentQrLabel: payload.paymentQrLabel,
       updatedBy: payload.updatedBy,
       updatedByName: payload.updatedByName,
       updatedAtIso: nowIso,

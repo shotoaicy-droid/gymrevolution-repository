@@ -5,8 +5,9 @@ import { EditorSectionOverlay } from '../../../components/layout/EditorSectionOv
 import { PageHero } from '../../../components/layout/PageHero';
 import { useAuth } from '../../../context/AuthContext';
 import { useGymPolicies } from '../../../context/GymPoliciesContext';
+import { useWebsiteContent } from '../../../context/WebsiteContentContext';
 import { OPERATING_DAY_ROWS } from '../../../data/gymPolicies';
-import { buildPhoneHref } from '../../../lib/businessSettingsUtils';
+import { buildPhoneHref, buildWhatsappHref } from '../../../lib/businessSettingsUtils';
 import { db } from '../../../lib/firebase';
 import { useManagedMembershipPlans } from '../../../lib/managedPlansUtils';
 import { WebsiteSectionKey } from '../../../types/website';
@@ -32,6 +33,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 }) => {
   const { profile } = useAuth();
   const { policies, businessProfile } = useGymPolicies();
+  const { activeContent } = useWebsiteContent();
+  const globalFeatures = activeContent.globalSettings.behaviour.features;
   const { effectivePlans, loading: plansLoading } = useManagedMembershipPlans({
     onlyPublicVisible: true,
   });
@@ -446,7 +449,39 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 </div>
               </div>
 
-              {submittedSummary ? (
+              {!globalFeatures.onlineEnquiryForms && !editorMode ? (
+                <div className="rounded-xl border border-[#303030] bg-[#090909] p-6 space-y-4">
+                  <p className="font-display text-xl font-bold uppercase text-[#FFFFFF]">
+                    Direct Front-Desk Enquiries
+                  </p>
+                  <p className="text-sm text-[#B8B8B8] leading-relaxed">
+                    Online enquiry submission is currently paused by club management. Please call or visit {businessProfile.gymName} directly to arrange a facility tour or discuss memberships.
+                  </p>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <a
+                      href={buildPhoneHref(businessProfile.contactNumber)}
+                      className="inline-flex items-center gap-2 rounded-md bg-[#E32636] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#B91C2B] transition-colors"
+                    >
+                      <Phone className="w-4 h-4" aria-hidden="true" />
+                      <span>Call {businessProfile.contactNumber}</span>
+                    </a>
+                    {globalFeatures.showWhatsappCta &&
+                      (businessProfile.whatsappNumber || businessProfile.contactNumber) && (
+                        <a
+                          href={buildWhatsappHref(
+                            businessProfile.whatsappNumber || businessProfile.contactNumber
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-md border border-[#303030] bg-[#171717] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#FFFFFF] hover:border-[#E32636] transition-colors"
+                        >
+                          <span>WhatsApp Reception</span>
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        </a>
+                      )}
+                  </div>
+                </div>
+              ) : submittedSummary ? (
                 <div className="py-6 space-y-5">
                   <div className="flex items-start gap-3 rounded-lg border border-[#E32636] bg-[#090909] p-5">
                     <CheckCircle2 className="w-5 h-5 text-[#E32636] shrink-0 mt-0.5" />

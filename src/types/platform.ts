@@ -6,12 +6,15 @@ export type StaffPortalRole = 'owner' | 'manager' | 'receptionist' | 'trainer';
 
 export type StaffPortalSection =
   | 'dashboard'
+  | 'staff-attendance'
   | 'members'
   | 'front-desk'
   | 'finance'
   | 'training'
   | 'team'
-  | 'communication'
+  | 'announcements'
+  | 'tasks'
+  | 'support-requests'
   | 'inventory'
   | 'reports'
   | 'settings'
@@ -30,6 +33,8 @@ export interface StaffPermissionSet {
   viewDashboard: boolean;
   viewMembers: boolean;
   editMembers: boolean;
+  preRegisterMembers: boolean;
+  inviteMembers: boolean;
   viewAttendance: boolean;
   manualAttendanceCorrection: boolean;
   viewMemberships: boolean;
@@ -46,6 +51,8 @@ export interface StaffPermissionSet {
   manageEnquiries: boolean;
   viewCommunication: boolean;
   sendAnnouncements: boolean;
+  manageTasks: boolean;
+  manageSupportRequests: boolean;
   viewReports: boolean;
   viewFinancialReports: boolean;
   viewStaff: boolean;
@@ -55,6 +62,10 @@ export interface StaffPermissionSet {
   manageInventory: boolean;
   manageSettings: boolean;
   manageCrowdSettings: boolean;
+  viewStaffAttendance: boolean;
+  manageStaffAttendance: boolean;
+  approveStaffAttendanceCorrections: boolean;
+  exportStaffAttendanceReports: boolean;
 }
 
 export interface ManagerPermissionsConfig {
@@ -77,16 +88,194 @@ export interface CrowdManagementConfig {
   updatedBy?: string;
 }
 
+export interface OperationalAttachmentRef {
+  attachmentId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  uploadedByUid?: string;
+  uploadedByName?: string;
+  uploadedAtIso?: string;
+}
+
+export type AnnouncementAudience =
+  | 'all_staff'
+  | 'staff_roles'
+  | 'selected_staff'
+  | 'all_members'
+  | 'active_members'
+  | 'member_groups'
+  | 'staff_only'
+  | 'trainers_only';
+
 export interface AnnouncementRecord {
   announcementId: string;
   title: string;
   message: string;
-  audience: 'all_members' | 'active_members' | 'staff_only' | 'trainers_only';
+  audience: AnnouncementAudience;
+  targetRoles?: StaffPortalRole[];
+  targetUserIds?: string[];
+  targetPlanIds?: string[];
   priority: 'normal' | 'important' | 'urgent';
+  pinned?: boolean;
+  requiresAcknowledgement?: boolean;
+  attachments?: OperationalAttachmentRef[];
   authorId: string;
   authorName: string;
   publishDateIso: string;
+  expiryDateIso?: string;
   status: 'published' | 'scheduled' | 'archived';
+  createdAtIso: string;
+  updatedAtIso?: string;
+  archivedAtIso?: string;
+}
+
+export interface AnnouncementAcknowledgementRecord {
+  ackId: string;
+  announcementId: string;
+  uid: string;
+  userName: string;
+  userRole: string;
+  acknowledgedAtIso: string;
+}
+
+export type StaffTaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type StaffTaskStatus = 'not_started' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface StaffTaskRecord {
+  taskId: string;
+  title: string;
+  instructions: string;
+  category: string;
+  priority: StaffTaskPriority;
+  status: StaffTaskStatus;
+  dueDateIso: string;
+  dueTime?: string;
+  assigneeUids: string[];
+  assigneeNames: string[];
+  createdByUid: string;
+  createdByName: string;
+  createdByRole: string;
+  attachments?: OperationalAttachmentRef[];
+  proofAttachments?: OperationalAttachmentRef[];
+  completionNotes?: string;
+  completedByUid?: string;
+  completedByName?: string;
+  completedAtIso?: string;
+  cancelledReason?: string;
+  branchId?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export type StaffTaskHistoryAction =
+  | 'created'
+  | 'edited'
+  | 'reassigned'
+  | 'status_changed'
+  | 'completed'
+  | 'cancelled';
+
+export interface StaffTaskHistoryRecord {
+  historyId: string;
+  taskId: string;
+  taskTitle: string;
+  action: StaffTaskHistoryAction;
+  actorUid: string;
+  actorName: string;
+  actorRole: string;
+  assigneeUids: string[];
+  previousStatus?: StaffTaskStatus;
+  nextStatus?: StaffTaskStatus;
+  note?: string;
+  timestampIso: string;
+}
+
+export type StaffSupportRequestCategory =
+  | 'Leave Request'
+  | 'Attendance Correction'
+  | 'Equipment / Maintenance'
+  | 'Technical Issue'
+  | 'Work Assistance'
+  | 'Other Operational';
+
+export type MemberSupportRequestCategory =
+  | 'Membership'
+  | 'Payment'
+  | 'Attendance'
+  | 'Workout'
+  | 'Account'
+  | 'Equipment'
+  | 'General enquiry';
+
+export type UnifiedSupportRequestCategory =
+  | StaffSupportRequestCategory
+  | MemberSupportRequestCategory;
+
+export type SupportRequestStatus =
+  | 'Open'
+  | 'Submitted'
+  | 'Pending Review'
+  | 'Under Review'
+  | 'Approved'
+  | 'Rejected'
+  | 'In Progress'
+  | 'Resolved'
+  | 'Closed';
+
+export interface SupportRequestHistoryRecord {
+  historyId: string;
+  requestId: string;
+  requesterUid: string;
+  requesterType: 'member' | 'staff';
+  assignedToUid?: string;
+  action:
+    | 'submitted'
+    | 'assigned'
+    | 'status_updated'
+    | 'approved'
+    | 'rejected'
+    | 'response_added'
+    | 'internal_note_added'
+    | 'clarification_added'
+    | 'resolved'
+    | 'closed';
+  actorUid: string;
+  actorName: string;
+  actorRole: string;
+  previousStatus?: SupportRequestStatus;
+  nextStatus?: SupportRequestStatus;
+  note?: string;
+  timestampIso: string;
+}
+
+export interface OperationalNotificationRecord {
+  notificationId: string;
+  dedupeKey: string;
+  recipientUid: string;
+  recipientRole: string;
+  sourceType: 'announcement' | 'task' | 'request';
+  sourceId: string;
+  eventType:
+    | 'new_announcement'
+    | 'urgent_announcement'
+    | 'task_assigned'
+    | 'task_deadline_approaching'
+    | 'task_overdue'
+    | 'task_completed'
+    | 'request_submitted'
+    | 'request_assigned'
+    | 'request_approved'
+    | 'request_rejected'
+    | 'request_status_updated';
+  title: string;
+  detail: string;
+  priority: 'normal' | 'important' | 'urgent';
+  read: boolean;
+  readAtIso?: string;
+  targetRoute: string;
+  targetSection: StaffPortalSection;
   createdAtIso: string;
 }
 
@@ -117,8 +306,12 @@ export type VisitorRoute =
   | '/schedule'
   | '/gallery'
   | '/contact'
+  | '/privacy'
+  | '/terms'
+  | '/refund-policy'
   | '/signin'
   | '/signup'
+  | '/activate'
   | '/onboarding/profile'
   | '/onboarding/waiver'
   | '/checkout'
@@ -137,12 +330,15 @@ export type VisitorRoute =
   | '/member/security'
   | '/trainer'
   | '/staff'
+  | '/staff/staff-attendance'
   | '/staff/members'
   | '/staff/front-desk'
   | '/staff/finance'
   | '/staff/training'
   | '/staff/team'
-  | '/staff/communication'
+  | '/staff/announcements'
+  | '/staff/tasks'
+  | '/staff/support-requests'
   | '/staff/inventory'
   | '/staff/reports'
   | '/staff/settings'
@@ -321,12 +517,18 @@ export type PaymentMethodType =
   | 'card'
   | 'bank_transfer';
 
+export type PaymentQrDisplayMode = 'blank' | 'uploaded' | 'dynamic';
+
 export interface UpiPaymentSettings {
   settingId: 'upiConfig';
   enabled: boolean;
   upiId: string;
   beneficiaryName: string;
   description: string;
+  qrDisplayMode?: PaymentQrDisplayMode;
+  paymentQrImageUrl?: string;
+  paymentQrStoragePath?: string;
+  paymentQrLabel?: string;
   updatedBy?: string;
   updatedByName?: string;
   updatedAtIso?: string;
@@ -621,6 +823,8 @@ export interface AttendanceRecord {
   expectedDepartureTime?: string;
   locationGranted?: boolean;
   locationStatus?: string;
+  presenceVerified?: boolean;
+  qrTokenVersion?: number;
   correctedBy?: string;
   correctionReason?: string;
   notes?: string;
@@ -629,16 +833,23 @@ export interface AttendanceRecord {
   branchId?: string;
 }
 
+export type AttendanceAuditAction =
+  | 'attendance_corrected'
+  | 'duplicate_attempt'
+  | 'invalid_qr_attempt'
+  | 'ineligible_attempt'
+  | 'conflict_attempt';
+
 export interface AttendanceAuditRecord {
   auditId: string;
   recordId: string;
   uid: string;
   memberName: string;
-  action: 'attendance_corrected';
+  action: AttendanceAuditAction;
   previousStatus?: AttendanceStatus;
-  nextStatus: AttendanceStatus;
+  nextStatus?: AttendanceStatus;
   previousMethod?: AttendanceCheckInMethod;
-  nextMethod: AttendanceCheckInMethod;
+  nextMethod?: AttendanceCheckInMethod;
   previousCheckInAtIso?: string;
   nextCheckInAtIso?: string;
   previousDepartureAtIso?: string;
@@ -649,6 +860,26 @@ export interface AttendanceAuditRecord {
   reason: string;
   notes?: string;
   createdAtIso: string;
+}
+
+export interface EntranceQrConfig {
+  tokenId: string;
+  version: number;
+  presenceVerificationEnabled: boolean;
+  presenceWindowSeconds: number;
+  incompleteThresholdHours: number;
+  updatedAtIso?: string;
+  regeneratedAtIso?: string;
+}
+
+export interface PresenceCodeData {
+  code: string;
+  expiresAtMs: number;
+  remainingSeconds: number;
+  windowSeconds: number;
+  tokenId: string;
+  version: number;
+  presenceVerificationEnabled: boolean;
 }
 
 export interface ExpectedAttendancePlan {
@@ -670,19 +901,125 @@ export type StaffShiftType =
   | 'Evening Shift (14:00 - 22:00)'
   | 'Weekend Shift';
 
+export type StaffAttendanceMethod =
+  | 'qr_common'
+  | 'self_portal'
+  | 'desk_manual'
+  | 'owner_override'
+  | 'staff_qr_scan'
+  | 'manual_terminal';
+
 export interface StaffDutyAttendanceRecord {
   recordId: string;
   staffId: string;
   staffName: string;
   role: StaffPortalRole;
+  designation?: string;
+  photoURL?: string;
+  attendanceDateIso?: string;
   clockInIso: string;
   clockOutIso?: string;
-  shiftType: StaffShiftType;
-  status: 'on_duty' | 'completed';
+  originalClockInIso?: string;
+  originalClockOutIso?: string;
+  shiftType: StaffShiftType | string;
+  status: 'on_duty' | 'completed' | 'missed_checkout';
+  workingMinutes?: number;
+  lateMinutes?: number;
+  isLate?: boolean;
+  earlyDepartureMinutes?: number;
+  isEarlyDeparture?: boolean;
+  isCorrected?: boolean;
+  correctedByUid?: string;
+  correctedByName?: string;
+  correctedAtIso?: string;
+  correctionReason?: string;
   notes?: string;
-  verifiedMethod: 'staff_qr_scan' | 'manual_terminal';
+  verifiedMethod: StaffAttendanceMethod;
   terminalLocation?: string;
   branchId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export type StaffAttendanceCorrectionType =
+  | 'missed_checkin'
+  | 'missed_checkout'
+  | 'time_adjustment'
+  | 'late_excuse'
+  | 'status_correction';
+
+export type StaffAttendanceCorrectionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface StaffAttendanceCorrectionRequest {
+  correctionId: string;
+  staffId: string;
+  staffName: string;
+  staffRole: StaffPortalRole;
+  recordId?: string;
+  attendanceDateIso: string;
+  requestType: StaffAttendanceCorrectionType;
+  requestedClockInIso?: string;
+  requestedClockOutIso?: string;
+  originalClockInIso?: string;
+  originalClockOutIso?: string;
+  reason: string;
+  status: StaffAttendanceCorrectionStatus;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  reviewedByRole?: string;
+  reviewedAtIso?: string;
+  reviewNote?: string;
+  branchId?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export type StaffAttendanceAuditAction =
+  | 'check_in'
+  | 'check_out'
+  | 'qr_check_in'
+  | 'qr_check_out'
+  | 'correction_requested'
+  | 'correction_approved'
+  | 'correction_rejected'
+  | 'manual_adjustment'
+  | 'marked_missed_checkout';
+
+export interface StaffAttendanceAuditRecord {
+  auditId: string;
+  recordId?: string;
+  correctionId?: string;
+  staffId: string;
+  staffName: string;
+  action: StaffAttendanceAuditAction;
+  performedByUid: string;
+  performedByName: string;
+  performedByRole: string;
+  beforeStatus?: string;
+  afterStatus?: string;
+  beforeClockInIso?: string;
+  afterClockInIso?: string;
+  beforeClockOutIso?: string;
+  afterClockOutIso?: string;
+  reason?: string;
+  method?: string;
+  createdAtIso: string;
+}
+
+export interface StaffAttendanceSettingsConfig {
+  settingId: 'staffAttendanceConfig';
+  reportingTime: string;
+  operatingStartTime: string;
+  operatingEndTime: string;
+  lateThresholdMinutes: number;
+  expectedWorkingMinutes: number;
+  allowStaffCorrectionRequests: boolean;
+  requireCorrectionReason: boolean;
+  autoMarkMissedCheckoutHours: number;
+  permittedMethods: StaffAttendanceMethod[];
+  updatedBy?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
 }
 
 export interface WorkoutPlanRecord {
@@ -1331,17 +1668,109 @@ export interface MemberWorkoutProgressRecord {
   updatedAtIso: string;
 }
 
+export type MemberAccountStatus =
+  | 'not_activated'
+  | 'invitation_pending'
+  | 'verification_pending'
+  | 'active'
+  | 'rejected'
+  | 'suspended';
+export type MemberInvitationStatus = 'not_invited' | 'sent' | 'activated' | 'expired' | 'cancelled';
+export type PhysicalMemberStatus =
+  | 'active'
+  | 'expiring_soon'
+  | 'expired'
+  | 'frozen'
+  | 'suspended'
+  | 'cancelled';
+export type PhysicalMemberPaymentStatus =
+  | 'not_recorded'
+  | 'unpaid'
+  | 'pending_verification'
+  | 'partial'
+  | 'verified';
+
+export interface MemberActivationInviteRecord {
+  inviteId: string;
+  memberId: string;
+  memberName?: string;
+  phoneMasked: string;
+  status: 'sent' | 'activated' | 'expired' | 'cancelled';
+  expiresAtMs: number;
+  expiresAtIso: string;
+  createdAtIso: string;
+  createdByUid: string;
+  createdByName?: string;
+  createdByRole?: string;
+  deliveryChannel?: 'link_manual' | 'sms' | 'whatsapp_manual';
+  deliveryStatus?: 'pending_manual_share' | 'sms_not_configured' | 'sent' | 'failed';
+  usedAtIso?: string;
+  linkedUid?: string;
+  cancelledAtIso?: string;
+  cancelledByUid?: string;
+}
+
 export interface PhysicalMemberRecord {
   memberId: string;
   fullName: string;
   phone: string;
+  phoneE164?: string;
   email?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  photoURL?: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  preferredGoal?: string;
+  planId?: string;
   planName: string;
+  membershipType?: string;
   durationLabel: string;
   startDateIso: string;
   expiryDateIso: string;
-  status: 'active' | 'expiring_soon' | 'expired' | 'suspended' | 'cancelled';
+  status: PhysicalMemberStatus;
+  paymentStatus?: PhysicalMemberPaymentStatus;
+  paymentReference?: string;
+  notes?: string;
   linkedUid?: string;
+  accountStatus?: MemberAccountStatus;
+  activatedAtIso?: string;
+  invitationStatus?: MemberInvitationStatus;
+  activeInvitationId?: string;
+  invitedAtIso?: string;
+  invitedByUid?: string;
+  invitedByName?: string;
+  createdByUid?: string;
+  createdByName?: string;
+  createdAtIso?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAtIso?: string;
+  branchId?: string;
+}
+
+export interface MemberActivationAuditLogRecord {
+  logId: string;
+  memberId: string;
+  action:
+    | 'member_preregistered'
+    | 'member_profile_updated'
+    | 'member_status_updated'
+    | 'member_id_generated'
+    | 'self_activation_completed'
+    | 'self_activation_failed'
+    | 'invite_created'
+    | 'invite_resent'
+    | 'invite_cancelled'
+    | 'invite_activated'
+    | 'claim_approved';
+  actorUid?: string;
+  actorName?: string;
+  actorRole?: string;
+  targetUid?: string;
+  details?: string;
+  createdAtIso: string;
 }
 
 export interface MembershipClaimRequest {

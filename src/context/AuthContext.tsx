@@ -59,6 +59,7 @@ import {
   evaluateEffectiveMembershipStatus,
   syncMembershipsWithServer,
 } from '../lib/membershipLifecycleService';
+import { normalizePhoneE164Client } from '../lib/memberActivationService';
 
 export interface UserProfile {
   uid: string;
@@ -74,6 +75,8 @@ export interface UserProfile {
   profileCompleted?: boolean;
   waiverAccepted?: boolean;
   enrolledGroupIds?: string[];
+  memberId?: string;
+  accountStatus?: 'not_activated' | 'invitation_pending' | 'active' | 'suspended';
 }
 
 interface AuthContextValue {
@@ -111,7 +114,8 @@ interface AuthContextValue {
     email: string,
     password: string,
     rememberDevice: boolean,
-    username?: string
+    username?: string,
+    extra?: { memberId?: string; phone?: string }
   ) => Promise<boolean>;
   signUpWithEmail: (input: {
     displayName: string;
@@ -729,6 +733,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 enrolledGroupIds: Array.isArray(data.enrolledGroupIds)
                   ? data.enrolledGroupIds.map((g) => String(g))
                   : [],
+                memberId: data.memberId ? clampString(String(data.memberId), 64) : undefined,
+                accountStatus:
+                  data.accountStatus === 'not_activated' ||
+                  data.accountStatus === 'invitation_pending' ||
+                  data.accountStatus === 'active' ||
+                  data.accountStatus === 'suspended'
+                    ? data.accountStatus
+                    : undefined,
               });
             }
           },
@@ -1200,7 +1212,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: string,
       password: string,
       rememberDevice: boolean,
-      username?: string
+      username?: string,
+      extra?: { memberId?: string; phone?: string }
     ): Promise<boolean> => {
       if (lockoutUntilMs > Date.now()) {
         setAuthError('Too many failed attempts. Please wait until the security cooldown finishes.');
@@ -1209,6 +1222,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const safeUsername = sanitizeUsername(username);
       if (safeUsername && safeUsername.length < 2) {
         setAuthError('Username must be at least 2 characters if provided.');
+        return false;
+      }
+      const safeMemberId = clampString(extra?.memberId, 64).toUpperCase();
+      const rawExtraPhone = (extra?.phone || '').trim();
+      const safePhone = rawExtraPhone ? normalizePhoneE164Client(rawExtraPhone) : '';
+      if (rawExtraPhone && !safePhone) {
+        setAuthError('Please enter a valid 10-digit mobile number (or include country code, e.g. +91).');
         return false;
       }
 
@@ -1234,6 +1254,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         let firestoreUsername = '';
         let firestoreDisplayName = '';
         let firestorePhone = '';
+        let firestoreMemberId = '';
         try {
           const snap = await getDoc(doc(db, 'users', credential.user.uid));
           if (snap.exists()) {
@@ -1241,9 +1262,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             firestoreUsername = sanitizeUsername(data?.username as string | undefined);
             firestoreDisplayName = clampString(data?.displayName as string | undefined, 80);
             firestorePhone = clampString(data?.phone as string | undefined, 24);
+            firestoreMemberId = clampString(data?.memberId as string | undefined, 64);
           }
         } catch {
           // Non-blocking profile check if Firestore is offline; check local signup cache below
+        }
+
+        if (
+          safeMemberId &&
+          firestoreMemberId &&
+          firestoreMemberId.toUpperCase() !== safeMemberId
+        ) {
+          suppressAuthSyncRef.current = false;
+          deferredAuthUserRef.current = null;
+          pendingSignupMetaRef.current = {};
+          await signOut(auth).catch(() => {});
+          recordFailedAttempt();
+          setAuthError(
+            'The Member ID does not match the Member ID saved on this account.'
+          );
+          return false;
         }
 
         const localMeta = readStoredSignupMeta(credential.user.uid, credential.user.email);
@@ -1268,7 +1306,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const resolvedUsername = expectedUsername || safeUsername || undefined;
         const resolvedDisplayName =
           firestoreDisplayName || localMeta?.displayName || credential.user.displayName || '';
-        const resolvedPhone = firestorePhone || localMeta?.phone || credential.user.phoneNumber || '';
+        const resolvedPhone =
+          firestorePhone || safePhone || localMeta?.phone || credential.user.phoneNumber || '';
 
         saveStoredSignupMeta({
           uid: credential.user.uid,
@@ -1316,13 +1355,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }): Promise<boolean> => {
       const safeName = clampString(input.displayName, 80);
       const safeUsername = sanitizeUsername(input.username);
-      const safePhone = clampString(input.phone, 24);
+      const cleanedPhone = normalizePhoneE164Client(input.phone);
       const safeEmail = input.email.trim();
 
       if (safeUsername && safeUsername.length < 2) {
         setAuthError('Username must be at least 2 characters if provided.');
         return false;
       }
+      if (!cleanedPhone) {
+        setAuthError('Please enter a valid 10-digit mobile number (or include country code, e.g. +91).');
+        return false;
+      }
+      const safePhone = clampString(cleanedPhone, 24);
 
       setAuthBusy(true);
       setAuthError(null);

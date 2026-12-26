@@ -36,8 +36,8 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({
   onNavigateEditorPage,
 }) => {
   const { openInquiryModal } = useRouter();
-  const { publishedContent, loading: websiteLoading } = useWebsiteContent();
-  const content = overrideContent || publishedContent;
+  const { activeContent, loading: websiteLoading } = useWebsiteContent();
+  const content = overrideContent || activeContent;
   const [selectedCategory, setSelectedCategory] = useState<ProgramFilter>('All');
 
   const allPrograms = content.programs.filter((p) => p.visible !== false);
@@ -312,7 +312,11 @@ export const ProgramsPage: React.FC<ProgramsPageProps> = ({
                       <SafeImage
                         src={resolveWebsiteAssetUrl(trainer.imageUrl)}
                         alt={trainer.imageAlt || trainer.name}
-                        className="h-full w-full object-cover object-top"
+                        className={`h-full w-full object-cover ${
+                          /download(_066d851c)?\.png$/i.test(trainer.imageUrl || '')
+                            ? 'object-center brightness-[0.46] contrast-[1.18]'
+                            : 'object-top'
+                        }`}
                       />
                     </div>
                     <div className="p-6">

@@ -19,8 +19,14 @@ export type StaffPermissionKey =
   | 'viewDashboard'
   | 'viewMembers'
   | 'editMembers'
+  | 'preRegisterMembers'
+  | 'inviteMembers'
   | 'viewAttendance'
   | 'manualAttendanceCorrection'
+  | 'viewStaffAttendance'
+  | 'manageStaffAttendance'
+  | 'approveStaffAttendanceCorrections'
+  | 'exportStaffAttendanceReports'
   | 'viewMemberships'
   | 'manageMemberships'
   | 'viewPayments'
@@ -35,6 +41,8 @@ export type StaffPermissionKey =
   | 'manageEnquiries'
   | 'viewCommunication'
   | 'sendAnnouncements'
+  | 'manageTasks'
+  | 'manageSupportRequests'
   | 'viewReports'
   | 'viewFinancialReports'
   | 'viewStaff'
@@ -49,8 +57,14 @@ export const DEFAULT_SERVER_MANAGER_PERMISSIONS: Record<StaffPermissionKey, bool
   viewDashboard: true,
   viewMembers: true,
   editMembers: true,
+  preRegisterMembers: true,
+  inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: true,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: true,
   viewMemberships: true,
   manageMemberships: true,
   viewPayments: true,
@@ -65,6 +79,8 @@ export const DEFAULT_SERVER_MANAGER_PERMISSIONS: Record<StaffPermissionKey, bool
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: true,
+  manageTasks: true,
+  manageSupportRequests: true,
   viewReports: true,
   viewFinancialReports: false,
   viewStaff: true,
@@ -80,8 +96,14 @@ const RECEPTIONIST_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: true,
+  preRegisterMembers: true,
+  inviteMembers: true,
   viewAttendance: true,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: false,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: false,
   viewMemberships: true,
   manageMemberships: false,
   viewPayments: true,
@@ -96,6 +118,8 @@ const RECEPTIONIST_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   manageEnquiries: true,
   viewCommunication: true,
   sendAnnouncements: false,
+  manageTasks: false,
+  manageSupportRequests: false,
   viewReports: false,
   viewFinancialReports: false,
   viewStaff: false,
@@ -111,8 +135,14 @@ const TRAINER_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   viewDashboard: true,
   viewMembers: true,
   editMembers: false,
+  preRegisterMembers: false,
+  inviteMembers: false,
   viewAttendance: false,
   manualAttendanceCorrection: false,
+  viewStaffAttendance: false,
+  manageStaffAttendance: false,
+  approveStaffAttendanceCorrections: false,
+  exportStaffAttendanceReports: false,
   viewMemberships: false,
   manageMemberships: false,
   viewPayments: false,
@@ -127,6 +157,8 @@ const TRAINER_SERVER_PERMISSIONS: Record<StaffPermissionKey, boolean> = {
   manageEnquiries: false,
   viewCommunication: true,
   sendAnnouncements: false,
+  manageTasks: false,
+  manageSupportRequests: false,
   viewReports: false,
   viewFinancialReports: false,
   viewStaff: false,
@@ -142,6 +174,7 @@ export interface VerifiedActorContext {
   uid: string;
   email?: string;
   emailVerified: boolean;
+  phoneNumber?: string;
   role: ServerActorRole;
   authSource: 'firebase_id_token' | 'session_context';
   idToken?: string;
@@ -254,7 +287,7 @@ function decodeBase64UrlJson<T>(segment: string): T {
 
 export async function verifyFirebaseIdToken(
   token: string
-): Promise<{ uid: string; email?: string; emailVerified: boolean }> {
+): Promise<{ uid: string; email?: string; emailVerified: boolean; phoneNumber?: string }> {
   const parts = token.split('.');
   if (parts.length !== 3) {
     throw new Error('Malformed JWT format');
@@ -269,6 +302,7 @@ export async function verifyFirebaseIdToken(
     iat?: number;
     email?: string;
     email_verified?: boolean;
+    phone_number?: string;
   }>(payloadB64);
 
   if (header.alg !== 'RS256' || !header.kid) {
@@ -311,6 +345,7 @@ export async function verifyFirebaseIdToken(
     uid: payload.sub,
     email: typeof payload.email === 'string' ? payload.email.toLowerCase() : undefined,
     emailVerified: Boolean(payload.email_verified),
+    phoneNumber: typeof payload.phone_number === 'string' ? payload.phone_number : undefined,
   };
 }
 
@@ -466,6 +501,7 @@ export async function resolveRequestActor(
           uid: verified.uid,
           email: verified.email,
           emailVerified: verified.emailVerified,
+          phoneNumber: verified.phoneNumber,
           role: resolvedRole,
           authSource: 'firebase_id_token',
           idToken: token,

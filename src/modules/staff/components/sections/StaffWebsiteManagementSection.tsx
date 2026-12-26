@@ -36,6 +36,7 @@ import {
 import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
 import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { OPERATING_DAY_ROWS } from '../../../../data/gymPolicies';
+import { useAuth } from '../../../../context/AuthContext';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { useRouter } from '../../../../context/RouterContext';
 import { useWebsiteContent } from '../../../../context/WebsiteContentContext';
@@ -45,6 +46,11 @@ import {
   uploadWebsiteVideoToCloud,
 } from '../../../../lib/videoMedia';
 import { resolveWebsiteAssetUrl } from '../../../../lib/websiteAssets';
+import {
+  collectBundleMediaRefs,
+  eraseUnreferencedWebsiteMedia,
+  extractManagedMediaRef,
+} from '../../../../lib/websiteMediaCleanup';
 import { cloneWebsiteBundle } from '../../../../lib/websiteContentService';
 import {
   BusinessProfileSettings,
@@ -147,6 +153,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   renderScheduleTab,
 }) => {
   const { navigate } = useRouter();
+  const { user, isVerifiedUser, isDemoOverride } = useAuth();
+  const localPreviewOnly = isDemoOverride || !user || !isVerifiedUser;
   const {
     publishedContent,
     publishedMeta,
@@ -194,6 +202,33 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
   const [progImageUrl, setProgImageUrl] = useState('');
   const [progImageAlt, setProgImageAlt] = useState('');
   const [progStoragePath, setProgStoragePath] = useState<string | undefined>(undefined);
+  const modalUploadedRefs = useRef<Set<string>>(new Set());
+
+  const cleanupModalUploads = (extraKeepRefs?: Iterable<string>) => {
+    if (modalUploadedRefs.current.size === 0) return;
+    const keepRefs = new Set<string>([
+      ...collectBundleMediaRefs(workingDraft),
+      ...collectBundleMediaRefs(publishedContent),
+    ]);
+    if (extraKeepRefs) {
+      for (const r of extraKeepRefs) {
+        const parsed = extractManagedMediaRef(r);
+        if (parsed) keepRefs.add(parsed);
+      }
+    }
+    void eraseUnreferencedWebsiteMedia(modalUploadedRefs.current, keepRefs);
+    modalUploadedRefs.current.clear();
+  };
+
+  const closeProgramModal = () => {
+    cleanupModalUploads();
+    setProgramModalOpen(false);
+  };
+
+  const closeTestimonialModal = () => {
+    cleanupModalUploads();
+    setTestimonialModalOpen(false);
+  };
   const [progVisible, setProgVisible] = useState(true);
   const [progFeaturedOnHome, setProgFeaturedOnHome] = useState(true);
   const [progUploading, setProgUploading] = useState(false);
@@ -462,9 +497,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     setProgUploading(true);
     setProgUploadProgress(5);
     try {
+      const prevRef = extractManagedMediaRef(progStoragePath) || extractManagedMediaRef(progImageUrl);
       const uploaded = await uploadWebsiteImageToCloud(file, {
         onProgress: (pct) => setProgUploadProgress(pct),
+        localPreviewOnly,
       });
+      if (uploaded.storagePath) {
+        modalUploadedRefs.current.add(uploaded.storagePath);
+      }
+      if (prevRef && prevRef !== uploaded.storagePath && modalUploadedRefs.current.has(prevRef)) {
+        const keepRefs = new Set<string>([
+          ...collectBundleMediaRefs(workingDraft),
+          ...collectBundleMediaRefs(publishedContent),
+        ]);
+        void eraseUnreferencedWebsiteMedia([prevRef], keepRefs);
+        modalUploadedRefs.current.delete(prevRef);
+      }
       setProgImageUrl(uploaded.mediaUrl);
       setProgStoragePath(uploaded.storagePath);
       if (!progImageAlt.trim()) {
@@ -503,36 +551,45 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       ? workingDraft.programs.map((p) => (p.id === editingProgram.id ? nextItem : p))
       : [...workingDraft.programs, nextItem];
 
+    const prevRefs = collectBundleMediaRefs(workingDraft);
     const nextBundle: WebsiteContentBundle = {
       ...workingDraft,
       programs: nextPrograms,
     };
     setProgramModalOpen(false);
-    await persistDraftNow(nextBundle, `Saved program "${nextItem.title}" to website draft.`);
+    cleanupModalUploads([nextItem.storagePath || '', nextItem.imageUrl || '']);
+    const saved = await persistDraftNow(nextBundle, `Saved program "${nextItem.title}" to website draft.`);
+    if (saved) {
+      const keepRefs = new Set<string>([
+        ...collectBundleMediaRefs(nextBundle),
+        ...collectBundleMediaRefs(publishedContent),
+      ]);
+      void eraseUnreferencedWebsiteMedia(prevRefs, keepRefs);
+    }
   };
 
   const isStoragePathReferencedElsewhere = (
     storagePath: string,
     exclude: { programId?: string; galleryId?: string; testimonialId?: string }
   ): boolean => {
-    const target = storagePath.trim();
-    if (!target) return true;
-    const scanBundle = (bundle: WebsiteContentBundle, isPublished: boolean) => {
-      for (const p of bundle.programs || []) {
-        if (!isPublished && exclude.programId && p.id === exclude.programId) continue;
-        if (p.storagePath === target) return true;
-      }
-      for (const g of bundle.galleryItems || []) {
-        if (!isPublished && exclude.galleryId && g.id === exclude.galleryId) continue;
-        if (g.storagePath === target || g.thumbnailStoragePath === target) return true;
-      }
-      for (const t of bundle.testimonials || []) {
-        if (!isPublished && exclude.testimonialId && t.id === exclude.testimonialId) continue;
-        if (t.photoStoragePath === target) return true;
-      }
-      return false;
+    const targetRef = extractManagedMediaRef(storagePath);
+    if (!targetRef) return true;
+    const prunedDraft: WebsiteContentBundle = {
+      ...workingDraft,
+      programs: exclude.programId
+        ? workingDraft.programs.filter((p) => p.id !== exclude.programId)
+        : workingDraft.programs,
+      galleryItems: exclude.galleryId
+        ? workingDraft.galleryItems.filter((g) => g.id !== exclude.galleryId)
+        : workingDraft.galleryItems,
+      testimonials: exclude.testimonialId
+        ? workingDraft.testimonials.filter((t) => t.id !== exclude.testimonialId)
+        : workingDraft.testimonials,
     };
-    return scanBundle(workingDraft, false) || scanBundle(publishedContent, true);
+    return (
+      collectBundleMediaRefs(prunedDraft).has(targetRef) ||
+      collectBundleMediaRefs(publishedContent).has(targetRef)
+    );
   };
 
   const handleDeleteProgram = async (prog: WebsiteProgramItem) => {
@@ -540,11 +597,9 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
       ...workingDraft,
       programs: workingDraft.programs.filter((p) => p.id !== prog.id),
     };
-    if (
-      prog.storagePath &&
-      !isStoragePathReferencedElsewhere(prog.storagePath, { programId: prog.id })
-    ) {
-      void deleteWebsiteCloudMedia(prog.storagePath).catch(() => {});
+    const oldRef = prog.storagePath || prog.imageUrl;
+    if (oldRef && !isStoragePathReferencedElsewhere(oldRef, { programId: prog.id })) {
+      void deleteWebsiteCloudMedia(oldRef).catch(() => {});
     }
     await persistDraftNow(nextBundle, `Removed program "${prog.title}" from website draft.`);
   };
@@ -577,6 +632,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             })
           : await uploadWebsiteImageToCloud(file, {
               onProgress: (pct) => setGalleryUploadProgress(pct),
+              localPreviewOnly,
             });
 
       const newItem: WebsiteGalleryItem = {
@@ -638,21 +694,23 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
         nextBundle,
         `Deleted "${galleryItemToDelete.title}" from website draft.`
       );
+      const mainRef = galleryItemToDelete.storagePath || galleryItemToDelete.mediaUrl;
       if (
-        galleryItemToDelete.storagePath &&
-        !isStoragePathReferencedElsewhere(galleryItemToDelete.storagePath, {
+        mainRef &&
+        !isStoragePathReferencedElsewhere(mainRef, {
           galleryId: galleryItemToDelete.id,
         })
       ) {
-        await deleteWebsiteCloudMedia(galleryItemToDelete.storagePath);
+        await deleteWebsiteCloudMedia(mainRef);
       }
+      const thumbRef = galleryItemToDelete.thumbnailStoragePath || galleryItemToDelete.thumbnailUrl;
       if (
-        galleryItemToDelete.thumbnailStoragePath &&
-        !isStoragePathReferencedElsewhere(galleryItemToDelete.thumbnailStoragePath, {
+        thumbRef &&
+        !isStoragePathReferencedElsewhere(thumbRef, {
           galleryId: galleryItemToDelete.id,
         })
       ) {
-        await deleteWebsiteCloudMedia(galleryItemToDelete.thumbnailStoragePath);
+        await deleteWebsiteCloudMedia(thumbRef);
       }
       setGalleryItemToDelete(null);
     } catch (err) {
@@ -700,7 +758,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     setTestUploadError('');
     setTestUploading(true);
     try {
-      const uploaded = await uploadWebsiteImageToCloud(file, { maxWidth: 800 });
+      const prevRef = extractManagedMediaRef(testPhotoStoragePath) || extractManagedMediaRef(testPhotoUrl);
+      const uploaded = await uploadWebsiteImageToCloud(file, {
+        maxWidth: 800,
+        localPreviewOnly,
+      });
+      if (uploaded.storagePath) {
+        modalUploadedRefs.current.add(uploaded.storagePath);
+      }
+      if (prevRef && prevRef !== uploaded.storagePath && modalUploadedRefs.current.has(prevRef)) {
+        const keepRefs = new Set<string>([
+          ...collectBundleMediaRefs(workingDraft),
+          ...collectBundleMediaRefs(publishedContent),
+        ]);
+        void eraseUnreferencedWebsiteMedia([prevRef], keepRefs);
+        modalUploadedRefs.current.delete(prevRef);
+      }
       setTestPhotoUrl(uploaded.mediaUrl);
       setTestPhotoStoragePath(uploaded.storagePath);
     } catch (err) {
@@ -731,20 +804,27 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     const nextTestimonials = editingTestimonial
       ? workingDraft.testimonials.map((t) => (t.id === editingTestimonial.id ? nextItem : t))
       : [nextItem, ...workingDraft.testimonials];
+    const prevRefs = collectBundleMediaRefs(workingDraft);
     const nextBundle: WebsiteContentBundle = {
       ...workingDraft,
       testimonials: nextTestimonials,
     };
     setTestimonialModalOpen(false);
-    await persistDraftNow(nextBundle, `Saved testimonial for "${nextItem.memberName}" to draft.`);
+    cleanupModalUploads([nextItem.photoStoragePath || '', nextItem.photoUrl || '']);
+    const saved = await persistDraftNow(nextBundle, `Saved testimonial for "${nextItem.memberName}" to draft.`);
+    if (saved) {
+      const keepRefs = new Set<string>([
+        ...collectBundleMediaRefs(nextBundle),
+        ...collectBundleMediaRefs(publishedContent),
+      ]);
+      void eraseUnreferencedWebsiteMedia(prevRefs, keepRefs);
+    }
   };
 
   const handleDeleteTestimonial = async (item: WebsiteTestimonialItem) => {
-    if (
-      item.photoStoragePath &&
-      !isStoragePathReferencedElsewhere(item.photoStoragePath, { testimonialId: item.id })
-    ) {
-      void deleteWebsiteCloudMedia(item.photoStoragePath).catch(() => {});
+    const oldRef = item.photoStoragePath || item.photoUrl;
+    if (oldRef && !isStoragePathReferencedElsewhere(oldRef, { testimonialId: item.id })) {
+      void deleteWebsiteCloudMedia(oldRef).catch(() => {});
     }
     const nextBundle: WebsiteContentBundle = {
       ...workingDraft,
@@ -822,15 +902,26 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
     setAboutEnvUploadError('');
     setAboutEnvUploading(true);
     try {
-      const uploaded = await uploadWebsiteImageToCloud(file);
-      updateDraftBundle((prev) => ({
-        ...prev,
+      const prevRef =
+        extractManagedMediaRef(workingDraft.aboutPage.environmentStoragePath) ||
+        extractManagedMediaRef(workingDraft.aboutPage.environmentImageUrl);
+      const uploaded = await uploadWebsiteImageToCloud(file, { localPreviewOnly });
+      const nextBundle: WebsiteContentBundle = {
+        ...workingDraft,
         aboutPage: {
-          ...prev.aboutPage,
+          ...workingDraft.aboutPage,
           environmentImageUrl: uploaded.mediaUrl,
           environmentStoragePath: uploaded.storagePath,
         },
-      }));
+      };
+      updateDraftBundle(() => nextBundle);
+      if (prevRef && prevRef !== uploaded.storagePath) {
+        const keepRefs = new Set<string>([
+          ...collectBundleMediaRefs(nextBundle),
+          ...collectBundleMediaRefs(publishedContent),
+        ]);
+        void eraseUnreferencedWebsiteMedia([prevRef], keepRefs);
+      }
       onSetStatus('Uploaded About page facility image to working draft.');
     } catch (err) {
       setAboutEnvUploadError(err instanceof Error ? err.message : 'Upload failed.');
@@ -1078,23 +1169,22 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                   Showing the exact public Gym Revolution homepage currently visible to visitors.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate('/')}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
-                  <span>View Live</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('editor')}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer"
-                >
-                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>Edit Website</span>
-                </button>
+
+              <div
+                onClickCapture={handlePreviewClickCapture}
+                className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#303030] bg-[#0A0A0C]"
+              >
+                <div className="origin-top-left scale-[0.72] w-[138.8%]">
+                  <StitchHomeView
+                    overrideContent={publishedContent}
+                    editorMode={false}
+                    disablePreloader
+                    onNavigateEditorPage={(route) => {
+                      handleNavigateEditorPage(route);
+                      setActiveTab('editor');
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -2535,6 +2625,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
                       aboutPage: {
                         ...prev.aboutPage,
                         environmentImageUrl: e.target.value,
+                        environmentStoragePath: undefined,
                       },
                     }))
                   }
@@ -2594,7 +2685,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </h3>
               <button
                 type="button"
-                onClick={() => setProgramModalOpen(false)}
+                onClick={closeProgramModal}
                 className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -2724,8 +2815,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
-                  onClick={() => setProgramModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
+                  onClick={closeProgramModal}
+                  className="h-10 rounded-xl border border-[#303030] bg-[#181818] px-4 font-bold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -2930,7 +3021,7 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               </h3>
               <button
                 type="button"
-                onClick={() => setTestimonialModalOpen(false)}
+                onClick={closeTestimonialModal}
                 className="text-[#A3A3A3] hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -3042,8 +3133,8 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
               <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
                 <button
                   type="button"
-                  onClick={() => setTestimonialModalOpen(false)}
-                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] cursor-pointer"
+                  onClick={closeTestimonialModal}
+                  className="h-9 rounded-lg border border-[#303030] bg-[#171717] px-4 font-semibold uppercase text-[#A3A3A3] cursor-pointer"
                 >
                   Cancel
                 </button>

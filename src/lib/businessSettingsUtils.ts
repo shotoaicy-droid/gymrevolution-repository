@@ -48,7 +48,7 @@ export const DEFAULT_BUSINESS_PROFILE: BusinessProfileSettings = {
   websiteUrl: 'https://gymrevolution.in',
   instagramHandle: '@gymrevolution23',
   instagramUrl: 'https://instagram.com/gymrevolution23',
-  facebookUrl: 'https://www.facebook.com/',
+  facebookUrl: '',
   googleMapsUrl:
     'https://www.google.com/maps/dir/?api=1&destination=SF-3,+Vedant+Aeon,+Sardar+Patel+Ring+Rd,+Nana+Chiloda,+Ahmedabad,+Gujarat+382330',
   description:

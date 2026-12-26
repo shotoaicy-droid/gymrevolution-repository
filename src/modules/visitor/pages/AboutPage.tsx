@@ -28,8 +28,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 }) => {
   const { openInquiryModal } = useRouter();
   const { businessProfile } = useGymPolicies();
-  const { publishedContent } = useWebsiteContent();
-  const content = overrideContent || publishedContent;
+  const { activeContent } = useWebsiteContent();
+  const content = overrideContent || activeContent;
   const aboutPage = content.aboutPage;
 
   return (

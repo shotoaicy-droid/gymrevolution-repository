@@ -69,17 +69,23 @@ export const PortalHeroBanner: React.FC<PortalHeroBannerProps> = ({
       />
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 ${
-          variant === 'staff'
-            ? 'bg-[radial-gradient(ellipse_at_top_right,rgba(220,38,38,0.22),transparent_62%)]'
-            : 'bg-[radial-gradient(ellipse_at_bottom_right,rgba(220,38,38,0.26),transparent_60%)]'
-        }`}
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            variant === 'staff'
+              ? 'radial-gradient(ellipse at top right, var(--gr-color-primary-soft, rgba(220,38,38,0.22)), transparent 62%)'
+              : 'radial-gradient(ellipse at bottom right, var(--gr-color-primary-soft, rgba(220,38,38,0.26)), transparent 60%)',
+        }}
       />
 
-      {/* Subtle strategic red accent hairline along the top edge */}
+      {/* Subtle strategic accent hairline along the top edge */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#DC2626] via-[#EF4444]/70 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+        style={{
+          background:
+            'linear-gradient(to right, var(--gr-portal-accent, #DC2626), var(--gr-portal-accent-hover, #EF4444), transparent)',
+        }}
       />
 
       {/* Foreground content layout — pure flexbox, zero absolute text positioning */}
@@ -96,7 +102,10 @@ export const PortalHeroBanner: React.FC<PortalHeroBannerProps> = ({
           )}
 
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+            <div
+              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.18em]"
+              style={{ color: 'var(--gr-portal-accent-hover, #EF4444)' }}
+            >
               <span>{eyebrow}</span>
               {metaItems &&
                 metaItems.filter(Boolean).map((item, idx) => (
