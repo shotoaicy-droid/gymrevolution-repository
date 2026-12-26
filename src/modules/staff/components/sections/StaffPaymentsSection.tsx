@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -34,6 +35,9 @@ import { downloadOrderReceipt } from '../../../../lib/receiptGenerator';
 import { useGymPolicies } from '../../../../context/GymPoliciesContext';
 import { PaymentReceivingQrDisplay } from '../../../../components/shared/PaymentReceivingQrDisplay';
 import { WhatsAppMessageModal } from '../../../../components/ui/WhatsAppMessageModal';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import { generateVerifiedReceiptWhatsAppMessage } from '../../../../lib/whatsappService';
 import {
   formatOrderStatusLabel,
@@ -188,6 +192,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   onTabChange,
   sectionHint,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const [internalTab, setInternalTab] = useState<PaymentTab>(controlledTab || 'transactions');
   const activeTab: PaymentTab = controlledTab || internalTab;
   const setActiveTab = (next: PaymentTab) => {
@@ -616,8 +621,8 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   if (!staffPermissions.viewPayments && staffRole !== 'owner') {
     return (
       <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-8 text-center space-y-2">
-        <ShieldAlert className="mx-auto h-8 w-8 text-[#EF4444]" />
-        <h2 className="font-display text-lg font-bold uppercase text-white">
+        <ShieldAlert className="mx-auto h-7 w-7 text-[#EF4444]" strokeWidth={1.75} />
+        <h2 className="text-[15px] font-semibold tracking-tight text-white">
           Financial Access Restricted
         </h2>
         <p className="text-xs text-[#FCA5A5]">
@@ -856,136 +861,144 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Action Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-white flex items-center gap-2.5">
-            <CreditCard className="h-6 w-6 text-[#EF4444]" />
-            <span>Payment Management &amp; Financial Ledger</span>
-          </h1>
-          <p className="text-xs text-[#A3A3A3] mt-0.5">
-            Verified Direct UPI transfers, offline counter collections, receipts, refunds, and collection reports.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {staffRole === 'owner' && onOpenUpiSettings && (
-            <button
-              type="button"
-              onClick={onOpenUpiSettings}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#3B181B] bg-[#160B0C] px-3 text-xs font-semibold text-[#FCA5A5] hover:border-[#DC2626] hover:text-white cursor-pointer"
-            >
-              <QrCode className="h-3.5 w-3.5 text-[#EF4444]" />
-              <span>UPI Settings</span>
-            </button>
-          )}
-
+    <div className="space-y-5">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-start gap-2">
+        {staffRole === 'owner' && onOpenUpiSettings && (
           <button
             type="button"
-            disabled={syncBusy}
-            onClick={async () => {
-              setSyncBusy(true);
-              try {
-                await onSyncGatewayLedger();
-              } finally {
-                setSyncBusy(false);
-              }
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
+            onClick={onOpenUpiSettings}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncBusy ? 'animate-spin' : ''}`} />
-            <span>Sync Ledger</span>
+            <QrCode className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+            <span>UPI Settings</span>
           </button>
+        )}
 
+        <button
+          type="button"
+          disabled={syncBusy}
+          onClick={async () => {
+            setSyncBusy(true);
+            try {
+              await onSyncGatewayLedger();
+            } finally {
+              setSyncBusy(false);
+            }
+          }}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 text-[#A3A3A3] ${syncBusy ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+          <span>Sync Ledger</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportTransactionsCsv}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+          <span>Export CSV</span>
+        </button>
+
+        {canRecordOrVerify && (
           <button
             type="button"
-            onClick={handleExportTransactionsCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-xs font-semibold text-[#D4D4D4] hover:border-[#404040] hover:text-white cursor-pointer"
+            onClick={handleOpenOfflineModal}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Record Offline Payment</span>
           </button>
-
-          {canRecordOrVerify && (
-            <button
-              type="button"
-              onClick={handleOpenOfflineModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Record Offline Payment</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* 6 Financial Overview KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+        <div className="bg-[#121212] p-4 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             Today&apos;s Collections
           </p>
-          <p className="font-display text-2xl font-bold text-[#10B981] tabular-nums">
+          <p
+            className={`text-[20px] leading-tight font-semibold tabular-nums ${
+              kpis.todayCollections > 0 ? 'text-[#10B981]' : 'text-white'
+            }`}
+          >
             {formatInr(kpis.todayCollections)}
           </p>
-          <p className="text-[10px] text-[#737373]">Net verified today</p>
+          <p className="text-xs text-[#737373]">Net verified today</p>
         </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+        <div className="bg-[#121212] p-4 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             This Month&apos;s Collections
           </p>
-          <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums">
+          <p
+            className={`text-[20px] leading-tight font-semibold tabular-nums ${
+              kpis.monthCollections > 0 ? 'text-[#10B981]' : 'text-white'
+            }`}
+          >
             {formatInr(kpis.monthCollections)}
           </p>
-          <p className="text-[10px] text-[#737373]">Net verified this month</p>
+          <p className="text-xs text-[#737373]">Net verified this month</p>
         </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+        <div className="bg-[#121212] p-4 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             Total Recorded Revenue
           </p>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">
+          <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
             {formatInr(kpis.totalNetCollected)}
           </p>
-          <p className="text-[10px] text-[#737373]">
+          <p className="text-xs text-[#737373]">
             {kpis.confirmedOrderCount} settled payments
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#453112] bg-[#161108] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
+        <div className="bg-[#121212] p-4 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             Pending Payments
           </p>
-          <p className="font-display text-2xl font-bold text-[#FCD34D] tabular-nums">
+          <p
+            className={`text-[20px] leading-tight font-semibold tabular-nums ${
+              kpis.pendingAmount > 0 ? 'text-[#F59E0B]' : 'text-white'
+            }`}
+          >
             {formatInr(kpis.pendingAmount)}
           </p>
-          <p className="text-[10px] text-[#D97706]">
-            {kpis.pendingCount} awaiting &middot; Excluded from revenue
+          <p className="text-xs text-[#737373]">
+            {kpis.pendingCount} awaiting &middot; Excluded
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#451417] bg-[#160A0B] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5]">
+        <div className="bg-[#121212] p-4 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             Rejected / Failed / Expired
           </p>
-          <p className="font-display text-2xl font-bold text-[#EF4444] tabular-nums">
+          <p
+            className={`text-[20px] leading-tight font-semibold tabular-nums ${
+              kpis.failedAmount > 0 ? 'text-[#EF4444]' : 'text-white'
+            }`}
+          >
             {formatInr(kpis.failedAmount)}
           </p>
-          <p className="text-[10px] text-[#B91C1C]">
-            {kpis.failedCount} declined or expired attempts
+          <p className="text-xs text-[#737373]">
+            {kpis.failedCount} declined or expired
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+        <div className="bg-[#121212] p-4 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
             Refunds &amp; Reversals
           </p>
-          <p className="font-display text-2xl font-bold text-[#F87171] tabular-nums">
+          <p
+            className={`text-[20px] leading-tight font-semibold tabular-nums ${
+              kpis.totalRefundsAndDebits > 0 ? 'text-[#EF4444]' : 'text-white'
+            }`}
+          >
             {formatInr(kpis.totalRefundsAndDebits)}
           </p>
-          <p className="text-[10px] text-[#737373]">
+          <p className="text-xs text-[#737373]">
             {kpis.refundCount} refund/debit entries
           </p>
         </div>
@@ -1056,7 +1069,11 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
       {/* Main Navigation Tabs */}
       {!hideInternalTabBar && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#303030] pb-3">
+        <div
+          role="tablist"
+          aria-label="Payment ledger sections"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#262626] bg-[#121212] p-1"
+        >
           {[
             { id: 'transactions', label: 'Transaction Ledger', count: orders.length, icon: CreditCard },
             { id: 'reports', label: 'Daily & Monthly Reports', count: collectionReports.dailyRows.length, icon: Calendar },
@@ -1068,17 +1085,29 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setActiveTab(tab.id as PaymentTab)}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[#DC2626] text-white'
-                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
+                className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                  active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="payments-internal-tab-pill"
+                    className="absolute inset-0 bg-[#DC2626]"
+                    style={{ borderRadius: 8 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                    }
+                  />
+                )}
+                <Icon className="relative z-10 h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="relative z-10">{tab.label}</span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                  className={`relative z-10 rounded px-1.5 py-0.5 text-[10px] tabular-nums ${
                     active ? 'bg-black/25 text-white' : 'bg-[#1D1D1D] text-[#A3A3A3]'
                   }`}
                 >
@@ -1090,105 +1119,149 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
         </div>
       )}
 
-      {sectionHint && activeTab === 'transactions' && (
-        <div className="rounded-xl border border-[#303030] bg-[#101010] px-4 py-3 text-xs text-[#A3A3A3] flex flex-wrap items-center justify-between gap-2">
-          <span>{sectionHint}</span>
-          {canRecordOrVerify && sectionHint.toLowerCase().includes('offline') && (
-            <button
-              type="button"
-              onClick={handleOpenOfflineModal}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Record Offline Payment</span>
-            </button>
-          )}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {sectionHint && activeTab === 'transactions' && (
+          <motion.div
+            key={sectionHint}
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+            animate={{ opacity: 1, height: 'auto', transitionEnd: { overflow: 'visible' } }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="rounded-xl border border-[#262626] bg-[#121212] px-4 py-3 text-xs text-[#A3A3A3] flex flex-wrap items-center justify-between gap-2">
+              <span>{sectionHint}</span>
+              {canRecordOrVerify && sectionHint.toLowerCase().includes('offline') && (
+                <button
+                  type="button"
+                  onClick={handleOpenOfflineModal}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>Record Offline Payment</span>
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
+      {/* Active Tab Content Transition */}
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={activeTab}
+        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+      >
       {/* TAB 1: TRANSACTIONS LEDGER */}
       {activeTab === 'transactions' && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
           {/* Search & Filter Controls */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+            <div className="relative md:col-span-2 lg:col-span-5">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search member name, member ID, transaction ID, reference #..."
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373]"
+                placeholder="Search member name, ID, transaction ID, or reference #..."
+                className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <Filter className="h-3.5 w-3.5 text-[#737373] shrink-0" />
-              <select
+            <div className="lg:col-span-2 flex items-center gap-2">
+              <Filter className="h-3.5 w-3.5 text-[#737373] shrink-0 hidden lg:block" strokeWidth={1.75} />
+              <CustomSelect
                 value={methodFilter}
-                onChange={(e) => setMethodFilter(e.target.value)}
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
-              >
-                <option value="all">All Methods</option>
-                <option value="upi">UPI</option>
-                <option value="cash">Cash</option>
-                <option value="card">Card (POS)</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="front_desk">Front Desk</option>
-              </select>
+                onChange={setMethodFilter}
+                ariaLabel="Filter by payment method"
+                options={[
+                  { value: 'all', label: 'All Methods' },
+                  { value: 'upi', label: 'UPI' },
+                  { value: 'cash', label: 'Cash' },
+                  { value: 'card', label: 'Card (POS)' },
+                  { value: 'bank_transfer', label: 'Bank Transfer' },
+                  { value: 'front_desk', label: 'Front Desk' },
+                ]}
+              />
             </div>
 
-            <div>
-              <select
+            <div className="lg:col-span-3">
+              <CustomSelect
                 value={planFilter}
-                onChange={(e) => setPlanFilter(e.target.value)}
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
-              >
-                <option value="all">All Membership Plans</option>
-                {distinctPlans.map((p) => (
-                  <option key={p.planId} value={p.planId}>
-                    {p.planName}
-                  </option>
-                ))}
-              </select>
+                onChange={setPlanFilter}
+                ariaLabel="Filter by membership plan"
+                options={[
+                  { value: 'all', label: 'All Membership Plans' },
+                  ...distinctPlans.map((p) => ({
+                    value: p.planId,
+                    label: p.planName,
+                  })),
+                ]}
+              />
             </div>
 
-            <div>
-              <select
+            <div className="lg:col-span-2">
+              <CustomSelect
                 value={datePreset}
-                onChange={(e) => setDatePreset(e.target.value as DatePreset)}
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
-              >
-                <option value="all">All Dates</option>
-                <option value="today">Today</option>
-                <option value="week">Last 7 Days</option>
-                <option value="month">This Month</option>
-                <option value="custom">Custom Range</option>
-              </select>
+                onChange={(val) => setDatePreset(val as DatePreset)}
+                ariaLabel="Filter by date range"
+                align="right"
+                options={[
+                  { value: 'all', label: 'All Dates' },
+                  { value: 'today', label: 'Today' },
+                  { value: 'week', label: 'Last 7 Days' },
+                  { value: 'month', label: 'This Month' },
+                  { value: 'custom', label: 'Custom Range' },
+                ]}
+              />
             </div>
           </div>
 
-          {datePreset === 'custom' && (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#303030] bg-[#101010] p-3 text-xs">
-              <span className="text-[#A3A3A3] font-semibold uppercase text-[10px]">Custom Range:</span>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className="h-8 rounded border border-[#303030] bg-[#181818] px-2 text-xs text-white"
-              />
-              <span className="text-[#737373]">to</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className="h-8 rounded border border-[#303030] bg-[#181818] px-2 text-xs text-white"
-              />
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {datePreset === 'custom' && (
+              <motion.div
+                key="payments-custom-range"
+                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+                animate={
+                  shouldReduceMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, height: 'auto', transitionEnd: { overflow: 'visible' } }
+                }
+                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, overflow: 'hidden' }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-[#262626] bg-[#121212] p-3 text-xs">
+                  <span className="text-[#737373] font-semibold uppercase tracking-[0.08em] text-[11px]">
+                    Custom Range
+                  </span>
+                  <div className="w-40">
+                    <CustomDatePicker
+                      value={customFrom}
+                      onChange={setCustomFrom}
+                      placeholder="From date"
+                      ariaLabel="Transaction filter start date"
+                      allowClear
+                    />
+                  </div>
+                  <span className="text-[#737373]">to</span>
+                  <div className="w-40">
+                    <CustomDatePicker
+                      value={customTo}
+                      onChange={setCustomTo}
+                      placeholder="To date"
+                      ariaLabel="Transaction filter end date"
+                      allowClear
+                    />
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Status Quick Filter Pills */}
-          <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
+          <div className="flex flex-wrap gap-2 border-t border-[#262626] pt-3">
             {[
               { id: 'all', label: `All (${orders.length})` },
               {
@@ -1228,10 +1301,10 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 key={pill.id}
                 type="button"
                 onClick={() => setStatusFilter(pill.id as typeof statusFilter)}
-                className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer ${
+                className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
                   statusFilter === pill.id
                     ? 'bg-[#DC2626] text-white'
-                    : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white'
+                    : 'border border-[#262626] bg-[#121212] text-[#A3A3A3] hover:border-[#3A3A3A] hover:text-white'
                 }`}
               >
                 {pill.label}
@@ -1242,7 +1315,7 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           {/* Transaction Table */}
           {filteredOrders.length === 0 ? (
             <div className="py-10 text-center space-y-2">
-              <p className="text-xs text-[#A3A3A3]">No matching transactions found for the current filters.</p>
+              <p className="text-xs text-[#737373]">No matching transactions found for the current filters.</p>
               {(search || statusFilter !== 'all' || methodFilter !== 'all' || planFilter !== 'all' || datePreset !== 'all') && (
                 <button
                   type="button"
@@ -1260,10 +1333,10 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+            <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                  <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     <th className="py-3 px-4">Transaction ID</th>
                     <th className="py-3 px-4">Member</th>
                     <th className="py-3 px-4">Related Membership</th>
@@ -1483,37 +1556,43 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
       {/* TAB 2: DAILY & MONTHLY COLLECTION REPORTS */}
       {activeTab === 'reports' && (
         <div className="space-y-5">
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-bold uppercase text-white">
+              <div className="space-y-1">
+                <h2 className="text-[15px] font-semibold tracking-tight text-white">
                   Collection Report Period
                 </h2>
-                <p className="text-[11px] text-[#A3A3A3]">
+                <p className="text-xs text-[#A3A3A3]">
                   Includes verified online &amp; offline collections net of refunds and audit adjustments. Pending &amp; failed orders are excluded.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <input
-                  type="date"
-                  value={reportFrom}
-                  onChange={(e) => setReportFrom(e.target.value)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
-                />
+                <div className="w-40">
+                  <CustomDatePicker
+                    value={reportFrom}
+                    onChange={setReportFrom}
+                    placeholder="Start date"
+                    ariaLabel="Report period start date"
+                    allowClear
+                  />
+                </div>
                 <span className="text-[#737373]">to</span>
-                <input
-                  type="date"
-                  value={reportTo}
-                  onChange={(e) => setReportTo(e.target.value)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-2.5 text-xs text-white"
-                />
+                <div className="w-40">
+                  <CustomDatePicker
+                    value={reportTo}
+                    onChange={setReportTo}
+                    placeholder="End date"
+                    ariaLabel="Report period end date"
+                    allowClear
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setReportFrom('');
                     setReportTo('');
                   }}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-[#D4D4D4] hover:text-white cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
                 >
                   All Time
                 </button>
@@ -1522,9 +1601,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </div>
 
           {/* Monthly Summary */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-base font-bold uppercase text-white">
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 Monthly Collection Summary
               </h3>
               <button
@@ -1546,20 +1625,20 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     ])
                   )
                 }
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
               >
-                <Download className="h-3 w-3" />
+                <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                 <span>Export Monthly CSV</span>
               </button>
             </div>
 
             {collectionReports.monthlyRows.length === 0 ? (
-              <p className="text-xs text-[#A3A3A3] py-4">No verified collections inside the selected dates.</p>
+              <p className="text-xs text-[#737373] py-4">No verified collections inside the selected dates.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+              <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                    <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                       <th className="py-3 px-4">Month</th>
                       <th className="py-3 px-4 text-right">Txns</th>
                       <th className="py-3 px-4 text-right">Cash / Desk</th>
@@ -1570,19 +1649,19 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <th className="py-3 px-4 text-right">Net Collected</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#303030]/70 tabular-nums font-mono">
+                  <tbody className="divide-y divide-[#262626]/70 tabular-nums">
                     {collectionReports.monthlyRows.map((r) => (
                       <tr key={r.key} className="hover:bg-[#181818]">
-                        <td className="py-3 px-4 font-bold text-white">{r.key}</td>
+                        <td className="py-3 px-4 font-semibold text-white">{r.key}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{r.txCount}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.cash)}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.upi)}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.card)}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.bank)}</td>
-                        <td className="py-3 px-4 text-right text-[#F87171]">
+                        <td className="py-3 px-4 text-right text-[#EF4444]">
                           {r.refunds > 0 ? `-${formatInr(r.refunds)}` : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right font-bold text-[#10B981]">
+                        <td className="py-3 px-4 text-right font-semibold text-[#10B981]">
                           {formatInr(r.net)}
                         </td>
                       </tr>
@@ -1594,9 +1673,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           </div>
 
           {/* Daily Summary */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-base font-bold uppercase text-white">
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 Daily Collection Summary
               </h3>
               <button
@@ -1618,20 +1697,20 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                     ])
                   )
                 }
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
               >
-                <Download className="h-3 w-3" />
+                <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                 <span>Export Daily CSV</span>
               </button>
             </div>
 
             {collectionReports.dailyRows.length === 0 ? (
-              <p className="text-xs text-[#A3A3A3] py-4">No daily verified collections inside the selected dates.</p>
+              <p className="text-xs text-[#737373] py-4">No daily verified collections inside the selected dates.</p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+              <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                    <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                       <th className="py-3 px-4">Date</th>
                       <th className="py-3 px-4 text-right">Txns</th>
                       <th className="py-3 px-4 text-right">Cash / Desk</th>
@@ -1642,19 +1721,19 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                       <th className="py-3 px-4 text-right">Net Collected</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#303030]/70 tabular-nums font-mono">
+                  <tbody className="divide-y divide-[#262626]/70 tabular-nums">
                     {collectionReports.dailyRows.map((r) => (
                       <tr key={r.key} className="hover:bg-[#181818]">
-                        <td className="py-3 px-4 font-bold text-white">{r.key}</td>
+                        <td className="py-3 px-4 font-semibold text-white">{r.key}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{r.txCount}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.cash)}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.upi)}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.card)}</td>
                         <td className="py-3 px-4 text-right text-[#D4D4D4]">{formatInr(r.bank)}</td>
-                        <td className="py-3 px-4 text-right text-[#F87171]">
+                        <td className="py-3 px-4 text-right text-[#EF4444]">
                           {r.refunds > 0 ? `-${formatInr(r.refunds)}` : '—'}
                         </td>
-                        <td className="py-3 px-4 text-right font-bold text-[#10B981]">
+                        <td className="py-3 px-4 text-right font-semibold text-[#10B981]">
                           {formatInr(r.net)}
                         </td>
                       </tr>
@@ -1669,23 +1748,23 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
       {/* TAB 3: IMMUTABLE FINANCIAL AUDIT LOG */}
       {activeTab === 'audit' && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-          <div>
-            <h2 className="font-display text-lg font-bold uppercase text-white">
+        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-[15px] font-semibold tracking-tight text-white">
               Immutable Payment Audit Trail
             </h2>
-            <p className="text-[11px] text-[#A3A3A3]">
+            <p className="text-xs text-[#A3A3A3]">
               Append-only log of offline recordings, pending verifications, cancellations, Direct UPI confirmations, and refunds.
             </p>
           </div>
 
           {paymentAuditLogs.length === 0 ? (
-            <p className="text-xs text-[#A3A3A3] py-6 text-center">No audit events recorded yet.</p>
+            <p className="text-xs text-[#737373] py-6 text-center">No audit events recorded yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-[#303030] bg-[#101010]">
+            <div className="overflow-x-auto rounded-lg border border-[#262626] bg-[#121212]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                  <tr className="border-b border-[#262626] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     <th className="py-3 px-4">Timestamp</th>
                     <th className="py-3 px-4">Action</th>
                     <th className="py-3 px-4">Member &amp; Order</th>
@@ -1753,228 +1832,275 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
           )}
         </div>
       )}
+      </motion.div>
+      </AnimatePresence>
 
       {/* MODAL 1: RECORD OFFLINE PAYMENT */}
-      {showOfflineModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <Banknote className="h-5 w-5 text-[#EF4444]" />
-                  <span>Record Offline Payment</span>
-                </h3>
-                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                  Records verified counter collection, generates receipt, and updates audit trail.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowOfflineModal(false)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {offError && (
-              <div className="rounded-lg border border-[#5C1A20] bg-[#1C0A0C] p-3 text-[#FCA5A5] flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{offError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitOfflinePayment} className="space-y-3.5">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Member *
-                </label>
-                <select
-                  required
-                  value={offMemberUid}
-                  onChange={(e) => setOffMemberUid(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                >
-                  <option value="">Select member...</option>
-                  {members.map((m) => (
-                    <option key={m.uid} value={m.uid}>
-                      {m.displayName} ({m.phone || m.uid}) &mdash; {m.membershipStatus}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                    Membership Plan *
-                  </label>
-                  <select
-                    value={offPlanId}
-                    onChange={(e) => handleOfflinePlanChange(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
+      <AnimatePresence>
+        {showOfflineModal && (
+          <motion.div
+            key="offline-payment-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setShowOfflineModal(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="record-offline-payment-title"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3
+                    id="record-offline-payment-title"
+                    className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2"
                   >
-                    {managedPlans.map((p) => (
-                      <option key={p.planId} value={p.planId}>
-                        {p.tierName} ({formatInr(p.amountInr)})
-                      </option>
-                    ))}
-                    <option value="custom_charge">Standalone / Custom Fee</option>
-                  </select>
+                    <Banknote className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+                    <span>Record Offline Payment</span>
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Records verified counter collection, generates receipt, and updates audit trail.
+                  </p>
                 </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                    Amount Paid (INR) *
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000000}
-                    required
-                    value={offAmount}
-                    onChange={(e) => setOffAmount(e.target.value)}
-                    placeholder="e.g. 2000"
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                    Payment Method *
-                  </label>
-                  <select
-                    value={offMethod}
-                    onChange={(e) => setOffMethod(e.target.value as PaymentMethodType)}
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="upi">UPI</option>
-                    <option value="card">Card (POS Terminal)</option>
-                    <option value="bank_transfer">Bank Transfer (IMPS/NEFT/RTGS)</option>
-                    <option value="front_desk">Front Desk Counter</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                    Payment Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={offDateIso}
-                    onChange={(e) => setOffDateIso(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Reference / Transaction Number{' '}
-                  {offMethod === 'upi' || offMethod === 'card' || offMethod === 'bank_transfer'
-                    ? '*'
-                    : '(Optional voucher #)'}
-                </label>
-                <input
-                  type="text"
-                  value={offRef}
-                  onChange={(e) => setOffRef(e.target.value)}
-                  maxLength={120}
-                  placeholder={
-                    offMethod === 'upi'
-                      ? 'e.g. UPI-41209381294'
-                      : offMethod === 'card'
-                      ? 'e.g. POS-AUTH-88421'
-                      : offMethod === 'bank_transfer'
-                      ? 'e.g. UTR-HDFC0019283'
-                      : 'Optional cash receipt / voucher #'
-                  }
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono"
-                />
-              </div>
-
-              {offPlanId !== 'custom_charge' && (
-                <label className="flex items-center gap-2 rounded-lg border border-[#303030] bg-[#101010] p-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={offActivateMembership}
-                    onChange={(e) => setOffActivateMembership(e.target.checked)}
-                    className="accent-[#DC2626]"
-                  />
-                  <span className="text-[#D4D4D4]">
-                    Activate or extend member&apos;s membership immediately upon recording
-                  </span>
-                </label>
-              )}
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Notes (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={offNotes}
-                  onChange={(e) => setOffNotes(e.target.value)}
-                  maxLength={240}
-                  placeholder="Optional desk remarks..."
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                />
-              </div>
-
-              <div className="rounded-lg border border-[#303030] bg-[#0D0D0D] px-3 py-2 flex items-center justify-between text-[11px] text-[#A3A3A3]">
-                <span>Recorded By Staff</span>
-                <span className="font-semibold text-white">
-                  {currentStaffName} ({staffRole})
-                </span>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowOfflineModal(false)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={offBusy}
-                  className="h-9 rounded-lg bg-[#DC2626] px-5 font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
-                >
-                  {offBusy ? 'Recording...' : 'Confirm & Issue Receipt'}
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              {offError && (
+                <div className="rounded-lg border border-[#5C1A20] bg-[#1C0A0C] p-3 text-[#FCA5A5] flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <span>{offError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmitOfflinePayment} className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Member <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <CustomSelect
+                    value={offMemberUid}
+                    onChange={setOffMemberUid}
+                    placeholder="Select member..."
+                    ariaLabel="Member"
+                    options={[
+                      { value: '', label: 'Select member...' },
+                      ...members.map((m) => ({
+                        value: m.uid,
+                        label: `${m.displayName} (${m.phone || m.uid}) — ${m.membershipStatus}`,
+                      })),
+                    ]}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Membership Plan <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <CustomSelect
+                      value={offPlanId}
+                      onChange={handleOfflinePlanChange}
+                      ariaLabel="Membership plan"
+                      options={[
+                        ...managedPlans.map((p) => ({
+                          value: p.planId,
+                          label: `${p.tierName} (${formatInr(p.amountInr)})`,
+                        })),
+                        { value: 'custom_charge', label: 'Standalone / Custom Fee' },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Amount Paid (INR) <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000000}
+                      required
+                      value={offAmount}
+                      onChange={(e) => setOffAmount(e.target.value)}
+                      placeholder="e.g. 2000"
+                      className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white tabular-nums placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Payment Method <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <CustomSelect
+                      value={offMethod}
+                      onChange={(val) => setOffMethod(val as PaymentMethodType)}
+                      ariaLabel="Payment method"
+                      options={[
+                        { value: 'cash', label: 'Cash' },
+                        { value: 'upi', label: 'UPI' },
+                        { value: 'card', label: 'Card (POS Terminal)' },
+                        { value: 'bank_transfer', label: 'Bank Transfer (IMPS/NEFT/RTGS)' },
+                        { value: 'front_desk', label: 'Front Desk Counter' },
+                      ]}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                      Payment Date <span className="text-[#EF4444]">*</span>
+                    </label>
+                    <CustomDatePicker
+                      value={offDateIso}
+                      onChange={setOffDateIso}
+                      placeholder="Select date"
+                      ariaLabel="Payment date"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Reference / Transaction Number{' '}
+                    {offMethod === 'upi' || offMethod === 'card' || offMethod === 'bank_transfer' ? (
+                      <span className="text-[#EF4444]">*</span>
+                    ) : (
+                      <span className="normal-case tracking-normal text-[#737373] font-normal">(optional voucher #)</span>
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    value={offRef}
+                    onChange={(e) => setOffRef(e.target.value)}
+                    maxLength={120}
+                    placeholder={
+                      offMethod === 'upi'
+                        ? 'e.g. UPI-41209381294'
+                        : offMethod === 'card'
+                        ? 'e.g. POS-AUTH-88421'
+                        : offMethod === 'bank_transfer'
+                        ? 'e.g. UTR-HDFC0019283'
+                        : 'Optional cash receipt / voucher #'
+                    }
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white font-mono placeholder:text-[#6B6B6B] placeholder:font-sans focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                {offPlanId !== 'custom_charge' && (
+                  <div className="rounded-lg border border-[#262626] bg-[#121212] p-3">
+                    <CustomCheckbox
+                      checked={offActivateMembership}
+                      onChange={setOffActivateMembership}
+                      label={
+                        <span className="text-xs text-[#D4D4D4]">
+                          Activate or extend member&apos;s membership immediately upon recording
+                        </span>
+                      }
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Notes <span className="normal-case tracking-normal text-[#737373] font-normal">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={offNotes}
+                    onChange={(e) => setOffNotes(e.target.value)}
+                    maxLength={240}
+                    placeholder="Optional desk remarks..."
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div className="rounded-lg border border-[#262626] bg-[#121212] px-3 py-2 flex items-center justify-between text-xs text-[#A3A3A3]">
+                  <span>Recorded By Staff</span>
+                  <span className="font-semibold text-white">
+                    {currentStaffName} ({staffRole})
+                  </span>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => setShowOfflineModal(false)}
+                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={offBusy}
+                    className="h-9 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                  >
+                    {offBusy ? 'Recording...' : 'Confirm & Issue Receipt'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL 2: TRANSACTION DETAIL & PRINTABLE RECEIPT */}
-      {detailOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#303030] pb-4">
-              <div>
-                <p className="font-display text-lg font-bold uppercase text-white">
-                  {businessProfile?.gymName || 'GYM REVOLUTION'} &middot; Transaction &amp; Receipt
-                </p>
-                <p className="text-[11px] text-[#A3A3A3]">
-                  {businessProfile?.address || 'SP Ring Road, New Shahibaug'} &middot;{' '}
-                  {detailOrder.receiptNumber || `REC-${detailOrder.orderId.slice(-8).toUpperCase()}`}
-                </p>
+      <AnimatePresence>
+        {detailOrder && (
+          <motion.div
+            key="detail-order-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setDetailOrder(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs max-h-[92vh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <p className="text-[15px] font-semibold tracking-tight text-white">
+                    {businessProfile?.gymName || 'Gym Revolution'} &middot; Transaction &amp; Receipt
+                  </p>
+                  <p className="text-xs text-[#A3A3A3]">
+                    {businessProfile?.address || 'SP Ring Road, New Shahibaug'} &middot;{' '}
+                    {detailOrder.receiptNumber || `REC-${detailOrder.orderId.slice(-8).toUpperCase()}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailOrder(null)}
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailOrder(null)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
 
             <div className="space-y-2.5 rounded-lg border border-[#303030] bg-[#101010] p-4">
               <div className="flex justify-between gap-4">
@@ -2076,9 +2202,9 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                   <strong>Reason / Note:</strong> {detailOrder.rejectedReason || detailOrder.failureReason}
                 </div>
               )}
-              <div className="flex justify-between border-t border-[#303030] pt-2.5 mt-2">
-                <span className="font-bold uppercase text-white">Order Amount (INR)</span>
-                <span className="font-display text-lg font-bold text-white tabular-nums">
+              <div className="flex justify-between items-center border-t border-[#262626] pt-2.5 mt-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Order Amount (INR)</span>
+                <span className="text-[20px] leading-tight font-semibold text-white tabular-nums">
                   {formatInr(detailOrder.amountInr)}
                 </span>
               </div>
@@ -2181,454 +2307,542 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL 3: MEMBER PAYMENT HISTORY */}
-      {memberHistoryData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#303030] pb-4">
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
-                  {memberHistoryData.name} &mdash; Payment History
-                </h3>
-                <p className="text-[11px] text-[#A3A3A3] font-mono mt-0.5">
-                  ID: {memberHistoryData.uid} &middot; {memberHistoryData.phone} &middot; Status:{' '}
-                  <span className="uppercase text-white">{memberHistoryData.status}</span>
-                </p>
+      <AnimatePresence>
+        {memberHistoryData && (
+          <motion.div
+            key="member-history-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setHistoryUid(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs max-h-[92vh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                    {memberHistoryData.name} &mdash; Payment History
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3] font-mono">
+                    ID: {memberHistoryData.uid} &middot; {memberHistoryData.phone} &middot; Status:{' '}
+                    <span className="uppercase text-white">{memberHistoryData.status}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHistoryUid(null)}
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setHistoryUid(null)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">Total Net Paid</p>
-                <p className="font-display text-xl font-bold text-[#10B981] tabular-nums">
-                  {formatInr(memberHistoryData.netPaid)}
-                </p>
+              <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-[#262626] bg-[#262626]">
+                <div className="bg-[#121212] p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Total Net Paid</p>
+                  <p className={`text-[20px] leading-tight font-semibold tabular-nums ${memberHistoryData.netPaid > 0 ? 'text-[#10B981]' : 'text-white'}`}>
+                    {formatInr(memberHistoryData.netPaid)}
+                  </p>
+                </div>
+                <div className="bg-[#121212] p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Pending Dues</p>
+                  <p className={`text-[20px] leading-tight font-semibold tabular-nums ${memberHistoryData.pendingAmt > 0 ? 'text-[#F59E0B]' : 'text-white'}`}>
+                    {formatInr(memberHistoryData.pendingAmt)}
+                  </p>
+                </div>
+                <div className="bg-[#121212] p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Refunded</p>
+                  <p className={`text-[20px] leading-tight font-semibold tabular-nums ${memberHistoryData.refundedAmt > 0 ? 'text-[#EF4444]' : 'text-white'}`}>
+                    {formatInr(memberHistoryData.refundedAmt)}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">Pending Dues</p>
-                <p className="font-display text-xl font-bold text-[#FCD34D] tabular-nums">
-                  {formatInr(memberHistoryData.pendingAmt)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-[#303030] bg-[#101010] p-3">
-                <p className="text-[10px] font-bold uppercase text-[#A3A3A3]">Refunded</p>
-                <p className="font-display text-xl font-bold text-[#F87171] tabular-nums">
-                  {formatInr(memberHistoryData.refundedAmt)}
-                </p>
-              </div>
-            </div>
 
-            {memberHistoryData.orders.length === 0 ? (
-              <p className="text-xs text-[#A3A3A3] py-4 text-center">No billing records for this member.</p>
-            ) : (
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {memberHistoryData.orders.map((ord) => (
-                  <div
-                    key={ord.orderId}
-                    className="rounded-lg border border-[#303030] bg-[#101010] p-3 flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div>
-                      <p className="font-semibold text-white">
-                        {ord.planName}{' '}
-                        <span className="font-mono text-[10px] text-[#737373]">({ord.orderId})</span>
-                      </p>
-                      <p className="text-[10px] text-[#A3A3A3]">
-                        {getOrderDateKey(ord)} &middot; {formatMethodLabel(ord.paymentMethod)}
-                        {ord.referenceNumber ? ` · Ref: ${ord.referenceNumber}` : ''}
-                      </p>
+              {memberHistoryData.orders.length === 0 ? (
+                <p className="text-xs text-[#737373] py-4 text-center">No billing records for this member.</p>
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {memberHistoryData.orders.map((ord) => (
+                    <div
+                      key={ord.orderId}
+                      className="rounded-lg border border-[#262626] bg-[#121212] p-3 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div>
+                        <p className="font-semibold text-white">
+                          {ord.planName}{' '}
+                          <span className="font-mono text-[10px] text-[#737373]">({ord.orderId})</span>
+                        </p>
+                        <p className="text-[11px] text-[#A3A3A3]">
+                          {getOrderDateKey(ord)} &middot; {formatMethodLabel(ord.paymentMethod)}
+                          {ord.referenceNumber ? ` · Ref: ${ord.referenceNumber}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="tabular-nums font-semibold text-white">{formatInr(ord.amountInr)}</span>
+                        <span className="rounded border border-[#2B2B2B] px-2 py-0.5 text-[11px] uppercase text-[#D4D4D4]">
+                          {ord.status.replace('_', ' ')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHistoryUid(null);
+                            setDetailOrder(ord);
+                          }}
+                          className="rounded border border-[#2E2E2E] bg-[#1E1E1E] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#DC2626] cursor-pointer"
+                        >
+                          Open
+                        </button>
+                      </div>
                     </div>
+                  ))}
+                </div>
+              )}
 
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-white">{formatInr(ord.amountInr)}</span>
-                      <span className="rounded border border-[#2B2B2B] px-2 py-0.5 text-[10px] uppercase text-[#D4D4D4]">
-                        {ord.status.replace('_', ' ')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHistoryUid(null);
-                          setDetailOrder(ord);
-                        }}
-                        className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
-                      >
-                        Open
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = memberHistoryData.uid;
+                    setHistoryUid(null);
+                    onOpenMemberProfile(target);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Open Full Member Profile</span>
+                </button>
               </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#303030]">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = memberHistoryData.uid;
-                  setHistoryUid(null);
-                  onOpenMemberProfile(target);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Open Full Member Profile</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL 4: REFUND / FINANCIAL ADJUSTMENT (OWNER / AUTHORIZED MANAGER) */}
-      {refundOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#181818] p-6 space-y-4 text-xs">
-            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <RotateCcw className="h-5 w-5 text-[#EF4444]" />
-                  <span>Refund / Payment Adjustment</span>
-                </h3>
-                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                  Creates an immutable linked adjustment &amp; audit record without erasing original history.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRefundOrder(null)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-3 space-y-1">
-              <div className="flex justify-between">
-                <span className="text-[#A3A3A3]">Order / Member</span>
-                <span className="font-semibold text-white">
-                  {refundOrder.memberName} ({refundOrder.orderId})
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#A3A3A3]">Original Amount</span>
-                <span className="font-mono font-bold text-white">{formatInr(refundOrder.amountInr)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#A3A3A3]">Already Refunded</span>
-                <span className="font-mono text-[#FCA5A5]">
-                  {formatInr(Number(refundOrder.refundedAmountInr || 0))}
-                </span>
-              </div>
-            </div>
-
-            {adjError && (
-              <div className="rounded-lg border border-[#5C1A20] bg-[#1C0A0C] p-3 text-[#FCA5A5]">
-                {adjError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitRefundOrAdjustment} className="space-y-3">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Adjustment Type *
-                </label>
-                <select
-                  value={adjType}
-                  onChange={(e) => {
-                    const nextType = e.target.value as PaymentAdjustmentType;
-                    setAdjType(nextType);
-                    if (nextType === 'refund') {
-                      const rem = Math.max(
-                        0,
-                        Number(refundOrder.amountInr || 0) - Number(refundOrder.refundedAmountInr || 0)
-                      );
-                      setAdjAmount(String(rem));
-                    }
-                  }}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                >
-                  <option value="refund">Full Refund</option>
-                  <option value="partial_refund">Partial Refund</option>
-                  <option value="correction_debit">Correction Debit (-)</option>
-                  <option value="correction_credit">Correction Credit (+)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Amount (INR) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={10000000}
-                  readOnly={adjType === 'refund'}
-                  value={adjAmount}
-                  onChange={(e) => setAdjAmount(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono read-only:opacity-75"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Mandatory Audit Reason *
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={240}
-                  value={adjReason}
-                  onChange={(e) => setAdjReason(e.target.value)}
-                  placeholder="e.g. Member relocation refund approved by owner"
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Internal Notes (Optional)
-                </label>
-                <input
-                  type="text"
-                  maxLength={240}
-                  value={adjNotes}
-                  onChange={(e) => setAdjNotes(e.target.value)}
-                  placeholder="Reference voucher or bank reversal note..."
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
+      <AnimatePresence>
+        {refundOrder && (
+          <motion.div
+            key="refund-order-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => setRefundOrder(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                    <RotateCcw className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+                    <span>Refund / Payment Adjustment</span>
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Creates an immutable linked adjustment &amp; audit record without erasing original history.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setRefundOrder(null)}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={adjBusy}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
-                >
-                  {adjType === 'correction_credit' ? (
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  ) : (
-                    <ArrowDownRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>{adjBusy ? 'Processing...' : 'Record Adjustment'}</span>
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
 
-      {/* MODAL 5: VERIFY DIRECT UPI PAYMENT */}
-      {verifyModalOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 text-xs">
-            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5 text-[#10B981]" />
-                  <span>Verify Direct UPI Payment</span>
-                </h3>
-                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                  Confirm funds settled in the gym bank account before activating membership.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setVerifyModalOrder(null);
-                  setVerifyUtrInput('');
-                }}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 space-y-1.5">
-              <div className="flex justify-between gap-3">
-                <span className="text-[#A3A3A3]">Member</span>
-                <span className="font-semibold text-white">{verifyModalOrder.memberName}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-[#A3A3A3]">Plan &amp; Amount</span>
-                <span className="font-mono font-bold text-[#10B981]">
-                  {verifyModalOrder.planName} &middot; {formatInr(verifyModalOrder.amountInr)}
-                </span>
-              </div>
-              {verifyModalOrder.transactionRef && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-[#A3A3A3]">Transaction Ref</span>
-                  <span className="font-mono text-white">{verifyModalOrder.transactionRef}</span>
-                </div>
-              )}
-              {verifyModalOrder.upiId && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-[#A3A3A3]">Credited UPI ID</span>
-                  <span className="font-mono text-white">{verifyModalOrder.upiId}</span>
-                </div>
-              )}
-              {verifyModalOrder.upiSubmittedAtIso && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-[#A3A3A3]">Proof Submitted</span>
-                  <span className="text-[#D4D4D4]">
-                    {new Date(verifyModalOrder.upiSubmittedAtIso).toLocaleString()}
+              <div className="rounded-lg border border-[#262626] bg-[#121212] p-3 space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-[#A3A3A3]">Order / Member</span>
+                  <span className="font-semibold text-white">
+                    {refundOrder.memberName} ({refundOrder.orderId})
                   </span>
                 </div>
-              )}
-            </div>
-
-            <form onSubmit={handleConfirmVerifyModal} className="space-y-3">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  12-Digit UTR / Bank Reference #
-                </label>
-                <input
-                  type="text"
-                  value={verifyUtrInput}
-                  onChange={(e) => setVerifyUtrInput(e.target.value)}
-                  maxLength={60}
-                  placeholder="e.g. 412983746102"
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white font-mono"
-                />
-                <p className="text-[10px] text-[#737373] mt-1">
-                  Verify this UTR against your bank/UPI app statement before approving.
-                </p>
+                <div className="flex justify-between">
+                  <span className="text-[#A3A3A3]">Original Amount</span>
+                  <span className="tabular-nums font-semibold text-white">{formatInr(refundOrder.amountInr)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#A3A3A3]">Already Refunded</span>
+                  <span className="tabular-nums text-[#FCA5A5]">
+                    {formatInr(Number(refundOrder.refundedAmountInr || 0))}
+                  </span>
+                </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              {adjError && (
+                <div className="rounded-lg border border-[#5C1A20] bg-[#1C0A0C] p-3 text-[#FCA5A5]">
+                  {adjError}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmitRefundOrAdjustment} className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Adjustment Type <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <CustomSelect
+                    value={adjType}
+                    onChange={(val) => {
+                      const nextType = val as PaymentAdjustmentType;
+                      setAdjType(nextType);
+                      if (nextType === 'refund') {
+                        const rem = Math.max(
+                          0,
+                          Number(refundOrder.amountInr || 0) - Number(refundOrder.refundedAmountInr || 0)
+                        );
+                        setAdjAmount(String(rem));
+                      }
+                    }}
+                    ariaLabel="Adjustment type"
+                    options={[
+                      { value: 'refund', label: 'Full Refund' },
+                      { value: 'partial_refund', label: 'Partial Refund' },
+                      { value: 'correction_debit', label: 'Correction Debit (-)' },
+                      { value: 'correction_credit', label: 'Correction Credit (+)' },
+                    ]}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Amount (INR) <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={10000000}
+                    readOnly={adjType === 'refund'}
+                    value={adjAmount}
+                    onChange={(e) => setAdjAmount(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white tabular-nums read-only:opacity-75 focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Mandatory Audit Reason <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={240}
+                    value={adjReason}
+                    onChange={(e) => setAdjReason(e.target.value)}
+                    placeholder="e.g. Member relocation refund approved by owner"
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Internal Notes <span className="normal-case tracking-normal text-[#737373] font-normal">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={adjNotes}
+                    onChange={(e) => setAdjNotes(e.target.value)}
+                    placeholder="Reference voucher or bank reversal note..."
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => setRefundOrder(null)}
+                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={adjBusy}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                  >
+                    {adjType === 'correction_credit' ? (
+                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    ) : (
+                      <ArrowDownRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    )}
+                    <span>{adjBusy ? 'Processing...' : 'Record Adjustment'}</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* MODAL 5: VERIFY DIRECT UPI PAYMENT */}
+      <AnimatePresence>
+        {verifyModalOrder && (
+          <motion.div
+            key="verify-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => {
+              setVerifyModalOrder(null);
+              setVerifyUtrInput('');
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+                    <span>Verify Direct UPI Payment</span>
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Confirm funds settled in the gym bank account before activating membership.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setVerifyModalOrder(null);
                     setVerifyUtrInput('');
                   }}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busyOrderId === verifyModalOrder.orderId}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#10B981] px-4 font-bold uppercase text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>
-                    {busyOrderId === verifyModalOrder.orderId
-                      ? 'Verifying...'
-                      : 'Confirm Bank Receipt & Activate'}
-                  </span>
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <div className="rounded-lg border border-[#262626] bg-[#121212] p-3.5 space-y-1.5">
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#A3A3A3]">Member</span>
+                  <span className="font-semibold text-white">{verifyModalOrder.memberName}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#A3A3A3]">Plan &amp; Amount</span>
+                  <span className="tabular-nums font-semibold text-[#10B981]">
+                    {verifyModalOrder.planName} &middot; {formatInr(verifyModalOrder.amountInr)}
+                  </span>
+                </div>
+                {verifyModalOrder.transactionRef && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#A3A3A3]">Transaction Ref</span>
+                    <span className="font-mono text-white">{verifyModalOrder.transactionRef}</span>
+                  </div>
+                )}
+                {verifyModalOrder.upiId && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#A3A3A3]">Credited UPI ID</span>
+                    <span className="font-mono text-white">{verifyModalOrder.upiId}</span>
+                  </div>
+                )}
+                {verifyModalOrder.upiSubmittedAtIso && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#A3A3A3]">Proof Submitted</span>
+                    <span className="text-[#D4D4D4]">
+                      {new Date(verifyModalOrder.upiSubmittedAtIso).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleConfirmVerifyModal} className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    12-Digit UTR / Bank Reference #
+                  </label>
+                  <input
+                    type="text"
+                    value={verifyUtrInput}
+                    onChange={(e) => setVerifyUtrInput(e.target.value)}
+                    maxLength={60}
+                    placeholder="e.g. 412983746102"
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white font-mono placeholder:text-[#6B6B6B] placeholder:font-sans focus:border-[#DC2626] focus:outline-none"
+                  />
+                  <p className="text-xs text-[#737373] mt-1">
+                    Verify this UTR against your bank/UPI app statement before approving.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyModalOrder(null);
+                      setVerifyUtrInput('');
+                    }}
+                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyOrderId === verifyModalOrder.orderId}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#10B981] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-black hover:bg-[#34D399] cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>
+                      {busyOrderId === verifyModalOrder.orderId
+                        ? 'Verifying...'
+                        : 'Confirm Bank Receipt & Activate'}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL 6: REJECT DIRECT UPI / FRONT-DESK PAYMENT */}
-      {rejectModalOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#451417] bg-[#181818] p-6 space-y-4 text-xs">
-            <div className="flex items-start justify-between border-b border-[#303030] pb-3">
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-[#EF4444]" />
-                  <span>Reject Payment Attempt</span>
-                </h3>
-                <p className="text-[11px] text-[#A3A3A3] mt-0.5">
-                  Mark this payment as rejected if funds did not arrive in the gym bank statement.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setRejectModalOrder(null);
-                  setRejectReasonInput('');
-                }}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-lg border border-[#303030] bg-[#101010] p-3.5 space-y-1.5">
-              <div className="flex justify-between gap-3">
-                <span className="text-[#A3A3A3]">Member</span>
-                <span className="font-semibold text-white">{rejectModalOrder.memberName}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-[#A3A3A3]">Plan &amp; Amount</span>
-                <span className="font-mono font-bold text-[#FCA5A5]">
-                  {rejectModalOrder.planName} &middot; {formatInr(rejectModalOrder.amountInr)}
-                </span>
-              </div>
-              {rejectModalOrder.referenceNumber && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-[#A3A3A3]">Submitted UTR</span>
-                  <span className="font-mono text-white">{rejectModalOrder.referenceNumber}</span>
+      <AnimatePresence>
+        {rejectModalOrder && (
+          <motion.div
+            key="reject-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+            onClick={() => {
+              setRejectModalOrder(null);
+              setRejectReasonInput('');
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
+            >
+              <div className="flex items-start justify-between border-b border-[#262626] pb-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+                    <span>Reject Payment Attempt</span>
+                  </h3>
+                  <p className="text-xs text-[#A3A3A3]">
+                    Mark this payment as rejected if funds did not arrive in the gym bank statement.
+                  </p>
                 </div>
-              )}
-            </div>
-
-            <form onSubmit={handleConfirmRejectModal} className="space-y-3">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-1">
-                  Rejection Reason (Logged to Member &amp; Audit Trail) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={240}
-                  value={rejectReasonInput}
-                  onChange={(e) => setRejectReasonInput(e.target.value)}
-                  placeholder="e.g. UTR not found in ICICI statement / wrong amount"
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-white"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => {
                     setRejectModalOrder(null);
                     setRejectReasonInput('');
                   }}
-                  className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-4 font-semibold text-[#D4D4D4] hover:text-white cursor-pointer"
+                  aria-label="Close modal"
+                  className="rounded-md p-1 text-[#A3A3A3] transition-colors hover:bg-[#222222] hover:text-white cursor-pointer"
                 >
-                  Back
-                </button>
-                <button
-                  type="submit"
-                  disabled={busyOrderId === rejectModalOrder.orderId}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  <span>
-                    {busyOrderId === rejectModalOrder.orderId ? 'Rejecting...' : 'Confirm Reject Payment'}
-                  </span>
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <div className="rounded-lg border border-[#262626] bg-[#121212] p-3.5 space-y-1.5">
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#A3A3A3]">Member</span>
+                  <span className="font-semibold text-white">{rejectModalOrder.memberName}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#A3A3A3]">Plan &amp; Amount</span>
+                  <span className="tabular-nums font-semibold text-[#FCA5A5]">
+                    {rejectModalOrder.planName} &middot; {formatInr(rejectModalOrder.amountInr)}
+                  </span>
+                </div>
+                {rejectModalOrder.referenceNumber && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[#A3A3A3]">Submitted UTR</span>
+                    <span className="font-mono text-white">{rejectModalOrder.referenceNumber}</span>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleConfirmRejectModal} className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                    Rejection Reason <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={240}
+                    value={rejectReasonInput}
+                    onChange={(e) => setRejectReasonInput(e.target.value)}
+                    placeholder="e.g. UTR not found in ICICI statement / wrong amount"
+                    className="w-full h-9 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3 text-xs text-white placeholder:text-[#6B6B6B] focus:border-[#DC2626] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#262626]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRejectModalOrder(null);
+                      setRejectReasonInput('');
+                    }}
+                    className="h-9 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busyOrderId === rejectModalOrder.orderId}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>
+                      {busyOrderId === rejectModalOrder.orderId ? 'Rejecting...' : 'Confirm Reject Payment'}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* WhatsApp Verified Receipt Modal */}
       <WhatsAppMessageModal

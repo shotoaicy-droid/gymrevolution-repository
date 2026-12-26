@@ -2047,7 +2047,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[10px] uppercase font-bold text-[#A3A3A3] mb-1">
-                    Full Name *
+                    Full Name <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -2059,7 +2059,7 @@ export const StaffMemberProfileView: React.FC<StaffMemberProfileViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-[10px] uppercase font-bold text-[#A3A3A3] mb-1">
-                    Phone *
+                    Phone <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="tel"

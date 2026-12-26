@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Calendar,
@@ -22,6 +23,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
+import { CustomTimePicker } from '../../../../components/ui/CustomTimePicker';
 import {
   computeEnquiryOverviewMetrics,
   ENQUIRY_INTERACTION_TYPES,
@@ -138,6 +142,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
   onLinkExistingMemberToEnquiry,
   onOpenMemberProfile,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const [search, setSearch] = useState(globalSearch);
   const [statusFilter, setStatusFilter] = useState<'all' | 'follow_ups_due' | EnquiryStatus>('all');
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'mine' | 'unassigned'>('all');
@@ -579,92 +584,72 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Enquiry Overview KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <button
-          type="button"
-          onClick={() => setStatusFilter('all')}
-          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#383838] transition-colors cursor-pointer"
-        >
+      {/* 1. Enquiry Overview KPI Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+        <div className="bg-[#121212] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#A3A3A3]">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Total Enquiries</span>
-            <MessageSquare className="h-4 w-4 text-[#EF4444]" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Total</span>
+            <MessageSquare className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">{metrics.total}</p>
-          <p className="text-[11px] text-[#A3A3A3]">Website &amp; front desk</p>
-        </button>
+          <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">{metrics.total}</p>
+          <p className="text-xs text-[#737373]">Website &amp; desk</p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('new')}
-          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#DC2626]/60 transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#A3A3A3]">
-            <span className="text-[10px] font-bold uppercase tracking-wider">New Enquiries</span>
-            <Plus className="h-4 w-4 text-[#FCA5A5]" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">New</span>
+            <Plus className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
+          <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.newCount > 0 ? 'text-[#FCA5A5]' : 'text-white'}`}>
             {metrics.newCount}
           </p>
-          <p className="text-[11px] text-[#A3A3A3]">Awaiting first contact</p>
-        </button>
+          <p className="text-xs text-[#737373]">Awaiting contact</p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('follow_ups_due')}
-          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#F59E0B]/60 transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#A3A3A3]">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Follow-Ups Due</span>
-            <Clock className="h-4 w-4 text-[#FBBF24]" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Follow-Ups</span>
+            <Clock className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-[#FBBF24] tabular-nums">
+          <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.followUpsDue > 0 ? 'text-[#FBBF24]' : 'text-white'}`}>
             {metrics.followUpsDue}
           </p>
-          <p className="text-[11px] text-[#A3A3A3]">
+          <p className="text-xs text-[#737373]">
             {metrics.followUpsOverdue} overdue &middot; {metrics.followUpsDueToday} today
           </p>
-        </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('trial_scheduled')}
-          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#A855F7]/60 transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#A3A3A3]">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Trial Visits</span>
-            <Calendar className="h-4 w-4 text-[#D8B4FE]" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Trials</span>
+            <Calendar className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-[#D8B4FE] tabular-nums">
+          <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.trialVisitsScheduled > 0 ? 'text-[#D8B4FE]' : 'text-white'}`}>
             {metrics.trialVisitsScheduled}
           </p>
-          <p className="text-[11px] text-[#A3A3A3]">Scheduled visits</p>
-        </button>
+          <p className="text-xs text-[#737373]">Scheduled visits</p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('converted')}
-          className="text-left rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1 hover:border-[#10B981]/60 transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#A3A3A3]">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Converted</span>
-            <CheckCircle2 className="h-4 w-4 text-[#34D399]" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Converted</span>
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-[#34D399] tabular-nums">
+          <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.converted > 0 ? 'text-emerald-400' : 'text-white'}`}>
             {metrics.converted}
           </p>
-          <p className="text-[11px] text-[#A3A3A3]">{conversionRate}% conversion rate</p>
-        </button>
+          <p className="text-xs text-[#737373]">{conversionRate}% rate</p>
+        </div>
 
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-1">
+        <div className="bg-[#121212] p-4 space-y-1">
           <div className="flex items-center justify-between text-[#A3A3A3]">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Unconverted</span>
-            <Users className="h-4 w-4 text-[#A3A3A3]" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Unconverted</span>
+            <Users className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
-          <p className="font-display text-2xl font-bold text-white tabular-nums">
+          <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
             {metrics.unconverted}
           </p>
-          <p className="text-[11px] text-[#A3A3A3]">Open &amp; closed leads</p>
+          <p className="text-xs text-[#737373]">Open &amp; closed</p>
         </div>
       </div>
 
@@ -715,48 +700,50 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
       )}
 
       {/* 3. Search, Filter Tabs & Action Bar */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-[#EF4444]" />
+            <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Enquiries &amp; Follow-Ups ({filtered.length})</span>
             </h2>
-            <p className="text-xs text-[#A3A3A3] mt-0.5">
+            <p className="text-xs text-[#8A8A8A] mt-0.5">
               Track website leads, walk-ins, trial visits, follow-up calls, and convert visitors into members.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name or phone number..."
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] pl-8 pr-3 text-xs text-white placeholder:text-[#737373] focus:outline-none focus:border-[#DC2626]"
+                className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] pl-9 pr-3 text-xs text-white placeholder:text-[#6E6E6E] focus:outline-none focus:border-[#DC2626]"
               />
             </div>
 
-            <select
+            <CustomSelect
               value={assigneeFilter}
-              onChange={(e) => setAssigneeFilter(e.target.value as typeof assigneeFilter)}
-              className="h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-xs text-[#D4D4D4] focus:outline-none focus:border-[#DC2626]"
-              aria-label="Filter by assigned staff"
-            >
-              <option value="all">All Assignees</option>
-              <option value="mine">Assigned to Me</option>
-              <option value="unassigned">Unassigned Only</option>
-            </select>
+              onChange={(val) => setAssigneeFilter(val as typeof assigneeFilter)}
+              ariaLabel="Filter by assigned staff"
+              align="right"
+              className="min-w-[152px]"
+              options={[
+                { value: 'all', label: 'All Assignees' },
+                { value: 'mine', label: 'Assigned to Me' },
+                { value: 'unassigned', label: 'Unassigned Only' },
+              ]}
+            />
 
             {canManage && (
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 <span>Add Enquiry</span>
               </button>
             )}
@@ -779,10 +766,12 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
           <button
             type="button"
             onClick={() => setStatusFilter('follow_ups_due')}
-            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase cursor-pointer transition-colors ${
+            className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors ${
               statusFilter === 'follow_ups_due'
-                ? 'bg-[#D97706] text-black font-bold'
-                : 'border border-[#78350F] bg-[#1F1407] text-[#FBBF24] hover:border-[#F59E0B]'
+                ? 'bg-[#DC2626] text-white'
+                : metrics.followUpsDue > 0
+                ? 'border border-[#78350F] bg-[#1F1407] text-[#FBBF24] hover:border-[#F59E0B]'
+                : 'border border-[#2A2A2A] bg-[#121212] text-[#A3A3A3] hover:text-white hover:border-[#3A3A3A]'
             }`}
           >
             Follow-Ups Due ({metrics.followUpsDue})
@@ -988,24 +977,46 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
       </div>
 
       {/* 5. Add Walk-In / Phone Enquiry Modal */}
+      <AnimatePresence>
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-lg rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-[#303030] pb-3">
+        <motion.div
+          key="create-enquiry-backdrop"
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCreateOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto"
+        >
+          <motion.div
+            key="create-enquiry-dialog"
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="w-full max-w-lg rounded-2xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4 my-auto shadow-2xl shadow-black/75 font-sans"
+          >
+            <div className="flex items-center justify-between border-b border-[#262626] pb-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  FRONT DESK ENQUIRY
-                </p>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Record New Enquiry
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="text-[#A3A3A3] hover:text-white cursor-pointer"
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-[#A3A3A3] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
@@ -1026,7 +1037,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Visitor Name *
+                    Visitor Name <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="text"
@@ -1039,7 +1050,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Phone Number *
+                    Phone Number <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -1066,89 +1077,85 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Enquiry Source
                   </label>
-                  <select
+                  <CustomSelect
                     value={source}
-                    onChange={(e) => setSource(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    {ENQUIRY_SOURCES.map((src) => (
-                      <option key={src} value={src}>
-                        {src}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSource}
+                    ariaLabel="Select enquiry source"
+                    className="w-full"
+                    options={ENQUIRY_SOURCES.map((src) => ({ value: src, label: src }))}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Interested Plan
                   </label>
-                  <select
+                  <CustomSelect
                     value={interest}
-                    onChange={(e) => setInterest(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    {planOptions.map((pl) => (
-                      <option key={pl.id} value={pl.name}>
-                        {pl.name}
-                      </option>
-                    ))}
-                    <option value="Trial Visit & Facility Tour">Trial Visit &amp; Facility Tour</option>
-                    <option value="Personal Training Coaching">Personal Training Coaching</option>
-                    <option value="General Gym Inquiry">General Gym Inquiry</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Initial Status
-                  </label>
-                  <select
-                    value={createStatus}
-                    onChange={(e) => setCreateStatus(e.target.value as EnquiryStatus)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    {ENQUIRY_STATUS_OPTIONS.filter((s) => s.id !== 'converted').map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
-                    Next Follow-Up Date
-                  </label>
-                  <input
-                    type="date"
-                    value={createFollowUp}
-                    onChange={(e) => setCreateFollowUp(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                    onChange={setInterest}
+                    ariaLabel="Select interested plan"
+                    className="w-full"
+                    options={[
+                      ...planOptions.map((pl) => ({ value: pl.name, label: pl.name })),
+                      { value: 'Trial Visit & Facility Tour', label: 'Trial Visit & Facility Tour' },
+                      { value: 'Personal Training Coaching', label: 'Personal Training Coaching' },
+                      { value: 'General Gym Inquiry', label: 'General Gym Inquiry' },
+                    ]}
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                    Initial Status
+                  </label>
+                  <CustomSelect
+                    value={createStatus}
+                    onChange={(val) => setCreateStatus(val as EnquiryStatus)}
+                    ariaLabel="Select initial status"
+                    align="right"
+                    className="w-full"
+                    options={ENQUIRY_STATUS_OPTIONS.filter((s) => s.id !== 'converted').map((st) => ({
+                      value: st.id,
+                      label: st.label,
+                    }))}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                    Next Follow-Up Date
+                  </label>
+                  <CustomDatePicker
+                    value={createFollowUp}
+                    onChange={setCreateFollowUp}
+                    ariaLabel="Select next follow-up date"
+                    allowClear
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Assign Staff Member
                   </label>
-                  <select
+                  <CustomSelect
                     value={createAssigneeId}
-                    onChange={(e) => setCreateAssigneeId(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                  >
-                    <option value="">Unassigned</option>
-                    {activeStaff.map((s) => (
-                      <option key={s.uid} value={s.uid}>
-                        {s.displayName} ({s.role})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCreateAssigneeId}
+                    ariaLabel="Assign staff member"
+                    align="right"
+                    className="w-full"
+                    options={[
+                      { value: '', label: 'Unassigned' },
+                      ...activeStaff.map((s) => ({
+                        value: s.uid,
+                        label: `${s.displayName} (${s.role})`,
+                      })),
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1182,21 +1189,43 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* 6. Enquiry Details, Follow-Up Log, Trial Visits & Member Conversion Modal */}
+      <AnimatePresence>
       {selectedEnquiry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-5xl rounded-2xl border border-[#303030] bg-[#181818] shadow-2xl overflow-hidden my-auto">
+        <motion.div
+          key="enquiry-detail-backdrop"
+          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSelectedEnquiryId(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto"
+        >
+          <motion.div
+            key="enquiry-detail-dialog"
+            role="dialog"
+            aria-modal="true"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="w-full max-w-5xl rounded-2xl border border-[#2A2A2A] bg-[#161616] shadow-2xl my-auto font-sans"
+          >
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-[#303030] bg-[#101010] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                    ENQUIRY DETAILS
-                  </span>
                   <span
                     className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getEnquiryStatusBadgeClass(
                       selectedEnquiry.status
@@ -1414,39 +1443,40 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Current Status
                       </label>
-                      <select
+                      <CustomSelect
                         disabled={!canManage}
                         value={editStatus}
-                        onChange={(e) => setEditStatus(e.target.value as EnquiryStatus)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
-                      >
-                        {ENQUIRY_STATUS_OPTIONS.map((st) => (
-                          <option key={st.id} value={st.id}>
-                            {st.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setEditStatus(val as EnquiryStatus)}
+                        ariaLabel="Current status"
+                        className="w-full"
+                        options={ENQUIRY_STATUS_OPTIONS.map((st) => ({
+                          value: st.id,
+                          label: st.label,
+                        }))}
+                      />
                     </div>
                     <div>
-                      <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Assigned Staff Member
                       </label>
-                      <select
+                      <CustomSelect
                         disabled={!canManage}
                         value={editAssigneeId}
-                        onChange={(e) => setEditAssigneeId(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
-                      >
-                        <option value="">Unassigned</option>
-                        {activeStaff.map((s) => (
-                          <option key={s.uid} value={s.uid}>
-                            {s.displayName} ({s.role})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setEditAssigneeId}
+                        ariaLabel="Assigned staff member"
+                        align="right"
+                        className="w-full"
+                        options={[
+                          { value: '', label: 'Unassigned' },
+                          ...activeStaff.map((s) => ({
+                            value: s.uid,
+                            label: `${s.displayName} (${s.role})`,
+                          })),
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -1495,12 +1525,12 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         </div>
                       )}
                     </div>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       disabled={!canManage}
                       value={editFollowUp}
-                      onChange={(e) => setEditFollowUp(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
+                      onChange={setEditFollowUp}
+                      ariaLabel="Select next follow-up date"
+                      allowClear
                     />
                   </div>
 
@@ -1548,21 +1578,20 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       <label className="block font-semibold uppercase text-[#B8B8B8] mb-1">
                         Source
                       </label>
-                      <select
+                      <CustomSelect
                         disabled={!canManage}
                         value={editSource}
-                        onChange={(e) => setEditSource(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white disabled:opacity-60"
-                      >
-                        {ENQUIRY_SOURCES.map((src) => (
-                          <option key={src} value={src}>
-                            {src}
-                          </option>
-                        ))}
-                        {!ENQUIRY_SOURCES.includes(editSource) && (
-                          <option value={editSource}>{editSource}</option>
-                        )}
-                      </select>
+                        onChange={setEditSource}
+                        ariaLabel="Select source"
+                        align="right"
+                        className="w-full"
+                        options={[
+                          ...ENQUIRY_SOURCES.map((src) => ({ value: src, label: src })),
+                          ...(!ENQUIRY_SOURCES.includes(editSource)
+                            ? [{ value: editSource, label: editSource }]
+                            : []),
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -1667,43 +1696,43 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
                           <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
-                            Visit Date *
+                            Visit Date <span className="text-[#EF4444]">*</span>
                           </label>
-                          <input
-                            type="date"
-                            required
+                          <CustomDatePicker
                             value={trialVisitDate}
-                            onChange={(e) => setTrialVisitDate(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2 text-white"
+                            onChange={setTrialVisitDate}
+                            ariaLabel="Select trial visit date"
                           />
                         </div>
                         <div>
                           <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
                             Time Slot
                           </label>
-                          <input
-                            type="time"
+                          <CustomTimePicker
                             value={trialVisitTime}
-                            onChange={(e) => setTrialVisitTime(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2 text-white"
+                            onChange={setTrialVisitTime}
+                            ariaLabel="Select trial visit time slot"
+                            allowClear
                           />
                         </div>
                         <div>
                           <label className="block text-[10px] font-semibold uppercase text-[#C4B5FD] mb-1">
                             Host Staff
                           </label>
-                          <select
+                          <CustomSelect
                             value={trialAssigneeId}
-                            onChange={(e) => setTrialAssigneeId(e.target.value)}
-                            className="w-full h-8 rounded border border-[#3B2654] bg-[#101010] px-2 text-white"
-                          >
-                            <option value="">Unassigned</option>
-                            {activeStaff.map((s) => (
-                              <option key={s.uid} value={s.uid}>
-                                {s.displayName}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={setTrialAssigneeId}
+                            ariaLabel="Select host staff"
+                            align="right"
+                            className="w-full"
+                            options={[
+                              { value: '', label: 'Unassigned' },
+                              ...activeStaff.map((s) => ({
+                                value: s.uid,
+                                label: s.displayName,
+                              })),
+                            ]}
+                          />
                         </div>
                       </div>
 
@@ -1828,19 +1857,18 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                         <label className="block text-[10px] font-semibold uppercase text-[#A3A3A3] mb-1">
                           Interaction Type
                         </label>
-                        <select
+                        <CustomSelect
                           value={interactionType}
-                          onChange={(e) =>
-                            setInteractionType(e.target.value as EnquiryInteractionType)
+                          onChange={(val) =>
+                            setInteractionType(val as EnquiryInteractionType)
                           }
-                          className="w-full h-9 rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-white"
-                        >
-                          {ENQUIRY_INTERACTION_TYPES.map((opt) => (
-                            <option key={opt.id} value={opt.id}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                          ariaLabel="Select interaction type"
+                          className="w-full"
+                          options={ENQUIRY_INTERACTION_TYPES.map((opt) => ({
+                            value: opt.id,
+                            label: opt.label,
+                          }))}
+                        />
                       </div>
                       <div className="flex items-end">
                         <p className="text-[10px] text-[#A3A3A3] pb-1">
@@ -1903,9 +1931,10 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* WhatsApp Click-to-Chat Message Review Modal */}
       <WhatsAppMessageModal

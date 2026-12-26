@@ -34,6 +34,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { CustomCheckbox } from '../../../../components/ui/CustomCheckbox';
+import { CustomDatePicker } from '../../../../components/ui/CustomDatePicker';
+import { CustomSelect } from '../../../../components/ui/CustomSelect';
 import {
   findDuplicateMemberForEnquiry,
   matchPlanIdFromEnquiry,
@@ -144,6 +147,7 @@ const DEFAULT_PLANS = [
 ];
 
 export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) => {
+  const shouldReduceMotion = useReducedMotion();
   const {
     staffRole,
     staffPermissions,
@@ -822,7 +826,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       ) : (
         <MotionPageSection key="members-directory" sectionKey="members-directory" className="space-y-5">
       {/* Top Toolbar */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
@@ -873,7 +877,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer shadow-md shadow-[#DC2626]/20 transition-colors"
               >
-                <UserPlus className="h-3.5 w-3.5" />
+                <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 <span>Add Member</span>
               </MotionButton>
             )}
@@ -884,7 +888,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 onClick={() => setWalkInModalOpen(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#222222] px-3 text-xs font-semibold uppercase tracking-wider text-[#D4D4D4] hover:text-white hover:border-[#4B4B4B] cursor-pointer transition-colors"
               >
-                <ClipboardCheck className="h-3.5 w-3.5 text-[#EF4444]" />
+                <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3] group-hover:text-white transition-colors" strokeWidth={1.75} />
                 <span>Log Walk-In</span>
               </MotionButton>
             )}
@@ -892,7 +896,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex flex-wrap gap-2 border-t border-[#1D1D1D] pt-3">
+        <div className="flex flex-wrap gap-1.5 border-t border-[#242424] pt-3.5">
           {[
             { id: 'all', label: 'All Members', count: tabCounts.all, show: true },
             { id: 'acct_not_activated', label: 'Account Not Activated', count: tabCounts.acct_not_activated, show: staffRole !== 'trainer' },
@@ -912,10 +916,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               type="button"
               disableLift
               onClick={() => setStatusFilter(tab.id as typeof statusFilter)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors whitespace-nowrap ${
                 statusFilter === tab.id
                   ? 'bg-[#DC2626] text-white'
-                  : 'border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white hover:border-[#383838]'
+                  : 'border border-[#2A2A2A] bg-[#121212] text-[#A3A3A3] hover:text-white hover:border-[#3A3A3A]'
               }`}
             >
               <span>{tab.label}</span>
@@ -923,7 +927,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums transition-colors ${
                   statusFilter === tab.id
                     ? 'bg-black/30 text-white'
-                    : 'bg-[#222222] text-[#A3A3A3]'
+                    : 'bg-[#202020] text-[#8A8A8A]'
                 }`}
               >
                 {tab.count}
@@ -954,7 +958,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 onClick={() => setAddModalOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-[#EF4444] cursor-pointer transition-colors"
               >
-                <UserPlus className="h-3.5 w-3.5" />
+                <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 <span>Register First Member</span>
               </MotionButton>
             )}
@@ -1374,14 +1378,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Personal Information */}
               <div className="space-y-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   1. Personal &amp; Contact Details
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Full Name *
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Full Name <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="text"
@@ -1389,13 +1393,13 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addName}
                       onChange={(e) => setAddName(e.target.value)}
                       placeholder="e.g. Vikram Sharma"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Phone Number *
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                      Phone Number <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="tel"
@@ -1403,14 +1407,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addPhone}
                       onChange={(e) => setAddPhone(e.target.value)}
                       placeholder="+91 98250 00000"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Email Address
                     </label>
                     <input
@@ -1418,41 +1422,44 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmail}
                       onChange={(e) => setAddEmail(e.target.value)}
                       placeholder="member@example.com"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Gender
                     </label>
-                    <select
+                    <CustomSelect
                       value={addGender}
-                      onChange={(e) => setAddGender(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </select>
+                      onChange={setAddGender}
+                      ariaLabel="Select gender"
+                      className="w-full"
+                      options={[
+                        { value: 'male', label: 'Male' },
+                        { value: 'female', label: 'Female' },
+                        { value: 'other', label: 'Other' },
+                        { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+                      ]}
+                    />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <div className="sm:col-span-4">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Date of Birth
                     </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={addDob}
-                      onChange={(e) => setAddDob(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                      onChange={setAddDob}
+                      ariaLabel="Select date of birth"
+                      align="right"
+                      allowClear
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Residential Address
                   </label>
                   <input
@@ -1460,19 +1467,19 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     value={addAddress}
                     onChange={(e) => setAddAddress(e.target.value)}
                     placeholder="House/Flat, Street, Locality, Ahmedabad"
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                   />
                 </div>
               </div>
 
               {/* Emergency Contact */}
-              <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+              <div className="space-y-3 pt-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   2. Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Emergency Contact Name
                     </label>
                     <input
@@ -1480,11 +1487,11 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmergName}
                       onChange={(e) => setAddEmergName(e.target.value)}
                       placeholder="e.g. Ramesh Patel (Father)"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Emergency Contact Phone
                     </label>
                     <input
@@ -1492,109 +1499,108 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                       value={addEmergPhone}
                       onChange={(e) => setAddEmergPhone(e.target.value)}
                       placeholder="+91 98250 99999"
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white placeholder:text-[#737373]"
+                      className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Fitness Goal */}
-              <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+              <div className="space-y-3 pt-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   3. Fitness Profile
                 </h4>
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Primary Fitness Goal
                   </label>
-                  <select
+                  <CustomSelect
                     value={addGoal}
-                    onChange={(e) => setAddGoal(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                  >
-                    <option>General Fitness</option>
-                    <option>Hypertrophy &amp; Strength</option>
-                    <option>Fat Loss &amp; Conditioning</option>
-                    <option>Strength &amp; Power</option>
-                    <option>Zumba &amp; Toning</option>
-                    <option>Athletic Conditioning</option>
-                  </select>
+                    onChange={setAddGoal}
+                    ariaLabel="Select primary fitness goal"
+                    className="w-full"
+                    options={[
+                      { value: 'General Fitness', label: 'General Fitness' },
+                      { value: 'Hypertrophy & Strength', label: 'Hypertrophy & Strength' },
+                      { value: 'Fat Loss & Conditioning', label: 'Fat Loss & Conditioning' },
+                      { value: 'Strength & Power', label: 'Strength & Power' },
+                      { value: 'Zumba & Toning', label: 'Zumba & Toning' },
+                      { value: 'Athletic Conditioning', label: 'Athletic Conditioning' },
+                    ]}
+                  />
                 </div>
               </div>
 
               {/* Membership Plan & Initial Validity */}
-              <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+              <div className="space-y-3 pt-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   4. Membership Plan &amp; Billing
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Select Membership Plan
                     </label>
-                    <select
+                    <CustomSelect
                       value={addPlanId}
-                      onChange={(e) => setAddPlanId(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      {availablePlans.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.duration} · {p.priceDisplay})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setAddPlanId}
+                      ariaLabel="Select membership plan"
+                      className="w-full"
+                      options={availablePlans.map((p) => ({
+                        value: p.id,
+                        label: `${p.name} (${p.duration} · ${p.priceDisplay})`,
+                      }))}
+                    />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Joining / Start Date
                     </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={addJoiningDate}
-                      onChange={(e) => setAddJoiningDate(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                      onChange={setAddJoiningDate}
+                      ariaLabel="Select joining date"
+                      align="right"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Initial Membership Status
                     </label>
-                    <select
+                    <CustomSelect
                       value={addStatus}
-                      onChange={(e) => setAddStatus(e.target.value as typeof addStatus)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      <option value="active">Active (Access Allowed)</option>
-                      <option value="pending_verification">Pending Verification</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
+                      onChange={(val) => setAddStatus(val as typeof addStatus)}
+                      ariaLabel="Select initial membership status"
+                      className="w-full"
+                      options={[
+                        { value: 'active', label: 'Active (Access Allowed)' },
+                        { value: 'pending_verification', label: 'Pending Verification' },
+                        { value: 'inactive', label: 'Inactive' },
+                      ]}
+                    />
                   </div>
 
-                  <div className="flex flex-col justify-end">
-                    <label className="flex items-center gap-2 cursor-pointer pb-2">
-                      <input
-                        type="checkbox"
-                        checked={addCollectPayment}
-                        onChange={(e) => setAddCollectPayment(e.target.checked)}
-                        className="rounded border-[#303030] text-[#EF4444] focus:ring-0"
-                      />
-                      <span className="font-semibold text-white">Record front desk payment collected</span>
-                    </label>
+                  <div className="h-9 flex items-center">
+                    <CustomCheckbox
+                      checked={addCollectPayment}
+                      onChange={setAddCollectPayment}
+                      label="Record front desk payment collected"
+                    />
                   </div>
                 </div>
 
                 {addCollectPayment && (
-                  <div className="rounded-lg border border-[#303030] bg-[#101010] p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="rounded-lg border border-[#262626] bg-[#121212] p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <span className="text-[10px] uppercase font-bold text-[#A3A3A3] block">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] block">
                         Payment Method
                       </span>
-                      <div className="flex gap-2 mt-1">
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
                         {[
                           { id: 'upi', label: 'UPI / QR' },
                           { id: 'front_desk', label: 'Cash Desk' },
@@ -1604,10 +1610,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                             key={pm.id}
                             type="button"
                             onClick={() => setAddPaymentMethod(pm.id as typeof addPaymentMethod)}
-                            className={`rounded px-2.5 py-1 text-[11px] font-semibold uppercase ${
+                            className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
                               addPaymentMethod === pm.id
-                                ? 'bg-[#10B981] text-black font-bold'
-                                : 'border border-[#303030] text-[#A3A3A3]'
+                                ? 'bg-[#DC2626] text-white'
+                                : 'border border-[#2E2E2E] bg-[#181818] text-[#A3A3A3] hover:text-white'
                             }`}
                           >
                             {pm.label}
@@ -1617,10 +1623,10 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                     </div>
 
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-[#A3A3A3] block">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] block">
                         Amount to Collect
                       </span>
-                      <span className="text-sm font-mono font-bold text-white">
+                      <span className="text-[15px] font-semibold text-white tabular-nums">
                         {availablePlans.find((p) => p.id === addPlanId)?.priceDisplay || '₹5,999'}
                       </span>
                     </div>
@@ -1703,14 +1709,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Personal Information */}
               <div className="space-y-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   Contact &amp; Identification
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Full Name *
+                      Full Name <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="text"
@@ -1723,7 +1729,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
                   <div>
                     <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                      Phone Number *
+                      Phone Number <span className="text-[#EF4444]">*</span>
                     </label>
                     <input
                       type="tel"
@@ -1749,30 +1755,33 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Gender
                     </label>
-                    <select
+                    <CustomSelect
                       value={editGender}
-                      onChange={(e) => setEditGender(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </select>
+                      onChange={setEditGender}
+                      ariaLabel="Select gender"
+                      className="w-full"
+                      options={[
+                        { value: 'male', label: 'Male' },
+                        { value: 'female', label: 'Female' },
+                        { value: 'other', label: 'Other' },
+                        { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+                      ]}
+                    />
                   </div>
 
                   <div>
-                    <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                       Date of Birth
                     </label>
-                    <input
-                      type="date"
+                    <CustomDatePicker
                       value={editDob}
-                      onChange={(e) => setEditDob(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                      onChange={setEditDob}
+                      ariaLabel="Select date of birth"
+                      align="right"
+                      allowClear
                     />
                   </div>
                 </div>
@@ -1792,7 +1801,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Emergency Contact */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   Emergency Contact
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1823,7 +1832,7 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
 
               {/* Fitness Goal */}
               <div className="space-y-3 pt-2">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                   Fitness Goal
                 </h4>
                 <div>
@@ -1842,69 +1851,68 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
               {/* Membership Plan & Lifecycle (Authorized Staff only) */}
               {canManageMembershipLifecycle && (
                 <div className="space-y-3 pt-2">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] border-b border-[#303030] pb-1">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] border-b border-[#262626] pb-1.5">
                     Membership Plan &amp; Status (Authorized Only)
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Membership Plan
                       </label>
-                      <select
+                      <CustomSelect
                         value={editPlanId}
-                        onChange={(e) => setEditPlanId(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                      >
-                        {availablePlans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.duration})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setEditPlanId}
+                        ariaLabel="Select membership plan"
+                        className="w-full"
+                        options={availablePlans.map((p) => ({
+                          value: p.id,
+                          label: `${p.name} (${p.duration})`,
+                        }))}
+                      />
                     </div>
 
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Membership Status
                       </label>
-                      <select
+                      <CustomSelect
                         value={editStatus}
-                        onChange={(e) =>
-                          setEditStatus(e.target.value as typeof editStatus)
-                        }
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
-                      >
-                        <option value="active">Active</option>
-                        <option value="expiring_soon">Expiring Soon</option>
-                        <option value="pending_verification">Pending Verification</option>
-                        <option value="expired">Expired</option>
-                        <option value="suspended">Suspended</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
+                        onChange={(val) => setEditStatus(val as typeof editStatus)}
+                        ariaLabel="Select membership status"
+                        align="right"
+                        className="w-full"
+                        options={[
+                          { value: 'active', label: 'Active' },
+                          { value: 'expiring_soon', label: 'Expiring Soon' },
+                          { value: 'pending_verification', label: 'Pending Verification' },
+                          { value: 'expired', label: 'Expired' },
+                          { value: 'suspended', label: 'Suspended' },
+                          { value: 'cancelled', label: 'Cancelled' },
+                        ]}
+                      />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Start Date
                       </label>
-                      <input
-                        type="date"
+                      <CustomDatePicker
                         value={editStartDate}
-                        onChange={(e) => setEditStartDate(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                        onChange={setEditStartDate}
+                        ariaLabel="Select start date"
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                      <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                         Expiry Date
                       </label>
-                      <input
-                        type="date"
+                      <CustomDatePicker
                         value={editExpiryDate}
-                        onChange={(e) => setEditExpiryDate(e.target.value)}
-                        className="w-full h-9 rounded-lg border border-[#303030] bg-[#101010] px-2 text-white"
+                        onChange={setEditExpiryDate}
+                        ariaLabel="Select expiry date"
+                        align="right"
                       />
                     </div>
                   </div>
@@ -1964,76 +1972,78 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
                 <X className="h-5 w-5" />
               </MotionButton>
             </div>
-            <p className="text-xs text-[#A3A3A3]">
+            <p className="text-xs text-[#8A8A8A]">
               Records a verified prospect lead into Enquiries for follow-up and trial pass scheduling.
             </p>
             <form onSubmit={handleWalkInSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                  Full Name *
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                  Full Name <span className="text-[#EF4444]">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={walkInName}
                   onChange={(e) => setWalkInName(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                   placeholder="Prospect Name"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
-                    Phone *
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
+                    Phone <span className="text-[#EF4444]">*</span>
                   </label>
                   <input
                     type="tel"
                     required
                     value={walkInPhone}
                     onChange={(e) => setWalkInPhone(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] tabular-nums focus:outline-none focus:border-[#DC2626]"
                     placeholder="+91 ..."
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                     Email (Optional)
                   </label>
                   <input
                     type="email"
                     value={walkInEmail}
                     onChange={(e) => setWalkInEmail(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                    className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                     placeholder="prospect@example.com"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                   Plan Interest
                 </label>
-                <select
+                <CustomSelect
                   value={walkInInterest}
-                  onChange={(e) => setWalkInInterest(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
-                >
-                  <option>Annual Membership (₹5,999)</option>
-                  <option>Monthly Membership (₹2,500)</option>
-                  <option>Female Annual Offer (₹4,999 · 12–3 PM)</option>
-                  <option>Couple Membership (₹10,999)</option>
-                  <option>Group of 4 Membership (₹19,999)</option>
-                  <option>Day Pass / Facility Tour</option>
-                </select>
+                  onChange={setWalkInInterest}
+                  ariaLabel="Select plan interest"
+                  className="w-full"
+                  options={[
+                    { value: 'Annual Membership (₹5,999)', label: 'Annual Membership (₹5,999)' },
+                    { value: 'Monthly Membership (₹2,500)', label: 'Monthly Membership (₹2,500)' },
+                    { value: 'Female Annual Offer (₹4,999 · 12–3 PM)', label: 'Female Annual Offer (₹4,999 · 12–3 PM)' },
+                    { value: 'Couple Membership (₹10,999)', label: 'Couple Membership (₹10,999)' },
+                    { value: 'Group of 4 Membership (₹19,999)', label: 'Group of 4 Membership (₹19,999)' },
+                    { value: 'Day Pass / Facility Tour', label: 'Day Pass / Facility Tour' },
+                  ]}
+                />
               </div>
               <div>
-                <label className="block font-semibold uppercase tracking-wider text-[#B8B8B8] mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-1.5">
                   Desk Notes
                 </label>
                 <input
                   type="text"
                   value={walkInNotes}
                   onChange={(e) => setWalkInNotes(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-[#303030] bg-[#101010] px-3 text-white"
+                  className="w-full h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#666666] focus:outline-none focus:border-[#DC2626]"
                   placeholder="Preferred training batch timing, goals..."
                 />
               </div>

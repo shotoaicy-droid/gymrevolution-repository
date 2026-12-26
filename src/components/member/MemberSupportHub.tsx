@@ -4,6 +4,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { CustomSelect } from '../ui/CustomSelect';
 import {
   AlertCircle,
   CheckCircle2,
@@ -56,6 +58,7 @@ const FAQS = [
 ];
 
 export const MemberSupportHub: React.FC = () => {
+  const shouldReduceMotion = useReducedMotion();
   const { user, profile, role } = useAuth();
   const { businessProfile, policies } = useGymPolicies();
   const cleanWaDigits = (businessProfile.whatsappNumber || businessProfile.contactNumber || '').replace(/[^\d]/g, '');
@@ -174,222 +177,215 @@ export const MemberSupportHub: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      {/* Contact Information Strip */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#303030] overflow-hidden">
+    <div className="space-y-4">
+      {/* Compact Inline Contact Strip */}
+      <div className="rounded-xl border border-[#262626] bg-[#161616] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
         <a
           href={`tel:${businessProfile.contactNumber.replace(/\s+/g, '')}`}
-          className="flex items-center gap-3.5 p-4 sm:p-5 group hover:bg-[#222222]/50 transition-colors min-w-0"
+          className="inline-flex items-center gap-2 text-[#D4D4D4] hover:text-white transition-colors tabular-nums shrink-0"
         >
-          <div className="h-11 w-11 rounded-xl bg-[#221212] border border-[#DC2626]/30 flex items-center justify-center text-[#EF4444] shrink-0">
-            <Phone className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3]">Reception Phone</p>
-            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF4444] transition-colors mt-0.5 tabular-nums truncate">
-              {businessProfile.contactNumber}
-            </p>
-            {(() => {
-              const gymWaNumber = getGymWhatsAppNumber(businessProfile);
-              const supportMsg = generateGeneralSupportWhatsAppMessage({
-                memberName: profile?.displayName || user?.displayName || undefined,
-                gymName: businessProfile.gymName,
-              });
-              const chatUrl = buildWhatsAppChatUrl(gymWaNumber, supportMsg).url;
-              if (!chatUrl) return null;
-              return (
-                <span
-                  onClick={(e) => {
-                    e.preventDefault();
-                    window.open(chatUrl, '_blank', 'noopener,noreferrer');
-                  }}
-                  className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:underline mt-0.5 cursor-pointer"
-                  title="Chat directly with Front Desk on WhatsApp"
-                >
-                  <MessageCircle className="h-3 w-3 shrink-0" />
-                  <span>WhatsApp Front Desk</span>
-                </span>
-              );
-            })()}
-          </div>
+          <Phone className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+          <span>{businessProfile.contactNumber}</span>
         </a>
+
+        {(() => {
+          const gymWaNumber = getGymWhatsAppNumber(businessProfile);
+          const supportMsg = generateGeneralSupportWhatsAppMessage({
+            memberName: profile?.displayName || user?.displayName || undefined,
+            gymName: businessProfile.gymName,
+          });
+          const chatUrl = buildWhatsAppChatUrl(gymWaNumber, supportMsg).url;
+          if (!chatUrl) return null;
+          return (
+            <a
+              href={chatUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 transition-colors shrink-0"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>WhatsApp Desk</span>
+            </a>
+          );
+        })()}
 
         <a
           href={`mailto:${businessProfile.email}`}
-          className="flex items-center gap-3.5 p-4 sm:p-5 group hover:bg-[#222222]/50 transition-colors min-w-0"
+          className="inline-flex items-center gap-2 text-[#D4D4D4] hover:text-white transition-colors shrink-0"
         >
-          <div className="h-11 w-11 rounded-xl bg-[#221212] border border-[#DC2626]/30 flex items-center justify-center text-[#EF4444] shrink-0">
-            <Mail className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3]">Support Email</p>
-            <p className="font-display text-sm font-bold text-white group-hover:text-[#EF4444] transition-colors mt-0.5 break-all">
-              {businessProfile.email}
-            </p>
-          </div>
+          <Mail className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+          <span>{businessProfile.email}</span>
         </a>
 
-        <div className="flex items-center gap-3.5 p-4 sm:p-5 min-w-0">
-          <div className="h-11 w-11 rounded-xl bg-[#221212] border border-[#DC2626]/30 flex items-center justify-center text-[#EF4444] shrink-0">
-            <LifeBuoy className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-[#A3A3A3]">Club Location &amp; Hours</p>
-            <p className="font-display text-sm font-bold text-white mt-0.5 break-words">
-              {businessProfile.address}
-            </p>
-            <p className="text-[11px] text-[#A3A3A3] mt-0.5 tabular-nums">
-              Mon–Sat {policies.operatingHours.monday} &middot; Sun {policies.operatingHours.sunday}
-            </p>
-          </div>
-        </div>
+        <span className="inline-flex items-center gap-2 text-[#A3A3A3] min-w-0">
+          <LifeBuoy className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+          <span className="truncate">
+            Mon–Sat {policies.operatingHours.monday} · Sun {policies.operatingHours.sunday}
+          </span>
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Submit Support Request Form */}
-        <div className="lg:col-span-7 rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 min-w-0">
-          <div className="border-b border-[#303030] pb-4">
-            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">Member Assistance</span>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white mt-1">
-              Submit Support Request
-            </h2>
-          </div>
+      {/* Submit Support Request (Full Width, Clean Flat Layout) */}
+      <section className="space-y-4">
+        <div className="border-b border-[#242424] pb-2.5">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white">
+            Submit Support Request
+          </h2>
+        </div>
 
+        <AnimatePresence>
           {successMsg && (
-            <div className="rounded-lg border border-emerald-700/60 bg-emerald-950/35 p-4 text-xs text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+              className="rounded-lg border border-emerald-700/60 bg-emerald-950/35 px-4 py-3 text-xs text-emerald-300 flex items-center gap-2"
+            >
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" strokeWidth={1.75} />
               <span>{successMsg}</span>
-            </div>
+            </motion.div>
           )}
+        </AnimatePresence>
 
-          <form onSubmit={handleSubmitTicket} className="space-y-4">
+        <form onSubmit={handleSubmitTicket} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="min-w-0">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-2">Issue Category</label>
-              <select
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                Issue Category
+              </label>
+              <CustomSelect
                 value={category}
-                onChange={(e) => setCategory(e.target.value as SupportTicket['category'])}
-                className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#101010] px-3.5 text-xs text-white focus:border-[#DC2626] focus:outline-none"
-              >
-                <option value="Membership">Membership</option>
-                <option value="Payment">Payment</option>
-                <option value="Attendance">Attendance</option>
-                <option value="Workout">Workout</option>
-                <option value="Account">Account</option>
-                <option value="General enquiry">General Enquiry</option>
-              </select>
+                onChange={(val) => setCategory(val as SupportTicket['category'])}
+                ariaLabel="Issue category"
+                className="w-full"
+                options={[
+                  { value: 'Membership', label: 'Membership' },
+                  { value: 'Payment', label: 'Payment' },
+                  { value: 'Attendance', label: 'Attendance' },
+                  { value: 'Workout', label: 'Workout' },
+                  { value: 'Account', label: 'Account' },
+                  { value: 'General enquiry', label: 'General Enquiry' },
+                ]}
+              />
             </div>
 
             <div className="min-w-0">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-2">Subject</label>
+              <label className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                Subject <span className="text-[#EF4444]">*</span>
+              </label>
               <input
                 type="text"
                 required
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Brief summary of your enquiry..."
-                className="w-full min-w-0 h-11 rounded-lg border border-[#303030] bg-[#101010] px-3.5 text-xs text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
+                className="w-full min-w-0 h-10 rounded-lg border border-[#262626] bg-[#141414] px-3.5 text-xs text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
               />
             </div>
-
-            <div className="min-w-0">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3] mb-2">Description</label>
-              <textarea
-                rows={4}
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Provide details so our staff can resolve your issue quickly..."
-                className="w-full min-w-0 rounded-lg border border-[#303030] bg-[#101010] p-3.5 text-xs text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              <span>{submitting ? 'Submitting...' : 'Submit Support Request'}</span>
-            </button>
-          </form>
-        </div>
-
-        {/* Support History */}
-        <div className="lg:col-span-5 rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5 min-w-0">
-          <div className="border-b border-[#303030] pb-4">
-            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">Your Tickets</span>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white mt-1">
-              Support History ({tickets.length})
-            </h2>
           </div>
 
-          {tickets.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#A3A3A3]">
-              No support tickets submitted yet.
-            </div>
-          ) : (
-            <div className="space-y-3.5 max-h-[420px] overflow-y-auto pr-1">
-              {tickets.map((t) => (
-                <div key={t.ticketId} className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2.5 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
-                      {t.category}
+          <div className="min-w-0">
+            <label className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+              Description <span className="text-[#EF4444]">*</span>
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Provide details so our staff can resolve your issue quickly..."
+              className="w-full min-w-0 rounded-lg border border-[#262626] bg-[#141414] p-3.5 text-xs text-white placeholder:text-[#666666] focus:border-[#DC2626] focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{submitting ? 'Submitting...' : 'Submit Support Request'}</span>
+          </button>
+        </form>
+      </section>
+
+      {/* Subtle Support History Below */}
+      <section className="border-t border-[#242424] pt-6 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold tracking-tight text-white">
+            Support History
+          </h2>
+          <span className="text-[11px] font-medium text-[#737373] tabular-nums">
+            {tickets.length} {tickets.length === 1 ? 'ticket' : 'tickets'}
+          </span>
+        </div>
+
+        {tickets.length === 0 ? (
+          <p className="text-xs text-[#737373]">
+            No support tickets submitted yet.
+          </p>
+        ) : (
+          <div className="gr-dark-scroll max-h-[320px] overflow-y-auto divide-y divide-[#242424] border-t border-b border-[#242424]">
+            {tickets.map((t) => (
+              <div key={t.ticketId} className="py-3.5 space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h4 className="text-sm font-semibold text-white break-words">{t.subject}</h4>
+                    <span className="text-[10px] font-medium text-[#737373]">
+                      &middot; {t.category}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="text-[11px] text-[#737373] tabular-nums">
+                      {new Date(t.createdAtIso).toLocaleDateString()}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider shrink-0 ${
                         t.status === 'Resolved'
                           ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/60'
                           : t.status === 'In Progress'
                           ? 'bg-amber-950/50 text-[#FCD34D] border border-amber-700/60'
-                          : 'bg-[#222222] text-[#D4D4D4] border border-[#303030]'
+                          : 'bg-[#1C1C1C] text-[#D4D4D4] border border-[#2A2A2A]'
                       }`}
                     >
                       {t.status}
                     </span>
                   </div>
-
-                  <div className="min-w-0">
-                    <h4 className="font-display text-sm font-bold uppercase text-white break-words">{t.subject}</h4>
-                    <p className="text-xs text-[#A3A3A3] mt-1 leading-relaxed break-words">{t.description}</p>
-                  </div>
-
-                  {t.staffResponse && (
-                    <div className="rounded-lg border border-[#DC2626]/35 bg-[#221212] p-3 text-xs text-[#FCA5A5] space-y-1">
-                      <p className="font-bold uppercase tracking-wider text-[10px]">Staff Response:</p>
-                      <p className="break-words">{t.staffResponse}</p>
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-[#303030]/70 text-[10px] text-[#A3A3A3] flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                    <span className="truncate">ID: {t.ticketId}</span>
-                    <span>{new Date(t.createdAtIso).toLocaleDateString()}</span>
-                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* Frequently Asked Questions */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
-        <div className="border-b border-[#303030] pb-4 flex items-center gap-3">
-          <HelpCircle className="h-5 w-5 text-[#EF4444] shrink-0" />
+                <p className="text-xs text-[#A3A3A3] leading-relaxed break-words">{t.description}</p>
+
+                {t.staffResponse && (
+                  <div className="rounded-lg border border-[#DC2626]/30 bg-[#1B1010] px-3 py-2 text-xs text-[#FCA5A5] space-y-0.5">
+                    <p className="font-semibold text-[10px] uppercase tracking-wider">Staff Response</p>
+                    <p className="break-words">{t.staffResponse}</p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Frequently Asked Questions (Single Column) */}
+      <section className="border-t border-[#242424] pt-6 space-y-3">
+        <div className="flex items-center gap-2">
+          <HelpCircle className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
           <div className="min-w-0">
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-white">
+            <h2 className="text-[15px] font-semibold tracking-tight text-white">
               Frequently Asked Questions
             </h2>
-            <p className="text-xs text-[#A3A3A3]">Quick answers regarding memberships, calendar attendance, and workouts</p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-2">
           {FAQS.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
               <div
                 key={idx}
-                className="rounded-xl border border-[#303030] bg-[#101010] overflow-hidden hover:border-[#DC2626]/50 transition-colors"
+                className="rounded-lg border border-[#262626] bg-[#141414] overflow-hidden hover:border-[#363636] transition-colors"
               >
                 <button
                   type="button"
@@ -409,16 +405,26 @@ export const MemberSupportHub: React.FC = () => {
                     <ChevronDown className="h-4 w-4 text-[#A3A3A3] shrink-0" />
                   )}
                 </button>
-                {isOpen && (
-                  <p className="text-xs text-[#A3A3A3] leading-relaxed px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-[#303030]/70">
-                    {faq.a}
-                  </p>
-                )}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <p className="text-xs text-[#A3A3A3] leading-relaxed px-4 pb-3.5 pt-2.5 border-t border-[#242424]">
+                        {faq.a}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
     </div>
   );
 };

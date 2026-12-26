@@ -373,12 +373,12 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
             className="pointer-events-none absolute -top-20 right-0 h-64 w-64 rounded-full bg-[#DC2626]/12 blur-3xl"
           />
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-4 max-w-2xl min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#221212] border border-[#DC2626]/40 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#EF4444]">
-                <Flame className="h-3.5 w-3.5 shrink-0" />
+            <div className="space-y-3.5 max-w-2xl min-w-0">
+              <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+                <Flame className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3]" strokeWidth={1.75} />
                 <span>Today&apos;s Assigned Program</span>
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-wide text-white break-words">
+              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white break-words">
                 {todayWorkout.title}
               </h2>
               <p className="text-xs sm:text-sm text-[#A3A3A3] leading-relaxed">
@@ -422,9 +422,9 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenSession(todayWorkout)}
-                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-6 py-3 font-display text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] px-5 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Play className="h-4 w-4 fill-current shrink-0" />
+                <Play className="h-3.5 w-3.5 fill-current shrink-0" strokeWidth={1.75} />
                 <span>{todayProgress?.status === 'completed' ? 'Review Daily Workout' : 'Start Workout Session'}</span>
               </button>
             </div>
@@ -436,15 +436,15 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="min-w-0">
-            <h2 className="font-display text-xl font-bold uppercase tracking-wider text-white flex items-center gap-2">
-              <Dumbbell className="h-5 w-5 text-[#EF4444] shrink-0" />
+            <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <Dumbbell className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Assigned Workout Programs ({displayPlans.length})</span>
             </h2>
             <p className="text-xs text-[#A3A3A3] mt-0.5">Customized training routines provided by your GYM REVOLUTION coaches</p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {displayPlans.map((plan) => {
             const prog = getPlanProgress(plan.planId);
             const isCompleted = prog?.status === 'completed' || plan.status === 'completed';
@@ -454,20 +454,20 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
             return (
               <div
                 key={plan.planId}
-                className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 flex flex-col justify-between group hover:border-[#DC2626]/70 transition-colors min-w-0"
+                className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-col justify-between group hover:border-[#3A3A3A] transition-colors min-w-0"
               >
-                <div className="space-y-3.5 min-w-0">
+                <div className="space-y-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded bg-[#222222] border border-[#303030] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                    <span className="rounded bg-[#222222] border border-[#262626] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3]">
                       {plan.category}
                     </span>
                     <span
-                      className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider shrink-0 tabular-nums ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] shrink-0 tabular-nums ${
                         isCompleted
                           ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-700/60'
                           : doneCount > 0
                           ? 'bg-amber-950/50 text-[#FCD34D] border border-amber-700/60'
-                          : 'bg-[#222222] text-[#A3A3A3] border border-[#303030]'
+                          : 'bg-[#222222] text-[#A3A3A3] border border-[#262626]'
                       }`}
                     >
                       {isCompleted ? 'Completed' : doneCount > 0 ? `${pct}% Completed` : 'New Plan'}
@@ -475,10 +475,10 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
                   </div>
 
                   <div className="min-w-0">
-                    <h3 className="font-display text-lg font-bold uppercase tracking-wide text-white group-hover:text-[#EF4444] transition-colors break-words">
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white group-hover:text-[#EF4444] transition-colors break-words">
                       {plan.title}
                     </h3>
-                    <p className="text-xs text-[#A3A3A3] mt-1.5 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[#A3A3A3] mt-1 line-clamp-2 leading-relaxed">
                       {plan.description}
                     </p>
                   </div>
@@ -491,11 +491,11 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
 
                   <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5 pt-1 text-xs text-[#D4D4D4]">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Dumbbell className="h-4 w-4 text-[#EF4444] shrink-0" />
+                      <Dumbbell className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                       <span className="tabular-nums">{plan.exercises.length} Exercises</span>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
-                      <Clock className="h-4 w-4 text-[#EF4444] shrink-0" />
+                      <Clock className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                       <span className="truncate">{plan.scheduleFrequency}</span>
                     </div>
                   </div>
@@ -540,8 +540,8 @@ export const MemberWorkoutsHub: React.FC<MemberWorkoutsHubProps> = ({
       {allHistoryEntries.length > 0 && (
         <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-lg font-bold uppercase tracking-wider text-white flex items-center gap-2">
-              <History className="h-5 w-5 text-[#EF4444] shrink-0" />
+            <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+              <History className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Workout Session History ({allHistoryEntries.length})</span>
             </h3>
             <span className="text-[10px] font-semibold text-[#A3A3A3] uppercase tracking-wider">
