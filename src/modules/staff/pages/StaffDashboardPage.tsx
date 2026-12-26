@@ -7283,6 +7283,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
   };
 
   const renderSection = () => {
+    const useUnifiedUi = true;
     switch (activeSection) {
       case 'dashboard':
         if (staffRole === 'owner') {
@@ -7313,18 +7314,23 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       case 'members': {
         if (staffRole === 'trainer') {
           return (
-            <StaffMembersSection
-              {...sharedProps}
-              onAssignTrainer={handleAssignTrainer}
-              onDeskCheckIn={handleDeskCheckIn}
-              onAdjustMembership={handleAdjustMembership}
-              lifecycleHistory={lifecycleState?.history || []}
-              onAddMember={handleAddMember}
-              onEditMember={handleEditMember}
-              onRecordPayment={handleRecordPayment}
-              initialSelectedMemberUid={focusedMemberUid}
-              onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
-            />
+            <div
+              className="font-sans"
+              style={{ '--font-display': 'var(--font-sans)' } as React.CSSProperties}
+            >
+              <StaffMembersSection
+                {...sharedProps}
+                onAssignTrainer={handleAssignTrainer}
+                onDeskCheckIn={handleDeskCheckIn}
+                onAdjustMembership={handleAdjustMembership}
+                lifecycleHistory={lifecycleState?.history || []}
+                onAddMember={handleAddMember}
+                onEditMember={handleEditMember}
+                onRecordPayment={handleRecordPayment}
+                initialSelectedMemberUid={focusedMemberUid}
+                onClearInitialSelectedMember={() => setFocusedMemberUid(null)}
+              />
+            </div>
           );
         }
 
@@ -7342,9 +7348,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7357,7 +7363,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               ],
               activeMembersTab,
               setMembersSubTab,
-              staffRole === 'owner' ? 'owner-members-subtab-pill' : undefined
+              useUnifiedUi ? 'owner-members-subtab-pill' : undefined
             )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -7434,7 +7440,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               scheduleRequests={staffScheduleRequests}
               controlledSubTab={subTab}
               hideInternalSubTabBar
-              unifiedTypography={staffRole === 'owner'}
+              unifiedTypography={useUnifiedUi}
               onManualStaffClockToggle={handleManualStaffClockToggle}
               onStaffSelfCheckIn={handleStaffSelfCheckIn}
               onStaffSelfCheckOut={handleStaffSelfCheckOut}
@@ -7456,9 +7462,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7473,7 +7479,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               ],
               activeFdTab,
               handleSelectFrontDeskTab,
-              staffRole === 'owner' ? 'owner-frontdesk-subtab-pill' : undefined
+              useUnifiedUi ? 'owner-frontdesk-subtab-pill' : undefined
             )}
             <AnimatePresence mode="wait" initial={false}>
               {activeFdTab === 'enquiries' && canSeeEnquiries ? (
@@ -7558,9 +7564,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7583,7 +7589,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               ],
               activeFinanceTab,
               handleSelectFinanceTab,
-              staffRole === 'owner' ? 'owner-finance-subtab-pill' : undefined
+              useUnifiedUi ? 'owner-finance-subtab-pill' : undefined
             )}
             <AnimatePresence mode="wait" initial={false}>
               {activeFinanceTab === 'expenses' && canSeeFinancialExtras ? (
@@ -7669,9 +7675,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7688,7 +7694,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               ],
               activeTrainingTab,
               setTrainingViewTab,
-              staffRole === 'owner' ? 'owner-training-subtab-pill' : undefined
+              useUnifiedUi ? 'owner-training-subtab-pill' : undefined
             )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -7725,9 +7731,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       case 'inventory':
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7766,9 +7772,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7791,7 +7797,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               ],
               activeTeamTab,
               setTeamViewTab,
-              staffRole === 'owner' ? 'owner-team-subtab-pill' : undefined
+              useUnifiedUi ? 'owner-team-subtab-pill' : undefined
             )}
             <AnimatePresence mode="wait" initial={false}>
               {activeTeamTab === 'shifts' && canSeeTeamShifts ? (
@@ -7809,7 +7815,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
                     scheduleRequests={staffScheduleRequests}
                     controlledSubTab="staff_shift"
                     hideInternalSubTabBar
-                    unifiedTypography={staffRole === 'owner'}
+                    unifiedTypography={useUnifiedUi}
                     onManualStaffClockToggle={handleManualStaffClockToggle}
                     onStaffSelfCheckIn={handleStaffSelfCheckIn}
                     onStaffSelfCheckOut={handleStaffSelfCheckOut}
@@ -7890,9 +7896,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
 
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -7915,7 +7921,7 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
               ],
               activeCommTab,
               setCommunicationTab,
-              staffRole === 'owner' ? 'owner-comm-subtab-pill' : undefined
+              useUnifiedUi ? 'owner-comm-subtab-pill' : undefined
             )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -7951,9 +7957,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
       case 'reports':
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -8147,9 +8153,9 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
             : ['attendance_capacity', 'staff_permissions'];
         return (
           <div
-            className={staffRole === 'owner' ? 'font-sans' : undefined}
+            className={useUnifiedUi ? 'font-sans' : undefined}
             style={
-              staffRole === 'owner'
+              useUnifiedUi
                 ? ({ '--font-display': 'var(--font-sans)' } as React.CSSProperties)
                 : undefined
             }
@@ -8232,41 +8238,63 @@ export const StaffDashboardPage: React.FC<StaffDashboardPageProps> = ({
         </div>
       )}
 
-      {statusMsg && (
-        <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#1E3A2A] bg-[#0B1E14] px-4 py-3 text-xs text-[#6EE7B7]">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{statusMsg}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStatusMsg('')}
-            className="text-[11px] uppercase font-bold text-[#A7F3D0] hover:text-white cursor-pointer"
+      <AnimatePresence initial={false}>
+        {statusMsg && (
+          <motion.div
+            key="staff-status-banner"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0, y: -4 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
           >
-            Dismiss
-          </button>
-        </div>
-      )}
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#1E3A2A] bg-[#0B1E14] px-4 py-3 text-xs text-[#6EE7B7]">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>{statusMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusMsg('')}
+                className="text-[11px] uppercase font-semibold text-[#A7F3D0] hover:text-white cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {errorMsg && (
-        <div
-          role="alert"
-          className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#451417] bg-[#19090A] px-4 py-3 text-xs text-[#FCA5A5]"
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg('')}
-            className="text-[11px] uppercase font-bold text-white cursor-pointer"
+      <AnimatePresence initial={false}>
+        {errorMsg && (
+          <motion.div
+            key="staff-error-banner"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0, y: -4 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, y: -4 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
           >
-            Dismiss
-          </button>
-        </div>
-      )}
+            <div
+              role="alert"
+              className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#451417] bg-[#19090A] px-4 py-3 text-xs text-[#FCA5A5]"
+            >
+              <span>{errorMsg}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMsg('')}
+                className="text-[11px] uppercase font-semibold text-white cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
-          key={activeSection}
+          key={`${staffRole}-${activeSection}`}
           initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}

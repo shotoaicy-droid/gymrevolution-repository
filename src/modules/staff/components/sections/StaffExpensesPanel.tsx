@@ -161,18 +161,8 @@ export const StaffExpensesPanel: React.FC<StaffExpensesPanelProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Club Expenses Ledger</span>
-          </h2>
-          <p className="text-xs text-[#A3A3A3]">
-            Track rent, utilities, maintenance, supplies, and inventory restock expenses. Saved entries are immutable (record new or delete to correct).
-          </p>
-        </div>
-
+      {/* Action Row */}
+      <div className="flex flex-wrap items-center justify-start gap-2">
         <button
           type="button"
           onClick={() => setExpenseModalOpen(true)}

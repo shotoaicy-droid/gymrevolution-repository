@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Award,
   BarChart3,
@@ -167,6 +168,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
   children,
 }) => {
   const { navigate } = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const { businessProfile } = useGymPolicies();
   const { user, setDemoRole, clearDemoRole } = useAuth();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -319,12 +321,18 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
     <div className="gr-portal min-h-screen overflow-x-clip bg-[#0A0A0A] text-[#FFFFFF] flex">
       {/* Desktop Collapsible Left Sidebar */}
       <aside
-        className={`gr-portal-sidebar hidden lg:flex flex-col shrink-0 border-r border-[#303030] bg-[#101010] transition-all duration-200 sticky top-0 h-screen ${
+        className={`gr-portal-sidebar relative z-30 hidden lg:flex flex-col shrink-0 border-r border-[#303030] bg-[#101010] transition-all duration-200 sticky top-0 h-screen ${
           sidebarCollapsed ? 'w-[76px]' : 'w-64'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 border-b border-[#303030] px-4 flex items-center justify-between gap-2 shrink-0">
+        <div
+          className={`border-b border-[#303030] flex items-center shrink-0 ${
+            sidebarCollapsed
+              ? 'flex-col justify-center gap-2 py-3 px-2'
+              : 'h-16 px-4 justify-between gap-2'
+          }`}
+        >
           {!sidebarCollapsed && (
             <button
               type="button"
@@ -347,11 +355,18 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
             </button>
           )}
           {sidebarCollapsed && (
-            <img
-              src={businessProfile.logoUrl}
-              alt={`${businessProfile.gymName} Logo`}
-              className="h-9 w-9 object-contain mx-auto shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
-            />
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              title="Expand sidebar"
+              className="cursor-pointer focus:outline-none"
+            >
+              <img
+                src={businessProfile.logoUrl}
+                alt={`${businessProfile.gymName} Logo`}
+                className="h-9 w-9 object-contain mx-auto shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+              />
+            </button>
           )}
           <button
             type="button"
@@ -359,7 +374,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="hidden lg:flex h-7 w-7 items-center justify-center rounded-md border border-[#303030] bg-[#181818] text-[#A3A3A3] hover:text-white hover:bg-[#222222] hover:border-[#DC2626] cursor-pointer shrink-0 transition-colors"
           >
-            {sidebarCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+            {sidebarCollapsed ? <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} /> : <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />}
           </button>
         </div>
 
@@ -603,19 +618,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                   alt={`${businessProfile.gymName} Logo`}
                   className="lg:hidden h-8 w-8 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
                 />
-                <div className="flex items-center gap-1.5 text-[11px] text-[#A3A3A3] min-w-0">
-                  <span className="hidden sm:inline whitespace-nowrap shrink-0 font-medium">
-                    Staff Portal
-                  </span>
-                  <span className="hidden sm:inline text-white/30" aria-hidden="true">/</span>
-                  <span className="text-white font-semibold truncate">
-                    {currentSectionMeta.label}
-                  </span>
-                  <span className="hidden xl:inline text-white/30 mx-1" aria-hidden="true">&middot;</span>
-                  <span className="hidden xl:inline text-[#A3A3A3] whitespace-nowrap shrink-0 tabular-nums">
-                    {todayFormatted}
-                  </span>
-                </div>
+                <span className="hidden xl:inline text-[11px] text-[#A3A3A3] whitespace-nowrap shrink-0 tabular-nums">
+                  {todayFormatted}
+                </span>
               </div>
 
               {/* Middle: Quick Search (Tablet & Desktop) */}
@@ -632,49 +637,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                 </div>
               </form>
 
-              {/* Right: Role Switcher (Owner/Preview), Notifications, Profile */}
+              {/* Right: Personal Shift, Role Switcher (Owner/Preview), Notifications, Profile */}
               <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                {(isDemoPreview || staffRole === 'owner') && (
-                  <div className="hidden md:flex items-center gap-0.5 rounded-lg border border-white/15 bg-[#101010]/85 backdrop-blur-sm p-1 max-w-full overflow-x-auto">
-                    {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => onSwitchPreviewRole(r)}
-                        className={`rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
-                          staffRole === r
-                            ? 'bg-[#DC2626] text-white'
-                            : 'text-[#A3A3A3] hover:text-white hover:bg-[#222222]'
-                        }`}
-                      >
-                        {r === 'receptionist' ? 'Reception' : r}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDemoRole('member');
-                        navigate('/member');
-                      }}
-                      className="rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap text-[#D4D4D4] hover:text-white hover:bg-[#222222] border-l border-white/15 ml-0.5 pl-2"
-                    >
-                      Member
-                    </button>
-                    {isDemoPreview && user && (
-                      <button
-                        type="button"
-                        title="Restore your real authenticated role"
-                        aria-label="Restore real role"
-                        onClick={() => clearDemoRole()}
-                        className="rounded-md p-1 text-[#EF4444] hover:bg-[#221212] transition-colors cursor-pointer ml-0.5 shrink-0"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Personal Shift Quick Action (Clock In / Out) */}
+                {/* Personal Shift Quick Action (Clock In / Out) — placed left of switcher so switcher stays locked in place */}
                 {personalShiftAction && (
                   <button
                     type="button"
@@ -685,7 +650,7 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                         ? 'Currently on duty — click to clock out'
                         : 'Click to clock in for your shift'
                     }
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                    className={`inline-flex h-9 sm:min-w-[100px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 shrink-0 ${
                       personalShiftAction.isOnDuty
                         ? 'border-[#065F46] bg-[#064E3B]/50 text-[#34D399] hover:bg-[#064E3B]/80'
                         : 'border-white/15 bg-[#101010]/80 text-[#E5E5E5] hover:border-[#DC2626] hover:text-white'
@@ -700,6 +665,70 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                         : 'Clock In'}
                     </span>
                   </button>
+                )}
+
+                {(isDemoPreview || staffRole === 'owner') && (
+                  <div
+                    role="tablist"
+                    aria-label="Portal view switcher"
+                    className="hidden md:flex items-center gap-0.5 rounded-lg border border-white/15 bg-[#101010]/85 backdrop-blur-sm p-1 shrink-0"
+                  >
+                    {(['owner', 'manager', 'receptionist', 'trainer'] as StaffPortalRole[]).map((r) => {
+                      const isActive = staffRole === r;
+                      return (
+                        <button
+                          key={r}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => onSwitchPreviewRole(r)}
+                          className={`relative rounded-md px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+                            isActive
+                              ? 'text-white'
+                              : 'text-[#A3A3A3] hover:text-white'
+                          }`}
+                        >
+                          {isActive && (
+                            <motion.span
+                              layoutId="staff-role-switcher-pill"
+                              aria-hidden="true"
+                              style={{ borderRadius: 6 }}
+                              transition={
+                                shouldReduceMotion
+                                  ? { duration: 0 }
+                                  : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                              }
+                              className="pointer-events-none absolute inset-0 bg-[#DC2626]"
+                            />
+                          )}
+                          <span className="relative z-10">
+                            {r === 'receptionist' ? 'Reception' : r}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDemoRole('member');
+                        navigate('/member');
+                      }}
+                      className="rounded-md px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap text-[#D4D4D4] hover:text-white hover:bg-[#222222] border-l border-white/15 ml-0.5 pl-2.5"
+                    >
+                      Member
+                    </button>
+                    {isDemoPreview && user && (
+                      <button
+                        type="button"
+                        title="Restore your real authenticated role"
+                        aria-label="Restore real role"
+                        onClick={() => clearDemoRole()}
+                        className="rounded-md p-1 text-[#EF4444] hover:bg-[#221212] transition-colors cursor-pointer ml-0.5 shrink-0"
+                      >
+                        <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {/* Notifications Bell */}
@@ -722,139 +751,198 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                     )}
                   </button>
 
-                  {notificationsOpen && (
-                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[400px] sm:max-w-[calc(100vw-2rem)] rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 overflow-hidden sm:absolute">
-                      <div className="px-4 py-3 border-b border-[#303030] flex items-center justify-between gap-2 bg-[#101010]">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-xs font-bold uppercase tracking-wider text-white truncate">
-                            Operational Alerts
-                          </span>
-                          {unreadCount > 0 && (
-                            <span className="rounded bg-[#DC2626]/20 border border-[#DC2626]/40 px-1.5 py-0.5 text-[10px] font-bold text-[#FCA5A5] tabular-nums shrink-0">
-                              {unreadCount} new
+                  <AnimatePresence>
+                    {notificationsOpen && (
+                      <motion.div
+                        key="staff-notifications-popover"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { opacity: 0, y: -8, scale: 0.96 }
+                        }
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={
+                          shouldReduceMotion
+                            ? { opacity: 0 }
+                            : { opacity: 0, y: -6, scale: 0.97 }
+                        }
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                        }
+                        style={{ transformOrigin: 'top right' }}
+                        className="font-sans fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[320px] sm:max-w-[calc(100vw-2rem)] rounded-xl border border-[#2A2A2A] bg-[#141414] shadow-2xl shadow-black/80 z-50 overflow-hidden sm:absolute"
+                      >
+                        <div className="px-3.5 py-2.5 border-b border-[#242424] flex items-center justify-between gap-2 bg-[#111111]">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xs font-semibold tracking-tight text-white truncate">
+                              Alerts
                             </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          {unreadCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setNotifState(
-                                  markAllNotificationIdsRead(
-                                    notifScopeKey,
-                                    visibleNotifications.map((n) => n.id)
+                            {unreadCount > 0 && (
+                              <span className="rounded-md bg-[#DC2626]/15 border border-[#DC2626]/35 px-1.5 py-0.5 text-[10px] font-semibold text-[#FCA5A5] tabular-nums shrink-0 leading-none">
+                                {unreadCount}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {unreadCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setNotifState(
+                                    markAllNotificationIdsRead(
+                                      notifScopeKey,
+                                      visibleNotifications.map((n) => n.id)
+                                    )
                                   )
-                                )
-                              }
-                              className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#EF4444] hover:text-white cursor-pointer whitespace-nowrap"
-                            >
-                              <CheckCheck className="h-3 w-3" />
-                              <span>Mark read</span>
-                            </button>
-                          )}
-                          {readVisibleIds.length > 0 && (
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A3A3A3] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <CheckCheck className="h-3 w-3" strokeWidth={1.75} />
+                                <span>Mark read</span>
+                              </button>
+                            )}
+                            {readVisibleIds.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setNotifState(clearReadNotificationIds(notifScopeKey, readVisibleIds))
+                                }
+                                className="text-[11px] font-medium text-[#737373] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                Clear
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() =>
-                                setNotifState(clearReadNotificationIds(notifScopeKey, readVisibleIds))
-                              }
-                              className="text-[10px] font-semibold uppercase tracking-wider text-[#A3A3A3] hover:text-white cursor-pointer whitespace-nowrap"
+                              onClick={() => setNotificationsOpen(false)}
+                              aria-label="Close notifications"
+                              className="rounded-md p-0.5 text-[#737373] hover:text-white hover:bg-[#222222] transition-colors cursor-pointer"
                             >
-                              Clear
+                              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setNotificationsOpen(false)}
-                            aria-label="Close notifications"
-                            className="text-[#A3A3A3] hover:text-white cursor-pointer p-1"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                      <div className="max-h-96 overflow-y-auto divide-y divide-[#303030]/60">
-                        {visibleNotifications.length === 0 ? (
-                          <p className="p-6 text-xs text-[#A3A3A3] text-center">
-                            You&apos;re all caught up. No active alerts for your role right now.
-                          </p>
-                        ) : (
-                          visibleNotifications.map((note) => {
-                            const isUnread = !notifState.readIds.includes(note.id);
-                            return (
-                              <div
-                                key={note.id}
-                                className={`relative flex items-start gap-2.5 px-4 py-3 transition-colors ${
-                                  isUnread
-                                    ? 'bg-[#221616] hover:bg-[#2A1A1A]'
-                                    : 'bg-[#181818] hover:bg-[#222222]'
-                                }`}
+                        <div
+                          style={{ maxHeight: 152, overflowY: 'auto' }}
+                          className="gr-dark-scroll divide-y divide-[#222222]"
+                        >
+                          <AnimatePresence initial={false} mode="popLayout">
+                            {visibleNotifications.length === 0 ? (
+                              <motion.p
+                                key="empty-notifications"
+                                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0 }}
+                                transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+                                className="px-4 py-6 text-xs text-[#737373] text-center"
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setNotifState(markNotificationIdRead(notifScopeKey, note.id));
-                                    setNotificationsOpen(false);
-                                    onSelectSection(note.targetSection);
-                                  }}
-                                  className="flex-1 text-left cursor-pointer min-w-0"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      {isUnread && (
-                                        <span className="h-2 w-2 rounded-full bg-[#DC2626] shrink-0" />
-                                      )}
-                                      <span
-                                        className={`text-xs truncate ${
-                                          isUnread ? 'font-bold text-white' : 'font-semibold text-[#D4D4D4]'
-                                        }`}
-                                      >
-                                        {note.title}
-                                      </span>
-                                    </div>
-                                    <span className="text-[10px] text-[#A3A3A3] uppercase shrink-0 tabular-nums">
-                                      {note.timestampLabel}
-                                    </span>
-                                  </div>
-                                  <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[#A3A3A3]">
-                                    <span className="uppercase tracking-wider">{note.category}</span>
-                                    {note.priority && note.priority !== 'normal' && (
-                                      <>
-                                        <span aria-hidden="true">&middot;</span>
-                                        <span
-                                          className={`font-semibold uppercase ${
-                                            note.priority === 'urgent' ? 'text-[#FCA5A5]' : 'text-[#FCD34D]'
-                                          }`}
-                                        >
-                                          {note.priority}
+                                You&apos;re all caught up.
+                              </motion.p>
+                            ) : (
+                              visibleNotifications.map((note) => {
+                                const isUnread = !notifState.readIds.includes(note.id);
+                                return (
+                                  <motion.div
+                                    key={note.id}
+                                    layout={!shouldReduceMotion}
+                                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
+                                    animate={{ opacity: 1, y: 0, height: 'auto' }}
+                                    exit={
+                                      shouldReduceMotion
+                                        ? { opacity: 0 }
+                                        : { opacity: 0, height: 0, x: 12 }
+                                    }
+                                    transition={{
+                                      duration: shouldReduceMotion ? 0 : 0.18,
+                                      ease: [0.22, 1, 0.36, 1],
+                                    }}
+                                    className={`overflow-hidden group relative flex items-start gap-2.5 px-3.5 py-2.5 transition-colors duration-200 ${
+                                      isUnread
+                                        ? 'bg-[#191616] hover:bg-[#201B1B]'
+                                        : 'bg-transparent hover:bg-[#1C1C1C]'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setNotifState(markNotificationIdRead(notifScopeKey, note.id));
+                                        setNotificationsOpen(false);
+                                        onSelectSection(note.targetSection);
+                                      }}
+                                      className="flex-1 text-left cursor-pointer min-w-0 space-y-0.5"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          {isUnread && (
+                                            <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444] shrink-0" />
+                                          )}
+                                          <span
+                                            className={`text-xs truncate transition-colors duration-200 ${
+                                              isUnread ? 'font-semibold text-white' : 'font-medium text-[#D4D4D4]'
+                                            }`}
+                                          >
+                                            {note.title}
+                                          </span>
+                                        </div>
+                                        <span className="text-[10px] text-[#737373] shrink-0 tabular-nums">
+                                          {note.timestampLabel}
                                         </span>
-                                      </>
-                                    )}
-                                  </div>
-                                  <p className="text-[11px] text-[#A3A3A3] mt-1 line-clamp-2 leading-relaxed">
-                                    {note.detail}
-                                  </p>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setNotifState(dismissNotificationId(notifScopeKey, note.id));
-                                  }}
-                                  aria-label="Dismiss notification"
-                                  title="Dismiss"
-                                  className="mt-0.5 rounded p-1 text-[#A3A3A3] hover:text-white hover:bg-[#303030] transition-colors cursor-pointer shrink-0"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  )}
+                                      </div>
+                                      <p className="text-[11px] text-[#A3A3A3] truncate leading-snug">
+                                        {note.detail}
+                                      </p>
+                                      <div className="flex items-center gap-1.5 text-[10px] text-[#737373]">
+                                        <span className="capitalize">{note.category}</span>
+                                        {note.priority && note.priority !== 'normal' && (
+                                          <>
+                                            <span aria-hidden="true">·</span>
+                                            <span
+                                              className={`font-medium capitalize ${
+                                                note.priority === 'urgent' ? 'text-[#FCA5A5]' : 'text-amber-300'
+                                              }`}
+                                            >
+                                              {note.priority}
+                                            </span>
+                                          </>
+                                        )}
+                                      </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setNotifState(dismissNotificationId(notifScopeKey, note.id));
+                                      }}
+                                      aria-label="Dismiss notification"
+                                      title="Dismiss"
+                                      className="mt-0.5 rounded p-0.5 text-[#666666] hover:text-white hover:bg-[#2A2A2A] transition-colors cursor-pointer shrink-0"
+                                    >
+                                      <X className="h-3 w-3" strokeWidth={1.75} />
+                                    </button>
+                                  </motion.div>
+                                );
+                              })
+                            )}
+                          </AnimatePresence>
+                        </div>
+                        <AnimatePresence initial={false}>
+                          {visibleNotifications.length > 2 && (
+                            <motion.div
+                              initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                              transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+                              className="overflow-hidden border-t border-[#222222] bg-[#111111] px-3.5 py-1.5 text-center text-[10px] font-medium text-[#737373]"
+                            >
+                              Scroll to view all {visibleNotifications.length} alerts
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
 
                 {/* Staff Profile Menu */}
@@ -867,25 +955,45 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                     }}
                     aria-label="Staff profile menu"
                     aria-expanded={profileMenuOpen}
-                    className="flex h-10 sm:h-9 items-center gap-2 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm px-2 sm:px-2.5 hover:bg-[#222222] hover:border-[#DC2626]/60 cursor-pointer transition-colors"
+                    className="flex h-10 sm:h-9 sm:w-[148px] items-center gap-2 rounded-lg border border-white/15 bg-[#101010]/80 backdrop-blur-sm px-2 sm:px-2.5 hover:bg-[#222222] hover:border-[#DC2626]/60 cursor-pointer transition-colors shrink-0"
                   >
                     <div className="h-6 w-6 rounded-md bg-[#DC2626] flex items-center justify-center text-[11px] font-bold uppercase text-white shrink-0">
                       {(staffName || 'S').slice(0, 1)}
                     </div>
-                    <div className="hidden sm:block text-left leading-tight">
-                      <p className="text-xs font-semibold text-white max-w-[120px] truncate">
+                    <div className="hidden sm:block text-left leading-tight min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-white truncate">
                         {staffName}
                       </p>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#EF4444] truncate">
                         {getStaffRoleLabel(staffRole)}
                       </p>
                     </div>
                   </button>
 
-                  {profileMenuOpen && (
-                    <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-64 rounded-xl border border-[#303030] bg-[#181818] shadow-2xl z-50 p-3 space-y-3 sm:absolute">
-                      <div className="border-b border-[#303030] pb-2.5">
-                        <p className="text-xs font-bold text-white truncate">{staffName}</p>
+                  <AnimatePresence>
+                    {profileMenuOpen && (
+                      <motion.div
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { opacity: 0, y: -6, scale: 0.97 }
+                        }
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={
+                          shouldReduceMotion
+                            ? { opacity: 0 }
+                            : { opacity: 0, y: -6, scale: 0.97 }
+                        }
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                        }
+                        style={{ transformOrigin: 'top right' }}
+                        className="font-sans fixed inset-x-3 top-16 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-64 rounded-xl border border-[#2A2A2A] bg-[#141414] shadow-2xl shadow-black/80 z-50 p-3 space-y-3 sm:absolute"
+                      >
+                      <div className="border-b border-[#242424] pb-2.5">
+                        <p className="text-xs font-semibold text-white truncate">{staffName}</p>
                         <p className="text-[11px] text-[#A3A3A3] truncate">
                           {staffEmail || 'Preview Session'}
                         </p>
@@ -970,8 +1078,9 @@ export const StaffPortalLayout: React.FC<StaffPortalLayoutProps> = ({
                           <span>Sign In with Staff Account</span>
                         </button>
                       )}
-                    </div>
-                  )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
             </div>

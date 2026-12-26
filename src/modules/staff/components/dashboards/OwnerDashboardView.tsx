@@ -419,24 +419,13 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
       className="space-y-6 font-sans"
       style={{ '--font-display': 'var(--font-sans)' } as React.CSSProperties}
     >
-      {/* 1. Executive Controls & Quick Actions Bar (main banner provided by StaffPortalLayout) */}
-      <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold tracking-tight text-white">
-              Executive Analytics &amp; Collections
-            </h2>
-            <p className="text-xs text-[#A3A3A3] mt-0.5">
-              Filter live collections, dues, attendance, and membership alerts by period.
-            </p>
-          </div>
-
-          {/* Time Filter Controls */}
-          <div
-            role="tablist"
-            aria-label="Analytics time period"
-            className="flex flex-wrap items-center gap-1.5 bg-[#101010] border border-[#303030] p-1 rounded-lg self-start lg:self-auto"
-          >
+      {/* 1. Time Filter Controls */}
+      <div className="space-y-3">
+        <div
+          role="tablist"
+          aria-label="Analytics time period"
+          className="inline-flex flex-wrap items-center gap-1.5 bg-[#101010] border border-[#262626] p-1 rounded-lg self-start"
+        >
             {TIME_FILTER_OPTIONS.map(({ value, label }) => {
               const isActive = timeFilter === value;
               return (
@@ -469,7 +458,6 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 </button>
               );
             })}
-          </div>
         </div>
 
         {/* Custom Date Range Picker */}
@@ -709,29 +697,20 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Renewal & Dues Follow-Up Operational Queue (distinct icon-row list) */}
-      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] px-5 py-4 sm:px-6 sm:py-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#262626]">
-          <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-              <Clock className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-              <span>Membership Renewals &amp; Balance Due Follow-Up</span>
-            </h3>
-            <p className="text-xs text-[#8A8A8A] mt-0.5">
-              Real-time indicators across expiring passes, overdue accounts, and scheduled staff calls.
-            </p>
-          </div>
+      {/* Renewal & Dues Follow-Up Operational Queue (Single-Layer Hairline Grid) */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-start">
           <button
             type="button"
             onClick={() => onNavigateSection('memberships')}
-            className="group inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] hover:border-[#454545] hover:bg-[#262626] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="group inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#262626] bg-[#141414] hover:border-[#404040] hover:bg-[#1C1C1C] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Open Follow-Up Queue</span>
-            <ChevronRight className="h-3.5 w-3.5 text-[#8A8A8A] group-hover:text-white transition-colors" />
+            <ChevronRight className="h-3.5 w-3.5 text-[#8A8A8A] group-hover:text-white transition-colors" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
           {(
             [
               {
@@ -741,7 +720,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 count: renewalMetrics.expiringSoonCount,
                 active: renewalMetrics.expiringSoonCount > 0,
                 Icon: Clock,
-                iconTileActive: 'bg-amber-950/50 border-amber-800/60 text-[#FBBF24]',
+                iconActiveClass: 'text-[#FBBF24]',
                 countClass: 'text-[#FCD34D]',
                 metaActiveClass: 'text-[#A3A3A3]',
               },
@@ -752,7 +731,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 count: renewalMetrics.expiredCount,
                 active: renewalMetrics.expiredCount > 0,
                 Icon: CalendarX,
-                iconTileActive: 'bg-rose-950/50 border-rose-800/60 text-[#EF4444]',
+                iconActiveClass: 'text-[#EF4444]',
                 countClass: 'text-[#FCA5A5]',
                 metaActiveClass: 'text-[#A3A3A3]',
               },
@@ -765,7 +744,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                   renewalMetrics.pendingBalanceCount > 0 ||
                   renewalMetrics.pendingBalanceTotalInr > 0,
                 Icon: IndianRupee,
-                iconTileActive: 'bg-amber-950/50 border-amber-800/60 text-[#FCD34D]',
+                iconActiveClass: 'text-[#FCD34D]',
                 countClass: 'text-[#FCD34D]',
                 metaActiveClass: 'text-[#FCD34D]/80 font-mono',
               },
@@ -776,35 +755,32 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 count: renewalMetrics.followUpsDueTodayCount,
                 active: renewalMetrics.followUpsDueTodayCount > 0,
                 Icon: PhoneCall,
-                iconTileActive: 'bg-blue-950/50 border-blue-800/60 text-[#60A5FA]',
+                iconActiveClass: 'text-[#60A5FA]',
                 countClass: 'text-[#93C5FD]',
                 metaActiveClass: 'text-[#A3A3A3]',
               },
             ] as const
-          ).map(({ key, label, meta, count, active, Icon, iconTileActive, countClass, metaActiveClass }) => (
+          ).map(({ key, label, meta, count, active, Icon, iconActiveClass, countClass, metaActiveClass }) => (
             <button
               key={key}
               type="button"
               onClick={() => onNavigateSection('memberships')}
-              className="group rounded-lg border border-[#262626] bg-[#121212] hover:border-[#3A3A3A] hover:bg-[#191919] px-3.5 py-3 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/60"
+              className="group bg-[#121212] hover:bg-[#181818] px-4 py-3.5 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EF4444]/60"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`h-9 w-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                    active
-                      ? iconTileActive
-                      : 'border-[#2A2A2A] bg-[#1A1A1A] text-[#A3A3A3] group-hover:text-white group-hover:border-[#3A3A3A]'
+                <Icon
+                  className={`h-4 w-4 shrink-0 transition-colors ${
+                    active ? iconActiveClass : 'text-[#A3A3A3] group-hover:text-white'
                   }`}
-                >
-                  <Icon className="h-4 w-4" strokeWidth={1.75} />
-                </div>
+                  strokeWidth={1.75}
+                />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-white truncate">
                     {label}
                   </p>
                   <p
                     className={`text-xs truncate tabular-nums ${
-                      active ? metaActiveClass : 'text-[#8A8A8A]'
+                      active ? metaActiveClass : 'text-[#737373]'
                     }`}
                   >
                     {meta}
@@ -812,7 +788,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <span
                   className={`text-[20px] leading-tight font-semibold tabular-nums ${
                     active ? countClass : 'text-white'
@@ -820,7 +796,7 @@ export const OwnerDashboardView: React.FC<OwnerDashboardViewProps> = ({
                 >
                   {count}
                 </span>
-                <ChevronRight className="h-4 w-4 text-[#666666] group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                <ChevronRight className="h-3.5 w-3.5 text-[#525252] group-hover:text-white group-hover:translate-x-0.5 transition-all" strokeWidth={1.75} />
               </div>
             </button>
           ))}

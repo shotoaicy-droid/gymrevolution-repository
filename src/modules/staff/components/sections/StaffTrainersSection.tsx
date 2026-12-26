@@ -206,18 +206,24 @@ export const StaffTrainersSection: React.FC<StaffTrainersSectionProps> = ({
     <div className="space-y-5">
       {/* Switch between Exercise Studio, Workout Programming Hub & Trainer Directory */}
       {!hideInternalSubTabBar && (
-        <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-              <Dumbbell className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-              <span>{canViewTrainerDirectory ? 'Trainer Management & Staff Operations' : 'Workouts & Exercise Studio'}</span>
-            </h2>
-            <p className="text-xs text-[#A3A3A3]">
-              {canViewTrainerDirectory
-                ? 'Manage coaching staff, member allocations, specializations, and class responsibilities.'
-                : 'Build workout plans for assigned athletes, submit session coaching feedback, and manage exercise demonstrations.'}
-            </p>
-          </div>
+        <div
+          className={`flex flex-wrap items-center gap-4 ${
+            canViewTrainerDirectory
+              ? 'rounded-xl border border-[#262626] bg-[#161616] p-5 justify-between'
+              : 'justify-start'
+          }`}
+        >
+          {canViewTrainerDirectory && (
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <Dumbbell className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+                <span>Trainer Management &amp; Staff Operations</span>
+              </h2>
+              <p className="text-xs text-[#A3A3A3]">
+                Manage coaching staff, member allocations, specializations, and class responsibilities.
+              </p>
+            </div>
+          )}
 
           <div
             role="tablist"

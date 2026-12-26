@@ -855,67 +855,55 @@ export const StaffPaymentsSection: React.FC<StaffPaymentsSectionProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Action Header */}
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Payment Management &amp; Financial Ledger</span>
-          </h2>
-          <p className="text-xs text-[#A3A3A3]">
-            Verified Direct UPI transfers, offline counter collections, receipts, refunds, and collection reports.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {staffRole === 'owner' && onOpenUpiSettings && (
-            <button
-              type="button"
-              onClick={onOpenUpiSettings}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
-            >
-              <QrCode className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
-              <span>UPI Settings</span>
-            </button>
-          )}
-
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-start gap-2">
+        {staffRole === 'owner' && onOpenUpiSettings && (
           <button
             type="button"
-            disabled={syncBusy}
-            onClick={async () => {
-              setSyncBusy(true);
-              try {
-                await onSyncGatewayLedger();
-              } finally {
-                setSyncBusy(false);
-              }
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 text-[#A3A3A3] ${syncBusy ? 'animate-spin' : ''}`} strokeWidth={1.75} />
-            <span>Sync Ledger</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportTransactionsCsv}
+            onClick={onOpenUpiSettings}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Export CSV</span>
+            <QrCode className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+            <span>UPI Settings</span>
           </button>
+        )}
 
-          {canRecordOrVerify && (
-            <button
-              type="button"
-              onClick={handleOpenOfflineModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Record Offline Payment</span>
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          disabled={syncBusy}
+          onClick={async () => {
+            setSyncBusy(true);
+            try {
+              await onSyncGatewayLedger();
+            } finally {
+              setSyncBusy(false);
+            }
+          }}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 text-[#A3A3A3] ${syncBusy ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+          <span>Sync Ledger</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportTransactionsCsv}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+          <span>Export CSV</span>
+        </button>
+
+        {canRecordOrVerify && (
+          <button
+            type="button"
+            onClick={handleOpenOfflineModal}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Record Offline Payment</span>
+          </button>
+        )}
       </div>
 
       {/* 6 Financial Overview KPIs */}

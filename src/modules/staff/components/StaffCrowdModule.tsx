@@ -185,32 +185,23 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
+    <div className={unifiedTypography ? 'space-y-4' : 'rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5'}>
       {/* Header */}
       {unifiedTypography ? (
-        <div className="space-y-2 border-b border-[#303030] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#242424] pb-3">
           <div className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
-              Occupancy &amp; Floor Capacity Monitor
+            <span className="text-[13px] font-semibold tracking-tight text-white">
+              Occupancy &amp; Floor Capacity
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold tracking-tight text-white">
-              Live Gym Occupancy, Active Floor Roster &amp; Peak Demand
-            </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
             <span
               className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap shrink-0 ${crowdStatus.badgeClass}`}
             >
               Status: {crowdStatus.label}
             </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-            <p className="text-xs text-[#A3A3A3] min-w-0">
-              Occupancy increases only on check-in and decreases only when an actual departure is recorded against {safeCap} safe spots.
-            </p>
             {(onOpenAttendanceLedger || (canManageCrowd && onOpenSettings)) && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {onOpenAttendanceLedger && (
@@ -240,17 +231,11 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-[#EF4444] shrink-0" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#EF4444]">
+              <Activity className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                 Occupancy &amp; Floor Capacity Monitor
               </span>
             </div>
-            <h2 className="font-display text-xl font-bold uppercase text-white mt-1">
-              Live Gym Occupancy, Active Floor Roster &amp; Peak Demand
-            </h2>
-            <p className="text-xs text-[#A3A3A3] mt-0.5">
-              Occupancy increases only on check-in and decreases only when an actual departure is recorded against {safeCap} safe spots.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -402,9 +387,9 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
       </div>
 
       {/* Currently Inside Roster (Non-Departed) */}
-      <div className="rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3">
+      <div className={unifiedTypography ? 'rounded-xl border border-[#262626] bg-[#161616] px-5 py-3.5 space-y-2.5' : 'rounded-lg border border-[#303030] bg-[#101010] p-4 space-y-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+          <h3 className={unifiedTypography ? 'text-[13px] font-semibold tracking-tight text-white flex items-center gap-2' : 'text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5'}>
             <Users
               className={`h-3.5 w-3.5 shrink-0 ${
                 unifiedTypography ? 'text-[#A3A3A3]' : 'text-[#10B981]'
@@ -413,13 +398,13 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
             />
             <span>Members Currently Inside ({insideRecords.length})</span>
           </h3>
-          <span className="text-[10px] uppercase tracking-wider text-[#A3A3A3]">
-            Live Actual Floor Roster
+          <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#737373]">
+            Live Floor Roster
           </span>
         </div>
 
         {insideRecords.length === 0 ? (
-          <p className="text-xs text-[#A3A3A3] py-3">
+          <p className="text-xs text-[#737373]">
             No members are currently checked in on the gym floor.
           </p>
         ) : (
@@ -479,9 +464,9 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
 
       {/* Actual Hourly Demand + Expected Comparison + Zone Allocation */}
       {unifiedTypography ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Actual Hourly Check-Ins vs Forecasted Expected Arrivals */}
-          <div className="lg:col-span-7 rounded-xl border border-[#262626] bg-[#121212] p-5 space-y-5">
+          <div className="lg:col-span-7 rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-col justify-between gap-5">
             {(() => {
               const yMax = Math.max(4, Math.ceil(maxActualOrExpected / 2) * 2);
               const yMid = Math.round(yMax / 2);
@@ -811,12 +796,12 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
               </div>
             </div>
 
-            <div className="border-t border-[#222222] pt-4 mt-auto">
+            <div className="border-t border-[#242424] pt-4 mt-auto">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A] mb-2.5">
                 Typical Traffic Windows
               </p>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-lg border border-[#242424] bg-[#171717] px-3 py-2">
+              <div className="grid grid-cols-2 divide-x divide-[#242424]">
+                <div className="pr-3">
                   <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#7A7A7A]">
                     Peak
                   </span>
@@ -824,7 +809,7 @@ export const StaffCrowdModule: React.FC<StaffCrowdModuleProps> = ({
                     6 PM – 8 PM
                   </span>
                 </div>
-                <div className="rounded-lg border border-[#242424] bg-[#171717] px-3 py-2">
+                <div className="pl-3">
                   <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#7A7A7A]">
                     Quiet
                   </span>

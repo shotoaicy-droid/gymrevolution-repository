@@ -191,37 +191,25 @@ export const StaffReportsSection: React.FC<StaffReportsSectionProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Business &amp; Financial Reports</span>
-          </h2>
-          <p className="text-xs text-[#A3A3A3]">
-            Verified revenue reconciliation, expense summaries, operating balances, and executive exports.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {staffPermissions.viewFinancialReports && onOpenExpenses && (
-            <button
-              type="button"
-              onClick={onOpenExpenses}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
-            >
-              <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
-              <span>Manage Expenses in Finance</span>
-            </button>
-          )}
+      <div className="flex flex-wrap items-center justify-start gap-2">
+        {staffPermissions.viewFinancialReports && onOpenExpenses && (
           <button
             type="button"
-            onClick={exportSummaryCsv}
+            onClick={onOpenExpenses}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
           >
-            <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Export Report CSV</span>
+            <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+            <span>Manage Expenses in Finance</span>
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={exportSummaryCsv}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+          <span>Export Report CSV</span>
+        </button>
       </div>
 
       {/* Tabs */}

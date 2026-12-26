@@ -300,6 +300,10 @@
    share the same visual breathing room without duplicating component styles.
    ============================================================================ */
 
+html {
+  scrollbar-gutter: stable;
+}
+
 .gr-portal {
   background-color: var(--color-primary-container); /* #0a0a0a deep ground */
 }
@@ -713,5 +717,18 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
 
 .gr-dark-scroll::-webkit-scrollbar-thumb:hover {
   background-color: #4a4a4a;
+}
+
+/* Lock background scrolling whenever any modal dialog or mobile drawer is open */
+html:has(.fixed.inset-0.z-50),
+html:has([role="dialog"][aria-modal="true"]),
+html:has(.fixed.inset-0.z-50) > body,
+html:has([role="dialog"][aria-modal="true"]) > body {
+  overflow: hidden;
+}
+
+.fixed.inset-0.z-50,
+[role="dialog"][aria-modal="true"] {
+  overscroll-behavior: contain;
 }
 

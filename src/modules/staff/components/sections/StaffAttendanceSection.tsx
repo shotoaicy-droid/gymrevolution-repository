@@ -270,6 +270,16 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       custom: 'in range',
     } as Record<AttendanceDatePreset, string>
   )[datePreset];
+  const scopeTitlePrefix = (
+    {
+      all: 'All-Time',
+      today: "Today's",
+      yesterday: "Yesterday's",
+      this_week: 'Weekly',
+      this_month: 'Monthly',
+      custom: 'Range',
+    } as Record<AttendanceDatePreset, string>
+  )[datePreset];
   const activeExpectedToday = useMemo(
     () => expectedPlans.filter((p) => p.dateIso === todayDateStr && p.status !== 'cancelled'),
     [expectedPlans, todayDateStr]
@@ -519,10 +529,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {!hideInternalSubTabBar && (
         <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF4444]">
-              GYM REVOLUTION · ATTENDANCE &amp; OCCUPANCY CONTROL
-            </p>
-            <h2 className="font-display text-xl font-bold uppercase text-white mt-0.5">
+            <h2 className="font-display text-xl font-bold uppercase text-white">
               {visibleSubTabs && visibleSubTabs.length <= 2
                 ? 'Attendance Audit Logs & Staff Shift Log'
                 : 'Member Check-Ins, Live Occupancy, Reports & Audit Logs'}
@@ -739,7 +746,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
             <div className="bg-[#121212] px-5 py-4 space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
-                Check-Ins
+                {scopeTitlePrefix} Check-Ins
               </p>
               <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
                 {scopedAttendanceRecords.length}
@@ -753,7 +760,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
             <div className="bg-[#121212] px-5 py-4 space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
-                Unique Visitors
+                {scopeTitlePrefix} Visitors
               </p>
               <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
                 {uniqueVisitorsScopedCount}
@@ -767,7 +774,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
 
             <div className="bg-[#121212] px-5 py-4 space-y-1.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8A8A8A]">
-                QR / Online
+                {scopeTitlePrefix} QR / Online
               </p>
               <p
                 className={`text-[20px] leading-tight font-semibold tabular-nums ${
@@ -1233,174 +1240,155 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
       {/* TAB 4: ATTENDANCE REPORTS & AUDIT LOG */}
       {subTab === 'reports' && (
         <div className="space-y-6">
-          {/* Summary Rollups */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Daily Summary Table */}
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2 whitespace-nowrap">
-                  <Calendar className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-                  <span>Daily Summary</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportCsv(
-                      'daily-attendance-report.csv',
-                      ['Date', 'Total Check-Ins', 'Unique Members', 'Desk QR', 'Online', 'Front Desk', 'Trainer'],
-                      dailySummaryRows.map((r) => [
-                        r.dateIso,
-                        String(r.totalCheckIns),
-                        String(r.uniqueMembers),
-                        String(r.qrCount),
-                        String(r.onlineCount),
-                        String(r.deskCount),
-                        String(r.trainerCount),
-                      ])
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#EF4444] cursor-pointer"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>CSV</span>
-                </button>
-              </div>
+          {/* Simple Summary Export Buttons (No Bulky Empty Containers) */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                exportCsv(
+                  'daily-attendance-report.csv',
+                  ['Date', 'Total Check-Ins', 'Unique Members', 'Desk QR', 'Online', 'Front Desk', 'Trainer'],
+                  dailySummaryRows.map((r) => [
+                    r.dateIso,
+                    String(r.totalCheckIns),
+                    String(r.uniqueMembers),
+                    String(r.qrCount),
+                    String(r.onlineCount),
+                    String(r.deskCount),
+                    String(r.trainerCount),
+                  ])
+                )
+              }
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#262626] bg-[#141414] px-3.5 text-xs font-medium text-[#E5E5E5] hover:border-[#404040] hover:text-white transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+              <span>Daily Summary CSV ({dailySummaryRows.length})</span>
+            </button>
 
-              {dailySummaryRows.length === 0 ? (
-                <p className="text-xs text-[#A3A3A3] py-4">No daily attendance rollups in range.</p>
-              ) : (
-                <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                        <th className="py-2 px-3">Date</th>
-                        <th className="py-2 px-3">Check-Ins</th>
-                        <th className="py-2 px-3">Unique</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#303030]/70">
-                      {dailySummaryRows.slice(0, 15).map((row) => (
-                        <tr key={row.dateIso} className="hover:bg-[#181818]">
-                          <td className="py-2 px-3 font-mono text-white">{row.dateIso}</td>
-                          <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
-                          <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                exportCsv(
+                  'weekly-attendance-report.csv',
+                  ['Week Start', 'Week End', 'Total Check-Ins', 'Unique Members', 'Active Days'],
+                  weeklySummaryRows.map((r) => [
+                    r.weekStartIso,
+                    r.weekEndIso,
+                    String(r.totalCheckIns),
+                    String(r.uniqueMembers),
+                    String(r.activeDays),
+                  ])
+                )
+              }
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#262626] bg-[#141414] px-3.5 text-xs font-medium text-[#E5E5E5] hover:border-[#404040] hover:text-white transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+              <span>Weekly Summary CSV ({weeklySummaryRows.length})</span>
+            </button>
 
-            {/* Weekly Summary Table */}
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2 whitespace-nowrap">
-                  <Calendar className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-                  <span>Weekly Summary</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportCsv(
-                      'weekly-attendance-report.csv',
-                      ['Week Start', 'Week End', 'Total Check-Ins', 'Unique Members', 'Active Days'],
-                      weeklySummaryRows.map((r) => [
-                        r.weekStartIso,
-                        r.weekEndIso,
-                        String(r.totalCheckIns),
-                        String(r.uniqueMembers),
-                        String(r.activeDays),
-                      ])
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#F59E0B] cursor-pointer"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>CSV</span>
-                </button>
-              </div>
-
-              {weeklySummaryRows.length === 0 ? (
-                <p className="text-xs text-[#A3A3A3] py-4">No weekly rollups in range.</p>
-              ) : (
-                <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                        <th className="py-2 px-3">Week Start</th>
-                        <th className="py-2 px-3">Check-Ins</th>
-                        <th className="py-2 px-3">Unique</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#303030]/70">
-                      {weeklySummaryRows.slice(0, 15).map((row) => (
-                        <tr key={row.weekStartIso} className="hover:bg-[#181818]">
-                          <td className="py-2 px-3 font-mono text-white">{row.weekStartIso}</td>
-                          <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
-                          <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-            {/* Monthly Summary Table */}
-            <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2 whitespace-nowrap">
-                  <Calendar className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-                  <span>Monthly Summary</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportCsv(
-                      'monthly-attendance-report.csv',
-                      ['Month', 'Total Check-Ins', 'Unique Members', 'Active Days'],
-                      monthlySummaryRows.map((r) => [
-                        r.monthKey,
-                        String(r.totalCheckIns),
-                        String(r.uniqueMembers),
-                        String(r.activeDays),
-                      ])
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold text-white hover:border-[#10B981] cursor-pointer"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>CSV</span>
-                </button>
-              </div>
-
-              {monthlySummaryRows.length === 0 ? (
-                <p className="text-xs text-[#A3A3A3] py-4">No monthly rollups in range.</p>
-              ) : (
-                <div className="max-h-64 overflow-x-auto overflow-y-auto rounded-lg border border-[#303030] bg-[#101010]">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                        <th className="py-2 px-3">Month</th>
-                        <th className="py-2 px-3">Check-Ins</th>
-                        <th className="py-2 px-3">Unique</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#303030]/70">
-                      {monthlySummaryRows.slice(0, 15).map((row) => (
-                        <tr key={row.monthKey} className="hover:bg-[#181818]">
-                          <td className="py-2 px-3 font-mono text-white">{row.monthKey}</td>
-                          <td className="py-2 px-3 font-mono text-[#34D399] font-bold">{row.totalCheckIns}</td>
-                          <td className="py-2 px-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                exportCsv(
+                  'monthly-attendance-report.csv',
+                  ['Month', 'Total Check-Ins', 'Unique Members', 'Active Days'],
+                  monthlySummaryRows.map((r) => [
+                    r.monthKey,
+                    String(r.totalCheckIns),
+                    String(r.uniqueMembers),
+                    String(r.activeDays),
+                  ])
+                )
+              }
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#262626] bg-[#141414] px-3.5 text-xs font-medium text-[#E5E5E5] hover:border-[#404040] hover:text-white transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+              <span>Monthly Summary CSV ({monthlySummaryRows.length})</span>
+            </button>
           </div>
+
+          {/* Only show rollup tables when data exists */}
+          {(dailySummaryRows.length > 0 || weeklySummaryRows.length > 0 || monthlySummaryRows.length > 0) && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {dailySummaryRows.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[13px] font-semibold tracking-tight text-white">Daily Summary</h3>
+                  <div className="max-h-64 overflow-x-auto overflow-y-auto border-t border-b border-[#242424]">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#242424] text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">
+                          <th className="py-2 pr-3">Date</th>
+                          <th className="py-2 px-3">Check-Ins</th>
+                          <th className="py-2 pl-3">Unique</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#242424]">
+                        {dailySummaryRows.slice(0, 15).map((row) => (
+                          <tr key={row.dateIso} className="hover:bg-[#161616]">
+                            <td className="py-2 pr-3 font-mono text-white">{row.dateIso}</td>
+                            <td className="py-2 px-3 font-mono text-[#34D399] font-semibold">{row.totalCheckIns}</td>
+                            <td className="py-2 pl-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {weeklySummaryRows.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[13px] font-semibold tracking-tight text-white">Weekly Summary</h3>
+                  <div className="max-h-64 overflow-x-auto overflow-y-auto border-t border-b border-[#242424]">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#242424] text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">
+                          <th className="py-2 pr-3">Week Start</th>
+                          <th className="py-2 px-3">Check-Ins</th>
+                          <th className="py-2 pl-3">Unique</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#242424]">
+                        {weeklySummaryRows.slice(0, 15).map((row) => (
+                          <tr key={row.weekStartIso} className="hover:bg-[#161616]">
+                            <td className="py-2 pr-3 font-mono text-white">{row.weekStartIso}</td>
+                            <td className="py-2 px-3 font-mono text-[#34D399] font-semibold">{row.totalCheckIns}</td>
+                            <td className="py-2 pl-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {monthlySummaryRows.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-[13px] font-semibold tracking-tight text-white">Monthly Summary</h3>
+                  <div className="max-h-64 overflow-x-auto overflow-y-auto border-t border-b border-[#242424]">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#242424] text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">
+                          <th className="py-2 pr-3">Month</th>
+                          <th className="py-2 px-3">Check-Ins</th>
+                          <th className="py-2 pl-3">Unique</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#242424]">
+                        {monthlySummaryRows.slice(0, 15).map((row) => (
+                          <tr key={row.monthKey} className="hover:bg-[#161616]">
+                            <td className="py-2 pr-3 font-mono text-white">{row.monthKey}</td>
+                            <td className="py-2 px-3 font-mono text-[#34D399] font-semibold">{row.totalCheckIns}</td>
+                            <td className="py-2 pl-3 font-mono text-[#D4D4D4]">{row.uniqueMembers}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Frequent Visitors & Low Attendance Members */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1599,10 +1587,7 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
           <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#303030] pb-4">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                  STAFF DUTY ATTENDANCE DESK
-                </span>
-                <h2 className="font-display text-xl font-bold uppercase text-white mt-1">
+                <h2 className="text-[15px] font-semibold tracking-tight text-white">
                   My Attendance &amp; Shift Control
                 </h2>
                 <p className="text-xs text-[#A3A3A3] mt-0.5">
@@ -1724,10 +1709,10 @@ export const StaffAttendanceSection: React.FC<StaffAttendanceSectionProps> = ({
               <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                      MY WORKING SCHEDULE
-                    </span>
-                    <h3 className="font-display text-lg font-bold uppercase text-white mt-0.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#737373]">
+                      My Working Schedule
+                    </p>
+                    <h3 className="text-[15px] font-semibold tracking-tight text-white mt-0.5">
                       {formatWeekdayShortList(mySched.workingDays)} · {mySched.startTime} – {mySched.endTime}
                     </h3>
                     {mySched.notes && (

@@ -550,64 +550,16 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
     <div className="space-y-5">
       {/* Top Banner Toolbar */}
       <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-              <Dumbbell className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+              <Dumbbell className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
               <span>Workout Builder &amp; Member Tracking</span>
             </h2>
-            <p className="text-xs text-[#A3A3A3]">
-              Build custom workout sequences, schedule training frequencies, assign to athletes, and monitor completed sessions in real-time.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="tablist"
-              aria-label="Workout builder views"
-              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#262626] bg-[#101010] p-1"
-            >
-              {(
-                [
-                  { id: 'plans' as const, label: `Workout Plans (${plans.length})` },
-                  {
-                    id: 'assignments' as const,
-                    label: `Member Assignments (${plans.filter((p) => p.assignmentType === 'specific').length})`,
-                  },
-                  { id: 'progress' as const, label: `Athlete Progress (${progressRecords.length})` },
-                ] as const
-              ).map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
-                      active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="workout-builder-subtab-pill"
-                        className="absolute inset-0 bg-[#DC2626]"
-                        style={{ borderRadius: 6 }}
-                        transition={
-                          shouldReduceMotion
-                            ? { duration: 0 }
-                            : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
-                        }
-                      />
-                    )}
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {canManage && (
+          {canManage && (
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -618,22 +570,68 @@ export const TrainerWorkoutManagerHub: React.FC<TrainerWorkoutManagerHubProps> =
                   setAssignInstructions('');
                   setAssignModalOpen(true);
                 }}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] whitespace-nowrap transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
               >
                 <Users className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                 <span>Assign Workout</span>
               </button>
-            )}
-            {canManage && (
               <button
                 type="button"
                 onClick={handleOpenCreate}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white whitespace-nowrap transition-colors hover:bg-[#EF4444] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 <span>Create Workout Plan</span>
               </button>
-            )}
+            </div>
+          )}
+        </div>
+
+        {/* Sub-Tab Pills (always one clean horizontal row) */}
+        <div className="overflow-x-auto scrollbar-none border-t border-[#242424] pt-4">
+          <div
+            role="tablist"
+            aria-label="Workout builder views"
+            className="inline-flex flex-nowrap items-center gap-1 rounded-lg border border-[#262626] bg-[#101010] p-1"
+          >
+            {(
+              [
+                { id: 'plans' as const, label: `Workout Plans (${plans.length})` },
+                {
+                  id: 'assignments' as const,
+                  label: `Member Assignments (${plans.filter((p) => p.assignmentType === 'specific').length})`,
+                },
+                { id: 'progress' as const, label: `Athlete Progress (${progressRecords.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative shrink-0 rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]/70 ${
+                    active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="workout-builder-subtab-pill"
+                      className="absolute inset-0 bg-[#DC2626]"
+                      style={{ borderRadius: 6 }}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                      }
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

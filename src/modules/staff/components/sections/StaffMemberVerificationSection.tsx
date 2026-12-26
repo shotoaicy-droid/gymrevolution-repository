@@ -148,34 +148,19 @@ export const StaffMemberVerificationSection: React.FC<StaffMemberVerificationSec
 
   return (
     <div className="space-y-5">
-      {/* Top Banner Header */}
-      <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444]">
-            <ShieldCheck className="h-4 w-4 text-[#EF4444] shrink-0" strokeWidth={1.75} />
-            <span>Staff Verification Portal</span>
-          </div>
-          <h2 className="text-[15px] font-semibold tracking-tight text-white mt-1">
-            Physical Member Accounts &amp; Claims
-          </h2>
-          <p className="text-xs text-[#8A8A8A] mt-0.5 max-w-xl">
-            Verify offline gym members who are claiming their online accounts, inspect membership IDs against offline records, and manage physical gym member rosters without duplicate charges.
-          </p>
+      {/* Action Row (only shown when user can manage physical roster) */}
+      {canManagePhysicalRoster && (
+        <div className="flex items-center justify-start gap-2">
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span>Add Physical Member</span>
+          </button>
         </div>
-
-        {canManagePhysicalRoster && (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setAddModalOpen(true)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span>Add Physical Member</span>
-            </button>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Tabs Switcher */}
       <div

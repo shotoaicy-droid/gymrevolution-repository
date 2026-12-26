@@ -584,92 +584,72 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Enquiry Overview KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <button
-          type="button"
-          onClick={() => setStatusFilter('all')}
-          className="text-left rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-1 hover:border-[#3A3A3A] hover:bg-[#1B1B1B] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-[#8A8A8A]">
+      {/* 1. Enquiry Overview KPI Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Total</span>
             <MessageSquare className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
           <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">{metrics.total}</p>
-          <p className="text-xs text-[#7A7A7A]">Website &amp; desk</p>
-        </button>
+          <p className="text-xs text-[#737373]">Website &amp; desk</p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('new')}
-          className="text-left rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-1 hover:border-[#3A3A3A] hover:bg-[#1B1B1B] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-[#8A8A8A]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">New</span>
             <Plus className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
           <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.newCount > 0 ? 'text-[#FCA5A5]' : 'text-white'}`}>
             {metrics.newCount}
           </p>
-          <p className="text-xs text-[#7A7A7A]">Awaiting contact</p>
-        </button>
+          <p className="text-xs text-[#737373]">Awaiting contact</p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('follow_ups_due')}
-          className="text-left rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-1 hover:border-[#3A3A3A] hover:bg-[#1B1B1B] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-[#8A8A8A]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Follow-Ups</span>
             <Clock className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
           <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.followUpsDue > 0 ? 'text-[#FBBF24]' : 'text-white'}`}>
             {metrics.followUpsDue}
           </p>
-          <p className="text-xs text-[#7A7A7A]">
+          <p className="text-xs text-[#737373]">
             {metrics.followUpsOverdue} overdue &middot; {metrics.followUpsDueToday} today
           </p>
-        </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('trial_scheduled')}
-          className="text-left rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-1 hover:border-[#3A3A3A] hover:bg-[#1B1B1B] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-[#8A8A8A]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Trials</span>
             <Calendar className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
           <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.trialVisitsScheduled > 0 ? 'text-[#D8B4FE]' : 'text-white'}`}>
             {metrics.trialVisitsScheduled}
           </p>
-          <p className="text-xs text-[#7A7A7A]">Scheduled visits</p>
-        </button>
+          <p className="text-xs text-[#737373]">Scheduled visits</p>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setStatusFilter('converted')}
-          className="text-left rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-1 hover:border-[#3A3A3A] hover:bg-[#1B1B1B] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-[#8A8A8A]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Converted</span>
             <CheckCircle2 className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
           <p className={`text-[20px] leading-tight font-semibold tabular-nums ${metrics.converted > 0 ? 'text-emerald-400' : 'text-white'}`}>
             {metrics.converted}
           </p>
-          <p className="text-xs text-[#7A7A7A]">{conversionRate}% rate</p>
-        </button>
+          <p className="text-xs text-[#737373]">{conversionRate}% rate</p>
+        </div>
 
-        <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] px-4 py-3.5 space-y-1">
-          <div className="flex items-center justify-between text-[#8A8A8A]">
+        <div className="bg-[#121212] p-4 space-y-1">
+          <div className="flex items-center justify-between text-[#A3A3A3]">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">Unconverted</span>
             <Users className="h-3.5 w-3.5 text-[#525252]" strokeWidth={1.75} />
           </div>
           <p className="text-[20px] leading-tight font-semibold text-white tabular-nums">
             {metrics.unconverted}
           </p>
-          <p className="text-xs text-[#7A7A7A]">Open &amp; closed</p>
+          <p className="text-xs text-[#737373]">Open &amp; closed</p>
         </div>
       </div>
 
@@ -1026,10 +1006,7 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
           >
             <div className="flex items-center justify-between border-b border-[#262626] pb-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EF4444]">
-                  Front Desk Enquiry
-                </p>
-                <h3 className="text-[15px] font-semibold tracking-tight text-white mt-0.5">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Record New Enquiry
                 </h3>
               </div>
@@ -1249,9 +1226,6 @@ export const StaffEnquiriesSection: React.FC<StaffEnquiriesSectionProps> = ({
             <div className="px-6 py-4 border-b border-[#303030] bg-[#101010] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#EF4444]">
-                    ENQUIRY DETAILS
-                  </span>
                   <span
                     className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${getEnquiryStatusBadgeClass(
                       selectedEnquiry.status

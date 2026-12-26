@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { CustomCheckbox } from '../../../components/ui/CustomCheckbox';
 import {
   AlertCircle,
   ArrowLeft,
@@ -45,6 +47,7 @@ import { MembershipOrder, UpiPaymentSettings } from '../../../types/platform';
 type CheckoutPolicyModal = 'refund' | 'privacy' | null;
 
 export const CheckoutPage: React.FC = () => {
+  const shouldReduceMotion = useReducedMotion();
   const { navigate, selectedPlan, clearSelectedPlan } = useRouter();
   const {
     user,
@@ -409,15 +412,15 @@ export const CheckoutPage: React.FC = () => {
             <img
               src={businessProfile.logoUrl}
               alt={`${businessProfile.gymName} Logo`}
-              className="h-11 w-11 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+              className="h-10 w-10 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
             />
-            <span className="font-display text-base font-bold uppercase tracking-wider text-[#FFFFFF]">
+            <span className="text-sm font-semibold tracking-tight text-[#FFFFFF]">
               GYM <span className="text-[#DC2626]">REVOLUTION</span>
             </span>
           </a>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 rounded border border-[#27272A] bg-[#141414] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A1A1AA]">
-            <Lock className="h-3 w-3 text-[#DC2626]" />
+          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#262626] bg-[#141414] px-2.5 py-1 text-[10px] font-medium text-[#A3A3A3]">
+            <Lock className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Secure Checkout</span>
           </span>
         </div>
@@ -425,9 +428,9 @@ export const CheckoutPage: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('/membership')}
-          className="inline-flex items-center gap-1.5 rounded border border-[#27272A] bg-[#141414] hover:border-[#FFFFFF] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[#D4D4D8] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#141414] hover:border-[#404040] px-3 py-1.5 text-xs font-medium text-[#D4D4D8] hover:text-[#FFFFFF] transition-colors cursor-pointer"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
           <span>Back to Plan Details</span>
         </button>
       </div>
@@ -785,26 +788,23 @@ export const CheckoutPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#090909] text-[#FFFFFF]">
+    <div className="gr-portal font-sans min-h-screen bg-[#090909] text-[#FFFFFF]">
       <CheckoutHeader />
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {/* SECTION 3: CHECKOUT HEADING */}
-        <div className="border-b border-[#1E1E22] pb-7 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="border-b border-[#242424] pb-5 mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#DC2626]">
-              MEMBERSHIP ENROLLMENT &bull; VERIFIED CHECKOUT
-            </p>
-            <h1 className="mt-2 font-display text-3xl sm:text-5xl font-bold uppercase tracking-tight text-[#FFFFFF]">
-              COMPLETE YOUR MEMBERSHIP
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FFFFFF]">
+              Complete Your Membership
             </h1>
-            <p className="mt-2 text-sm text-[#A1A1AA]">
+            <p className="mt-1 text-xs text-[#A3A3A3]">
               You&apos;re one step away from beginning your fitness journey at GYM REVOLUTION.
             </p>
           </div>
 
-          <div className="inline-flex self-start sm:self-auto items-center gap-2 rounded border border-[#242428] bg-[#121212] px-3.5 py-2 text-[11px] font-semibold text-[#D4D4D8]">
-            <ShieldCheck className="h-4 w-4 text-[#DC2626]" />
+          <div className="inline-flex self-start sm:self-auto items-center gap-2 rounded-lg border border-[#262626] bg-[#141414] px-3 py-1.5 text-[11px] font-medium text-[#D4D4D8]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Encrypted Session &middot; No Raw Card Storage</span>
           </div>
         </div>
@@ -900,17 +900,17 @@ export const CheckoutPage: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handlePayNow} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <form onSubmit={handlePayNow} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT COLUMN: Member Info, Payment Methods, Optional Auto-Renewal, Terms */}
           <div className="lg:col-span-7 space-y-6">
             {/* SECTION 5: MEMBER INFORMATION */}
-            <section className="rounded-xl border border-[#242428] bg-[#121212] p-6 space-y-4">
-              <div className="flex items-center justify-between gap-4 border-b border-[#1E1E22] pb-3.5">
+            <section className="space-y-3 border-b border-[#242424] pb-6">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#FFFFFF]">
+                  <h2 className="text-[15px] font-semibold tracking-tight text-[#FFFFFF]">
                     Member Information
                   </h2>
-                  <p className="text-xs text-[#8E8E93]">
+                  <p className="text-xs text-[#737373]">
                     Verified account details for your membership registration.
                   </p>
                 </div>
@@ -927,9 +927,9 @@ export const CheckoutPage: React.FC = () => {
                       return !prev;
                     });
                   }}
-                  className="inline-flex items-center gap-1.5 rounded border border-[#2E2E34] bg-[#18181C] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#D4D4D8] hover:border-[#FFFFFF] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#141414] px-3 py-1.5 text-xs font-medium text-[#D4D4D8] hover:border-[#404040] hover:text-[#FFFFFF] transition-colors cursor-pointer"
                 >
-                  <Edit3 className="h-3 w-3" />
+                  <Edit3 className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                   <span>{editingContact ? 'Cancel' : 'Edit Contact'}</span>
                 </button>
               </div>
@@ -1000,33 +1000,33 @@ export const CheckoutPage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="rounded-lg border border-[#202024] bg-[#0B0B0B] p-3.5">
-                    <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
-                      <User className="h-3 w-3 text-[#DC2626]" />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-px rounded-lg border border-[#262626] bg-[#262626] overflow-hidden text-xs">
+                  <div className="bg-[#141414] p-3 min-w-0">
+                    <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">
+                      <User className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                       <span>Full Name</span>
                     </p>
-                    <p className="mt-1.5 font-semibold text-[#FFFFFF] truncate">
+                    <p className="mt-1 font-medium text-[#FFFFFF] truncate">
                       {effectiveProfile.displayName || 'Not provided'}
                     </p>
                   </div>
 
-                  <div className="rounded-lg border border-[#202024] bg-[#0B0B0B] p-3.5">
-                    <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
-                      <Phone className="h-3 w-3 text-[#DC2626]" />
+                  <div className="bg-[#141414] p-3 min-w-0">
+                    <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">
+                      <Phone className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                       <span>Mobile Number</span>
                     </p>
-                    <p className="mt-1.5 font-semibold text-[#FFFFFF] tabular-nums truncate">
+                    <p className="mt-1 font-medium text-[#FFFFFF] tabular-nums truncate">
                       {effectiveProfile.phone || 'Not added'}
                     </p>
                   </div>
 
-                  <div className="rounded-lg border border-[#202024] bg-[#0B0B0B] p-3.5">
-                    <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
-                      <Mail className="h-3 w-3 text-[#DC2626]" />
+                  <div className="bg-[#141414] p-3 min-w-0">
+                    <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">
+                      <Mail className="h-3 w-3 text-[#A3A3A3]" strokeWidth={1.75} />
                       <span>Email Address</span>
                     </p>
-                    <p className="mt-1.5 font-semibold text-[#FFFFFF] truncate">
+                    <p className="mt-1 font-medium text-[#FFFFFF] truncate">
                       {effectiveProfile.email || 'Not added'}
                     </p>
                   </div>
@@ -1035,30 +1035,30 @@ export const CheckoutPage: React.FC = () => {
             </section>
 
             {/* SECTION 6: PAYMENT METHODS */}
-            <section className="rounded-xl border border-[#242428] bg-[#121212] p-6 space-y-4">
-              <div className="border-b border-[#1E1E22] pb-3.5">
-                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#FFFFFF]">
+            <section className="space-y-3 border-b border-[#242424] pb-6">
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-tight text-[#FFFFFF]">
                   Payment Method
                 </h2>
-                <p className="mt-1 text-xs text-[#8E8E93]">
+                <p className="mt-0.5 text-xs text-[#737373]">
                   Pay directly to {businessProfile.gymName}&apos;s verified business UPI account or
                   pay in person at the reception desk. No card numbers or UPI PINs are ever collected
                   on this website.
                 </p>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {/* Direct UPI Payment (Configured by Gym Owner) */}
                 {loadingUpiConfig ? (
-                  <div className="rounded-lg border border-[#27272A] bg-[#0E0E10] p-4 text-xs text-[#8E8E93]">
+                  <div className="rounded-lg border border-[#262626] bg-[#141414] px-3.5 py-2.5 text-xs text-[#737373]">
                     Checking Direct UPI availability...
                   </div>
                 ) : upiEnabled ? (
                   <div
                     className={`rounded-lg border transition-colors ${
                       paymentMethod === 'upi'
-                        ? 'border-[#DC2626] bg-[#19090A]'
-                        : 'border-[#27272A] bg-[#0E0E10] hover:border-[#3F3F46]'
+                        ? 'border-[#DC2626] bg-[#190D0E]'
+                        : 'border-[#262626] bg-[#141414] hover:border-[#3A3A3A]'
                     }`}
                   >
                     <button
@@ -1067,52 +1067,59 @@ export const CheckoutPage: React.FC = () => {
                         setPaymentMethodTouched(true);
                         setPaymentMethod('upi');
                       }}
-                      className="w-full p-4 text-left flex items-start justify-between gap-4 cursor-pointer"
+                      className="w-full p-3.5 text-left flex items-start justify-between gap-3 cursor-pointer"
                     >
-                      <div className="flex items-start gap-3.5">
-                        <Smartphone className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" />
+                      <div className="flex items-start gap-3">
+                        <Smartphone className="h-4 w-4 text-[#A3A3A3] mt-0.5 shrink-0" strokeWidth={1.75} />
                         <div>
-                          <p className="font-display text-sm font-bold uppercase tracking-wide text-[#FFFFFF]">
+                          <p className="text-sm font-semibold text-[#FFFFFF]">
                             Direct UPI Payment (QR &amp; UPI App)
                           </p>
-                          <p className="mt-1 text-xs text-[#A1A1AA] leading-relaxed">
+                          <p className="mt-0.5 text-xs text-[#A3A3A3] leading-relaxed">
                             Scan a dynamic UPI QR code or open Google Pay, PhonePe, Paytm, or BHIM
-                            to pay <span className="font-semibold text-[#FFFFFF]">{upiConfig.beneficiaryName}</span> directly.
+                            to pay <span className="font-medium text-[#FFFFFF]">{upiConfig.beneficiaryName}</span> directly.
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded border border-[#164E35] bg-[#0B2218] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#6EE7B7]">
+                      <span className="shrink-0 rounded border border-emerald-700/50 bg-emerald-950/40 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                         Direct UPI
                       </span>
                     </button>
-                    {paymentMethod === 'upi' && (
-                      <div className="border-t border-[#2C1618] px-4 pb-4 pt-3 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#27272A] bg-[#0B0B0B] px-3 py-2">
-                          <span className="text-[#8E8E93]">Business UPI ID</span>
-                          <span className="font-mono font-semibold text-[#FFFFFF]">{upiConfig.upiId}</span>
-                        </div>
-                        <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
-                          Supported apps: {upiCapabilities.upiApps.join(' · ')}. Next step generates
-                          your unique QR code and lets you submit your 12-digit UTR for instant staff verification.
-                        </p>
-                      </div>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {paymentMethod === 'upi' && (
+                        <motion.div
+                          initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                          transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <div className="border-t border-[#2C1618] px-3.5 pb-3.5 pt-2.5 space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#262626] bg-[#101010] px-3 py-1.5">
+                              <span className="text-[#737373]">Business UPI ID</span>
+                              <span className="font-mono font-medium text-[#FFFFFF]">{upiConfig.upiId}</span>
+                            </div>
+                            <p className="text-[11px] text-[#A3A3A3] leading-relaxed">
+                              Supported apps: {upiCapabilities.upiApps.join(' · ')}. Next step generates
+                              your unique QR code and lets you submit your 12-digit UTR for instant staff verification.
+                            </p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-[#222226] bg-[#0B0B0B] p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                        Direct Online UPI Payment
-                      </p>
-                      <span className="rounded border border-[#2E2E34] bg-[#141416] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#8E8E93]">
-                        Disabled
-                      </span>
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-[#242424] bg-[#121212] px-3.5 py-2.5 text-xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Smartphone className="h-4 w-4 text-[#737373] shrink-0" strokeWidth={1.75} />
+                      <div className="min-w-0">
+                        <span className="font-medium text-[#A3A3A3]">Direct Online UPI Payment</span>
+                        <span className="hidden sm:inline text-[#737373]"> &middot; Currently disabled by club management</span>
+                      </div>
                     </div>
-                    <p className="text-xs leading-relaxed text-[#71717A]">
-                      Online Direct UPI checkout is currently disabled by club management. Please
-                      choose Club Reception / Front-Desk Verification below to reserve your plan and
-                      pay at the gym desk.
-                    </p>
+                    <span className="shrink-0 rounded border border-[#2A2A2A] bg-[#1A1A1A] px-2 py-0.5 text-[10px] font-medium text-[#737373]">
+                      Disabled
+                    </span>
                   </div>
                 )}
 
@@ -1124,26 +1131,26 @@ export const CheckoutPage: React.FC = () => {
                       setPaymentMethodTouched(true);
                       setPaymentMethod('front_desk');
                     }}
-                    className={`w-full rounded-lg border p-4 text-left transition-colors cursor-pointer flex items-start justify-between gap-4 ${
+                    className={`w-full rounded-lg border p-3.5 text-left transition-colors cursor-pointer flex items-start justify-between gap-3 ${
                       paymentMethod === 'front_desk'
-                        ? 'border-[#DC2626] bg-[#19090A]'
-                        : 'border-[#27272A] bg-[#0E0E10] hover:border-[#3F3F46]'
+                        ? 'border-[#DC2626] bg-[#190D0E]'
+                        : 'border-[#262626] bg-[#141414] hover:border-[#3A3A3A]'
                     }`}
                   >
-                    <div className="flex items-start gap-3.5">
-                      <Building2 className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" />
+                    <div className="flex items-start gap-3">
+                      <Building2 className="h-4 w-4 text-[#A3A3A3] mt-0.5 shrink-0" strokeWidth={1.75} />
                       <div>
-                        <p className="font-display text-sm font-bold uppercase tracking-wide text-[#FFFFFF]">
+                        <p className="text-sm font-semibold text-[#FFFFFF]">
                           Club Reception / Front-Desk Verification
                         </p>
-                        <p className="mt-1 text-xs text-[#A1A1AA] leading-relaxed">
-                          Record your enrollment order securely and complete payment at the{' '}
+                        <p className="mt-0.5 text-xs text-[#A3A3A3] leading-relaxed">
+                          Record your enrollment order and complete payment at the{' '}
                           {businessProfile.gymName} ({businessProfile.address}) reception desk via
                           UPI, card terminal, or cash.
                         </p>
                       </div>
                     </div>
-                    <span className="shrink-0 rounded border border-[#45181D] bg-[#220B0D] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#EF4444]">
+                    <span className="shrink-0 rounded border border-[#45181D] bg-[#220B0D] px-2 py-0.5 text-[10px] font-medium text-[#EF4444]">
                       Active
                     </span>
                   </button>
@@ -1152,38 +1159,35 @@ export const CheckoutPage: React.FC = () => {
             </section>
 
             {/* SECTION 9: MEMBERSHIP CONDITIONS, GYM RULES & TERMS */}
-            <section className="rounded-xl border border-[#242428] bg-[#121212] p-6 space-y-4">
-              <h2 className="font-display text-base font-bold uppercase tracking-wide text-[#FFFFFF]">
+            <section className="space-y-3">
+              <h2 className="text-[15px] font-semibold tracking-tight text-[#FFFFFF]">
                 Membership Conditions &amp; Gym Rules
               </h2>
 
               {isSelectedPlanRestricted && (
-                <div className="rounded-lg border-2 border-[#DC2626]/70 bg-[#1B0A0C] p-4 space-y-1.5">
+                <div className="rounded-lg border border-[#DC2626]/50 bg-[#1B0D0E] p-3.5 space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
-                      Important Plan Access Restriction
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#EF4444]">
+                      Plan Access Restriction
                     </span>
-                    <span className="rounded bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold uppercase text-[#FFFFFF] tabular-nums">
+                    <span className="rounded bg-[#DC2626] px-2 py-0.5 text-[10px] font-semibold text-[#FFFFFF] tabular-nums">
                       {policies.ladiesRestriction.windowLabel}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-[#FFFFFF]">
+                  <p className="text-xs font-medium text-[#FFFFFF]">
                     {policies.ladiesRestriction.title}
                   </p>
-                  <p className="text-xs leading-relaxed text-[#E5E5E5]">
+                  <p className="text-xs leading-relaxed text-[#D4D4D4]">
                     {policies.ladiesRestriction.summary}
                   </p>
                 </div>
               )}
 
-              <div className="rounded-lg border border-[#222226] bg-[#0B0B0B] p-4 space-y-2 text-xs text-[#A1A1AA]">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FFFFFF]">
-                  Key Facility Rules &amp; Operating Hours
-                </p>
+              <div className="space-y-1.5 text-xs text-[#A3A3A3]">
                 <p className="leading-relaxed">{policies.membershipRequirement}</p>
-                <ul className="list-disc pl-4 space-y-1 text-[11px]">
+                <ul className="list-disc pl-4 space-y-1 text-[11px] text-[#737373]">
                   <li>
-                    Hours: Mon–Sat {policies.operatingHours.monday} · Sun{' '}
+                    Hours: Mon–Sat {policies.operatingHours.monday} &middot; Sun{' '}
                     {policies.operatingHours.sunday}
                   </li>
                   <li>Clean indoor sports shoes and a personal workout towel are required on the floor.</li>
@@ -1191,100 +1195,97 @@ export const CheckoutPage: React.FC = () => {
                 </ul>
               </div>
 
-              <label className="flex items-start gap-3 cursor-pointer select-none pt-1">
-                <input
-                  type="checkbox"
+              <div className="space-y-2.5 pt-1">
+                <CustomCheckbox
                   checked={rulesAcknowledged}
-                  onChange={(e) => setRulesAcknowledged(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-[#3F3F46] accent-[#DC2626] cursor-pointer shrink-0"
+                  onChange={setRulesAcknowledged}
+                  className="items-start"
+                  label="I have read and agree to the applicable membership conditions and gym rules."
                 />
-                <span className="text-xs leading-relaxed text-[#FFFFFF] font-medium">
-                  I have read and agree to the applicable membership conditions and gym rules.
-                </span>
-              </label>
 
-              <label className="flex items-start gap-3 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={termsAccepted}
-                  onChange={(e) => setTermsAccepted(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-[#3F3F46] accent-[#DC2626] cursor-pointer shrink-0"
-                />
-                <span className="text-xs leading-relaxed text-[#D4D4D8]">
-                  I have reviewed my selected membership details and accept GYM REVOLUTION&apos;s{' '}
-                  <button
-                    type="button"
-                    onClick={() => setPolicyModal('refund')}
-                    className="font-semibold text-[#FFFFFF] underline underline-offset-2 hover:text-[#DC2626] cursor-pointer"
-                  >
-                    Cancellation &amp; Refund Policy
-                  </button>{' '}
-                  and{' '}
-                  <button
-                    type="button"
-                    onClick={() => setPolicyModal('privacy')}
-                    className="font-semibold text-[#FFFFFF] underline underline-offset-2 hover:text-[#DC2626] cursor-pointer"
-                  >
-                    Privacy Policy
-                  </button>
-                  .
-                </span>
-              </label>
+                <div className="flex items-start gap-2.5">
+                  <CustomCheckbox
+                    checked={termsAccepted}
+                    onChange={setTermsAccepted}
+                    className="items-start shrink-0"
+                    label=""
+                  />
+                  <span className="text-xs leading-relaxed text-[#D4D4D8] -ml-1">
+                    I have reviewed my selected membership details and accept GYM REVOLUTION&apos;s{' '}
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('refund')}
+                      className="font-medium text-[#FFFFFF] underline underline-offset-2 hover:text-[#DC2626] cursor-pointer"
+                    >
+                      Cancellation &amp; Refund Policy
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModal('privacy')}
+                      className="font-medium text-[#FFFFFF] underline underline-offset-2 hover:text-[#DC2626] cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>
+                    .
+                  </span>
+                </div>
+              </div>
             </section>
           </div>
 
           {/* RIGHT COLUMN: Selected Membership Summary, Order Breakdown, PAY NOW */}
           <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
             {/* SECTION 4: SELECTED MEMBERSHIP SUMMARY */}
-            <div className="rounded-xl border border-[#27272A] bg-[#121212] p-6 space-y-5">
-              <div className="flex items-start justify-between gap-3 border-b border-[#1E1E22] pb-4">
+            <div className="rounded-xl border border-[#262626] bg-[#141414] p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3 border-b border-[#242424] pb-3.5">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#DC2626]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#737373]">
                     Selected Plan
                   </p>
-                  <h2 className="mt-1 font-display text-2xl font-bold uppercase text-[#FFFFFF]">
+                  <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-[#FFFFFF]">
                     {selectedPlan?.tierName}
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('/membership')}
-                  className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-[#EF4444] hover:text-[#FFFFFF] underline underline-offset-4 cursor-pointer"
+                  className="shrink-0 text-xs font-medium text-[#EF4444] hover:text-[#FFFFFF] underline underline-offset-4 cursor-pointer"
                 >
                   Edit Plan
                 </button>
               </div>
 
-              <div className="space-y-2.5 text-xs">
-                <div className="flex items-center justify-between text-[#A1A1AA]">
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between text-[#A3A3A3]">
                   <span>Duration</span>
-                  <span className="font-semibold text-[#FFFFFF]">
+                  <span className="font-medium text-[#FFFFFF]">
                     {selectedPlan?.durationLabel}
                   </span>
                 </div>
 
                 {peopleCovered > 1 && (
-                  <div className="flex items-center justify-between text-[#A1A1AA]">
+                  <div className="flex items-center justify-between text-[#A3A3A3]">
                     <span className="inline-flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-[#DC2626]" />
+                      <Users className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                       <span>People Covered</span>
                     </span>
-                    <span className="font-semibold text-[#FFFFFF]">
+                    <span className="font-medium text-[#FFFFFF]">
                       {peopleCovered} Members
                     </span>
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-[#A1A1AA]">
+                <div className="flex items-center justify-between text-[#A3A3A3]">
                   <span>Membership Price</span>
-                  <span className="font-semibold text-[#FFFFFF] tabular-nums">
+                  <span className="font-medium text-[#FFFFFF] tabular-nums">
                     {selectedPlan?.priceDisplay}
                   </span>
                 </div>
 
                 {isSelectedPlanRestricted && (
-                  <div className="rounded-lg border border-[#DC2626]/50 bg-[#1B0A0C] px-3 py-2 text-[11px] text-[#FCA5A5]">
-                    <span className="font-bold uppercase tracking-wider text-[#FFFFFF] block">
+                  <div className="rounded-lg border border-[#DC2626]/40 bg-[#1B0D0E] px-3 py-2 text-[11px] text-[#FCA5A5]">
+                    <span className="font-semibold text-[#FFFFFF] block">
                       Restricted Access Batch
                     </span>
                     <span>Valid strictly during {policies.ladiesRestriction.windowLabel}</span>
@@ -1293,31 +1294,31 @@ export const CheckoutPage: React.FC = () => {
               </div>
 
               {/* SECTION 8: ORDER BREAKDOWN */}
-              <div className="border-t border-[#1E1E22] pt-4 space-y-2.5 text-xs">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#71717A]">
+              <div className="border-t border-[#242424] pt-3.5 space-y-2 text-xs">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#737373]">
                   Order Breakdown
                 </p>
 
-                <div className="flex items-center justify-between text-[#A1A1AA]">
+                <div className="flex items-center justify-between text-[#A3A3A3]">
                   <span>Membership Price</span>
                   <span className="text-[#FFFFFF] tabular-nums">{selectedPlan?.priceDisplay}</span>
                 </div>
 
-                <div className="flex items-center justify-between text-[#A1A1AA]">
+                <div className="flex items-center justify-between text-[#A3A3A3]">
                   <span>Discount</span>
                   <span className="text-[#D4D4D8]">None applied</span>
                 </div>
 
-                <div className="flex items-center justify-between text-[#A1A1AA]">
+                <div className="flex items-center justify-between text-[#A3A3A3]">
                   <span>Taxes &amp; Additional Fees</span>
                   <span className="text-[#D4D4D8]">None added</span>
                 </div>
 
-                <div className="flex items-baseline justify-between border-t border-[#222226] pt-3.5">
-                  <span className="font-display text-sm font-bold uppercase tracking-wider text-[#FFFFFF]">
+                <div className="flex items-baseline justify-between border-t border-[#242424] pt-3">
+                  <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[#FFFFFF]">
                     Total Payable
                   </span>
-                  <span className="font-display text-3xl font-bold text-[#FFFFFF] tabular-nums">
+                  <span className="text-2xl font-semibold tracking-tight text-[#FFFFFF] tabular-nums">
                     {formattedTotal}
                   </span>
                 </div>
@@ -1333,23 +1334,23 @@ export const CheckoutPage: React.FC = () => {
               )}
 
               {/* SECTION 10: PRIMARY PAYMENT ACTION */}
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-2 pt-1">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] font-display text-sm font-bold uppercase tracking-[0.14em] text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-xs font-semibold text-[#FFFFFF] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <span>
                     {submitting
-                      ? 'PROCESSING...'
+                      ? 'Processing...'
                       : paymentMethod === 'upi'
-                      ? 'PAY NOW VIA UPI'
-                      : 'RESERVE & PAY AT RECEPTION'}
+                      ? 'Pay Now via UPI'
+                      : 'Reserve & Pay at Reception'}
                   </span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
 
-                <p className="text-center text-[11px] leading-relaxed text-[#8E8E93]">
+                <p className="text-center text-[11px] leading-relaxed text-[#737373]">
                   Your membership will be activated after successful payment verification.
                 </p>
               </div>
@@ -1359,60 +1360,70 @@ export const CheckoutPage: React.FC = () => {
       </main>
 
       {/* Owner-Approved Policy Modal (Cancellation/Refund & Privacy) */}
-      {policyModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="checkout-policy-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
-          onClick={() => setPolicyModal(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-xl border border-[#27272A] bg-[#141414] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {policyModal && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkout-policy-title"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+            onClick={() => setPolicyModal(null)}
           >
-            <div className="flex items-center justify-between border-b border-[#242428] pb-3.5">
-              <h3
-                id="checkout-policy-title"
-                className="font-display text-lg font-bold uppercase tracking-wide text-[#FFFFFF]"
-              >
-                {policyModal === 'refund'
-                  ? 'Cancellation & Refund Policy'
-                  : 'Privacy Policy & Club Terms'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPolicyModal(null)}
-                aria-label="Close policy dialog"
-                className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#2E2E34] text-[#8E8E93] hover:text-[#FFFFFF] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.97, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full max-w-lg rounded-xl border border-[#262626] bg-[#141414] p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-[#242424] pb-3">
+                <h3
+                  id="checkout-policy-title"
+                  className="text-[15px] font-semibold tracking-tight text-[#FFFFFF]"
+                >
+                  {policyModal === 'refund'
+                    ? 'Cancellation & Refund Policy'
+                    : 'Privacy Policy & Club Terms'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPolicyModal(null)}
+                  aria-label="Close policy dialog"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#262626] bg-[#1A1A1A] text-[#A3A3A3] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              </div>
 
-            <div className="mt-4 max-h-[60vh] overflow-y-auto space-y-4 pr-1 text-xs leading-relaxed text-[#A1A1AA] whitespace-pre-line">
-              {policyModal === 'refund' ? (
-                <div className="space-y-3">
-                  {policies.cancellationPolicy && (
-                    <p className="text-[#FFFFFF]">{policies.cancellationPolicy}</p>
-                  )}
-                  <p>{DEFAULT_CHECKOUT_POLICIES.cancellationAndRefundText}</p>
-                </div>
-              ) : (
-                <>
-                  <p>{DEFAULT_CHECKOUT_POLICIES.privacyPolicyText}</p>
-                  <div className="border-t border-[#222226] pt-3">
-                    <p className="font-bold uppercase tracking-wider text-[#FFFFFF] mb-1.5">
-                      Club Membership Rules
-                    </p>
-                    <p>{ownerRulesText}</p>
+              <div className="gr-dark-scroll mt-4 max-h-[60vh] overflow-y-auto space-y-4 pr-1 text-xs leading-relaxed text-[#A3A3A3] whitespace-pre-line">
+                {policyModal === 'refund' ? (
+                  <div className="space-y-3">
+                    {policies.cancellationPolicy && (
+                      <p className="text-[#FFFFFF]">{policies.cancellationPolicy}</p>
+                    )}
+                    <p>{DEFAULT_CHECKOUT_POLICIES.cancellationAndRefundText}</p>
                   </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+                ) : (
+                  <>
+                    <p>{DEFAULT_CHECKOUT_POLICIES.privacyPolicyText}</p>
+                    <div className="border-t border-[#242424] pt-3">
+                      <p className="font-semibold text-[#FFFFFF] mb-1.5">
+                        Club Membership Rules
+                      </p>
+                      <p>{ownerRulesText}</p>
+                    </div>
+                  </>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

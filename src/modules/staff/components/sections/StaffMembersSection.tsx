@@ -614,21 +614,14 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
       {/* Top Toolbar */}
       <div className="rounded-xl border border-[#2A2A2A] bg-[#161616] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
-              <span>Member Management Directory</span>
-              <span className="text-[11px] font-medium text-[#A3A3A3] bg-[#202020] px-2 py-0.5 rounded-full border border-[#2E2E2E] tabular-nums">
-                {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}
-              </span>
-            </h2>
-            <p className="text-xs text-[#8A8A8A] mt-0.5">
-              Comprehensive member database, lifecycle controls, attendance, and protected contact profiles.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-72">
+          <div className="flex flex-wrap items-center gap-2 w-full">
+            <div
+              className={`relative ${
+                canAddMembers || (staffPermissions.manageEnquiries && onRecordWalkInEnquiry)
+                  ? 'w-full sm:w-72'
+                  : 'flex-1 min-w-[220px]'
+              }`}
+            >
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
               <input
                 type="search"
@@ -710,7 +703,9 @@ export const StaffMembersSection: React.FC<StaffMembersSectionProps> = (props) =
             <Users className="h-9 w-9 text-[#4A4A4A] mx-auto" strokeWidth={1.5} />
             <p className="text-[15px] font-semibold tracking-tight text-white">No members match your search criteria</p>
             <p className="text-xs text-[#8A8A8A] max-w-sm mx-auto">
-              Try adjusting your search terms or filters, or use the &quot;Add Member&quot; button above to register a new member.
+              {canAddMembers
+                ? 'Try adjusting your search terms or filters, or use the "Add Member" button above to register a new member.'
+                : 'No athletes are currently assigned to you, or your search/filters did not match any records.'}
             </p>
             {canAddMembers && (
               <button

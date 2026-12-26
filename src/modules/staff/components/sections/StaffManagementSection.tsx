@@ -611,19 +611,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* HEADER */}
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-            <UserCog className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Staff Management System</span>
-          </h2>
-          <p className="text-xs text-[#A3A3A3]">
-            Centralized team profiles, roles, shift attendance, working schedules, and private compensation records.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-start gap-2">
           <button
             type="button"
             onClick={() => setRequestModalOpen(true)}
@@ -643,7 +631,6 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
               <span>Add Staff Member</span>
             </button>
           )}
-        </div>
       </div>
 
       {/* 1. STAFF OVERVIEW KPI STRIP */}
@@ -764,11 +751,12 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
               />
             </div>
 
-            <div className="w-40">
+            <div className="w-36 shrink-0">
               <CustomSelect
                 value={roleFilter}
                 onChange={(val) => setRoleFilter(val as 'all' | StaffPortalRole)}
                 ariaLabel="Filter by staff role"
+                className="w-full"
                 options={[
                   { value: 'all', label: 'All Roles' },
                   { value: 'owner', label: 'Owner' },
@@ -779,12 +767,13 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
               />
             </div>
 
-            <div className="w-40">
+            <div className="w-36 shrink-0">
               <CustomSelect
                 value={statusFilter}
                 onChange={(val) => setStatusFilter(val as 'all' | StaffEmploymentStatus)}
                 ariaLabel="Filter by employment status"
                 align="right"
+                className="w-full"
                 options={[
                   { value: 'all', label: 'All Statuses' },
                   { value: 'active', label: 'Active' },
@@ -944,80 +933,84 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
         </div>
       )}
 
-      {/* TAB 2: SCHEDULES & CHANGE REQUESTS */}
+      {/* TAB 2: SCHEDULES & CHANGE REQUESTS (Single Column, Flat Hairline Layout) */}
       {activeTab === 'schedules' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-            <div className="flex items-center justify-between">
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-[15px] font-semibold tracking-tight text-white">
                   Staff Working Schedules ({roster.length})
                 </h3>
-                <p className="text-xs text-[#A3A3A3]">
+                <p className="text-xs text-[#A3A3A3] mt-0.5">
                   Assigned weekly working days and shift timings across active staff.
                 </p>
               </div>
             </div>
 
-            <div className="divide-y divide-[#303030]/70 rounded-lg border border-[#303030] bg-[#101010] text-xs">
-              {roster.map((st) => {
-                const sched = normalizeWeeklySchedule(st.weeklySchedule);
-                const normalizedRole = getStaffPortalRoleNormalized(st.role);
-                const canEditThis = canManageStaff && (normalizedRole !== 'owner' || isOwner);
-                return (
-                  <div key={st.uid} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white">{st.displayName}</span>
-                        <span
-                          className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${getRoleBadgeClasses(
-                            normalizedRole
-                          )}`}
-                        >
-                          {getStaffRoleLabel(normalizedRole)}
+            {roster.length === 0 ? (
+              <p className="border-t border-b border-[#242424] py-6 text-xs text-[#737373]">
+                No active staff schedules configured yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#242424] border-t border-b border-[#242424] text-xs">
+                {roster.map((st) => {
+                  const sched = normalizeWeeklySchedule(st.weeklySchedule);
+                  const normalizedRole = getStaffPortalRoleNormalized(st.role);
+                  const canEditThis = canManageStaff && (normalizedRole !== 'owner' || isOwner);
+                  return (
+                    <div key={st.uid} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-[180px]">
+                          <span className="font-semibold text-white">{st.displayName}</span>
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${getRoleBadgeClasses(
+                              normalizedRole
+                            )}`}
+                          >
+                            {getStaffRoleLabel(normalizedRole)}
+                          </span>
+                        </div>
+                        <span className="text-xs text-[#A3A3A3]">
+                          Days: <span className="text-white">{formatWeekdayShortList(sched.workingDays)}</span>
+                        </span>
+                        <span className="text-xs font-mono text-[#6EE7B7] tabular-nums">
+                          {sched.startTime} – {sched.endTime}
+                          {sched.notes ? ` · ${sched.notes}` : ''}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#A3A3A3]">
-                        Days: <span className="text-white">{formatWeekdayShortList(sched.workingDays)}</span>
-                      </p>
-                      <p className="text-[11px] font-mono text-[#6EE7B7]">
-                        Shift: {sched.startTime} – {sched.endTime}
-                        {sched.notes ? ` · ${sched.notes}` : ''}
-                      </p>
+                      {canEditThis && (
+                        <button
+                          type="button"
+                          onClick={() => openProfile(st, 'schedule')}
+                          className="h-8 rounded-lg border border-[#262626] bg-[#141414] px-3 text-[11px] font-semibold text-white hover:border-[#404040] cursor-pointer"
+                        >
+                          Edit Schedule
+                        </button>
+                      )}
                     </div>
-                    {canEditThis && (
-                      <button
-                        type="button"
-                        onClick={() => openProfile(st, 'schedule')}
-                        className="h-8 rounded border border-[#303030] bg-[#181818] px-3 text-[10px] font-bold uppercase text-white hover:border-[#EF4444] cursor-pointer"
-                      >
-                        Edit Schedule
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4 h-fit">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-[15px] font-semibold tracking-tight text-white">
-                  Schedule Change Requests ({scheduleRequests.length})
-                </h3>
-                <p className="text-xs text-[#A3A3A3]">
-                  Review staff shift change requests. Approving updates their assigned schedule automatically.
-                </p>
+                  );
+                })}
               </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div>
+              <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                Schedule Change Requests ({scheduleRequests.length})
+              </h3>
+              <p className="text-xs text-[#A3A3A3] mt-0.5">
+                Review staff shift change requests. Approving updates their assigned schedule automatically.
+              </p>
             </div>
 
             {scheduleRequests.length === 0 ? (
-              <p className="text-xs text-[#A3A3A3] py-6 text-center">
+              <p className="border-t border-b border-[#242424] py-6 text-xs text-[#737373]">
                 No schedule change requests submitted yet.
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-[#242424] border-t border-b border-[#242424]">
                 {scheduleRequests.map((req) => {
                   const isPending = req.status === 'pending';
                   const targetRow = roster.find((r) => r.uid === req.staffUid);
@@ -1129,7 +1122,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 })}
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 
@@ -1438,7 +1431,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
             {profileTab === 'details' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     Personal Details
                   </p>
                   <div className="space-y-2">
@@ -1480,7 +1473,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 </div>
 
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                     Employment Details
                   </p>
                   <div className="space-y-2">
@@ -1529,7 +1522,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 {/* Today's Shift + Quick Clock */}
                 <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                       Today&apos;s Attendance ({selectedTodayAttendance?.attendanceDateIso})
                     </span>
                     <div className="flex flex-wrap items-center gap-3">
@@ -1581,8 +1574,8 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                   selectedAssignedClasses.length > 0) && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444] flex items-center gap-1.5">
-                        <Dumbbell className="h-3.5 w-3.5" /> Assigned Classes ({selectedAssignedClasses.length})
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] flex items-center gap-1.5">
+                        <Dumbbell className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} /> Assigned Classes ({selectedAssignedClasses.length})
                       </p>
                       {selectedAssignedClasses.length === 0 ? (
                         <p className="text-[#7E7E7E]">No active classes assigned.</p>
@@ -1604,8 +1597,8 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                     </div>
 
                     <div className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444] flex items-center gap-1.5">
-                        <Award className="h-3.5 w-3.5" /> Assigned Members ({selectedAssignedMembers.length})
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] flex items-center gap-1.5">
+                        <Award className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} /> Assigned Members ({selectedAssignedMembers.length})
                       </p>
                       {selectedAssignedMembers.length === 0 ? (
                         <p className="text-[#7E7E7E]">No members assigned to this coach yet.</p>
@@ -1694,7 +1687,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                         Assigned Weekly Working Schedule
                       </p>
                       <p className="text-[11px] text-[#A3A3A3]">
@@ -1823,7 +1816,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                     onSubmit={handleSaveProfileSalary}
                     className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-3"
                   >
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#EF4444]">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                       Compensation Structure
                     </p>
                     <div className="grid grid-cols-2 gap-3">

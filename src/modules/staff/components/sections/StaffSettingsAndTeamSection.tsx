@@ -716,167 +716,148 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
   const permissionGroups = ['Operations', 'Financials', 'Content & Leads', 'Administration'] as const;
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
+    <div className="space-y-5">
+      {/* Compact Header Row */}
+      <div className="rounded-xl border border-[#262626] bg-[#161616] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
           <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
             <Settings className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
             <span>Business Settings Hub</span>
           </h2>
           <p className="text-xs text-[#A3A3A3]">
-            One organized home for Business Profile, Opening Hours, Membership Plans, Gym Policies, Attendance &amp; Capacity, and Staff Permissions.
+            Manage your club profile, hours, plans, payments, policies, and team permissions.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span
-            className={`rounded-lg border px-3 py-1 font-semibold uppercase tracking-[0.08em] ${
-              systemConfigData.multiBranchEnabled
-                ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-            }`}
-          >
-            {systemConfigData.multiBranchEnabled
-              ? `Multi-Branch Active (${branchSummaryStats.active} Active)`
-              : 'Single-Gym Mode'}
-          </span>
+        <span
+          className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+            systemConfigData.multiBranchEnabled
+              ? 'border-[#451417] bg-[#19090A] text-[#FCA5A5]'
+              : 'border-[#2E2E2E] bg-[#121212] text-[#D4D4D4]'
+          }`}
+        >
+          {systemConfigData.multiBranchEnabled
+            ? `Multi-Branch (${branchSummaryStats.active} Active)`
+            : 'Single-Gym Mode'}
+        </span>
+      </div>
+
+      {/* Single Horizontal Sliding Tab Bar */}
+      <div className="overflow-x-auto scrollbar-none rounded-xl border border-[#262626] bg-[#161616] p-1.5">
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="inline-flex min-w-full items-center gap-1"
+        >
+          {[
+            {
+              id: 'profile' as SettingsTabKey,
+              label: 'Business Profile',
+              icon: Building2,
+              show: canManageBusinessAndPolicies && isTabAllowedByProp('profile'),
+            },
+            {
+              id: 'hours' as SettingsTabKey,
+              label: 'Opening Hours',
+              icon: Clock,
+              show: canManageBusinessAndPolicies && isTabAllowedByProp('hours'),
+            },
+            {
+              id: 'plans' as SettingsTabKey,
+              label: 'Plans',
+              icon: CreditCard,
+              show: canManageMembershipPlans && isTabAllowedByProp('plans'),
+            },
+            {
+              id: 'upi_settings' as SettingsTabKey,
+              label: 'Direct UPI',
+              icon: Smartphone,
+              show: isOwner && isTabAllowedByProp('upi_settings'),
+            },
+            {
+              id: 'attendance_capacity' as SettingsTabKey,
+              label: 'Attendance',
+              icon: Sliders,
+              show: canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity'),
+            },
+            {
+              id: 'policies' as SettingsTabKey,
+              label: 'Policies',
+              icon: ShieldCheck,
+              show: canManageBusinessAndPolicies && isTabAllowedByProp('policies'),
+            },
+            {
+              id: 'staff_permissions' as SettingsTabKey,
+              label: 'Permissions',
+              icon: Users,
+              show: canManageStaffAndPermissions && isTabAllowedByProp('staff_permissions'),
+            },
+            {
+              id: 'branches' as SettingsTabKey,
+              label: 'Branches',
+              icon: GitBranch,
+              show: (isOwner || staffPermissions.manageSettings) && isTabAllowedByProp('branches'),
+            },
+          ]
+            .filter((t) => t.show)
+            .map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(t.id)}
+                  className={`relative shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap cursor-pointer transition-colors ${
+                    active ? 'text-white' : 'text-[#A3A3A3] hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-subtab-pill"
+                      className="absolute inset-0 bg-[#DC2626]"
+                      style={{ borderRadius: 8 }}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
+                      }
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 h-3.5 w-3.5 shrink-0 ${
+                      active ? 'text-white' : 'text-[#8A8A8A]'
+                    }`}
+                    strokeWidth={1.75}
+                  />
+                  <span className="relative z-10">{t.label}</span>
+                </button>
+              );
+            })}
         </div>
       </div>
 
-      {/* Consolidated Settings Section Tabs (Grouped by Category) */}
-      <div className="space-y-3 rounded-xl border border-[#303030] bg-[#181818] p-4">
-        {[
-          {
-            group: 'General',
-            items: [
-              {
-                id: 'profile' as SettingsTabKey,
-                label: 'Business Profile',
-                icon: Building2,
-                show: canManageBusinessAndPolicies && isTabAllowedByProp('profile'),
-              },
-              {
-                id: 'hours' as SettingsTabKey,
-                label: 'Opening Hours',
-                icon: Clock,
-                show: canManageBusinessAndPolicies && isTabAllowedByProp('hours'),
-              },
-            ],
-          },
-          {
-            group: 'Memberships & Plans',
-            items: [
-              {
-                id: 'plans' as SettingsTabKey,
-                label: 'Membership Plans',
-                icon: CreditCard,
-                show: canManageMembershipPlans && isTabAllowedByProp('plans'),
-              },
-            ],
-          },
-          {
-            group: 'Payments',
-            items: [
-              {
-                id: 'upi_settings' as SettingsTabKey,
-                label: 'Direct UPI Settings',
-                icon: Smartphone,
-                show: isOwner && isTabAllowedByProp('upi_settings'),
-              },
-            ],
-          },
-          {
-            group: 'Gym Operations',
-            items: [
-              {
-                id: 'attendance_capacity' as SettingsTabKey,
-                label: 'Attendance & Capacity',
-                icon: Sliders,
-                show: canManageAttendanceAndCapacity && isTabAllowedByProp('attendance_capacity'),
-              },
-            ],
-          },
-          {
-            group: 'Policies',
-            items: [
-              {
-                id: 'policies' as SettingsTabKey,
-                label: 'Gym Policies',
-                icon: ShieldCheck,
-                show: canManageBusinessAndPolicies && isTabAllowedByProp('policies'),
-              },
-            ],
-          },
-          {
-            group: 'Team & Permissions',
-            items: [
-              {
-                id: 'staff_permissions' as SettingsTabKey,
-                label: 'Staff & Permissions',
-                icon: Users,
-                show: canManageStaffAndPermissions && isTabAllowedByProp('staff_permissions'),
-              },
-              {
-                id: 'branches' as SettingsTabKey,
-                label: 'Multi-Branch',
-                icon: GitBranch,
-                show: (isOwner || staffPermissions.manageSettings) && isTabAllowedByProp('branches'),
-              },
-            ],
-          },
-        ]
-          .map((g) => ({ ...g, items: g.items.filter((t) => t.show) }))
-          .filter((g) => g.items.length > 0)
-          .map((g) => (
-            <div key={g.group} className="flex flex-wrap items-center gap-2">
-              <span className="min-w-[138px] text-[10px] font-bold uppercase tracking-wider text-[#737373]">
-                {g.group}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {g.items.map((t) => {
-                  const Icon = t.icon;
-                  const active = tab === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTab(t.id)}
-                      className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer transition-colors ${
-                        active
-                          ? 'text-white'
-                          : 'border border-[#262626] bg-[#121212] text-[#A3A3A3] hover:text-white'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="settings-subtab-pill"
-                          className="absolute inset-0 bg-[#DC2626]"
-                          style={{ borderRadius: 8 }}
-                          transition={
-                            shouldReduceMotion
-                              ? { duration: 0 }
-                              : { type: 'spring', stiffness: 380, damping: 32, mass: 0.75 }
-                          }
-                        />
-                      )}
-                      <Icon className="relative z-10 h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span className="relative z-10">{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-      </div>
+      {/* Active Settings Panel */}
+      <div className="min-w-0">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tab}
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-5"
+            >
 
       {/* TAB 1: BUSINESS PROFILE */}
       {tab === 'profile' && canManageBusinessAndPolicies && (
         <form
           onSubmit={handleSaveBusinessProfileForm}
-          className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 sm:p-7 space-y-6"
+          className="rounded-xl border border-[#262626] bg-[#161616] p-5 sm:p-6 space-y-6"
         >
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#262626] pb-4">
             <div>
               <h3 className="text-[15px] font-semibold tracking-tight text-white">
                 Gym Business Profile
@@ -887,10 +868,10 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             </div>
             <div className="flex items-center gap-2">
               <span
-                className={`rounded-lg border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                className={`rounded-lg border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] ${
                   isProfileLiveFromFirestore
-                    ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
-                    : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
+                    ? 'border-[#2E2E2E] bg-[#121212] text-[#D4D4D4]'
+                    : 'border-[#262626] bg-[#121212] text-[#A3A3A3]'
                 }`}
               >
                 {isProfileLiveFromFirestore ? 'Live Firestore Profile' : 'Default Club Profile'}
@@ -898,9 +879,9 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <button
                 type="button"
                 onClick={() => setProfileDraft({ ...DEFAULT_BUSINESS_PROFILE })}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#303030] bg-[#101010] px-3 py-1.5 text-[11px] font-semibold uppercase text-[#B8B8B8] hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3] hover:text-white transition-colors cursor-pointer"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Reset</span>
               </button>
             </div>
@@ -924,7 +905,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                     <Building2 className="h-6 w-6 text-[#666]" />
                   )}
                 </div>
-                <div className="space-y-2 flex-1">
+                <div className="space-y-2 flex-1 min-w-0">
                   <input
                     ref={logoInputRef}
                     type="file"
@@ -935,26 +916,15 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   <button
                     type="button"
                     onClick={() => logoInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#161616] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap text-white hover:border-[#444444] transition-colors cursor-pointer"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-[#EF4444]" />
+                    <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[#A3A3A3]" strokeWidth={1.75} />
                     <span>Upload Logo</span>
                   </button>
-                  <p className="text-[10px] text-[#A3A3A3]">
+                  <p className="text-[10px] leading-relaxed text-[#A3A3A3]">
                     PNG/JPG resized automatically for fast header loading.
                   </p>
                 </div>
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#A3A3A3] mb-1">
-                  Or Logo Image URL
-                </label>
-                <input
-                  type="text"
-                  value={profileDraft.logoUrl}
-                  onChange={(e) => setProfileDraft({ ...profileDraft, logoUrl: e.target.value })}
-                  className="h-9 w-full rounded-lg border border-[#303030] bg-[#181818] px-2.5 text-xs text-white"
-                />
               </div>
             </div>
 
@@ -1175,41 +1145,51 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
       {tab === 'upi_settings' && isOwner && (
         <form
           onSubmit={handleSaveUpiSettingsForm}
-          className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 sm:p-7 space-y-6"
+          className="rounded-xl border border-[#262626] bg-[#161616] p-5 sm:p-6 space-y-6"
         >
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
-            <div>
-              <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-                <Smartphone className="h-5 w-5 text-[#EF4444]" />
-                <span>Direct UPI Payment Configuration (Owner Only)</span>
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-[#242424] pb-4">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <Smartphone className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
+                <span>Direct UPI Payment Configuration</span>
               </h3>
               <p className="text-xs text-[#A3A3A3] mt-1">
-                Configure your club&apos;s bank-linked UPI VPA. Checkout dynamically generates scannable UPI QR codes and payment intents directly from these settings.
+                Configure your club&apos;s bank-linked UPI VPA. Checkout dynamically generates scannable QR codes from these settings.
               </p>
             </div>
             <span
-              className={`rounded-lg border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
+              className={`shrink-0 self-start whitespace-nowrap inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] ${
                 upiDraft.enabled && isValidUpiId(upiDraft.upiId)
-                  ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
-                  : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
+                  ? 'text-emerald-300'
+                  : 'text-[#8A8A8A]'
               }`}
             >
-              {upiDraft.enabled && isValidUpiId(upiDraft.upiId)
-                ? 'Online UPI Active'
-                : 'Online UPI Disabled'}
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  upiDraft.enabled && isValidUpiId(upiDraft.upiId)
+                    ? 'bg-emerald-400'
+                    : 'bg-[#737373]'
+                }`}
+              />
+              <span>
+                {upiDraft.enabled && isValidUpiId(upiDraft.upiId)
+                  ? 'Online UPI Active'
+                  : 'Online UPI Disabled'}
+              </span>
             </span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 space-y-4 text-xs">
-              <div className="rounded-xl border border-[#262626] bg-[#121212] p-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 space-y-5 text-xs">
+              <div className="pb-4 border-b border-[#242424]">
                 <CustomCheckbox
                   checked={upiDraft.enabled}
                   onChange={(checked) => setUpiDraft((prev) => ({ ...prev, enabled: checked }))}
+                  className="items-start"
                   label={
                     <span>
                       <span className="font-semibold text-white block">Enable Online Direct UPI Payments</span>
-                      <span className="text-xs text-[#A3A3A3] mt-0.5 block">
+                      <span className="text-xs text-[#A3A3A3] mt-0.5 block leading-relaxed">
                         Allows members to pay via Dynamic QR Code or UPI apps during checkout before staff confirmation.
                       </span>
                     </span>
@@ -1274,37 +1254,20 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#303030] pt-4">
-                <p className="text-[11px] text-[#A3A3A3]">
-                  {upiDraft.updatedAtIso
-                    ? `Last updated by ${upiDraft.updatedByName || 'Owner'} on ${new Date(
-                        upiDraft.updatedAtIso
-                      ).toLocaleString()}`
-                    : 'Stored securely in Firebase gymSettings/upiConfig.'}
-                </p>
-                <button
-                  type="submit"
-                  disabled={upiBusy}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#DC2626] px-6 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>{upiBusy ? 'Saving...' : 'Save UPI Settings'}</span>
-                </button>
-              </div>
             </div>
 
-            {/* Live Dynamic QR Code Preview */}
-            <div className="lg:col-span-5 rounded-2xl border border-[#303030] bg-[#101010] p-5 space-y-4 text-center">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
-                <span className="flex items-center gap-1.5 text-white">
-                  <QrCode className="h-3.5 w-3.5 text-[#EF4444]" />
+            {/* Live Dynamic QR Code Preview (borderless, separated by subtle hairline) */}
+            <div className="lg:col-span-5 lg:border-l lg:border-[#242424] lg:pl-8 pt-6 lg:pt-0 border-t lg:border-t-0 border-[#242424] space-y-5">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+                <span className="flex items-center gap-1.5 text-[#D4D4D4]">
+                  <QrCode className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                   <span>Dynamic UPI QR Preview</span>
                 </span>
-                <span>Sample ₹1,000.00</span>
+                <span className="tabular-nums text-[#737373]">Sample ₹1,000</span>
               </div>
 
               {upiPreviewQrUrl ? (
-                <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-lg">
+                <div className="mx-auto flex w-fit rounded-xl bg-white p-3">
                   <img
                     src={upiPreviewQrUrl}
                     alt="Live UPI QR Preview"
@@ -1312,29 +1275,49 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   />
                 </div>
               ) : (
-                <div className="mx-auto flex h-48 w-48 items-center justify-center rounded-2xl border border-dashed border-[#303030] bg-[#181818] p-4 text-xs text-[#A3A3A3]">
-                  Enter a valid Business UPI ID to preview the dynamic QR code.
+                <div className="mx-auto flex h-44 w-44 items-center justify-center rounded-xl border border-dashed border-[#2E2E2E] p-4 text-center text-xs leading-relaxed text-[#737373]">
+                  Enter a valid Business UPI ID to preview the QR code.
                 </div>
               )}
 
-              <div className="rounded-xl border border-[#303030] bg-[#181818] p-3 text-left text-[11px] space-y-1">
-                <p className="text-[#A3A3A3]">
-                  Payee:{' '}
-                  <span className="font-semibold text-white">
+              <div className="border-t border-[#242424] pt-4 text-left text-xs space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[#737373]">Payee</span>
+                  <span className="font-medium text-white text-right truncate">
                     {upiDraft.beneficiaryName || 'GYM REVOLUTION'}
                   </span>
-                </p>
-                <p className="text-[#A3A3A3]">
-                  UPI ID:{' '}
-                  <span className="font-mono text-white">{upiDraft.upiId || 'Not configured'}</span>
-                </p>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[#737373]">UPI ID</span>
+                  <span className="font-mono text-[#D4D4D4] text-right truncate">
+                    {upiDraft.upiId || 'Not configured'}
+                  </span>
+                </div>
                 {upiPreviewUri && (
-                  <p className="font-mono text-[10px] text-[#A3A3A3] break-all pt-1">
+                  <p className="font-mono text-[10px] text-[#737373] break-all pt-1.5 border-t border-[#242424]/70">
                     {upiPreviewUri}
                   </p>
                 )}
               </div>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#242424] pt-4">
+            <p className="text-[11px] text-[#A3A3A3]">
+              {upiDraft.updatedAtIso
+                ? `Last updated by ${upiDraft.updatedByName || 'Owner'} on ${new Date(
+                    upiDraft.updatedAtIso
+                  ).toLocaleString()}`
+                : 'Stored securely in Firebase gymSettings/upiConfig.'}
+            </p>
+            <button
+              type="submit"
+              disabled={upiBusy}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{upiBusy ? 'Saving...' : 'Save UPI Settings'}</span>
+            </button>
           </div>
         </form>
       )}
@@ -1354,7 +1337,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             >
               <div className="border-b border-[#303030] pb-4">
                 <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-[#EF4444]" />
+                  <FileText className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
                   <span>Digital Waiver &amp; Legal Acceptance Documents (Owner Only)</span>
                 </h3>
                 <p className="text-[#A3A3A3] mt-0.5">
@@ -1412,7 +1395,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <button
                 type="submit"
                 disabled={legalBusy}
-                className="h-10 rounded-lg bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-lg bg-[#DC2626] px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {legalBusy ? 'Publishing...' : 'Save Legal Waiver Terms'}
               </button>
@@ -1453,8 +1436,8 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
             >
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#303030] pb-4">
                 <div>
-                  <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-                    <QrCode className="h-5 w-5 text-[#EF4444]" />
+                  <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                    <QrCode className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
                     <span>Attendance, QR &amp; Expiry Reminder Settings</span>
                   </h3>
                   <p className="text-[#A3A3A3] mt-1">
@@ -1821,7 +1804,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               <button
                 type="submit"
                 disabled={crowdBusy}
-                className="h-10 rounded-lg bg-[#DC2626] px-5 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                className="h-9 rounded-lg bg-[#DC2626] px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50"
               >
                 {crowdBusy ? 'Saving...' : 'Save Overall Floor Capacity'}
               </button>
@@ -1902,43 +1885,55 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                 {permissionGroups.map((group) => {
                   const items = PERMISSION_TOGGLE_DEFINITIONS.filter((d) => d.category === group);
+                  const enabledCount = items.filter((item) => Boolean(draftManagerPerms[item.key])).length;
                   return (
                     <div
                       key={group}
-                      className="rounded-xl border border-[#303030] bg-[#101010] p-4 space-y-2.5"
+                      style={{ height: 240 }}
+                      className="rounded-xl border border-[#262626] bg-[#121212] p-3.5 flex flex-col overflow-hidden"
                     >
-                      <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
-                        {group}
-                      </h4>
-                      {items.map((item) => {
-                        const enabled = Boolean(draftManagerPerms[item.key]);
-                        return (
-                          <div
-                            key={item.key}
-                            className="rounded-lg border border-[#262626] bg-[#161616] p-2.5"
-                          >
-                            <CustomCheckbox
-                              checked={enabled}
-                              onChange={(checked) => {
-                                setPermSaved('');
-                                setDraftManagerPerms((prev) => ({
-                                  ...prev,
-                                  [item.key]: checked,
-                                }));
-                              }}
-                              label={
-                                <span>
-                                  <span className="text-xs font-semibold text-white block">{item.label}</span>
-                                  <span className="text-xs text-[#A3A3A3] mt-0.5 block">{item.description}</span>
-                                </span>
-                              }
-                            />
-                          </div>
-                        );
-                      })}
+                      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#242424] shrink-0">
+                        <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
+                          {group}
+                        </h4>
+                        <span className="text-[10px] font-semibold tabular-nums text-[#737373]">
+                          {enabledCount}/{items.length} enabled
+                        </span>
+                      </div>
+                      <div
+                        style={{ overflowY: 'auto' }}
+                        className="gr-dark-scroll flex-1 min-h-0 space-y-1.5 pr-1"
+                      >
+                        {items.map((item) => {
+                          const enabled = Boolean(draftManagerPerms[item.key]);
+                          return (
+                            <div
+                              key={item.key}
+                              className="rounded-lg border border-[#262626] bg-[#161616] px-2.5 py-2"
+                            >
+                              <CustomCheckbox
+                                checked={enabled}
+                                onChange={(checked) => {
+                                  setPermSaved('');
+                                  setDraftManagerPerms((prev) => ({
+                                    ...prev,
+                                    [item.key]: checked,
+                                  }));
+                                }}
+                                label={
+                                  <span>
+                                    <span className="text-xs font-semibold text-white block">{item.label}</span>
+                                    <span className="text-xs text-[#A3A3A3] mt-0.5 block leading-snug">{item.description}</span>
+                                  </span>
+                                }
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 })}
@@ -1954,7 +1949,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 className="lg:col-span-5 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4 h-fit text-xs"
               >
                 <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-                  <Plus className="h-4 w-4 text-[#EF4444]" />
+                  <Plus className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
                   <span>Invite Staff Account</span>
                 </h3>
                 <div>
@@ -2003,7 +1998,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 <button
                   type="submit"
                   disabled={inviteBusy}
-                  className="w-full h-10 rounded-lg bg-[#DC2626] font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer disabled:opacity-50"
+                  className="w-full h-9 rounded-lg bg-[#DC2626] text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {inviteBusy ? 'Issuing Invite...' : 'Send Role Invitation'}
                 </button>
@@ -2041,16 +2036,16 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 )}
               </form>
 
-              <div className="lg:col-span-7 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+              <div className="lg:col-span-7 rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-                    <Users className="h-4 w-4 text-[#EF4444]" />
+                    <Users className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
                     <span>Staff Role Assignments ({staffRoles.length})</span>
                   </h3>
                   <button
                     type="button"
                     onClick={() => onNavigateSection('staff')}
-                    className="h-8 rounded-lg border border-[#303030] bg-[#181818] px-3 text-[11px] font-bold uppercase text-white hover:border-[#EF4444] cursor-pointer"
+                    className="h-8 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
                   >
                     Open Staff Management
                   </button>
@@ -2153,73 +2148,74 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
       {/* TAB 5: BRANCH MANAGEMENT */}
       {tab === 'branches' && (isOwner || staffPermissions.manageSettings) && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Top Multi-Branch Mode & Overview Bar */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#303030] pb-4">
-              <div>
-                <h3 className="font-display text-xl font-bold uppercase text-white flex items-center gap-2">
-                  <GitBranch className="h-5 w-5 text-[#EF4444]" />
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-[#242424] pb-4">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
+                  <GitBranch className="h-4 w-4 text-[#A3A3A3] shrink-0" strokeWidth={1.75} />
                   <span>Branch Directory &amp; Expansion Mode</span>
                 </h3>
                 <p className="text-xs text-[#A3A3A3] mt-1">
-                  Runs smoothly as a single gym by default. Enable Multi-Branch Mode when expanding to additional clubs with branch-isolated staff &amp; data.
+                  Runs as a single gym by default. Enable Multi-Branch Mode when expanding to additional clubs with isolated staff and records.
                 </p>
               </div>
               {isOwner && (
                 <button
                   type="button"
                   onClick={openCreateBranchModal}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#DC2626] px-4 font-display text-xs font-bold uppercase tracking-wider text-white hover:bg-[#EF4444] cursor-pointer"
+                  className="shrink-0 self-start inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                   <span>Add New Branch</span>
                 </button>
               )}
             </div>
 
-            {/* Overview Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-xl border border-[#303030] bg-[#101010] p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+            {/* Unified Hairline KPI Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
+              <div className="bg-[#121212] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                   Total Branches
                 </p>
-                <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
+                <p className="mt-1.5 text-[20px] leading-tight font-semibold text-white tabular-nums">
                   {branchSummaryStats.total}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#303030] bg-[#101010] p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+              <div className="bg-[#121212] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                   Active Branches
                 </p>
-                <p className="mt-1 font-display text-2xl font-bold text-[#34D399] tabular-nums">
+                <p className="mt-1.5 text-[20px] leading-tight font-semibold text-white tabular-nums">
                   {branchSummaryStats.active}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#303030] bg-[#101010] p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+              <div className="bg-[#121212] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                   Inactive Branches
                 </p>
-                <p className="mt-1 font-display text-2xl font-bold text-[#FCA5A5] tabular-nums">
+                <p className="mt-1.5 text-[20px] leading-tight font-semibold text-white tabular-nums">
                   {branchSummaryStats.inactive}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#303030] bg-[#101010] p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+              <div className="bg-[#121212] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">
                   Assigned Managers
                 </p>
-                <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">
+                <p className="mt-1.5 text-[20px] leading-tight font-semibold text-white tabular-nums">
                   {branchSummaryStats.assignedManagers}
                 </p>
               </div>
             </div>
 
             {/* Multi-Branch Toggle & Default Branch */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
               <div className="rounded-xl border border-[#262626] bg-[#121212] p-4">
                 <CustomCheckbox
                   disabled={!isOwner}
                   checked={systemConfigData.multiBranchEnabled}
+                  className="items-start"
                   onChange={(nextVal) => {
                     if (!isOwner) return;
                     void onSaveSystemConfig(
@@ -2234,8 +2230,8 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                   label={
                     <span>
                       <span className="font-semibold text-white block">Enable Multi-Branch Isolation Mode</span>
-                      <span className="text-xs text-[#A3A3A3] mt-0.5 block">
-                        When OFF, all records run seamlessly as a unified single club. When ON, non-owner staff only see their assigned branch records.
+                      <span className="text-xs text-[#A3A3A3] mt-0.5 block leading-relaxed">
+                        When OFF, all records run as a single unified club. When ON, non-owner staff only see their assigned branch.
                       </span>
                     </span>
                   }
@@ -2243,8 +2239,8 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               </div>
 
               <div className="rounded-xl border border-[#262626] bg-[#121212] p-4 flex flex-col justify-center">
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
-                  Default / Primary Branch (For Unassigned Walk-Ins &amp; Single-Club Compatibility)
+                <label className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3] mb-1.5">
+                  Default / Primary Branch
                 </label>
                 <CustomSelect
                   disabled={!isOwner}
@@ -2287,77 +2283,81 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
               return (
                 <div
                   key={branch.branchId}
-                  className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4 text-xs"
+                  className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#303030] pb-3.5">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-[15px] font-semibold tracking-tight text-white">
-                          {branch.name}
-                        </h4>
-                        {branch.code && (
-                          <span className="rounded bg-[#181818] border border-[#303030] px-2 py-0.5 font-mono text-[10px] text-[#B8B8B8]">
-                            {branch.code}
-                          </span>
-                        )}
-                        {isDefault && (
-                          <span className="rounded bg-[#1E0A0C] border border-[#DC2626]/60 px-2 py-0.5 text-[10px] font-bold uppercase text-[#EF4444]">
-                            Primary
-                          </span>
-                        )}
+                  <div className="flex items-start justify-between gap-3 border-b border-[#242424] pb-3.5">
+                    <div className="min-w-0">
+                      <h4 className="text-[15px] font-semibold tracking-tight text-white truncate">
+                        {branch.name}
+                      </h4>
+                      <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono text-[#737373]">
+                        {branch.code && <span>{branch.code}</span>}
+                        {branch.code && <span>·</span>}
+                        <span>{branch.branchId}</span>
                       </div>
-                      <p className="text-[11px] text-[#A3A3A3] mt-0.5 font-mono">{branch.branchId}</p>
                     </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                        branch.status === 'active'
-                          ? 'bg-[#062E22] text-[#34D399] border border-[#065F46]'
-                          : 'bg-[#2D0F12] text-[#FCA5A5] border border-[#7F1D1D]'
-                      }`}
-                    >
-                      {branch.status}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {isDefault && (
+                        <span className="rounded-md border border-[#2E2E2E] bg-[#121212] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#D4D4D4]">
+                          Primary
+                        </span>
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${
+                          branch.status === 'active'
+                            ? 'border-emerald-800/60 bg-emerald-950/35 text-emerald-300'
+                            : 'border-[#451417] bg-[#19090A] text-[#FCA5A5]'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            branch.status === 'active' ? 'bg-emerald-400' : 'bg-[#EF4444]'
+                          }`}
+                        />
+                        {branch.status}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="space-y-2 text-[#D4D4D8]">
+                  <div className="space-y-2 text-[#D4D4D4]">
                     <p className="flex items-start gap-2">
-                      <MapPin className="h-3.5 w-3.5 text-[#EF4444] shrink-0 mt-0.5" />
-                      <span>{branch.address}</span>
+                      <MapPin className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0 mt-0.5" strokeWidth={1.75} />
+                      <span className="leading-relaxed">{branch.address}</span>
                     </p>
-                    <div className="flex flex-wrap gap-4">
+                    <div className="flex flex-wrap gap-x-5 gap-y-1.5">
                       <span className="inline-flex items-center gap-1.5">
-                        <Phone className="h-3.5 w-3.5 text-[#EF4444]" />
-                        <span>{branch.phone}</span>
+                        <Phone className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+                        <span className="tabular-nums">{branch.phone}</span>
                       </span>
                       {branch.email && (
                         <span className="inline-flex items-center gap-1.5">
-                          <Mail className="h-3.5 w-3.5 text-[#EF4444]" />
+                          <Mail className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
                           <span>{branch.email}</span>
                         </span>
                       )}
                     </div>
-                    <p className="flex items-start gap-2 text-[#B8B8B8]">
-                      <Clock className="h-3.5 w-3.5 text-[#EF4444] shrink-0 mt-0.5" />
+                    <p className="flex items-start gap-2 text-[#A3A3A3]">
+                      <Clock className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0 mt-0.5" strokeWidth={1.75} />
                       <span>{branch.operatingHoursSummary}</span>
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#303030] bg-[#101010] p-3 text-center">
-                    <div>
-                      <p className="text-[10px] uppercase text-[#A3A3A3]">Members</p>
-                      <p className="font-display text-base font-bold text-white tabular-nums">
+                  <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-[#262626] bg-[#262626] text-center">
+                    <div className="bg-[#121212] px-3 py-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">Members</p>
+                      <p className="text-[15px] font-semibold text-white tabular-nums mt-0.5">
                         {memberCount}
                       </p>
                     </div>
-                    <div>
-                      <p className="text-[10px] uppercase text-[#A3A3A3]">Staff</p>
-                      <p className="font-display text-base font-bold text-white tabular-nums">
+                    <div className="bg-[#121212] px-3 py-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">Staff</p>
+                      <p className="text-[15px] font-semibold text-white tabular-nums mt-0.5">
                         {staffCount}
                       </p>
                     </div>
-                    <div>
-                      <p className="text-[10px] uppercase text-[#A3A3A3]">Manager</p>
-                      <p className="font-semibold text-white truncate px-1">
+                    <div className="bg-[#121212] px-3 py-2.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373]">Manager</p>
+                      <p className="text-xs font-medium text-white truncate mt-1">
                         {branch.managerName || 'Unassigned'}
                       </p>
                     </div>
@@ -2387,7 +2387,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                         <button
                           type="button"
                           onClick={() => openEditBranchModal(branch)}
-                          className="h-9 rounded-lg border border-[#303030] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                          className="h-9 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
                         >
                           Edit Branch
                         </button>
@@ -2395,11 +2395,7 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                           <button
                             type="button"
                             onClick={() => void onToggleBranchStatus(branch)}
-                            className={`h-9 rounded-lg border px-3 font-semibold uppercase cursor-pointer ${
-                              branch.status === 'active'
-                                ? 'border-[#5C1A20] bg-[#1C0A0C] text-[#FCA5A5]'
-                                : 'border-[#164E35] bg-[#0B2218] text-[#6EE7B7]'
-                            }`}
+                            className="h-9 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#D4D4D4] hover:border-[#444444] hover:text-white transition-colors cursor-pointer"
                           >
                             {branch.status === 'active' ? 'Deactivate' : 'Activate'}
                           </button>
@@ -2414,10 +2410,10 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
 
           {/* Owner-only collapsible Migration Diagnostics (hidden by default to reduce clutter) */}
           {isOwner && systemConfigData.multiBranchEnabled && (
-            <div className="rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4 text-xs">
+            <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-[#FACC15]" />
+                  <AlertTriangle className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
                   <h4 className="text-[15px] font-semibold tracking-tight text-white">
                     Single-Gym Compatibility &amp; Legacy Record Diagnostics
                   </h4>
@@ -2425,17 +2421,17 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                 <button
                   type="button"
                   onClick={() => setShowMigrationDiagnostics((prev) => !prev)}
-                  className="rounded-lg border border-[#303030] bg-[#181818] px-3 py-1.5 text-[11px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
+                  className="rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
                 >
                   {showMigrationDiagnostics ? 'Hide Diagnostics' : 'Show Migration Diagnostics'}
                 </button>
               </div>
               {showMigrationDiagnostics && (
-                <div className="space-y-4 border-t border-[#303030] pt-4">
-                  <p className="text-[#B8B8B8]">
+                <div className="space-y-4 border-t border-[#242424] pt-4">
+                  <p className="text-[#A3A3A3]">
                     Existing production records without a <code className="text-white">branchId</code> are preserved untouched and resolve automatically to the Primary Club (<code className="text-white">branch_main</code>) to guarantee zero broken historical data.
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">
                     {[
                       { label: 'Unassigned Members', count: legacyUnassigned.membersWithoutBranch },
                       { label: 'Unassigned Orders', count: legacyUnassigned.ordersWithoutBranch },
@@ -2445,19 +2441,19 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
                     ].map((stat) => (
                       <div
                         key={stat.label}
-                        className="rounded-lg border border-[#303030] bg-[#101010] p-3 text-center"
+                        className="bg-[#121212] p-3 text-center"
                       >
-                        <p className="text-[10px] uppercase text-[#A3A3A3]">{stat.label}</p>
-                        <p className="mt-1 font-display text-lg font-bold text-white tabular-nums">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3]">{stat.label}</p>
+                        <p className="mt-1 text-[16px] font-semibold text-white tabular-nums">
                           {stat.count}
                         </p>
                       </div>
                     ))}
                   </div>
-                  <ul className="space-y-1.5 text-[11px] text-[#A3A3A3] border-t border-[#303030] pt-3">
+                  <ul className="space-y-1.5 text-[11px] text-[#A3A3A3] border-t border-[#242424] pt-3">
                     {BRANCH_MIGRATION_CONSIDERATIONS.map((note) => (
                       <li key={note} className="flex items-start gap-2">
-                        <Globe className="h-3.5 w-3.5 text-[#EF4444] shrink-0 mt-0.5" />
+                        <Globe className="h-3.5 w-3.5 text-[#A3A3A3] shrink-0 mt-0.5" strokeWidth={1.75} />
                         <span>{note}</span>
                       </li>
                     ))}
@@ -2468,6 +2464,9 @@ export const StaffSettingsAndTeamSection: React.FC<StaffSettingsAndTeamSectionPr
           )}
         </div>
       )}
+            </motion.div>
+          </AnimatePresence>
+      </div>
 
       {/* Add / Edit Branch Modal */}
       <AnimatePresence>

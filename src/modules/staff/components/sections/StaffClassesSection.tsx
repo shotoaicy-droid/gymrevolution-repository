@@ -578,67 +578,55 @@ export const StaffClassesSection: React.FC<StaffClassesSectionProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header Strip */}
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Group Classes &amp; Studio Schedule</span>
-          </h2>
-          <p className="text-xs text-[#A3A3A3]">
-            Enforce class capacity, inspect FIFO waitlists, configure promotion acceptance windows, and manage cancellations.
-          </p>
+      {/* Actions Strip (only shown when user can manage classes) */}
+      {staffPermissions.manageClasses && (
+        <div className="flex flex-wrap items-center justify-start gap-2">
+          <form
+            onSubmit={handleSaveGlobalPromotionWindow}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-2.5"
+          >
+            <label
+              htmlFor="global-promo-window"
+              className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] whitespace-nowrap"
+            >
+              Offer Window (s)
+            </label>
+            <input
+              id="global-promo-window"
+              type="number"
+              min={10}
+              max={86400}
+              value={globalWindowInput}
+              onChange={(e) => setGlobalWindowInput(e.target.value)}
+              className="w-16 h-6 rounded border border-[#2A2A2A] bg-[#0F0F0F] px-2 text-xs text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={globalSaving}
+              className="h-6 rounded bg-[#222222] px-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] transition-colors hover:bg-[#2E2E2E] hover:text-white cursor-pointer disabled:opacity-50"
+            >
+              {globalSaving ? 'Saving' : 'Save'}
+            </button>
+          </form>
+          <button
+            type="button"
+            onClick={handleResetToDefaultSchedule}
+            title="Reset to default schedule"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+            <span>Reset Defaults</span>
+          </button>
+          <button
+            type="button"
+            onClick={openCreateClassModal}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Add Class Slot</span>
+          </button>
         </div>
-
-        {staffPermissions.manageClasses && (
-          <div className="flex flex-wrap items-center gap-2">
-            <form
-              onSubmit={handleSaveGlobalPromotionWindow}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#262626] bg-[#121212] px-2.5"
-            >
-              <label
-                htmlFor="global-promo-window"
-                className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#737373] whitespace-nowrap"
-              >
-                Offer Window (s)
-              </label>
-              <input
-                id="global-promo-window"
-                type="number"
-                min={10}
-                max={86400}
-                value={globalWindowInput}
-                onChange={(e) => setGlobalWindowInput(e.target.value)}
-                className="w-16 h-6 rounded border border-[#2A2A2A] bg-[#0F0F0F] px-2 text-xs text-white tabular-nums focus:border-[#DC2626] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={globalSaving}
-                className="h-6 rounded bg-[#222222] px-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5E5E5] transition-colors hover:bg-[#2E2E2E] hover:text-white cursor-pointer disabled:opacity-50"
-              >
-                {globalSaving ? 'Saving' : 'Save'}
-              </button>
-            </form>
-            <button
-              type="button"
-              onClick={handleResetToDefaultSchedule}
-              title="Reset to default schedule"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#1E1E1E] px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#D4D4D4] transition-colors hover:border-[#404040] hover:text-white cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
-              <span>Reset Defaults</span>
-            </button>
-            <button
-              type="button"
-              onClick={openCreateClassModal}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-[#EF4444] cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Add Class Slot</span>
-            </button>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Class Overview KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-[#262626] bg-[#262626]">

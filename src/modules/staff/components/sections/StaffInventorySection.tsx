@@ -8,12 +8,14 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowDownRight,
+  ArrowUpDown,
   ArrowUpRight,
   Boxes,
   CheckCircle2,
   ClipboardCheck,
   History,
   Package,
+  Pencil,
   Plus,
   Search,
   ShieldAlert,
@@ -661,19 +663,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header Toolbar */}
-      <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
-            <Package className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-            <span>Gym Inventory &amp; Equipment Management</span>
-          </h2>
-          <p className="text-xs text-[#A3A3A3]">
-            Track gym equipment conditions, supplies, retail stock, low-stock alerts, and full stock audit movements.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label="Inventory sections"
@@ -733,7 +723,6 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
               Read-Only Access
             </span>
           )}
-        </div>
       </div>
 
       {/* Overview KPI Strip */}
@@ -746,29 +735,21 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
           <Boxes className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSubTab('alerts')}
-          className="text-left bg-[#121212] p-4 flex items-center justify-between gap-3 hover:bg-[#171717] transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Low Stock</p>
             <p className={`text-[20px] leading-tight font-semibold tabular-nums ${lowStockCount > 0 ? 'text-[#F59E0B]' : 'text-white'}`}>{lowStockCount}</p>
           </div>
           <AlertTriangle className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
-        </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setSubTab('alerts')}
-          className="text-left bg-[#121212] p-4 flex items-center justify-between gap-3 hover:bg-[#171717] transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Out of Stock</p>
             <p className={`text-[20px] leading-tight font-semibold tabular-nums ${outOfStockCount > 0 ? 'text-[#EF4444]' : 'text-white'}`}>{outOfStockCount}</p>
           </div>
           <ShieldAlert className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
-        </button>
+        </div>
 
         <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
@@ -778,20 +759,13 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
           <Package className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setSubTab('inventory');
-            setStockStatusFilter('needs_service');
-          }}
-          className="text-left bg-[#121212] p-4 flex items-center justify-between gap-3 hover:bg-[#171717] transition-colors cursor-pointer"
-        >
+        <div className="bg-[#121212] p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Needs Service</p>
             <p className={`text-[20px] leading-tight font-semibold tabular-nums ${needsServiceCount > 0 ? 'text-[#F59E0B]' : 'text-white'}`}>{needsServiceCount}</p>
           </div>
           <Wrench className="h-4 w-4 text-[#525252] shrink-0" strokeWidth={1.75} />
-        </button>
+        </div>
       </div>
 
       <AnimatePresence mode="wait" initial={false}>
@@ -804,122 +778,42 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
         className="space-y-5"
       >
 
-      {/* Overview Recent Stock Updates Summary */}
       {subTab === 'inventory' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 rounded-xl border border-[#303030] bg-[#181818] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[13px] font-semibold tracking-tight text-white flex items-center gap-2">
-                <History className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-                <span>Recent Stock Updates</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSubTab('movements')}
-                className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3] hover:text-white transition-colors cursor-pointer"
-              >
-                View All ({inventoryMovements.length}) →
-              </button>
-            </div>
-            {recentMovements.length === 0 ? (
-              <p className="text-xs text-[#A3A3A3] py-2">
-                No stock movements recorded yet. Use &ldquo;Stock +/-&rdquo; to log restocks, usage, damage, or counts.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {recentMovements.map((m) => (
-                  <div
-                    key={m.movementId}
-                    className="rounded-lg border border-[#303030] bg-[#101010] p-3 flex items-start justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-white truncate">{m.itemName}</p>
-                      <p className="text-[11px] text-[#A3A3A3] truncate">
-                        {MOVEMENT_TYPE_LABELS[m.movementType]} · {m.reason}
-                      </p>
-                      <p className="text-[10px] text-[#737373] mt-1">
-                        {m.recordedByName} · {formatDateTime(m.timestampIso)}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold ${
-                        m.delta > 0
-                          ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-900'
-                          : 'bg-red-950/60 text-[#EF4444] border border-red-900'
-                      }`}
-                    >
-                      {m.delta > 0 ? (
-                        <ArrowUpRight className="h-3 w-3" />
-                      ) : (
-                        <ArrowDownRight className="h-3 w-3" />
-                      )}
-                      {m.delta > 0 ? `+${m.delta}` : m.delta}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-[#262626] bg-[#161616] p-4 flex flex-col justify-between space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold tracking-tight text-white flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
-                <span>Stock Alert Monitor</span>
-              </h3>
-              <span
-                className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${
-                  alertItemsCount > 0
-                    ? 'bg-[#19090A] border-[#451417] text-[#FCA5A5]'
-                    : 'bg-[#121212] border-[#2E2E2E] text-[#D4D4D4]'
-                }`}
-              >
-                {alertItemsCount > 0 ? `${alertItemsCount} Attention` : 'Healthy'}
-              </span>
-            </div>
-
+        <div className="space-y-5">
+          {/* Compact Inline Stock Health Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#242424] pb-3 text-xs">
             {alertItemsCount === 0 ? (
-              <div className="flex items-center gap-2 text-xs text-[#A3A3A3] py-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#A3A3A3]" strokeWidth={1.75} />
+              <div className="flex items-center gap-2 text-[#A3A3A3]">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
                 <span>All inventory items are above minimum stock levels.</span>
               </div>
             ) : (
-              <div className="space-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[#FCA5A5]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#EF4444]" strokeWidth={1.75} />
+                <span className="font-medium text-white">{alertItemsCount} low or out-of-stock alert{alertItemsCount === 1 ? '' : 's'}:</span>
                 {[...outOfStockItems, ...lowStockItems].slice(0, 3).map((item) => (
-                  <div
+                  <span
                     key={item.itemId}
-                    className="flex items-center justify-between rounded-lg border border-[#303030] bg-[#101010] px-3 py-1.5"
+                    className="rounded border border-[#451417] bg-[#19090A] px-2 py-0.5 text-[11px] font-medium text-[#FCA5A5] tabular-nums"
                   >
-                    <span className="text-white font-medium truncate pr-2">{item.name}</span>
-                    <span
-                      className={`font-mono text-[11px] font-bold shrink-0 ${
-                        item.quantity === 0 ? 'text-[#EF4444]' : 'text-amber-400'
-                      }`}
-                    >
-                      {item.quantity}/{item.minStockLevel} {item.unit}
-                    </span>
-                  </div>
+                    {item.name} ({item.quantity}/{item.minStockLevel} {item.unit})
+                  </span>
                 ))}
               </div>
             )}
-
             <button
               type="button"
               onClick={() => setSubTab('alerts')}
-              className="w-full h-8 rounded-lg border border-[#2E2E2E] bg-[#121212] text-[11px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:border-[#444444] cursor-pointer"
+              className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              Open Low-Stock Alerts View ({alertItemsCount})
+              Low-Stock Alerts ({alertItemsCount}) &rarr;
             </button>
           </div>
-        </div>
-      )}
 
-      {subTab === 'inventory' && (
-        <div className="space-y-4">
-          {/* Search & Filters */}
-          <div className="rounded-xl border border-[#303030] bg-[#181818] p-4 flex flex-wrap items-center justify-between gap-3">
+          {/* Search & Filters (Flat, No Outer Box) */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
               <input
                 type="search"
                 value={search}
@@ -929,7 +823,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     ? 'Search item name, description, supplier, or maintenance notes...'
                     : 'Search item name, description, or maintenance notes...'
                 }
-                className="w-full h-9 rounded-lg border border-[#303030] bg-[#0A0A0A] pl-8 pr-3 text-xs text-white"
+                className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] pl-8 pr-3 text-xs text-white placeholder:text-[#666666] focus:border-[#404040] focus:outline-none"
               />
             </div>
 
@@ -964,15 +858,15 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
 
           {/* Inventory Table */}
           {filteredItems.length === 0 ? (
-            <div className="rounded-xl border border-[#262626] bg-[#161616] p-12 text-center text-xs text-[#A3A3A3]">
+            <div className="border-t border-b border-[#242424] py-12 text-center text-xs text-[#737373]">
               <Boxes className="h-6 w-6 mx-auto mb-2 text-[#525252]" strokeWidth={1.75} />
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em]">No inventory items found matching your filters.</p>
+              <p className="font-medium">No inventory items found matching your filters.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-[#303030] bg-[#181818]">
+            <div className="overflow-x-auto md:overflow-visible border-t border-b border-[#242424]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#303030] text-[10px] font-bold uppercase tracking-wider text-[#A3A3A3]">
+                  <tr className="border-b border-[#242424] text-[10px] font-semibold uppercase tracking-[0.08em] text-[#737373]">
                     <th className="py-3 px-4">Item</th>
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4">Stock Qty</th>
@@ -983,8 +877,8 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#303030]/70">
-                  {filteredItems.map((item) => {
+                <tbody className="divide-y divide-[#242424]">
+                  {filteredItems.map((item, idx) => {
                     const isLow = item.quantity <= item.minStockLevel && item.quantity > 0;
                     const isOut = item.quantity === 0;
 
@@ -992,13 +886,9 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                       <tr key={item.itemId} className="hover:bg-[#181818]">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
-                            {item.imageUrl ? (
+                            {item.imageUrl && (
                               <div className="h-10 w-10 rounded-lg overflow-hidden border border-[#282828] bg-[#101010] shrink-0">
                                 <SmartMediaImage src={item.imageUrl} alt={item.name} />
-                              </div>
-                            ) : (
-                              <div className="h-10 w-10 rounded-lg border border-[#303030] bg-[#181818] flex items-center justify-center text-[#737373] shrink-0">
-                                <Package className="h-4 w-4" />
                               </div>
                             )}
                             <div>
@@ -1075,40 +965,52 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                           )}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center gap-1">
                             {canManageInventory ? (
                               <>
-                                <button
-                                  type="button"
-                                  onClick={() => openStockMovementModal(item, 'stock_added')}
-                                  className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-emerald-400 hover:border-emerald-500 cursor-pointer whitespace-nowrap"
-                                  title="Add, Use, Damage, or Audit Stock"
-                                >
-                                  Stock +/-
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openConditionModal(item)}
-                                  className="rounded border border-[#303030] bg-[#181818] p-1 text-amber-300 hover:border-amber-500 cursor-pointer"
-                                  title="Update Equipment Condition & Maintenance Notes"
-                                >
-                                  <Wrench className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openEdit(item)}
-                                  className="rounded border border-[#303030] bg-[#181818] px-2.5 py-1 text-[10px] font-semibold uppercase text-white hover:border-[#DC2626] cursor-pointer"
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void onDeleteInventoryItem(item.itemId)}
-                                  className="rounded border border-[#303030] bg-[#181818] p-1 text-[#FCA5A5] hover:border-[#DC2626] cursor-pointer"
-                                  title="Delete item"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                {[
+                                  {
+                                    label: 'Adjust Stock (+/-)',
+                                    onClick: () => openStockMovementModal(item, 'stock_added'),
+                                    icon: <ArrowUpDown className="h-3.5 w-3.5" strokeWidth={1.75} />,
+                                    hoverClass: 'hover:text-emerald-400 hover:bg-[#1E1E1E]',
+                                  },
+                                  {
+                                    label: 'Update Condition & Notes',
+                                    onClick: () => openConditionModal(item),
+                                    icon: <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />,
+                                    hoverClass: 'hover:text-amber-300 hover:bg-[#1E1E1E]',
+                                  },
+                                  {
+                                    label: 'Edit Item',
+                                    onClick: () => openEdit(item),
+                                    icon: <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />,
+                                    hoverClass: 'hover:text-white hover:bg-[#1E1E1E]',
+                                  },
+                                  {
+                                    label: 'Delete Item',
+                                    onClick: () => void onDeleteInventoryItem(item.itemId),
+                                    icon: <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />,
+                                    hoverClass: 'hover:text-[#FCA5A5] hover:bg-[#221212]',
+                                  },
+                                ].map((act) => (
+                                  <div key={act.label} className="relative group/tip">
+                                    <button
+                                      type="button"
+                                      onClick={act.onClick}
+                                      aria-label={act.label}
+                                      className={`inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#262626] bg-[#141414] text-[#A3A3A3] transition-colors cursor-pointer ${act.hoverClass}`}
+                                    >
+                                      {act.icon}
+                                    </button>
+                                    <span
+                                      role="tooltip"
+                                      className="pointer-events-none absolute right-0 bottom-full mb-1.5 z-50 whitespace-nowrap rounded-md border border-[#2E2E2E] bg-[#111111] px-2 py-1 text-[10px] font-medium text-white shadow-xl opacity-0 transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
+                                    >
+                                      {act.label}
+                                    </span>
+                                  </div>
+                                ))}
                               </>
                             ) : (
                               <span className="text-[10px] uppercase text-[#737373]">View only</span>
@@ -1122,12 +1024,80 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
               </table>
             </div>
           )}
+
+          {/* Recent Stock Updates (Flat Hairline Feed) */}
+          <div className="pt-2 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold tracking-tight text-white flex items-center gap-2">
+                <History className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+                <span>Recent Stock Updates</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSubTab('movements')}
+                className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                View All ({inventoryMovements.length}) &rarr;
+              </button>
+            </div>
+            {recentMovements.length === 0 ? (
+              <p className="text-xs text-[#737373] py-3">
+                No stock movements recorded yet. Use &ldquo;Stock +/-&rdquo; to log restocks, usage, damage, or counts.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#242424] border-t border-b border-[#242424]">
+                {recentMovements.map((m) => {
+                  const isPositive = m.delta > 0;
+                  return (
+                    <div
+                      key={m.movementId}
+                      className="py-2.5 flex items-center justify-between gap-4 text-xs"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-semibold text-white truncate">
+                            {m.itemName}
+                          </span>
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#737373] whitespace-nowrap">
+                            {MOVEMENT_TYPE_LABELS[m.movementType]}
+                          </span>
+                        </div>
+                        {m.reason && (
+                          <p className="text-xs text-[#A3A3A3] leading-snug truncate">
+                            {m.reason}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-[#737373] truncate">
+                          {m.recordedByName} &middot; {formatDateTime(m.timestampIso)}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`shrink-0 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                          isPositive
+                            ? 'border-emerald-800/60 bg-emerald-950/35 text-emerald-300'
+                            : 'border-[#451417] bg-[#19090A] text-[#FCA5A5]'
+                        }`}
+                      >
+                        {isPositive ? (
+                          <ArrowUpRight className="h-3 w-3 shrink-0" strokeWidth={2} />
+                        ) : (
+                          <ArrowDownRight className="h-3 w-3 shrink-0" strokeWidth={2} />
+                        )}
+                        <span>{isPositive ? `+${m.delta}` : m.delta}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {subTab === 'alerts' && (
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#242424] pb-3">
             <div>
               <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
@@ -1140,10 +1110,10 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
           </div>
 
           {alertItemsCount === 0 ? (
-            <div className="rounded-xl border border-[#262626] bg-[#121212] p-10 text-center space-y-2">
+            <div className="border-b border-[#242424] py-10 text-center space-y-2">
               <CheckCircle2 className="h-6 w-6 mx-auto text-[#A3A3A3]" strokeWidth={1.75} />
               <p className="text-[13px] font-semibold tracking-tight text-white">No Low-Stock Alerts</p>
-              <p className="text-xs text-[#A3A3A3]">
+              <p className="text-xs text-[#737373]">
                 Every item in your gym inventory is currently above its minimum stock threshold.
               </p>
             </div>
@@ -1236,8 +1206,8 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
       )}
 
       {subTab === 'movements' && (
-        /* Stock Audit Log */
-        <div className="rounded-xl border border-[#303030] bg-[#181818] p-5 space-y-4">
+        /* Stock Audit Log (Flat, No Outer Box) */
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-2">
               <History className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
@@ -1246,13 +1216,13 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[200px]">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#737373]" strokeWidth={1.75} />
                 <input
                   type="search"
                   value={movementSearch}
                   onChange={(e) => setMovementSearch(e.target.value)}
                   placeholder="Search item, reason, staff..."
-                  className="w-full h-9 rounded-lg border border-[#303030] bg-[#0A0A0A] pl-8 pr-3 text-xs text-white"
+                  className="w-full h-9 rounded-lg border border-[#262626] bg-[#141414] pl-8 pr-3 text-xs text-white placeholder:text-[#666666] focus:border-[#404040] focus:outline-none"
                 />
               </div>
               <div className="w-48">
@@ -1399,6 +1369,7 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     onChange={(val) => setCategory(val as InventoryCategory)}
                     ariaLabel="Item category"
                     align="right"
+                    className="w-full"
                     options={CATEGORIES.map((c) => ({ value: c, label: c }))}
                   />
                 </div>
@@ -1491,7 +1462,8 @@ export const StaffInventorySection: React.FC<StaffInventorySectionProps> = ({
                     value={condition}
                     onChange={(val) => setCondition(val as ItemCondition)}
                     ariaLabel="Item condition"
-                    align="right"
+                    align={canViewInventoryPricing ? 'right' : 'left'}
+                    className="w-full"
                     options={CONDITIONS.map((cond) => ({ value: cond, label: cond }))}
                   />
                 </div>

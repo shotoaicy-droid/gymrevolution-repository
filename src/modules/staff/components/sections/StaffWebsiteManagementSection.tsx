@@ -1067,132 +1067,50 @@ export const StaffWebsiteManagementSection: React.FC<StaffWebsiteManagementSecti
             </div>
           </div>
 
-          {/* Live Homepage Preview Card + Shortcuts */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            <div className="xl:col-span-7 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-lg font-bold uppercase text-white">
-                    Live Public Homepage Preview
-                  </h3>
-                  <p className="text-xs text-[#A3A3A3]">
-                    Showing the exact public Gym Revolution homepage currently visible to visitors.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#303030] bg-[#171717] px-3 text-[11px] font-semibold uppercase text-white hover:border-white cursor-pointer"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-[#EF4444]" />
-                    <span>View Live</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('editor')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-bold uppercase text-white hover:bg-[#EF4444] cursor-pointer"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>Edit Website</span>
-                  </button>
-                </div>
+          {/* Live Homepage Preview Card */}
+          <div className="rounded-xl border border-[#262626] bg-[#161616] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-[15px] font-semibold tracking-tight text-white">
+                  Live Public Homepage Preview
+                </h3>
+                <p className="text-xs text-[#A3A3A3] mt-0.5">
+                  Showing the exact public Gym Revolution homepage currently visible to visitors.
+                </p>
               </div>
-
-              <div
-                onClickCapture={handlePreviewClickCapture}
-                className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#303030] bg-[#0A0A0C]"
-              >
-                <div className="origin-top-left scale-[0.72] w-[138.8%]">
-                  <StitchHomeView
-                    overrideContent={publishedContent}
-                    editorMode={false}
-                    onNavigateEditorPage={(route) => {
-                      handleNavigateEditorPage(route);
-                      setActiveTab('editor');
-                    }}
-                  />
-                </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-[#A3A3A3]" strokeWidth={1.75} />
+                  <span>View Live</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('editor')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DC2626] px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Edit Website</span>
+                </button>
               </div>
             </div>
 
-            <div className="xl:col-span-5 rounded-2xl border border-[#303030] bg-[#181818] p-5 space-y-4">
-              <div>
-                <h3 className="font-display text-lg font-bold uppercase text-white">
-                  Website Content Shortcuts
-                </h3>
-                <p className="text-xs text-[#A3A3A3]">
-                  Jump directly to any synced content area without duplicating existing club systems.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2.5">
-                {[
-                  {
-                    tab: 'sections' as const,
-                    title: 'Homepage Sections',
-                    desc: 'Edit headings, descriptions, photos, CTAs & visibility for all 17 blocks.',
-                    icon: Layers,
-                  },
-                  {
-                    tab: 'plans' as const,
-                    title: 'Membership Plans',
-                    desc: 'Manage pricing, validity, conditions & public visibility flags.',
-                    icon: Award,
-                  },
-                  {
-                    tab: 'programs' as const,
-                    title: 'Training Programs',
-                    desc: 'Add/edit strength, conditioning & personal training cards.',
-                    icon: Dumbbell,
-                  },
-                  {
-                    tab: 'schedule' as const,
-                    title: 'Group Class Schedule',
-                    desc: 'Reuse live class batches & control public website visibility.',
-                    icon: Calendar,
-                  },
-                  {
-                    tab: 'gallery' as const,
-                    title: 'Photo & Video Gallery',
-                    desc: 'Upload gym photos & videos to cloud storage for live showcase.',
-                    icon: ImageIcon,
-                  },
-                  {
-                    tab: 'testimonials' as const,
-                    title: 'Member Testimonials',
-                    desc: 'Publish verified reviews from real Gym Revolution members.',
-                    icon: MessageSquareQuote,
-                  },
-                  {
-                    tab: 'about_contact' as const,
-                    title: 'About, Hours & Contact',
-                    desc: 'Edit About page story, phone, WhatsApp, email, Maps & timings.',
-                    icon: MapPin,
-                  },
-                ].map((card) => {
-                  const Icon = card.icon;
-                  return (
-                    <button
-                      key={card.tab}
-                      type="button"
-                      onClick={() => setActiveTab(card.tab)}
-                      className="w-full text-left rounded-xl border border-[#303030] bg-[#101010] p-3.5 hover:border-[#DC2626] transition-colors flex items-start gap-3 cursor-pointer"
-                    >
-                      <div className="rounded-lg bg-[#222222] p-2 text-[#EF4444] shrink-0">
-                        <Icon className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-display text-sm font-bold uppercase text-white">
-                          {card.title}
-                        </p>
-                        <p className="text-[11px] text-[#A3A3A3] mt-0.5 leading-snug">
-                          {card.desc}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+            <div
+              onClickCapture={handlePreviewClickCapture}
+              className="relative h-[440px] w-full overflow-y-auto overflow-x-hidden rounded-xl border border-[#262626] bg-[#0A0A0C]"
+            >
+              <div className="origin-top-left scale-[0.72] w-[138.8%]">
+                <StitchHomeView
+                  overrideContent={publishedContent}
+                  editorMode={false}
+                  onNavigateEditorPage={(route) => {
+                    handleNavigateEditorPage(route);
+                    setActiveTab('editor');
+                  }}
+                />
               </div>
             </div>
           </div>

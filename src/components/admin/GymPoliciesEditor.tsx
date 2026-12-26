@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   CalendarOff,
   CheckCircle2,
-  Clock,
   Plus,
   RotateCcw,
-  ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
+import { CustomCheckbox } from '../ui/CustomCheckbox';
+import { CustomDatePicker } from '../ui/CustomDatePicker';
+import { CustomTimePicker } from '../ui/CustomTimePicker';
 import { useAuth } from '../../context/AuthContext';
 import { useGymPolicies } from '../../context/GymPoliciesContext';
 import { DEFAULT_GYM_POLICIES, OPERATING_DAY_ROWS } from '../../data/gymPolicies';
@@ -42,6 +45,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
   mode = 'all',
   onSavedAudit,
 }) => {
+  const shouldReduceMotion = useReducedMotion();
   const { user, profile, isDemoOverride, staffPermissions } = useAuth();
   const { policies, isLiveFromFirestore, savePolicies } = useGymPolicies();
   const { effectivePlans } = useManagedMembershipPlans();
@@ -239,40 +243,28 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-[#242424] bg-[#111111] p-6 sm:p-7 space-y-8"
+      className="rounded-xl border border-[#262626] bg-[#161616] p-5 sm:p-6 space-y-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#202020] pb-5">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#242424] pb-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#EF3340]">
-            {mode === 'hours' ? (
-              <Clock className="h-3.5 w-3.5" />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5" />
-            )}
-            <span>
-              {mode === 'hours'
-                ? 'OPERATING SCHEDULE & SPECIAL TIMINGS'
-                : 'CENTRAL POLICY, RULES & MEMBER INFORMATION'}
-            </span>
-          </div>
-          <h2 className="mt-1 font-display text-xl font-bold uppercase text-[#FFFFFF]">
+          <h2 className="text-[15px] font-semibold tracking-tight text-white">
             {mode === 'hours'
               ? 'Operating Hours, Weekly Days & Holiday Closures'
               : 'Gym Policies, Rules & Floor Guidelines'}
           </h2>
-          <p className="mt-1 text-xs text-[#8E8E8E]">
+          <p className="mt-1 text-xs text-[#A3A3A3]">
             {mode === 'hours'
               ? 'Displayed consistently across the Website Contact page, Opening Hours grid, Footer, and Member Portal.'
               : 'Connected live to Member Gym Information, Floor Guidelines, Group Classes, and Checkout eligibility.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`rounded-lg border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${
+            className={`rounded-lg border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] ${
               isLiveFromFirestore
-                ? 'border-[#065F46] bg-[#062E22] text-[#34D399]'
-                : 'border-[#303030] bg-[#171717] text-[#B8B8B8]'
+                ? 'border-[#2E2E2E] bg-[#121212] text-[#D4D4D4]'
+                : 'border-[#262626] bg-[#121212] text-[#A3A3A3]'
             }`}
           >
             {isLiveFromFirestore ? 'Live Firestore Sync' : 'Official Defaults'}
@@ -280,26 +272,88 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#303030] bg-[#0B0B0B] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#B8B8B8] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E2E] bg-[#121212] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#A3A3A3] hover:text-white transition-colors cursor-pointer"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Load Defaults</span>
           </button>
         </div>
       </div>
 
-      {statusMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-[#065F46] bg-[#062E22] px-4 py-3 text-xs text-[#6EE7B7]">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{statusMsg}</span>
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {statusMsg && (
+          <motion.div
+            key="policies-status-msg"
+            initial={
+              shouldReduceMotion
+                ? { opacity: 1 }
+                : { opacity: 0, height: 0, y: -4, overflow: 'hidden' }
+            }
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, height: 0, y: -4, overflow: 'hidden' }
+            }
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            }
+          >
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-800/60 bg-emerald-950/35 px-3.5 py-2.5 text-xs text-emerald-300">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" strokeWidth={1.75} />
+                <span className="leading-snug">{statusMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusMsg('')}
+                aria-label="Dismiss message"
+                className="shrink-0 text-emerald-400/70 hover:text-emerald-200 transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {errorMsg && (
-        <div className="rounded-xl border border-[#7F1D1D] bg-[#2D0F12] px-4 py-3 text-xs text-[#FCA5A5]">
-          {errorMsg}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {errorMsg && (
+          <motion.div
+            key="policies-error-msg"
+            initial={
+              shouldReduceMotion
+                ? { opacity: 1 }
+                : { opacity: 0, height: 0, y: -4, overflow: 'hidden' }
+            }
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, height: 0, y: -4, overflow: 'hidden' }
+            }
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            }
+          >
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#451417] bg-[#19090A] px-3.5 py-2.5 text-xs text-[#FCA5A5]">
+              <span className="leading-snug">{errorMsg}</span>
+              <button
+                type="button"
+                onClick={() => setErrorMsg('')}
+                aria-label="Dismiss error"
+                className="shrink-0 text-[#FCA5A5]/70 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {showHours && (
         <>
@@ -310,36 +364,34 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] mb-1">
                   Standard Opening Hour
                 </label>
-                <input
-                  type="time"
+                <CustomTimePicker
                   value={draft.defaultOpeningTime || '06:00'}
-                  onChange={(e) => setDraft({ ...draft, defaultOpeningTime: e.target.value })}
-                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-xs text-white"
+                  onChange={(val) => setDraft({ ...draft, defaultOpeningTime: val })}
+                  ariaLabel="Standard opening hour"
                 />
               </div>
               <div className="lg:col-span-3">
                 <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8E8E8E] mb-1">
                   Standard Closing Hour
                 </label>
-                <input
-                  type="time"
+                <CustomTimePicker
                   value={draft.defaultClosingTime || '23:00'}
-                  onChange={(e) => setDraft({ ...draft, defaultClosingTime: e.target.value })}
-                  className="h-10 w-full rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-xs text-white"
+                  onChange={(val) => setDraft({ ...draft, defaultClosingTime: val })}
+                  ariaLabel="Standard closing hour"
                 />
               </div>
               <div className="lg:col-span-6 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => applyDefaultTimesToDays(false)}
-                  className="h-10 rounded-xl border border-[#2D2D2D] bg-[#161616] px-3.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2D2D2D] bg-[#161616] px-3.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
                 >
                   Apply to Mon–Sat
                 </button>
                 <button
                   type="button"
                   onClick={() => applyDefaultTimesToDays(true)}
-                  className="h-10 rounded-xl border border-[#2D2D2D] bg-[#161616] px-3.5 text-[11px] font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                  className="h-9 rounded-lg border border-[#2D2D2D] bg-[#161616] px-3.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
                 >
                   Apply to All 7 Days
                 </button>
@@ -403,27 +455,29 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
           </div>
 
           {/* Holiday Closures */}
-          <div className="space-y-3 border-t border-[#202020] pt-6">
+          <div className="space-y-3 border-t border-[#242424] pt-5">
             <div className="flex items-center gap-2">
-              <CalendarOff className="h-4 w-4 text-[#EF3340]" />
-              <h3 className="font-display text-base font-bold uppercase text-white">
+              <CalendarOff className="h-4 w-4 text-[#A3A3A3]" strokeWidth={1.75} />
+              <h3 className="text-[13px] font-semibold tracking-tight text-white">
                 Holiday Closures
               </h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
-              <input
-                type="date"
-                value={newHolidayDate}
-                onChange={(e) => setNewHolidayDate(e.target.value)}
-                className="sm:col-span-3 h-10 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs items-center">
+              <div className="sm:col-span-3">
+                <CustomDatePicker
+                  value={newHolidayDate}
+                  onChange={setNewHolidayDate}
+                  ariaLabel="Holiday closure date"
+                  allowClear
+                />
+              </div>
               <input
                 type="text"
                 value={newHolidayTitle}
                 onChange={(e) => setNewHolidayTitle(e.target.value)}
                 placeholder="Holiday title (e.g. Diwali Closure)"
                 maxLength={100}
-                className="sm:col-span-4 h-10 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
+                className="sm:col-span-4 h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
               />
               <input
                 type="text"
@@ -431,29 +485,47 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 onChange={(e) => setNewHolidayNote(e.target.value)}
                 placeholder="Optional member note"
                 maxLength={240}
-                className="sm:col-span-3 h-10 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
+                className="sm:col-span-3 h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-xs text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={addHolidayClosure}
-                className="sm:col-span-2 inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-[#303030] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                className="sm:col-span-2 inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-[#2E2E2E] bg-[#161616] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add Closure</span>
               </button>
             </div>
-            {(draft.holidayClosures || []).length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 empty:hidden">
+              <AnimatePresence initial={false}>
                 {(draft.holidayClosures || []).map((holiday) => (
-                  <div
+                  <motion.div
                     key={holiday.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[#2C2C2C] bg-[#0B0B0B] px-3.5 py-2.5 text-xs"
+                    layout
+                    initial={
+                      shouldReduceMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, scale: 0.96, y: -4 }
+                    }
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={
+                      shouldReduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, scale: 0.95, y: -4 }
+                    }
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className="flex items-start justify-between gap-3 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3.5 py-2.5 text-xs"
                   >
-                    <div>
-                      <p className="font-semibold text-white">
-                        {holiday.title} · <span className="text-[#EF3340]">{holiday.dateIso}</span>
+                    <div className="min-w-0">
+                      <p className="font-medium text-white truncate">
+                        {holiday.title} ·{' '}
+                        <span className="text-[#EF4444] tabular-nums">{holiday.dateIso}</span>
                       </p>
-                      {holiday.note && <p className="text-[#8E8E8E] mt-0.5">{holiday.note}</p>}
+                      {holiday.note && <p className="text-[#A3A3A3] mt-0.5">{holiday.note}</p>}
                     </div>
                     <button
                       type="button"
@@ -465,20 +537,20 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                           ),
                         }))
                       }
-                      className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                      className="shrink-0 text-[#8A8A8A] hover:text-[#EF4444] transition-colors cursor-pointer"
                       aria-label={`Remove ${holiday.title}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
-                  </div>
+                  </motion.div>
                 ))}
-              </div>
-            )}
+              </AnimatePresence>
+            </div>
           </div>
 
           {/* Special Opening Hours */}
-          <div className="space-y-3 border-t border-[#202020] pt-6">
-            <h3 className="font-display text-base font-bold uppercase text-white">
+          <div className="space-y-3 border-t border-[#242424] pt-5">
+            <h3 className="text-[13px] font-semibold tracking-tight text-white">
               Special Opening Hours &amp; Seasonal Timings
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
@@ -488,7 +560,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 onChange={(e) => setNewSpecialLabel(e.target.value)}
                 placeholder="Label (e.g. Republic Day Hours)"
                 maxLength={100}
-                className="sm:col-span-3 h-10 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
+                className="sm:col-span-3 h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
               />
               <input
                 type="text"
@@ -496,7 +568,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 onChange={(e) => setNewSpecialRange(e.target.value)}
                 placeholder="Date / Range (e.g. 26 Jan)"
                 maxLength={80}
-                className="sm:col-span-3 h-10 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
+                className="sm:col-span-3 h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
               />
               <input
                 type="text"
@@ -504,14 +576,14 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 onChange={(e) => setNewSpecialHours(e.target.value)}
                 placeholder="Hours (e.g. 7:00 AM – 1:00 PM)"
                 maxLength={80}
-                className="sm:col-span-3 h-10 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
+                className="sm:col-span-3 h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={addSpecialHoursEntry}
-                className="sm:col-span-3 inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-[#303030] bg-[#181818] px-3 font-semibold uppercase text-white hover:border-[#E11D2E] cursor-pointer"
+                className="sm:col-span-3 inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-[#2E2E2E] bg-[#161616] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-white hover:border-[#444444] transition-colors cursor-pointer"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Add Special Timing</span>
               </button>
               <input
@@ -520,22 +592,39 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                 onChange={(e) => setNewSpecialNote(e.target.value)}
                 placeholder="Optional note (e.g. Morning batch only, no group classes)"
                 maxLength={240}
-                className="sm:col-span-12 h-9 rounded-xl border border-[#242424] bg-[#0B0B0B] px-3 text-white"
+                className="sm:col-span-12 h-9 rounded-lg border border-[#2E2E2E] bg-[#101010] px-3 text-white placeholder:text-[#737373] focus:border-[#DC2626] focus:outline-none"
               />
             </div>
-            {(draft.specialHours || []).length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 empty:hidden">
+              <AnimatePresence initial={false}>
                 {(draft.specialHours || []).map((item) => (
-                  <div
+                  <motion.div
                     key={item.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[#2C2C2C] bg-[#0B0B0B] px-3.5 py-2.5 text-xs"
+                    layout
+                    initial={
+                      shouldReduceMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, scale: 0.96, y: -4 }
+                    }
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={
+                      shouldReduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, scale: 0.95, y: -4 }
+                    }
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className="flex items-start justify-between gap-3 rounded-lg border border-[#2A2A2A] bg-[#101010] px-3.5 py-2.5 text-xs"
                   >
-                    <div>
-                      <p className="font-semibold text-white">
+                    <div className="min-w-0">
+                      <p className="font-medium text-white truncate">
                         {item.label} ({item.dateOrRange}) —{' '}
-                        <span className="text-[#FACC15]">{item.hours}</span>
+                        <span className="text-[#D4D4D4] tabular-nums">{item.hours}</span>
                       </p>
-                      {item.note && <p className="text-[#8E8E8E] mt-0.5">{item.note}</p>}
+                      {item.note && <p className="text-[#A3A3A3] mt-0.5">{item.note}</p>}
                     </div>
                     <button
                       type="button"
@@ -547,45 +636,41 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
                           ),
                         }))
                       }
-                      className="text-[#8E8E8E] hover:text-[#EF3340] cursor-pointer"
+                      className="shrink-0 text-[#8A8A8A] hover:text-[#EF4444] transition-colors cursor-pointer"
                       aria-label={`Remove ${item.label}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
-                  </div>
+                  </motion.div>
                 ))}
-              </div>
-            )}
+              </AnimatePresence>
+            </div>
           </div>
 
           {/* Female-Specific / Ladies-Only Batch Timing */}
           <div className="space-y-4 border-t border-[#202020] pt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-display text-base font-bold uppercase text-white">
+                <h3 className="text-[13px] font-semibold tracking-tight text-white">
                   Female-Specific / Restricted Batch Timing
                 </h3>
                 <p className="text-[11px] text-[#8E8E8E]">
                   Applies strictly to selected discounted plans — NOT to general memberships.
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-white">
-                <input
-                  type="checkbox"
-                  checked={draft.ladiesRestriction.enabled}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      ladiesRestriction: {
-                        ...draft.ladiesRestriction,
-                        enabled: e.target.checked,
-                      },
-                    })
-                  }
-                  className="h-4 w-4 accent-[#E11D2E]"
-                />
-                <span>Enforce Time Window Restriction</span>
-              </label>
+              <CustomCheckbox
+                checked={draft.ladiesRestriction.enabled}
+                onChange={(checked) =>
+                  setDraft({
+                    ...draft,
+                    ladiesRestriction: {
+                      ...draft.ladiesRestriction,
+                      enabled: checked,
+                    },
+                  })
+                }
+                label="Enforce Time Window Restriction"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -759,7 +844,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
 
           {/* Membership Conditions & Group Classes */}
           <div className="space-y-4 border-t border-[#202020] pt-6">
-            <h3 className="font-display text-base font-bold uppercase text-white">
+            <h3 className="text-[13px] font-semibold tracking-tight text-white">
               Membership Conditions &amp; Group Classes
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -797,7 +882,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
 
           {/* Cancellation Policy, Attendance Rules, Member Instructions, Facility Info */}
           <div className="space-y-4 border-t border-[#202020] pt-6">
-            <h3 className="font-display text-base font-bold uppercase text-white">
+            <h3 className="text-[13px] font-semibold tracking-tight text-white">
               Policies, Instructions &amp; Facility Information
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -854,7 +939,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
 
           {/* Standard Gym Floor Guidelines */}
           <div className="space-y-4 border-t border-[#202020] pt-6">
-            <h3 className="font-display text-base font-bold uppercase text-white">
+            <h3 className="text-[13px] font-semibold tracking-tight text-white">
               Gym Rules &amp; Floor Guidelines (One Rule Per Line)
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -946,7 +1031,7 @@ export const GymPoliciesEditor: React.FC<GymPoliciesEditorProps> = ({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex h-11 items-center justify-center rounded-xl bg-[#E11D2E] px-6 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] hover:bg-[#DC2626] cursor-pointer disabled:opacity-50"
+          className="inline-flex h-9 items-center justify-center rounded-lg bg-[#DC2626] px-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#EF4444] transition-colors cursor-pointer disabled:opacity-50"
         >
           {saving
             ? 'Saving Changes...'

@@ -202,7 +202,7 @@ export const CustomTimePicker: React.FC<CustomTimePickerProps> = ({
                 ref={hourListRef}
                 role="listbox"
                 aria-label="Hour"
-                className="gr-dark-scroll h-[196px] overflow-y-auto space-y-0.5 pr-0.5"
+                className="scrollbar-none h-[196px] overflow-y-auto space-y-0.5"
               >
                 {HOURS_12.map((h) => {
                   const isSelected = h === activeHour && Boolean(parsed);
@@ -231,7 +231,7 @@ export const CustomTimePicker: React.FC<CustomTimePickerProps> = ({
                 ref={minListRef}
                 role="listbox"
                 aria-label="Minute"
-                className="gr-dark-scroll h-[196px] overflow-y-auto space-y-0.5 pr-0.5 border-x border-[#222222] px-1"
+                className="scrollbar-none h-[196px] overflow-y-auto space-y-0.5 border-x border-[#222222] px-1"
               >
                 {MINUTES_60.map((m) => {
                   const isSelected = m === activeMinute && Boolean(parsed);
